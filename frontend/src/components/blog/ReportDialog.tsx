@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
+import { useSiteFlags } from "@/components/SiteConfigProvider";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { ApiClientError, api } from "@/lib/api";
@@ -16,6 +17,7 @@ const REASONS: ReportReason[] = ["spam", "abuse", "illegal", "other"];
  * solo da autenticati; da anonimi rimanda al login. */
 export function ReportButton({ target }: { target: { type: "blog"; slug: string } | { type: "post"; id: string } }) {
   const { user, loading, authFetch } = useAuth();
+  const { isSolo } = useSiteFlags();
   const t = useTranslations("Report");
   const notify = useToast();
   const [open, setOpen] = useState(false);
@@ -25,6 +27,8 @@ export function ReportButton({ target }: { target: { type: "blog"; slug: string 
 
   const cls = "text-[13px] text-muted hover:text-foreground";
   if (loading) return null;
+  // solo: chi è autenticato non segnala dalla pagina (le rotte di segnalazione restano attive)
+  if (isSolo && user) return null;
   if (!user) {
     return (
       <Link href="/login" className={`${cls} no-underline`}>

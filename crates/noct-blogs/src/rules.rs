@@ -44,6 +44,7 @@ pub const SOLO_ROUTE_COLLISIONS: &[&str] = &[
     "forgot-password",
     "link",
     "login",
+    "mappa",
     "media",
     "newsletter",
     "p",

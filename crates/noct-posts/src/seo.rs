@@ -51,6 +51,8 @@ const PRIMARY_ROOT_DISALLOW: &[&str] = &[
     "/bibliografia?",
     "/link$",
     "/link?",
+    "/mappa$",
+    "/mappa?",
     "/media$",
     "/media?",
     "/search$",

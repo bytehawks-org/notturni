@@ -72,7 +72,14 @@ and their status, see [ROADMAP.md](ROADMAP.md). For the product abstract, see
   post with the mouse and save it to a unified personal collection
   (`/dashboard/frammenti`, with author, post title, date and a link to the
   original post). A saved fragment is highlighted again in a light cyan on every
-  later reading of the post, regardless of how the reader got there.
+  later reading of the post, regardless of how the reader got there. Fragments are
+  not available in `solo` mode.
+- **Link map:** the graph of posts, Spaces, tags and categories (`/dashboard/mappa`).
+  The owner can also publish the map of a Space at `/{blog}/mappa` (off by default,
+  `public_map_enabled`).
+- **Media library:** per-Space images with title, alt text, caption, content warning
+  and a list of every place each image is used. Unused images can be deleted one at a
+  time or in bulk.
 - **Tags and categories on posts:** free tags (maximum 5, from a dedicated field
   and/or `#hashtag` in the text) and per-blog categories defined in advance by
   authors (at most one per post). Both are also used to filter the homepage feed.

@@ -102,6 +102,8 @@ export interface Blog {
   mentions_enabled: boolean;
   /** Pagine statiche del blog: feature opt-in, disattiva di default. */
   static_pages_enabled: boolean;
+  /** Mappa dei collegamenti pubblica su `/{slug}/mappa` (opt-in, disattiva di default). */
+  public_map_enabled: boolean;
   /** Opt-in per crawler, attivi di default.
    * Escludere il blog esclude anche tutti i suoi post, indipendentemente da
    * un eventuale override di Post.search_indexing_enabled/ai_crawling_enabled. */
@@ -262,6 +264,8 @@ export interface Post {
   /** Testo alternativo della cover (accessibilità), indipendente dall'eventuale
    * alt text della stessa immagine in libreria media. */
   cover_image_alt_text: string;
+  /** Single post only. */
+  image_metadata?: ImageMetadataMap;
   status: PostStatus;
   published_at: string | null;
   created_at: string;
@@ -421,9 +425,22 @@ export interface ContentCitation {
   used_at: string | null;
 }
 
+/** Library metadata of an image shown by public content. */
+export interface ImageMetadata {
+  title: string;
+  caption: string | null;
+  alt_text: string;
+}
+
+/** Keyed by the image URL as the content writes it. */
+export type ImageMetadataMap = Record<string, ImageMetadata>;
+
 export interface MediaBibliographyEntry {
   url: string;
+  /** Alt written in the content, otherwise the library value. */
   alt_text: string;
+  title?: string;
+  caption?: string | null;
   categories: SensitivityCategory[];
   is_sensitive: boolean;
   citations: ContentCitation[];
@@ -487,11 +504,36 @@ export interface BlockedAuthor {
 }
 
 /** Libreria media del blog (B7, mockup 3c). */
+/** Kind of a reference to a media file (`used_in[].kind`, crates/noct-media/api.toml). */
+export type MediaUsageKind =
+  | "post"
+  | "post_cover"
+  | "revision"
+  | "blog_cover"
+  | "blog"
+  | "blog_config"
+  | "page"
+  | "publication"
+  | "note"
+  | "comment"
+  | "sandbox"
+  | "newsletter"
+  | "branding"
+  | "legal"
+  | "site_text"
+  | "avatar"
+  | "profile";
+
+/** One reference to a media file. Every field but `kind` is null for a blog the viewer
+ * does not belong to, and the `post_*` fields are null when the reference is not a post. */
 export interface MediaUsage {
-  post_id: string;
-  post_slug: string;
-  post_title: string;
-  permalink: string;
+  kind: MediaUsageKind;
+  title: string | null;
+  link: string | null;
+  post_id: string | null;
+  post_slug: string | null;
+  post_title: string | null;
+  permalink: string | null;
 }
 
 export interface MediaFile {
@@ -500,6 +542,7 @@ export interface MediaFile {
   content_type: string;
   size_bytes: number;
   alt_text: string;
+  title: string;
   caption: string | null;
   categories: SensitivityCategory[];
   is_sensitive: boolean;
@@ -511,6 +554,18 @@ export interface MediaFile {
 export interface MediaLibrary {
   items: MediaFile[];
   total_bytes: number;
+}
+
+/** POST /blogs/{slug}/media/delete: result per requested id. */
+export interface MediaBulkDeleteBlocked {
+  id: string;
+  reason: "in_use" | "not_found";
+  used_in: MediaUsage[];
+}
+
+export interface MediaBulkDeleteResult {
+  deleted: string[];
+  blocked: MediaBulkDeleteBlocked[];
 }
 
 /** GET /blogs/{slug}/comments — moderazione trasversale nel dashboard:
@@ -551,6 +606,8 @@ export interface Page {
   permalink: string | null;
   /** Mirror di Blog.mentions_enabled (sempre true per le pagine di piattaforma). */
   mentions_enabled: boolean;
+  /** Single page only. */
+  image_metadata?: ImageMetadataMap;
 }
 
 export interface SocialLink {
@@ -974,12 +1031,8 @@ export interface FragmentCollectionEntry {
  * sezione dedicata in fondo al file): stessa forma degli equivalenti
  * per-blog, con l'attribuzione del blog di appartenenza per riga (`blog_slug`/
  * `blog_title`). Vista autore, mai filtrata dalla visibilità pubblica. */
-export interface MyMediaUsage {
-  post_id: string;
-  post_slug: string;
-  post_title: string;
-  permalink: string;
-}
+/** Same shape as `MediaUsage`, kept as an alias for the user-wide media list. */
+export type MyMediaUsage = MediaUsage;
 
 export interface MyMediaFile {
   id: string;
@@ -987,12 +1040,13 @@ export interface MyMediaFile {
   content_type: string;
   size_bytes: number;
   alt_text: string;
+  title: string;
   caption: string | null;
   categories: SensitivityCategory[];
   is_sensitive: boolean;
   uploader_username: string | null;
   created_at: string;
-  used_in: MyMediaUsage[];
+  used_in: MediaUsage[];
   blog_slug: string;
   blog_title: string;
 }
@@ -1221,7 +1275,8 @@ export interface GraphEdge {
 }
 
 export interface GraphData {
-  scope: "mine" | "platform";
+  /** `space`: la mappa pubblica di un solo Spazio (`GET /blogs/{slug}/graph`). */
+  scope: "mine" | "platform" | "space";
   nodes: GraphNode[];
   edges: GraphEdge[];
   truncated: boolean;

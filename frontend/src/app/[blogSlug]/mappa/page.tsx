@@ -1,0 +1,73 @@
+import type { Metadata, ResolvingMetadata } from "next";
+import { withSiteOpenGraph } from "@/lib/metadata";
+import { getTranslations } from "next-intl/server";
+import { notFound } from "next/navigation";
+
+import { BlogPageShell } from "@/components/blog/BlogPageShell";
+import { BlogStateNotice, blogIsOffline } from "@/components/blog/BlogStateNotice";
+import { BlogHeaderActions } from "@/components/blog/PostHeaderActions";
+import { PublicIndexHeader } from "@/components/blog/PublicIndexHeader";
+import { PublicEmptyState } from "@/components/blog/PublicIndexParts";
+import { PublicMapGraph } from "@/components/graph/PublicMapGraph";
+import { BlogHeader } from "@/components/shell/BlogHeader";
+import { currentBlogLinks } from "@/lib/blog-links";
+import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicBlogGraph, getPublicPublications } from "@/lib/server-api";
+import { spaceHref } from "@/lib/site";
+
+interface PageParams {
+  blogSlug: string;
+}
+
+export async function generateMetadata({ params }: { params: Promise<PageParams> }, parent: ResolvingMetadata): Promise<Metadata> {
+  const { blogSlug } = await params;
+  const [blog, t, primary] = await Promise.all([getPublicBlog(blogSlug), getTranslations("BlogNav"), getPrimaryBlogSlug()]);
+  if (!blog) return { title: t("map") };
+  const title = `${t("map")} — ${blog.title}`;
+  const href = spaceHref(blogSlug, "/mappa", primary);
+  return {
+    title,
+    alternates: { canonical: href },
+    robots: blog.search_indexing_enabled ? undefined : { index: false, follow: false },
+    openGraph: await withSiteOpenGraph(parent, { title, type: "website", url: href }),
+  };
+}
+
+/** /{blog}/mappa: la mappa dei collegamenti dello Spazio, pubblica solo se il proprietario l'ha abilitata.
+ * Con la mappa disabilitata il backend risponde 404 e la pagina non esiste (`notFound`). */
+export default async function BlogMapPage({ params }: { params: Promise<PageParams> }) {
+  const { blogSlug } = await params;
+  const [blog, graph, config, t, links] = await Promise.all([
+    getPublicBlog(blogSlug),
+    getPublicBlogGraph(blogSlug),
+    getPublicBlogConfig(blogSlug),
+    getTranslations("PublicMapPage"),
+    currentBlogLinks(blogSlug),
+  ]);
+  if (!blog || !blog.public_map_enabled) notFound();
+  const hasPublications = (await getPublicPublications(blogSlug).catch(() => [])).length > 0;
+  if (blogIsOffline(blog)) {
+    return (
+      <BlogPageShell config={config}>
+        <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasPublications={hasPublications} hasMap current="map" />
+        <BlogStateNotice blog={blog} />
+      </BlogPageShell>
+    );
+  }
+  if (!graph) notFound();
+
+  return (
+    <BlogPageShell config={config}>
+      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasPublications={hasPublications} hasMap current="map" actions={<BlogHeaderActions slug={blogSlug} />} />
+      <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
+        <PublicIndexHeader title={t("title")} description={t("subtitle", { nodes: graph.nodes.length, edges: graph.edges.length })} />
+        {graph.nodes.length === 0 ? (
+          <PublicEmptyState>{t("empty")}</PublicEmptyState>
+        ) : (
+          <div className="mt-6 border-t border-border pt-6">
+            <PublicMapGraph graph={graph} />
+          </div>
+        )}
+      </main>
+    </BlogPageShell>
+  );
+}

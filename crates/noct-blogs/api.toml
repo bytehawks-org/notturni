@@ -33,6 +33,8 @@ search_indexing_enabled = "bool?"
 ai_crawling_enabled = "bool?"
 default_author_display_name = { type = "string", max = 255, optional = true }
 is_paused = "bool?"
+# mappa dei collegamenti dello Spazio leggibile da chi può vedere lo Spazio (modulo graph)
+public_map_enabled = "bool?"
 extra_locales = "string[]?"
 
 [type.BlogOut]
@@ -51,6 +53,7 @@ search_indexing_enabled = "bool"
 ai_crawling_enabled = "bool"
 is_paused = "bool"
 is_suspended = "bool"
+public_map_enabled = "bool"
 deleted_at = { type = "timestamp", nullable = true }
 default_author_display_name = { type = "string", nullable = true }
 cover_image_url = { type = "string", nullable = true }

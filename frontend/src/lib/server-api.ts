@@ -11,6 +11,7 @@ import type {
   BlogConfig,
   Category,
   Interest,
+  GraphData,
   InstanceConfig,
   LegalLink,
   LinkBibliographyEntry,
@@ -387,6 +388,16 @@ export async function getPublicBlogConfig(slug: string): Promise<BlogConfig | nu
   });
   if (!res.ok) return null;
   return (await res.json()) as BlogConfig;
+}
+
+/** Mappa dei collegamenti pubblica di un blog (`GET /blogs/{slug}/graph`). `null` se il proprietario non l'ha
+ * abilitata o il blog non è visibile (il backend risponde 404): la pagina `/{slug}/mappa` non esiste in quel caso. */
+export async function getPublicBlogGraph(slug: string): Promise<GraphData | null> {
+  const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/blogs/${encodeURIComponent(slug)}/graph?limit=800`, {
+    next: { revalidate: REVALIDATE_SECONDS, tags: [revalidateTags.blog(slug)] },
+  });
+  if (!res.ok) return null;
+  return (await res.json()) as GraphData;
 }
 
 /** Directory pubblica degli utenti (`GET /api/v1/users`): ricerca `q`

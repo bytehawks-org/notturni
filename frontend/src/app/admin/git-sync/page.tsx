@@ -7,7 +7,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { FieldGroup, Input, Label, TextArea } from "@/components/ui/Field";
+import { FieldHelp, FieldGroup, Input, Label, TextArea } from "@/components/ui/Field";
 import { SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { ApiClientError, api } from "@/lib/api";
@@ -154,7 +154,7 @@ export default function AdminGitSyncPage() {
               </FieldGroup>
             </div>
             <FieldGroup>
-              <Label htmlFor="kh-fp" hint={t("fingerprintsHint")}>
+              <Label htmlFor="kh-fp">
                 {t("fingerprints")}
               </Label>
               <TextArea
@@ -165,7 +165,9 @@ export default function AdminGitSyncPage() {
                 placeholder="SHA256:…"
                 value={prints}
                 onChange={(e) => setPrints(e.target.value)}
+                aria-describedby="kh-fp-help"
               />
+              <FieldHelp id="kh-fp-help">{t("fingerprintsHint")}</FieldHelp>
             </FieldGroup>
             <FieldGroup>
               <Label htmlFor="kh-note">{t("note")}</Label>

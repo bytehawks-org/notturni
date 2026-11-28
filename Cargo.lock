@@ -3093,6 +3093,7 @@ dependencies = [
  "futures",
  "image",
  "multer",
+ "noct-audit",
  "noct-blogs",
  "noct-codegen",
  "noct-core",

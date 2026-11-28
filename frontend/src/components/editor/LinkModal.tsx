@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/Button";
-import { FieldGroup, Input, Label } from "@/components/ui/Field";
+import { FieldHelp, FieldGroup, Input, Label } from "@/components/ui/Field";
 import { api } from "@/lib/api";
 import { usePrimaryBlogSlug } from "@/lib/primary-blog-client";
 import { postHref, siteUrl, spaceHref } from "@/lib/site";
@@ -143,7 +143,7 @@ export function LinkModal({ initial, editing, onSave, onRemove, onClose }: LinkM
         </FieldGroup>
 
         <FieldGroup className="mt-3 mb-0">
-          <Label htmlFor="link-text" hint={t("linkTextHint")}>
+          <Label htmlFor="link-text">
             {t("linkTextLabel")}
           </Label>
           <Input
@@ -153,7 +153,9 @@ export function LinkModal({ initial, editing, onSave, onRemove, onClose }: LinkM
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), handleSave())}
+            aria-describedby="link-text-help"
           />
+          <FieldHelp id="link-text-help">{t("linkTextHint")}</FieldHelp>
         </FieldGroup>
 
         <div className="mt-4 border-t border-border pt-4">

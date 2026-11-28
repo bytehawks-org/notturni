@@ -19,8 +19,10 @@ export interface BlogNavProps {
    * `basePath` solo per il blog primario in solo, la cui home è `/` anche se le sottopagine stanno su `/{slug}`. */
   homeHref?: string;
   name: string;
-  current: "posts" | "publications" | "bibliography" | "media" | "links" | "search";
+  current: "posts" | "publications" | "bibliography" | "media" | "links" | "map" | "search";
   hasPublications?: boolean;
+  /** Voce "Mappa" (`/{slug}/mappa`): solo se il proprietario ha abilitato la mappa pubblica. */
+  hasMap?: boolean;
   actions?: ReactNode;
 }
 
@@ -29,7 +31,7 @@ export interface BlogNavProps {
  * diventa una riga di tab scorrevole. "Pubblicazioni" appare solo se
  * hasPublications (blocco B9, nessun chiamante lo passa oggi).
  */
-export async function BlogHeader({ blogSlug, basePath, homeHref, name, current, hasPublications, actions }: BlogNavProps) {
+export async function BlogHeader({ blogSlug, basePath, homeHref, name, current, hasPublications, hasMap, actions }: BlogNavProps) {
   const t = await getTranslations("BlogNav");
   const home = homeHref ?? (basePath || "/");
   const items: [BlogNavProps["current"], string, string][] = [
@@ -38,6 +40,7 @@ export async function BlogHeader({ blogSlug, basePath, homeHref, name, current, 
     ["bibliography", t("bibliography"), `${basePath}/bibliografia`],
     ["media", t("media"), `${basePath}/media`],
     ["links", t("links"), `${basePath}/link`],
+    ...(hasMap ? ([["map", t("map"), `${basePath}/mappa`]] as [BlogNavProps["current"], string, string][]) : []),
     ["search", t("search"), `${basePath}/search`],
   ];
   const search = (key: BlogNavProps["current"], className: string) =>

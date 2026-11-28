@@ -56,8 +56,15 @@ async fn blog_of(st: &AppState, row: &PostRow) -> Result<BlogRef, ApiError> {
     load_blog(st, &row.blog_slug).await?.ok_or_else(|| ApiError::not_found("Blog non trovato."))
 }
 
+/// Single post, with the library metadata of the images it shows. The caller has already checked
+/// that the reader can see the post. Lists do not carry the metadata.
 async fn render_one(st: &AppState, row: PostRow) -> Result<Value, ApiError> {
-    render(st, vec![row]).await?.pop().ok_or_else(not_found)
+    let images =
+        noct_core::media_meta::for_content(&st.db, Some(row.blog_id), &row.content, row.cover_image_url.as_deref())
+            .await?;
+    let mut post = render(st, vec![row]).await?.pop().ok_or_else(not_found)?;
+    post["image_metadata"] = json!(images);
+    Ok(post)
 }
 
 fn revalidate_post(st: &AppState, row: &PostRow) {
@@ -748,6 +755,8 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
     .fetch_all(&ctx.state.db)
     .await?;
     let links = crate::permalink::Permalinks::load(&ctx.state).await?;
+    let urls: Vec<String> = rows.iter().map(|r| r.url.clone()).collect();
+    let library = noct_core::media_meta::for_urls(&ctx.state.db, Some(blog.id), &urls).await?;
     let mut order: Vec<String> = Vec::new();
     let mut entries: HashMap<String, MediaBibliographyEntry> = HashMap::new();
     for r in rows {
@@ -757,7 +766,10 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
         });
         let entry = entries.entry(r.url.clone()).or_insert_with(|| {
             order.push(r.url.clone());
+            let meta = library.get(&r.url);
             MediaBibliographyEntry {
+                title: meta.map(|m| m.title.clone()).unwrap_or_default(),
+                caption: meta.and_then(|m| m.caption.clone()),
                 url: r.url.clone(),
                 alt_text: r.alt_text.clone(),
                 categories: r.categories.clone(),
@@ -769,6 +781,12 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
         entry.is_sensitive |= r.is_sensitive;
         if let Some(list) = entry.citations.as_array_mut() {
             list.push(cite);
+        }
+    }
+    // the alt written in the content wins; the library value is only a fallback
+    for (url, entry) in &mut entries {
+        if let (true, Some(meta)) = (entry.alt_text.is_empty(), library.get(url)) {
+            entry.alt_text.clone_from(&meta.alt_text);
         }
     }
     Ok(order.into_iter().filter_map(|u| entries.remove(&u)).collect())

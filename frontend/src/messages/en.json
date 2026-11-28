@@ -64,13 +64,23 @@
     "legal": "Privacy and cookies",
     "seo": "Identity and SEO",
     "collaborators": "Collaborators",
-    "setup": "Setup wizard"
+    "setup": "Setup wizard",
+    "sectionContent": "Content",
+    "sectionArchive": "Archive",
+    "sectionAccount": "Account",
+    "sectionModeration": "Moderation",
+    "sectionUsers": "Users",
+    "sectionSite": "Site",
+    "sectionSystem": "System",
+    "moreMenu": "More",
+    "closeMenu": "Close menu"
   },
   "BlogNav": {
     "posts": "Posts",
     "publications": "Publications",
     "bibliography": "Bibliography",
     "media": "Media",
+    "map": "Map",
     "links": "Links",
     "about": "About",
     "search": "Search"
@@ -161,6 +171,8 @@
     }
   },
   "Links": {
+    "domains": "{count, plural, one {# site} other {# sites}}",
+    "domainIndex": "Site index",
     "count": "{count, plural, one {# link} other {# links}}",
     "posts": "{count, plural, one {# post} other {# posts}}",
     "in": "in"
@@ -423,6 +435,8 @@
       "bibliographySub": "Public /bibliografia, /media and /link pages",
       "pages": "Static pages",
       "pagesSub": "About, contacts… under /pagina/{slug}",
+      "publicMap": "Public map",
+      "publicMapSub": "Readers see the connection map under /mappa",
       "publications": "Publications",
       "publicationsSub": "Group posts into chapters under /pub/{name}",
       "brainMap": "Brain map",
@@ -893,6 +907,8 @@
     "replyPlaceholder": "Write a reply…"
   },
   "BibliographyPage": {
+    "filterLabel": "Filter by type",
+    "sortLabel": "Sort order",
     "title": "Bibliography",
     "subtitle": "{notes, plural, one {# note} other {# notes}} across {posts, plural, one {# post} other {# posts}}, deduplicated. Each entry links back to the posts that quote it.",
     "all": "All · {count}",
@@ -901,6 +917,8 @@
     "empty": "No notes yet."
   },
   "MediaPage": {
+    "viewLabel": "View",
+    "revealImage": "Show sensitive image",
     "title": "Media",
     "subtitle": "{count, plural, one {# image cited} other {# images cited}} across published posts. Every image carries its alt text; flagged images stay blurred until you choose to reveal them.",
     "grid": "Grid",
@@ -1602,13 +1620,26 @@
       }
     }
   },
-  "MediaTab": {
+  "MediaManager": {
     "summary": "{count, plural, one {# file} other {# files}} · {size}",
     "storedNote": "Images uploaded from the editor or here, stored on the instance storage (S3-compatible or local).",
     "sync": "Import from posts",
     "synced": "Images from posts imported",
     "upload": "Upload",
     "uploaded": "Image uploaded",
+    "uploadTo": "Upload to",
+    "search": "Search",
+    "searchPlaceholder": "Title, alt text or file name",
+    "sortLabel": "Sort",
+    "sort": {
+      "date-desc": "Newest first",
+      "date-asc": "Oldest first",
+      "size-desc": "Largest first",
+      "size-asc": "Smallest first"
+    },
+    "blogFilter": "Blog",
+    "allBlogs": "All blogs",
+    "filterLabel": "Filter media",
     "filter": {
       "all": "All",
       "unused": "Unused",
@@ -1617,14 +1648,29 @@
     },
     "emptyTitle": "No images",
     "emptyBody": "Upload an image or import the ones already cited in posts.",
+    "noMatch": "No image matches the current search and filters.",
+    "gridLabel": "Media files",
     "badge": {
       "noAlt": "No alt",
       "unused": "Unused",
+      "locked": "In use",
       "sensitive": "Sensitive"
     },
     "missingAlt": "Alt text missing",
-    "in": "in",
     "notUsed": "Not used in any post",
+    "lockedReason": "In use: remove the references first",
+    "selectedCount": "{count, plural, one {# selected} other {# selected}}",
+    "selectUnused": "Select unused",
+    "clearSelection": "Clear selection",
+    "deleteSelected": "Delete selected ({count})",
+    "selectItem": "Select {name}",
+    "bulkConfirm": "Delete {count, plural, one {# unused file} other {# unused files}}? This cannot be undone.",
+    "bulkResult": "{deleted} deleted, {blocked} not deleted.",
+    "blockedInUse": "in use",
+    "blockedNotFound": "not found",
+    "detail": "File details",
+    "title": "Title",
+    "titlePlaceholder": "Optional, shown in the library",
     "alt": "Alt text",
     "required": "required",
     "caption": "Caption",
@@ -1637,12 +1683,37 @@
     "clean": "clean",
     "neverLeaves": "the image never leaves the server",
     "usedIn": "Used in",
-    "uploadedOn": "Uploaded {date}",
+    "uploadedLabel": "Uploaded",
+    "sizeLabel": "Size",
+    "blogLabel": "Blog",
     "saved": "Details saved",
     "copyUrl": "Copy URL",
+    "copyMarkdown": "Copy Markdown",
     "urlCopied": "URL copied",
+    "markdownCopied": "Markdown copied",
+    "copyFailed": "Copy failed",
     "deleted": "Image deleted",
-    "deleteBlocked": "Used in a post: remove it from the content first"
+    "deleteBlocked": "In use: remove it from the content first",
+    "deleteConfirm": "Delete this image? This cannot be undone.",
+    "usage": {
+      "post": "Post",
+      "post_cover": "Post cover",
+      "revision": "Revision",
+      "blog_cover": "Blog cover",
+      "blog": "Blog",
+      "blog_config": "Blog settings",
+      "page": "Page",
+      "publication": "Publication",
+      "note": "Note",
+      "comment": "Comment",
+      "sandbox": "Sandbox",
+      "newsletter": "Newsletter",
+      "branding": "Branding",
+      "legal": "Legal document",
+      "site_text": "Site text",
+      "avatar": "Avatar",
+      "profile": "Profile"
+    }
   },
   "NotesTab": {
     "search": "Search notes…",
@@ -2030,6 +2101,19 @@
     "invalid": "“{key}”: plain text on one line, no {chars} (only the {tag} tag in the consent).",
     "saved": "Texts saved",
     "saveN": "{count, plural, =0 {No changes} one {Save 1 change} other {Save # changes}}"
+  },
+  "PublicMapPage": {
+    "title": "Connection map",
+    "subtitle": "{nodes} items · {edges} connections",
+    "graphLabel": "Connection graph: {nodes} nodes and {edges} connections.",
+    "empty": "Nothing to map yet.",
+    "open": "Open",
+    "types": {
+      "blog": "Space",
+      "post": "Post",
+      "tag": "Tag",
+      "category": "Category"
+    }
   },
   "GraphPage": {
     "title": "Connection map",

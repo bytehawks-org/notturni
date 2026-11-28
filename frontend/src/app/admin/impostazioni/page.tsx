@@ -9,7 +9,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle, SectionLabel } from "@/components/ui/Card";
 import { SegmentedControl, Toggle } from "@/components/ui/Controls";
-import { Input, Label, TextArea } from "@/components/ui/Field";
+import { FieldHelp, Input, Label, TextArea } from "@/components/ui/Field";
 import { SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { ApiClientError, api } from "@/lib/api";
@@ -358,9 +358,7 @@ export default function PlatformSettingsPage() {
             <Input id="max-blogs" type="number" min={1} max={100} value={draft.max_blogs_per_user} onChange={(e) => patch({ max_blogs_per_user: Number(e.target.value) })} className="w-24" />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="max-blog-storage" hint={t("maxBlogStorageHint")}>
-              {t("maxBlogStorage")}
-            </Label>
+            <Label htmlFor="max-blog-storage">{t("maxBlogStorage")}</Label>
             <Input
               id="max-blog-storage"
               type="number"
@@ -369,7 +367,9 @@ export default function PlatformSettingsPage() {
               value={draft.max_blog_storage_mb ?? 0}
               onChange={(e) => patch({ max_blog_storage_mb: Number(e.target.value) || null })}
               className="w-28"
+              aria-describedby="max-blog-storage-help"
             />
+            <FieldHelp id="max-blog-storage-help">{t("maxBlogStorageHint")}</FieldHelp>
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="audit-retention">{t("auditRetention")}</Label>
@@ -486,9 +486,7 @@ export default function PlatformSettingsPage() {
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="footer-col3" hint={t("footerColumn3Hint")}>
-              {t("footerColumn3")}
-            </Label>
+            <Label htmlFor="footer-col3">{t("footerColumn3")}</Label>
             <TextArea
               id="footer-col3"
               rows={4}
@@ -496,13 +494,13 @@ export default function PlatformSettingsPage() {
               value={draft.footer_column3_markdown ?? ""}
               onChange={(e) => patch({ footer_column3_markdown: e.target.value })}
               placeholder={t("footerMarkdownPlaceholder")}
+              aria-describedby="footer-col3-help"
             />
+            <FieldHelp id="footer-col3-help">{t("footerColumn3Hint")}</FieldHelp>
           </div>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="footer-bottom-bar" hint={t("footerBottomBarHint")}>
-            {t("footerBottomBar")}
-          </Label>
+          <Label htmlFor="footer-bottom-bar">{t("footerBottomBar")}</Label>
           <TextArea
             id="footer-bottom-bar"
             rows={2}
@@ -510,7 +508,9 @@ export default function PlatformSettingsPage() {
             value={draft.footer_bottom_bar_markdown ?? ""}
             onChange={(e) => patch({ footer_bottom_bar_markdown: e.target.value })}
             placeholder={t("footerMarkdownPlaceholder")}
+            aria-describedby="footer-bottom-bar-help"
           />
+          <FieldHelp id="footer-bottom-bar-help">{t("footerBottomBarHint")}</FieldHelp>
         </div>
       </Card>
 

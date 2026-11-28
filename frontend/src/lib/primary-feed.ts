@@ -28,13 +28,18 @@ export async function getPrimaryBlogFeed(
 /** Percorsi del blog primario che la sitemap globale non contiene: pagine e pubblicazioni, già in root. */
 const PRIMARY_SITEMAP_PREFIXES = ["/pagina/", "/pub/"];
 
-/** Voci `/pagina/..` e `/pub/..` del blog primario per la sitemap root (solo). Vuoto se non è solo, non c'è un
+/** Voci `/pagina/..`, `/pub/..` e, se abilitata, `/mappa` del blog primario per la sitemap root (solo). Vuoto se non è solo, non c'è un
  * primario o la sua sitemap non è disponibile (404/null). Queste voci non sono nel `total` della sitemap globale. */
 export async function getPrimarySitemapExtras(): Promise<SitemapEntry[]> {
   const slug = await getPrimaryBlogSlug();
   if (!slug) return [];
   const space = await getSpaceSitemap(slug);
-  return (space?.entries ?? []).filter((entry) => PRIMARY_SITEMAP_PREFIXES.some((prefix) => entry.path.startsWith(prefix)));
+  if (!space) return [];
+  const extras = space.entries.filter((entry) => PRIMARY_SITEMAP_PREFIXES.some((prefix) => entry.path.startsWith(prefix)));
+  const blog = await getPublicBlog(slug).catch(() => null);
+  // The public links map is listed only when the owner enabled it.
+  if (blog?.public_map_enabled) extras.push({ path: "/mappa", updated_at: null, alternates: [] });
+  return extras;
 }
 
 /** Pagina `[offset, offset + limit)` della sitemap root: prima le voci globali, poi gli extra del primario.

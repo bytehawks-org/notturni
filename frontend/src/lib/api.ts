@@ -56,6 +56,7 @@ import type {
   LinkBibliographyEntry,
   LoginResponse,
   MediaBibliographyEntry,
+  MediaBulkDeleteResult,
   MediaFile,
   MediaLibrary,
   MembershipBlog,
@@ -293,6 +294,8 @@ export const api = {
         comments_mode?: CommentsMode;
         mentions_enabled?: boolean;
         static_pages_enabled?: boolean;
+        /** Mappa pubblica su `/{slug}/mappa`. */
+        public_map_enabled?: boolean;
         search_indexing_enabled?: boolean;
         ai_crawling_enabled?: boolean;
         /** "" azzera (torna allo username di chi scrive); assente non tocca. */
@@ -396,10 +399,17 @@ export const api = {
     /** B7: libreria media (proprietario e collaboratori). */
     mediaLibrary: (token: string, slug: string) => request<MediaLibrary>(`/api/v1/blogs/${slug}/media`, { token }),
     syncMediaLibrary: (token: string, slug: string) => request<MediaLibrary>(`/api/v1/blogs/${slug}/media/sync`, { method: "POST", token }),
-    updateMedia: (token: string, slug: string, mediaId: string, payload: { alt_text?: string; caption?: string; categories?: SensitivityCategory[] }) =>
-      request<MediaFile>(`/api/v1/blogs/${slug}/media/${mediaId}`, { method: "PATCH", token, body: payload }),
+    updateMedia: (
+      token: string,
+      slug: string,
+      mediaId: string,
+      payload: { alt_text?: string; title?: string; caption?: string; categories?: SensitivityCategory[] },
+    ) => request<MediaFile>(`/api/v1/blogs/${slug}/media/${mediaId}`, { method: "PATCH", token, body: payload }),
     deleteMedia: (token: string, slug: string, mediaId: string) =>
       request<void>(`/api/v1/blogs/${slug}/media/${mediaId}`, { method: "DELETE", token }),
+    /** Bulk delete of unused media (1 to 100 ids of one blog). Blocked ids are reported, not failed. */
+    deleteUnusedMedia: (token: string, slug: string, ids: string[]) =>
+      request<MediaBulkDeleteResult>(`/api/v1/blogs/${slug}/media/delete`, { method: "POST", token, body: { ids } }),
     listCategories: (slug: string) => request<Category[]>(`/api/v1/blogs/${slug}/categories`),
     createCategory: (token: string, slug: string, payload: { name: string; slug: string }) =>
       request<Category>(`/api/v1/blogs/${slug}/categories`, { method: "POST", token, body: payload }),

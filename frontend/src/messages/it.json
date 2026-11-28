@@ -64,13 +64,23 @@
     "legal": "Privacy e cookie",
     "seo": "Identità e SEO",
     "collaborators": "Collaboratori",
-    "setup": "Configurazione guidata"
+    "setup": "Configurazione guidata",
+    "sectionContent": "Contenuti",
+    "sectionArchive": "Archivio",
+    "sectionAccount": "Account",
+    "sectionModeration": "Moderazione",
+    "sectionUsers": "Utenti",
+    "sectionSite": "Sito",
+    "sectionSystem": "Sistema",
+    "moreMenu": "Altro",
+    "closeMenu": "Chiudi menu"
   },
   "BlogNav": {
     "posts": "Post",
     "publications": "Pubblicazioni",
     "bibliography": "Bibliografia",
     "media": "Media",
+    "map": "Mappa",
     "links": "Link",
     "about": "Chi siamo",
     "search": "Cerca"
@@ -161,6 +171,8 @@
     }
   },
   "Links": {
+    "domains": "{count, plural, one {# sito} other {# siti}}",
+    "domainIndex": "Indice dei siti",
     "count": "{count, plural, one {# link} other {# link}}",
     "posts": "{count, plural, one {# post} other {# post}}",
     "in": "in"
@@ -423,6 +435,8 @@
       "bibliographySub": "Pagine pubbliche /bibliografia, /media e /link",
       "pages": "Pagine statiche",
       "pagesSub": "Chi siamo, contatti… sotto /pagina/{slug}",
+      "publicMap": "Mappa pubblica",
+      "publicMapSub": "I lettori vedono la mappa dei collegamenti sotto /mappa",
       "publications": "Pubblicazioni",
       "publicationsSub": "Raggruppa i post in capitoli sotto /pub/{name}",
       "brainMap": "Brain map",
@@ -893,6 +907,8 @@
     "replyPlaceholder": "Scrivi una risposta…"
   },
   "BibliographyPage": {
+    "filterLabel": "Filtra per tipo",
+    "sortLabel": "Ordinamento",
     "title": "Bibliografia",
     "subtitle": "{notes, plural, one {# nota} other {# note}} in {posts, plural, one {# post} other {# post}}, deduplicate. Ogni voce rimanda ai post che la citano.",
     "all": "Tutte · {count}",
@@ -901,6 +917,8 @@
     "empty": "Nessuna nota, per ora."
   },
   "MediaPage": {
+    "viewLabel": "Vista",
+    "revealImage": "Mostra immagine sensibile",
     "title": "Media",
     "subtitle": "{count, plural, one {# immagine citata} other {# immagini citate}} nei post pubblicati. Ogni immagine porta il suo testo alternativo; quelle segnalate restano sfocate finché non scegli di mostrarle.",
     "grid": "Griglia",
@@ -1602,13 +1620,26 @@
       }
     }
   },
-  "MediaTab": {
+  "MediaManager": {
     "summary": "{count, plural, one {# file} other {# file}} · {size}",
     "storedNote": "Immagini caricate dall'editor o da qui, archiviate sullo storage dell'istanza (S3-compatible o locale).",
     "sync": "Importa dai post",
     "synced": "Immagini dei post importate",
     "upload": "Carica",
     "uploaded": "Immagine caricata",
+    "uploadTo": "Carica in",
+    "search": "Cerca",
+    "searchPlaceholder": "Titolo, testo alternativo o nome file",
+    "sortLabel": "Ordina",
+    "sort": {
+      "date-desc": "Più recenti",
+      "date-asc": "Più vecchie",
+      "size-desc": "Più grandi",
+      "size-asc": "Più piccole"
+    },
+    "blogFilter": "Blog",
+    "allBlogs": "Tutti i blog",
+    "filterLabel": "Filtra i media",
     "filter": {
       "all": "Tutte",
       "unused": "Non usate",
@@ -1617,14 +1648,29 @@
     },
     "emptyTitle": "Nessuna immagine",
     "emptyBody": "Carica un'immagine o importa quelle già citate nei post.",
+    "noMatch": "Nessuna immagine corrisponde alla ricerca e ai filtri.",
+    "gridLabel": "File media",
     "badge": {
       "noAlt": "Senza alt",
       "unused": "Non usata",
+      "locked": "In uso",
       "sensitive": "Sensibile"
     },
     "missingAlt": "Testo alternativo mancante",
-    "in": "in",
     "notUsed": "Non usata in nessun post",
+    "lockedReason": "In uso: rimuovi prima i riferimenti",
+    "selectedCount": "{count, plural, one {# selezionata} other {# selezionate}}",
+    "selectUnused": "Seleziona non usate",
+    "clearSelection": "Deseleziona tutto",
+    "deleteSelected": "Elimina selezionate ({count})",
+    "selectItem": "Seleziona {name}",
+    "bulkConfirm": "Eliminare {count, plural, one {# immagine non usata} other {# immagini non usate}}? Non è reversibile.",
+    "bulkResult": "{deleted} eliminate, {blocked} non eliminate.",
+    "blockedInUse": "in uso",
+    "blockedNotFound": "non trovata",
+    "detail": "Dettagli del file",
+    "title": "Titolo",
+    "titlePlaceholder": "Facoltativo, mostrato nella libreria",
     "alt": "Testo alternativo",
     "required": "richiesto",
     "caption": "Didascalia",
@@ -1637,12 +1683,37 @@
     "clean": "ok",
     "neverLeaves": "l'immagine non lascia mai il server",
     "usedIn": "Usata in",
-    "uploadedOn": "Caricata il {date}",
+    "uploadedLabel": "Caricata",
+    "sizeLabel": "Dimensione",
+    "blogLabel": "Blog",
     "saved": "Dettagli salvati",
     "copyUrl": "Copia URL",
+    "copyMarkdown": "Copia Markdown",
     "urlCopied": "URL copiato",
+    "markdownCopied": "Markdown copiato",
+    "copyFailed": "Copia non riuscita",
     "deleted": "Immagine eliminata",
-    "deleteBlocked": "Usata in un post: rimuovila prima dal contenuto"
+    "deleteBlocked": "In uso: rimuovila prima dal contenuto",
+    "deleteConfirm": "Eliminare questa immagine? Non è reversibile.",
+    "usage": {
+      "post": "Post",
+      "post_cover": "Copertina di un post",
+      "revision": "Revisione",
+      "blog_cover": "Copertina del blog",
+      "blog": "Blog",
+      "blog_config": "Impostazioni del blog",
+      "page": "Pagina",
+      "publication": "Pubblicazione",
+      "note": "Nota",
+      "comment": "Commento",
+      "sandbox": "Sandbox",
+      "newsletter": "Newsletter",
+      "branding": "Branding",
+      "legal": "Documento legale",
+      "site_text": "Testo del sito",
+      "avatar": "Avatar",
+      "profile": "Profilo"
+    }
   },
   "NotesTab": {
     "search": "Cerca nelle note…",
@@ -2030,6 +2101,19 @@
     "invalid": "«{key}»: testo semplice su una riga, senza {chars} (nel consenso solo il tag {tag}).",
     "saved": "Testi salvati",
     "saveN": "{count, plural, =0 {Nessuna modifica} one {Salva 1 modifica} other {Salva # modifiche}}"
+  },
+  "PublicMapPage": {
+    "title": "Mappa dei collegamenti",
+    "subtitle": "{nodes} elementi · {edges} collegamenti",
+    "graphLabel": "Grafo dei collegamenti: {nodes} nodi e {edges} collegamenti.",
+    "empty": "Niente da mappare, per ora.",
+    "open": "Apri",
+    "types": {
+      "blog": "Spazio",
+      "post": "Post",
+      "tag": "Tag",
+      "category": "Categoria"
+    }
   },
   "GraphPage": {
     "title": "Mappa dei collegamenti",

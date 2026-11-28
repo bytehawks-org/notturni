@@ -8,6 +8,7 @@ mod db;
 mod error;
 mod extension;
 mod hooks;
+pub mod media_meta;
 mod patch;
 pub mod permalink;
 mod rate_limit;

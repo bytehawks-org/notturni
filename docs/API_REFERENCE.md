@@ -117,8 +117,9 @@ Blog images: upload for the editor with media library, blog cover and favicon, s
 | POST | `/blogs/{slug}/media` | write on the Space | Image to embed in the Markdown (PNG, JPEG, WEBP, GIF; max 10 MiB) | 201; upload |
 | GET | `/blogs/{slug}/media` | user | Blog media library (owner and collaborators) |  |
 | POST | `/blogs/{slug}/media/sync` | write on the Space | Imports into the library the images cited in posts that do not yet have a row |  |
-| PATCH | `/blogs/{slug}/media/{media_id}` | write on the Space | Alt text, caption and content warning |  |
-| DELETE | `/blogs/{slug}/media/{media_id}` | write on the Space | Deletes an image no longer in use (409 if it is in a post or is the cover) | 204 |
+| PATCH | `/blogs/{slug}/media/{media_id}` | write on the Space | Title, alt text, caption and content warning |  |
+| DELETE | `/blogs/{slug}/media/{media_id}` | write on the Space | Deletes an image that no reference uses (any Space, post, page, revision, comment, newsletter, legal or profile text; 409 otherwise) | 204 |
+| POST | `/blogs/{slug}/media/delete` | write on the Space | Bulk delete of unused images (`{ids}`, 1 to 100); returns `deleted` and `blocked` (`in_use` or `not_found`) |  |
 | POST | `/blogs/{slug}/cover-image` | user | Blog cover (owner only) | 201; upload |
 | PATCH | `/blogs/{slug}/cover-image` | user | Content warning and alt text of the already uploaded cover |  |
 | DELETE | `/blogs/{slug}/cover-image` | user | Removes the cover (the object in storage remains) |  |
@@ -276,7 +277,7 @@ Discovery: portal feed, trends, global search, Space directory, following blogs 
 
 ## fragments  (optional)
 
-Fragments: portions of text highlighted and saved by readers on a published post, as a personal collection.
+Fragments: portions of text highlighted and saved by readers on a published post, as a personal collection. Not available in `solo`: every route below answers `404`.
 
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
@@ -316,10 +317,11 @@ Sync of a Space's texts to a branch of a remote Git repository (GitHub, GitLab, 
 
 ## graph  (optional)
 
-Link map: graph of posts, Spaces, tags, categories and links between posts, computed by Postgres for the user's own Spaces only (or for the whole platform, for administrators).
+Link map: graph of posts, Spaces, tags, categories and links between posts, computed by Postgres for the user's own Spaces (or for the whole platform, for administrators). One Space can also be published as a public map, if its owner enabled it.
 
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
+| GET | `/blogs/{slug}/graph` | public | Map of one Space, only if the owner enabled it (`public_map_enabled`); `404` otherwise. Published posts only; `limit` (max 800); rate limit 120/min per ip | |
 | GET | `/graph` | user | Graph of links between posts, Spaces, tags, categories and links: of your own Spaces (`scope=mine`, including drafts if `drafts=true`) or, for administrators, of everything public (`scope=platform`); filters `blog`, `kind`, `limit` (max 800) |  |
 
 ## interests  (optional)

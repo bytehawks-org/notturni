@@ -9,6 +9,35 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-11-28
+
+### Added
+- Public link map per Space: `GET /api/v1/blogs/{slug}/graph` (no login) and the page `/{blog}/mappa` (on the primary blog of `solo`: `/mappa`). The owner enables it with the blog field `public_map_enabled` (default `false`, owner only), in Settings > Features. With the setting off, both return `404`. Only published, visible posts of that Space are shown. `limit` 1 to 800, default 300. Rate limit 120 requests per minute per IP. When enabled, the page is listed in the sitemaps and has a nav entry. Migration `crates/noct-blogs/migrations/0005_schema_update.sql` (`ADD COLUMN`). Code: `modules/graph`, `frontend/src/app/[blogSlug]/mappa/page.tsx`.
+- Media library: title per image (`media_files.title`, max 200 characters, trimmed; migration `crates/noct-media/migrations/0002_schema_update.sql`, `ADD COLUMN`). Editable with `PATCH /api/v1/blogs/{slug}/media/{media_id}`.
+- Media library: `POST /api/v1/blogs/{slug}/media/delete` deletes several unused images at once (`{ids}`, 1 to 100). It returns `deleted` and `blocked` (`reason`: `in_use` or `not_found`, with `used_in`). Audit event `media.deleted`.
+- Media library: `used_in` lists every reference with `kind` (for example `post`, `post_cover`, `revision`, `blog_cover`, `page`, `newsletter`, `legal`, `avatar`). Code: `crates/noct-media/src/usage.rs`.
+- Media manager UI, shared by `/dashboard/media` and the blog Media tab: search, filters (unused, no alt, with warning, blog), sort, a detail panel with copy URL and copy Markdown, and bulk delete of unused images. Images in use cannot be selected.
+- Image metadata: single posts (by id and by permalink, and in create and update responses) and single static pages return `image_metadata`, a map `{url: {title, caption, alt_text}}`. Lists do not carry it. Images with no metadata are omitted.
+- Media bibliography entries expose `title` and `caption`. `alt_text` falls back to the library alt when the content has none.
+- Lightbox: shows the image title and caption. Alt text written in the content wins over the library alt.
+- Public index pages (`bibliografia`, `link`, `media`, `mappa`) share a new header and toolbar (`frontend/src/components/blog/PublicIndexHeader.tsx`, `PublicIndexParts.tsx`). Bibliography entries are cards with one filter and sort bar. Link entries are grouped by domain with citation counts. Media tiles are 4:3 with 1 to 4 columns.
+- Dashboard and admin menus are grouped under headings. The mobile tab bar shows four tabs and an "Altro" (More) sheet that lists every item.
+
+### Changed
+- Solo: fragments are off. Every fragment route (`/posts/{id}/fragments`, `/users/me/fragments`, `/fragments/{id}`) returns `404`. The fragments page `/dashboard/frammenti` returns not found, and the reader shows the post body without highlights. Saved fragments stay in the database. The GDPR export and account erasure still handle them.
+- Solo: the "Segnala" (Report) button is hidden for logged-in users in the UI. Anonymous readers and platform mode are unchanged. The report API is unchanged.
+- Media delete (`DELETE /api/v1/blogs/{slug}/media/{media_id}`): any reference blocks deletion with `409`, in any Space, in a post or page content or cover, a revision, a comment, a newsletter campaign, a legal text, a profile or avatar, or the blog cover. One post can appear once per kind.
+- Forms: long help texts are shown under the field with `FieldHelp`, not inside the label.
+- Solo sitemaps and crawl rules: the primary blog's `/mappa` is listed when the map is enabled. Its `robots.txt` `Disallow` list includes `/mappa` when the primary blog opts out.
+
+### Known limits
+- The media delete takes share locks on the searched tables (5 seconds `lock_timeout`). A timeout returns a server error, not `409`. An editor who still holds the image URL can save it after the delete commits.
+- Substring match on URLs: an external URL that contains an image URL blocks its deletion. Percent-encoded URLs are not found.
+- The public map has no search and no list view. It loads only the posts of the requested Space.
+- Image metadata in posts and bibliographies reads only the library of the same Space. Raw HTML `<img>` and the blog cover are not resolved.
+- Public index pages have no pagination (the API returns full lists).
+- Visual and live checks at 375, 768 and 1280 px are pending.
+
 ## 2026-11-27
 
 ### Security

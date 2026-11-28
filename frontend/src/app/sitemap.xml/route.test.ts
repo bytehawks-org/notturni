@@ -5,6 +5,7 @@ vi.mock("@/lib/server-api", () => ({
   getSitemapPage: vi.fn(),
   getPrimaryBlogSlug: vi.fn(async () => null),
   getSpaceSitemap: vi.fn(async () => null),
+  getPublicBlog: vi.fn(async () => null),
 }));
 
 import { GET } from "@/app/sitemap.xml/route";

@@ -437,6 +437,8 @@ must not allow tracing back to it (see "User profile and follow" below).
 **`PATCH /api/v1/blogs/{slug}`** — requires a session, owner only
 (`403` otherwise). Updatable fields: `title`, `subtitle` / `description`
 (`""` clears, absent leaves unchanged; `400` if over 64 / 256 characters),
+`public_map_enabled` (boolean, default `false`): publishes the Space's link map at
+`GET /blogs/{slug}/graph` and on the page `/{blog}/mappa` (see "Map of links"),
 `visibility` (`public` | `members` | `private`), `comments_mode`
 (`everyone` | `members` | `closed`: default who can comment, see the Comments
 section. `everyone` requires `NOCT_TURNSTILE_SITE_KEY`/`_SECRET_KEY`
@@ -667,6 +669,10 @@ cited in the body of the **published** posts, grouped by identical URL:
 ]
 ```
 
+Each entry also carries the library `title` and `caption` of the image (`caption` is
+`null` if empty). `alt_text` is the alt written in the content, or the library alt when
+the content has none.
+
 `categories` is the subset of `suggestive`/`nudity`/`explicit`/`other`
 chosen by the author for that image (see "Content warning" in the
 Post section). It is empty if not flagged, *or* if flagged (by automoderation alone, or by the modal without a specific
@@ -861,7 +867,7 @@ Posts of every other blog keep `/<blog-slug>/<post-slug>`. The `permalink` field
 | `/<primary-slug>/<post-slug>` | `308` to `/post/<post-slug>` |
 | `/<primary-slug>/<sub-page>` and `/<primary-slug>/feed.xml`, `/<primary-slug>/atom.xml` | `308` to the same path without `/<primary-slug>` (for example `/<primary-slug>/pagina/x` to `/pagina/x`). The query string is kept. |
 | `/pagina/<slug>`, `/pub/<name>` | Primary blog page or publication, served at the root (the URL does not change) |
-| `/bibliografia`, `/media`, `/link`, `/search` | Primary blog page, served at the root (the URL does not change) |
+| `/bibliografia`, `/media`, `/link`, `/search`, `/mappa` | Primary blog page, served at the root (the URL does not change). `/mappa` answers `404` while `public_map_enabled` is off |
 | `/feed.xml`, `/atom.xml` | Feed of the primary blog |
 
 The sub-pages listed in the last two rows are root paths. `proxy.ts` rewrites them to the
@@ -887,7 +893,7 @@ subdomain addresses are off (`NOCT_SUBDOMAINS_ENABLED=false`).
 **Robots and sitemaps.** When the primary blog opts out of search or AI crawling, its
 `Disallow` lines list its root routes one by one: the home (`/$`, `/?`), `/post/`, `/pagina/`,
 `/pub/`, and the exact pages `/pub`, `/bibliografia`, `/link`, `/media`, `/search`, `/feed.xml`,
-`/atom.xml`. The `$` and `?` suffixes keep other Spaces with a similar slug, such as `/media-lab`,
+`/atom.xml`, and `/mappa` (when the primary blog opts out). The `$` and `?` suffixes keep other Spaces with a similar slug, such as `/media-lab`,
 unblocked. It never emits `Disallow: /`, which would close the whole site. Sitemaps (global and per-Space) list the primary blog's
 `/pagina/...` and `/pub/...` entries at their root paths, for example `/pagina/<slug>`.
 Known limits: the global sitemap still lists `/` when the primary blog disallows search, and
@@ -896,6 +902,8 @@ the `Disallow` rules of other Spaces and of single posts are plain prefixes.
 **Known limit.** Other modules (notes, fragments, publications, comments, newsletter, pages,
 `noct-media`) still build `/{blog}/{post}` links by hand. Those links reach the post only
 through the `308` redirect. See the postponed requests in [ROADMAP.md](../ROADMAP.md#8-postponed-requests).
+
+**Features off in `solo`.** Fragments are unavailable: every fragment route (`POST /posts/{id}/fragments`, `GET /posts/{id}/fragments`, `GET /users/me/fragments`, `PATCH` and `DELETE /fragments/{id}`) answers `404` ("Frammenti non disponibili in modalità solo."). Saved fragments are not deleted: the GDPR export (`/users/me/export-data`) and account erasure still include them. The report buttons are hidden in the UI for logged-in users; the report API (`POST /blogs/{slug}/report`, `POST /posts/{post_id}/report`) is unchanged. The link map (`/graph`, `/blogs/{slug}/graph`) and the public map are available in `solo`.
 
 **Slug rules for `POST /api/v1/blogs` in `solo`.** The slug must match the usual format
 (lowercase letters, digits and hyphens, at most 63 characters) and must not equal a
@@ -1478,8 +1486,8 @@ has excluded from search engines (blog or post).
   site pages, Spaces, posts). And **`GET /api/v1/blogs/{slug}/sitemap`** → `{slug,
   entries[]}`.
 - In `solo`, both sitemaps (global and per-Space) use the primary-blog addresses: the
-  primary blog is listed as `/` and its posts as `/post/<slug>`. Other Spaces and their
-  posts keep `/<slug>` and `/<slug>/<post>`. The redirect URLs are not listed. See
+  primary blog is listed as `/` and its posts as `/post/<slug>`; `/mappa` is listed when its
+  public map is enabled. Other Spaces and their posts keep `/<slug>` and `/<slug>/<post>`. The redirect URLs are not listed. See
   [Solo mode](#solo-mode-primary-blog-and-personal-site-routes).
 
 ## Privacy policy and cookie policy (`legal` module)
@@ -1680,11 +1688,19 @@ meant as a legal safety barrier. It is only an automatic aid for the author.
 `media_files` and also returns `media_id`.
 
 **`GET /api/v1/blogs/{slug}/media`**: owner and collaborators (`403` otherwise).
-Returns `{items: [{id, url, content_type, size_bytes, alt_text, caption,
-categories, is_sensitive, uploader_username, created_at, used_in: [{post_id,
-post_slug, post_title, permalink}], used_as_blog_cover}], total_bytes}`, newest
-first. `used_in` covers both images cited in the content (`post_media`) and images
-used as a post cover (`Post.cover_image_url`). Earlier versions tracked only the
+Returns `{items: [{id, url, title, alt_text, caption, content_type, size_bytes,
+categories, is_sensitive, uploader_username, created_at, used_in: [{kind, title,
+link, post_id, post_slug, post_title, permalink}], used_as_blog_cover}],
+total_bytes}`, newest first. `title` is the library title (max 200 characters, may be
+empty); the UI shows it, with the alt text as fallback.
+
+`used_in` lists every reference to the image, in any Space, with its `kind` (`post`,
+`post_cover`, `revision`, `blog_cover`, `blog`, `blog_config`, `page`, `publication`,
+`note`, `comment`, `sandbox`, `newsletter`, `branding`, `legal`, `site_text`, `avatar`,
+`profile`). `link` is the address of the referencing item. Every field except `kind`
+can be `null` (non-post kinds have `null` `post_*`; references in Spaces the viewer
+does not belong to have only `kind`). The UI must handle `null`. Covers and content
+images are both covered (`post_media` and `Post.cover_image_url`). Earlier versions tracked only the
 first kind. As a result, an image used only as a cover was reported as "used by
 nobody" and could be deleted while it was still the live cover of the post. This is
 fixed. `used_as_blog_cover` is `true` if the image is the current blog cover
@@ -1696,14 +1712,28 @@ library the images cited in posts that do not have a row yet (blogs created befo
 the library existed): `size_bytes=0`, no uploader. Idempotent. Returns the same as
 `GET`.
 
-**`PATCH /api/v1/blogs/{slug}/media/{media_id}`**: `{alt_text?, caption?,
-categories?}`. Categories must be among `SENSITIVITY_CATEGORIES`. Otherwise
+**`PATCH /api/v1/blogs/{slug}/media/{media_id}`**: `{title?, alt_text?, caption?,
+categories?}`. `title` is trimmed and at most 200 characters (longer is `400`). Categories must be among `SENSITIVITY_CATEGORIES`. Otherwise
 `400`. Posts already written keep their alt text and warning in their own Markdown.
 They are not rewritten. The library values are the default for future uses.
 
-**`DELETE /api/v1/blogs/{slug}/media/{media_id}`**: `204`. Returns `409` if the image
-is still cited in a post (content or cover), or if it is the current blog cover. It
-removes the row and, if it was uploaded through the library, the object in storage.
+**`DELETE /api/v1/blogs/{slug}/media/{media_id}`**: `204`. Returns `409` if any
+reference exists (see `used_in` above): a post, page or revision, a comment, a
+newsletter campaign, a legal or branding text, a profile, or the current blog cover.
+A reference in any Space blocks deletion. `404` if the image does not exist in this
+Space. Requires write access. It removes the row and, if it was uploaded through the
+library, the object in storage. Audit event `media.deleted`.
+
+**`POST /api/v1/blogs/{slug}/media/delete`**: write access. Body `{ids}` (1 to 100 ids).
+Deletes the unused images and reports the others, without failing the whole request:
+`200` with `{deleted: [id], blocked: [{id, reason, used_in}]}`, where `reason` is
+`in_use` (`used_in` lists the references) or `not_found`. Uses the same rules as the
+single delete. Audit event `media.deleted` for the images removed.
+
+**Locking.** The delete takes share locks on every searched table, with a 5 second
+`lock_timeout`. Writes to those tables wait for it. A timeout returns a server error
+(not `409`). The reference check reads URLs as substrings, so an external URL that
+contains an image URL blocks its deletion, and percent-encoded URLs are not found.
 
 ## Link preview
 
@@ -1768,6 +1798,8 @@ Who can comment is governed by `comments_mode` (`everyone` | `members` | `closed
 **`POST /api/v1/blogs/{slug}/report`** / **`POST /api/v1/posts/{post_id}/report`** — requires a session. `{reason: spam | abuse | illegal | other, note?}` (note max 500 characters). Reports a publicly visible blog or post to the platform moderators: `201` with `{id, target_type, target_id, reason, note, status, created_at}`. One report per reader and target (a second request returns the first one, `201`); `400` if the user reports their own content; `404` for non-public content; `429` above 10 reports per hour per user. Open reports appear in the admin panel (`GET /api/v1/admin/blogs/{id}/reports`) and are closed by admin actions.
 
 ## Fragments
+
+Not available in `solo`: all fragment routes answer `404` (see "Features off in `solo`" above).
 
 A portion of text that a reader highlights (with the mouse) on a published post is saved in a unified personal collection. It is not tied to the post author, who does not need to do anything to enable it. It always requires a session: a fragment belongs to the user who saved it. Visibility is set at **user** level (`is_public`, chosen when saving and editable later), not at blog level: public = visible to other registered users of the platform, never to anonymous visitors; private (default) = visible only to the user who saved it. The text is saved as it is (not an offset in the post). The frontend searches for it again in the rendered text at each read to highlight it again (`lib/highlight-fragments.ts`), tolerating small whitespace differences but not a post that was rewritten in the meantime. In that case the fragment stays saved but is no longer highlighted on the page. Selecting again (even partly) a fragment that is already highlighted offers to remove it (`DELETE`) instead of saving a new one. This is handled entirely in the frontend (`Range.intersectsNode` on the existing `<mark>` elements), with no dedicated endpoint beyond the `DELETE`/`PATCH` described below.
 
@@ -2080,6 +2112,16 @@ stay in the frontend translation files; only the overrides are stored here.
   - Texts with placeholders (`{count}`) cannot be rewritten from the interface.
 
 ## Map of links (`graph` module)
+
+**`GET /api/v1/blogs/{slug}/graph`** (public, no login, rate limit 120 per minute per IP)
+→ `GraphOut` with `scope = "space"`. It shows one Space only. It returns `404` when
+`public_map_enabled` is off, when the module is off, or when the reader cannot view the
+Space. A `members` Space needs a login, and a private or paused Space is readable only
+by those who can view it. Only published, visible posts are included. Drafts, hidden and
+scheduled posts are never included, not even for the owner. Links to other Spaces, also
+public ones, are dropped. Optional `limit` (1 to 800, default 300). It sends no HTTP cache
+headers, and disabling the setting takes effect at once. The page `/{blog}/mappa` (solo
+primary: `/mappa`) renders this response. It has no search and no list view.
 
 **`GET /api/v1/graph`** (user) → `{scope, nodes, edges, truncated}`. The graph is computed by Postgres at request time (no own
 table, no graph database: see ROADMAP).

@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { FieldGroup, Input, Label } from "@/components/ui/Field";
+import { FieldHelp, FieldGroup, Input, Label } from "@/components/ui/Field";
 import { RichTextEditor } from "@/components/editor/RichTextEditorLazy";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -115,7 +115,7 @@ export function NewsletterCampaignModal({
         </FieldGroup>
 
         <FieldGroup className="mb-0">
-          <Label hint={t("bodyHint")}>{t("body")}</Label>
+          <Label>{t("body")}</Label>
           <RichTextEditor
             value={bodyMarkdown}
             onChange={setBodyMarkdown}
@@ -124,18 +124,19 @@ export function NewsletterCampaignModal({
             placeholder={t("bodyPlaceholder")}
             stickyToolbar={false}
           />
+          <FieldHelp id="newsletter-body-help">{t("bodyHint")}</FieldHelp>
         </FieldGroup>
 
         <FieldGroup className="mb-0">
-          <Label htmlFor="campaign-scheduled-at" hint={t("scheduledAtHint")}>
-            {t("scheduledAt")}
-          </Label>
+          <Label htmlFor="campaign-scheduled-at">{t("scheduledAt")}</Label>
           <Input
             id="campaign-scheduled-at"
             type="datetime-local"
             value={scheduledAt}
             onChange={(e) => setScheduledAt(e.target.value)}
+            aria-describedby="campaign-scheduled-at-help"
           />
+          <FieldHelp id="campaign-scheduled-at-help">{t("scheduledAtHint")}</FieldHelp>
         </FieldGroup>
 
         {error && <Alert kind="error">{error}</Alert>}

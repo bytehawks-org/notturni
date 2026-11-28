@@ -76,6 +76,8 @@ search_indexing_enabled = { type = "bool", nullable = true }
 ai_crawling_enabled = { type = "bool", nullable = true }
 effective_search_indexing_enabled = "bool"
 effective_ai_crawling_enabled = "bool"
+# single post only: {url: {title, caption, alt_text}} for the library images shown by the post
+image_metadata = { type = "json", optional = true }
 
 [type.TranslationSummary]
 id = "uuid"
@@ -85,7 +87,10 @@ status = "enum:post_status"
 
 [type.MediaBibliographyEntry]
 url = "string"
+# alt written in the content, otherwise the library value
 alt_text = "string"
+title = "string"
+caption = { type = "string", nullable = true }
 categories = "string[]"
 is_sensitive = "bool"
 # [{post_title, post_slug, permalink, locale, used_at}]

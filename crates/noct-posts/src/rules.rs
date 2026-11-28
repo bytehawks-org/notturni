@@ -97,7 +97,7 @@ pub fn effective_tags(manual: &[String], content: &str) -> Vec<String> {
 /// Segmenti statici già usati dal frontend sotto `/{blog_slug}/...`: uno slug uguale a uno di
 /// questi resterebbe irraggiungibile (il segmento statico vince sempre su quello dinamico).
 pub const RESERVED_POST_SLUGS: &[&str] =
-    &["bibliografia", "link", "media", "pagina", "pub", "search", "feed.xml", "atom.xml"];
+    &["bibliografia", "link", "mappa", "media", "pagina", "pub", "search", "feed.xml", "atom.xml"];
 
 static SLUG_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._~-]{0,254}$").expect("regex statica"));
@@ -108,7 +108,7 @@ pub fn validate_post_slug(slug: &str) -> Result<(), String> {
     }
     if RESERVED_POST_SLUGS.contains(&slug) {
         return Err(format!(
-            "'{slug}' è riservato dal frontend (bibliografia/media/link/pagina) e non può essere usato come slug di un post."
+            "'{slug}' è riservato dal frontend (bibliografia/mappa/media/link/pagina) e non può essere usato come slug di un post."
         ));
     }
     Ok(())

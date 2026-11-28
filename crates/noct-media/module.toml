@@ -2,5 +2,5 @@
 name = "media"
 version = "0.2.1"
 kind = "core"
-requires = ["users", "blogs", "posts", "platform"]
+requires = ["users", "blogs", "posts", "platform", "audit"]
 description = "Immagini dei blog: upload per l'editor con libreria media, copertina e favicon del blog, limite di spazio per blog, moderazione automatica (fail open)"

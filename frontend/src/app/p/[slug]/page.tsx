@@ -3,6 +3,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 
 import { SiteHeader } from "@/components/SiteHeader";
+import { LightboxMetadata } from "@/components/Lightbox";
 import { SiteFooter } from "@/components/shell/SiteFooter";
 import { excerpt, renderMarkdown } from "@/lib/markdown";
 import Link from "next/link";
@@ -69,6 +70,7 @@ export default async function PublicPlatformPagePage({
   return (
     <div className="flex flex-1 flex-col">
       <SiteHeader />
+      <LightboxMetadata items={page.image_metadata} />
       <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-12">
         {locales.length > 1 && (
           <nav aria-label={tPage("languages")} className="flex flex-wrap gap-2 text-[13px]">
