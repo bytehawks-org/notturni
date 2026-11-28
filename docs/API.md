@@ -107,6 +107,8 @@ check is applied by the "forgotten password" flow below.
 If `NOCT_DEPLOYMENT_MODE=solo` (single-owner installation, e.g. a personal blog;
 see `.env.example`), the **first** registered user automatically becomes
 `super_admin` (no manual intervention on the DB). Every later registration returns `409`.
+If the `NOCT_SUPER_ADMIN_*` variables are set, the backend creates that account at first
+startup, so registration is closed from the start.
 With `NOCT_DEPLOYMENT_MODE=platform` (default), the behavior is the multi-user one
 described above, with no limits.
 
