@@ -16,10 +16,10 @@ use sqlx::FromRow;
 use std::{net::SocketAddr, path::Path};
 use uuid::Uuid;
 
-/// Chiave dei segreti a riposo: la stessa degli altri (`NOCT_SECRETS_KEY`, dichiarata da `auth_mfa`),
-/// altrimenti derivata dal segreto JWT.
-pub fn secrets_key(st: &AppState) -> [u8; 32] {
-    secrets::derive_key(st.module_config_str("auth_mfa", "secrets_key"), &st.config.jwt_secret)
+/// Chiavi dei segreti a riposo, le stesse degli altri (`NOCT_SECRETS_KEY`, dichiarata da `auth_mfa`, vedi
+/// [`noct_core::Config::at_rest_keys`]): la prima cifra.
+pub fn secrets_keys(st: &AppState) -> Vec<[u8; 32]> {
+    st.config.at_rest_keys(st.module_config_str("auth_mfa", "secrets_key"))
 }
 
 pub fn allow_private(st: &AppState) -> bool {
@@ -154,8 +154,8 @@ async fn publish(st: &AppState, cfg: &Cfg, files: &[(String, String)]) -> Result
         _ => rules::validate_remote(&cfg.remote_url, allow_private(st))?,
     };
     check_host(&url, allow_private(st)).await?;
-    let secret =
-        secrets::open(&secrets_key(st), &cfg.secret).map_err(|_| "credenziale illeggibile: reimpostala".to_string())?;
+    let secret = secrets::open_any(&secrets_keys(st), &cfg.secret)
+        .map_err(|_| "credenziale illeggibile: reimpostala".to_string())?;
     let branch = cfg.branch.as_str();
     rules::validate_branch(branch)?;
 

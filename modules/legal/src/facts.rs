@@ -72,8 +72,38 @@ fn int(st: &AppState, module: &str, key: &str) -> Option<i64> {
     }
 }
 
+/// Vero se gli indirizzi della newsletter possono passare per un SMTP scelto da un blog o da un utente.
+/// Richiede il modulo `newsletter` attivo, le sue tabelle (assenti se il modulo non è mai stato attivato,
+/// quindi controllate con `to_regclass`) e almeno una di queste condizioni: una riga SMTP di blog o utente
+/// salvata oppure, solo in modalità `platform`, l'interruttore di piattaforma acceso. In `solo` l'SMTP
+/// proprio è sempre permesso: conta soltanto una configurazione salvata.
+async fn tenant_smtp(st: &AppState, newsletter_on: bool) -> Result<bool, sqlx::Error> {
+    if !newsletter_on {
+        return Ok(false);
+    }
+    let tables: bool = sqlx::query_scalar(
+        "SELECT to_regclass('newsletter_platform_settings') IS NOT NULL
+            AND to_regclass('newsletter_smtp_blog') IS NOT NULL
+            AND to_regclass('newsletter_smtp_user') IS NOT NULL",
+    )
+    .fetch_one(&st.db)
+    .await?;
+    if !tables {
+        return Ok(false);
+    }
+    sqlx::query_scalar(
+        "SELECT (NOT $1 AND EXISTS (SELECT 1 FROM newsletter_platform_settings WHERE id = 1 AND custom_smtp_allowed))
+            OR EXISTS (SELECT 1 FROM newsletter_smtp_blog)
+            OR EXISTS (SELECT 1 FROM newsletter_smtp_user)",
+    )
+    .bind(st.is_solo())
+    .fetch_one(&st.db)
+    .await
+}
+
 pub async fn compute(st: &AppState, settings: &Settings) -> Result<Facts, ApiError> {
     let on = |m: &str| st.module_enabled(m);
+    let tenant_smtp = tenant_smtp(st, on("newsletter")).await?;
     let configured = |module: &str, key: &str| on(module) && st.module_config_str(module, key).is_some();
     let provider = |name: &str| {
         configured("auth_sso", &format!("{name}_client_id")) && configured("auth_sso", &format!("{name}_client_secret"))
@@ -107,6 +137,8 @@ pub async fn compute(st: &AppState, settings: &Settings) -> Result<Facts, ApiErr
         ("solo", st.module_config_str("auth", "deployment_mode") == Some("solo")),
         // soggetti che possono trattare dati fuori dallo SEE per le funzioni attive
         ("transfers", sso || turnstile),
+        // SMTP proprio di blog o utente: gli indirizzi della newsletter passano per il fornitore scelto
+        ("tenant_smtp", tenant_smtp),
     ]
     .into_iter()
     .map(|(k, v)| (k.to_string(), v))

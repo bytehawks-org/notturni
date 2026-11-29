@@ -1,6 +1,9 @@
 import "server-only";
 
+import { headers } from "next/headers";
+
 import { REVALIDATE_SECONDS, revalidateTags } from "./revalidate";
+import { isSolo } from "./site";
 import type {
   Backlink,
   BibliographyEntry,
@@ -8,6 +11,8 @@ import type {
   BlogConfig,
   Category,
   Interest,
+  GraphData,
+  InstanceConfig,
   LegalLink,
   LinkBibliographyEntry,
   MediaBibliographyEntry,
@@ -106,6 +111,26 @@ export async function getPublicPlatformPages(): Promise<Page[]> {
   });
   if (!res.ok) throw new Error(`Errore ${res.status} nel recupero delle pagine di piattaforma.`);
   return (await res.json()) as Page[];
+}
+
+const PRIMARY_SLUG_REVALIDATE_SECONDS = 5;
+
+/** Slug del blog primario dell'istanza solo (`primary_blog_slug` di `GET /api/v1/config`). `null` in platform,
+ * se non impostato, o se la richiesta fallisce (il sito resta utilizzabile senza). */
+export async function getPrimaryBlogSlug(): Promise<string | null> {
+  if (!isSolo()) return null;
+  try {
+    // Short window: before the first registration the slug is null, and a long cache would keep the
+    // platform-style home for minutes after the owner registers.
+    const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/config`, {
+      next: { revalidate: PRIMARY_SLUG_REVALIDATE_SECONDS },
+    });
+    if (!res.ok) return null;
+    const config = (await res.json()) as Partial<InstanceConfig>;
+    return config.primary_blog_slug ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Dettaglio pubblico di un blog. `null` se non trovato o non visibile (404). */
@@ -213,6 +238,28 @@ export async function getPublicInterests(): Promise<Interest[]> {
   return (await res.json()) as Interest[];
 }
 
+/** La API ha risposto 429 a una ricerca: le pagine lo distinguono dagli altri errori. */
+export class SearchRateLimitedError extends Error {
+  constructor() {
+    super("Errore 429 nella ricerca.");
+    this.name = "SearchRateLimitedError";
+  }
+}
+
+/** Fetch di ricerca: inoltra `x-forwarded-for` così com'è, senza aggiungere valori, perché la API
+ * limiti le richieste per visitatore e non per processo del frontend (vedi NOCT_TRUSTED_PROXIES).
+ * L'header è affidabile solo se il reverse proxy davanti al frontend lo riscrive. Contiene un IP
+ * (dato personale): non va loggato. */
+async function fetchSearch(url: string): Promise<Response> {
+  const forwardedFor = (await headers()).get("x-forwarded-for");
+  const res = await fetch(url, {
+    cache: "no-store",
+    headers: forwardedFor ? { "x-forwarded-for": forwardedFor } : {},
+  });
+  if (res.status === 429) throw new SearchRateLimitedError();
+  return res;
+}
+
 /** Ricerca globale (`GET /api/v1/search/posts`): titolo/contenuto tra i post
  * pubblicati di ogni blog pubblico. Nessuna cache: `q` varia ad ogni
  * richiesta, cacheare per query non avrebbe beneficio (`cache: "no-store"`,
@@ -224,9 +271,7 @@ export async function searchPosts(
   const params = new URLSearchParams({ q });
   if (options.limit) params.set("limit", String(options.limit));
   if (options.offset) params.set("offset", String(options.offset));
-  const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/search/posts?${params.toString()}`, {
-    cache: "no-store",
-  });
+  const res = await fetchSearch(`${BACKEND_INTERNAL_URL}/api/v1/search/posts?${params.toString()}`);
   if (!res.ok) throw new Error(`Errore ${res.status} nella ricerca.`);
   return (await res.json()) as Post[];
 }
@@ -241,9 +286,7 @@ export async function searchBlogPosts(
   const params = new URLSearchParams({ q });
   if (options.limit) params.set("limit", String(options.limit));
   if (options.offset) params.set("offset", String(options.offset));
-  const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/blogs/${slug}/search?${params.toString()}`, {
-    cache: "no-store",
-  });
+  const res = await fetchSearch(`${BACKEND_INTERNAL_URL}/api/v1/blogs/${slug}/search?${params.toString()}`);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Errore ${res.status} nella ricerca.`);
   return (await res.json()) as Post[];
@@ -345,6 +388,16 @@ export async function getPublicBlogConfig(slug: string): Promise<BlogConfig | nu
   });
   if (!res.ok) return null;
   return (await res.json()) as BlogConfig;
+}
+
+/** Mappa dei collegamenti pubblica di un blog (`GET /blogs/{slug}/graph`). `null` se il proprietario non l'ha
+ * abilitata o il blog non è visibile (il backend risponde 404): la pagina `/{slug}/mappa` non esiste in quel caso. */
+export async function getPublicBlogGraph(slug: string): Promise<GraphData | null> {
+  const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/blogs/${encodeURIComponent(slug)}/graph?limit=800`, {
+    next: { revalidate: REVALIDATE_SECONDS, tags: [revalidateTags.blog(slug)] },
+  });
+  if (!res.ok) return null;
+  return (await res.json()) as GraphData;
 }
 
 /** Directory pubblica degli utenti (`GET /api/v1/users`): ricerca `q`
@@ -511,11 +564,12 @@ export async function getSitemapPage(offset: number, limit: number): Promise<Sit
   }
 }
 
-/** Sitemap di uno Spazio; `null` se non esiste o non è indicizzabile. */
+/** Sitemap di uno Spazio; `null` se non esiste o non è indicizzabile. Senza cache: con una cache a tempo Next
+ * continua a servire l'ultimo 200 quando il backend passa a 404 (Spazio non più indicizzabile). */
 export async function getSpaceSitemap(slug: string): Promise<SpaceSitemap | null> {
   try {
     const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/blogs/${encodeURIComponent(slug)}/sitemap`, {
-      next: { revalidate: REVALIDATE_SECONDS, tags: [revalidateTags.blog(slug), revalidateTags.feed()] },
+      cache: "no-store",
     });
     return res.ok ? ((await res.json()) as SpaceSitemap) : null;
   } catch {

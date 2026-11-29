@@ -14,6 +14,8 @@ use sqlx::{PgConnection, Postgres, QueryBuilder};
 use std::collections::HashMap;
 use uuid::Uuid;
 
+/// Lunghezza massima di `q` nella ricerca, in caratteri Unicode (non in byte).
+const MAX_SEARCH_QUERY_CHARS: usize = 200;
 const MSG_WRITE: &str = "Serve essere proprietario del blog o avere ruolo autore/co-autore.";
 const MSG_SLUG_TAKEN: &str = "Slug già in uso su questo blog per questa lingua.";
 const SLUG_CONFLICT: [(&str, u16, &str); 1] = [("uq_post_blog_slug_locale", 409, MSG_SLUG_TAKEN)];
@@ -54,8 +56,15 @@ async fn blog_of(st: &AppState, row: &PostRow) -> Result<BlogRef, ApiError> {
     load_blog(st, &row.blog_slug).await?.ok_or_else(|| ApiError::not_found("Blog non trovato."))
 }
 
+/// Single post, with the library metadata of the images it shows. The caller has already checked
+/// that the reader can see the post. Lists do not carry the metadata.
 async fn render_one(st: &AppState, row: PostRow) -> Result<Value, ApiError> {
-    render(st, vec![row]).await?.pop().ok_or_else(not_found)
+    let images =
+        noct_core::media_meta::for_content(&st.db, Some(row.blog_id), &row.content, row.cover_image_url.as_deref())
+            .await?;
+    let mut post = render(st, vec![row]).await?.pop().ok_or_else(not_found)?;
+    post["image_metadata"] = json!(images);
+    Ok(post)
 }
 
 fn revalidate_post(st: &AppState, row: &PostRow) {
@@ -247,6 +256,7 @@ pub async fn create_post(ctx: RouteCtx, body: PostCreate) -> Result<Value, ApiEr
     let locale = body.locale.clone().unwrap_or(default_locale);
     noct_blogs::rules::validate_locale(&locale).map_err(ApiError::bad_request)?;
     rules::validate_post_slug(&body.slug).map_err(ApiError::bad_request)?;
+    rules::validate_galleries(&body.content).map_err(ApiError::bad_request)?;
     let (manual_tags, effective_tags) =
         rules::resolve_tags(body.tags.as_deref().unwrap_or_default(), &body.content).map_err(ApiError::bad_request)?;
     let cover_categories = rules::validate_categories(body.cover_image_categories.as_deref().unwrap_or_default())
@@ -301,6 +311,7 @@ pub async fn add_translation(ctx: RouteCtx, body: PostTranslation) -> Result<Val
     }
     noct_blogs::rules::validate_locale(&body.locale).map_err(ApiError::bad_request)?;
     rules::validate_post_slug(&body.slug).map_err(ApiError::bad_request)?;
+    rules::validate_galleries(&body.content).map_err(ApiError::bad_request)?;
     let (manual_tags, effective_tags) =
         rules::resolve_tags(body.tags.as_deref().unwrap_or_default(), &body.content).map_err(ApiError::bad_request)?;
     let cover_categories = rules::validate_categories(body.cover_image_categories.as_deref().unwrap_or_default())
@@ -405,6 +416,9 @@ pub async fn search_posts(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     if q.is_empty() {
         return Ok(Vec::new());
     }
+    if q.chars().count() > MAX_SEARCH_QUERY_CHARS {
+        return Err(ApiError::unprocessable("Il parametro `q` supera i 200 caratteri."));
+    }
     let (limit, offset) = limit_offset(&ctx)?;
     // `%`, `_` e `\` nel testo cercato sono letterali
     let needle = format!("%{}%", q.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
@@ -493,6 +507,9 @@ pub async fn update_post(ctx: RouteCtx, body: PostUpdate) -> Result<Value, ApiEr
     let mut tx = st.db.begin().await?;
     let row = fetch_row(&mut tx, found.id, true).await?.ok_or_else(not_found)?;
     let content = body.content.clone().unwrap_or_else(|| row.content.clone());
+    if body.content.is_some() {
+        rules::validate_galleries(&content).map_err(ApiError::bad_request)?;
+    }
     let mut qb = QueryBuilder::<Postgres>::new("UPDATE posts SET updated_at = now()");
     if let Some(t) = &body.title {
         qb.push(", title = ").push_bind(t);
@@ -737,16 +754,22 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
     .bind(blog.id)
     .fetch_all(&ctx.state.db)
     .await?;
+    let links = crate::permalink::Permalinks::load(&ctx.state).await?;
+    let urls: Vec<String> = rows.iter().map(|r| r.url.clone()).collect();
+    let library = noct_core::media_meta::for_urls(&ctx.state.db, Some(blog.id), &urls).await?;
     let mut order: Vec<String> = Vec::new();
     let mut entries: HashMap<String, MediaBibliographyEntry> = HashMap::new();
     for r in rows {
         let cite = json!({
-            "post_title": r.title, "post_slug": r.slug, "permalink": rules::permalink(&blog.slug, &r.slug),
+            "post_title": r.title, "post_slug": r.slug, "permalink": links.of(&blog.slug, &r.slug),
             "locale": r.locale, "used_at": r.published_at,
         });
         let entry = entries.entry(r.url.clone()).or_insert_with(|| {
             order.push(r.url.clone());
+            let meta = library.get(&r.url);
             MediaBibliographyEntry {
+                title: meta.map(|m| m.title.clone()).unwrap_or_default(),
+                caption: meta.and_then(|m| m.caption.clone()),
                 url: r.url.clone(),
                 alt_text: r.alt_text.clone(),
                 categories: r.categories.clone(),
@@ -758,6 +781,12 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
         entry.is_sensitive |= r.is_sensitive;
         if let Some(list) = entry.citations.as_array_mut() {
             list.push(cite);
+        }
+    }
+    // the alt written in the content wins; the library value is only a fallback
+    for (url, entry) in &mut entries {
+        if let (true, Some(meta)) = (entry.alt_text.is_empty(), library.get(url)) {
+            entry.alt_text.clone_from(&meta.alt_text);
         }
     }
     Ok(order.into_iter().filter_map(|u| entries.remove(&u)).collect())
@@ -783,11 +812,12 @@ pub async fn links_bibliography(ctx: RouteCtx) -> Result<Vec<LinkBibliographyEnt
     .bind(blog.id)
     .fetch_all(&ctx.state.db)
     .await?;
+    let links = crate::permalink::Permalinks::load(&ctx.state).await?;
     let mut order: Vec<String> = Vec::new();
     let mut entries: HashMap<String, LinkBibliographyEntry> = HashMap::new();
     for r in rows {
         let cite = json!({
-            "post_title": r.title, "post_slug": r.slug, "permalink": rules::permalink(&blog.slug, &r.slug),
+            "post_title": r.title, "post_slug": r.slug, "permalink": links.of(&blog.slug, &r.slug),
             "locale": r.locale, "used_at": r.published_at,
         });
         let entry = entries.entry(r.url.clone()).or_insert_with(|| {
@@ -838,11 +868,12 @@ pub async fn my_links(ctx: RouteCtx) -> Result<Vec<MyLinkEntry>, ApiError> {
     .bind(user)
     .fetch_all(&ctx.state.db)
     .await?;
+    let links = crate::permalink::Permalinks::load(&ctx.state).await?;
     let mut order: Vec<String> = Vec::new();
     let mut entries: HashMap<String, MyLinkEntry> = HashMap::new();
     for r in rows {
         let cite = json!({
-            "post_title": r.title, "post_slug": r.slug, "permalink": rules::permalink(&r.blog_slug, &r.slug),
+            "post_title": r.title, "post_slug": r.slug, "permalink": links.of(&r.blog_slug, &r.slug),
             "locale": r.locale, "used_at": r.published_at, "blog_slug": r.blog_slug, "blog_title": r.blog_title,
         });
         let entry = entries.entry(r.url.clone()).or_insert_with(|| {

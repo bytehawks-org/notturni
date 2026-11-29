@@ -35,9 +35,9 @@ checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
 
 [[package]]
 name = "ammonia"
-version = "4.2.4"
+version = "4.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1f45dfa685e1ec33b1bf1a3b93b8047cbdbef41b6040deebbe6bea7720a45574"
+checksum = "b34ca49e407c06daac53f0c4debe8ff5df9cc2a4e9369d164a5d86ef8c219319"
 dependencies = [
  "cssparser",
  "html5ever",
@@ -1275,9 +1275,9 @@ dependencies = [
 
 [[package]]
 name = "email-encoding"
-version = "0.4.2"
+version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "420b9da095f052ea597503e39073b5b3c522f7db933fbac202d91d24492693fd"
+checksum = "9f690ae2169f2ceb3f45b28b6fcd8fa16839f2f5c8818546774b9425f5f71004"
 dependencies = [
  "base64 0.23.1",
  "memchr",
@@ -1419,9 +1419,9 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "form_urlencoded"
-version = "1.2.2"
+version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf"
+checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
 ]
@@ -2174,9 +2174,9 @@ dependencies = [
 
 [[package]]
 name = "lettre"
-version = "0.11.23"
+version = "0.11.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2c646bd5cc763b1087b15493e29a64be6147ba8f19342004fa52048ee596eae"
+checksum = "f294f3d7cdb313e578acef7d7727d4e8d897e0fcd0d6d58c19959cec95073f19"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -2475,7 +2475,7 @@ dependencies = [
 
 [[package]]
 name = "noct-admin"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -2487,16 +2487,18 @@ dependencies = [
  "noct-core",
  "noct-platform",
  "regex",
+ "reqwest",
  "serde",
  "serde_json",
  "sqlx",
+ "tokio",
  "tracing",
  "uuid",
 ]
 
 [[package]]
 name = "noct-api"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "axum",
@@ -2517,6 +2519,7 @@ dependencies = [
  "noct-legal",
  "noct-manifest",
  "noct-newsletter",
+ "noct-platform",
  "noct-security",
  "noct-storage",
  "regex",
@@ -2534,7 +2537,7 @@ dependencies = [
 
 [[package]]
 name = "noct-audit"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -2557,12 +2560,13 @@ dependencies = [
 
 [[package]]
 name = "noct-auth"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
  "chrono",
  "noct-audit",
+ "noct-blogs",
  "noct-codegen",
  "noct-core",
  "noct-manifest",
@@ -2578,7 +2582,7 @@ dependencies = [
 
 [[package]]
 name = "noct-auth-mfa"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -2603,7 +2607,7 @@ dependencies = [
 
 [[package]]
 name = "noct-auth-sso"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -2625,7 +2629,7 @@ dependencies = [
 
 [[package]]
 name = "noct-backup"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -2647,7 +2651,7 @@ dependencies = [
 
 [[package]]
 name = "noct-blogs"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -2668,7 +2672,7 @@ dependencies = [
 
 [[package]]
 name = "noct-branding"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "axum",
  "bytes",
@@ -2690,7 +2694,7 @@ dependencies = [
 
 [[package]]
 name = "noct-bundle"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "noct-admin",
  "noct-audit",
@@ -2730,7 +2734,7 @@ dependencies = [
 
 [[package]]
 name = "noct-bus"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-nats",
  "async-trait",
@@ -2745,7 +2749,7 @@ dependencies = [
 
 [[package]]
 name = "noct-cache"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "redis",
@@ -2756,7 +2760,7 @@ dependencies = [
 
 [[package]]
 name = "noct-codegen"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "noct-manifest",
  "noct-migrate",
@@ -2764,7 +2768,7 @@ dependencies = [
 
 [[package]]
 name = "noct-comments"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -2787,7 +2791,7 @@ dependencies = [
 
 [[package]]
 name = "noct-core"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -2815,7 +2819,7 @@ dependencies = [
 
 [[package]]
 name = "noct-ctl"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2826,6 +2830,7 @@ dependencies = [
  "noct-core",
  "noct-manifest",
  "noct-migrate",
+ "noct-platform",
  "reqwest",
  "serde_json",
  "sqlx",
@@ -2835,7 +2840,7 @@ dependencies = [
 
 [[package]]
 name = "noct-custom-domains"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -2856,7 +2861,7 @@ dependencies = [
 
 [[package]]
 name = "noct-discovery"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -2875,7 +2880,7 @@ dependencies = [
 
 [[package]]
 name = "noct-events"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "axum",
  "chrono",
@@ -2890,7 +2895,7 @@ dependencies = [
 
 [[package]]
 name = "noct-fragments"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -2909,7 +2914,7 @@ dependencies = [
 
 [[package]]
 name = "noct-gdpr"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "axum",
  "chrono",
@@ -2926,7 +2931,7 @@ dependencies = [
 
 [[package]]
 name = "noct-git-sync"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -2950,7 +2955,7 @@ dependencies = [
 
 [[package]]
 name = "noct-graph"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "axum",
  "chrono",
@@ -2967,7 +2972,7 @@ dependencies = [
 
 [[package]]
 name = "noct-http"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "bytes",
  "reqwest",
@@ -2979,7 +2984,7 @@ dependencies = [
 
 [[package]]
 name = "noct-image-moderation"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "axum",
  "chrono",
@@ -2994,7 +2999,7 @@ dependencies = [
 
 [[package]]
 name = "noct-interests"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -3011,7 +3016,7 @@ dependencies = [
 
 [[package]]
 name = "noct-legal"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "axum",
  "chrono",
@@ -3033,7 +3038,7 @@ dependencies = [
 
 [[package]]
 name = "noct-link-preview"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "axum",
  "chrono",
@@ -3054,7 +3059,7 @@ dependencies = [
 
 [[package]]
 name = "noct-mail"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "lettre",
@@ -3065,7 +3070,7 @@ dependencies = [
 
 [[package]]
 name = "noct-manifest"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "regex",
  "serde",
@@ -3076,7 +3081,7 @@ dependencies = [
 
 [[package]]
 name = "noct-markdown"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "ammonia",
  "pulldown-cmark",
@@ -3084,7 +3089,7 @@ dependencies = [
 
 [[package]]
 name = "noct-media"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "axum",
  "bytes",
@@ -3092,6 +3097,7 @@ dependencies = [
  "futures",
  "image",
  "multer",
+ "noct-audit",
  "noct-blogs",
  "noct-codegen",
  "noct-core",
@@ -3109,7 +3115,7 @@ dependencies = [
 
 [[package]]
 name = "noct-migrate"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "hex",
  "noct-manifest",
@@ -3122,29 +3128,33 @@ dependencies = [
 
 [[package]]
 name = "noct-newsletter"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
  "chrono",
  "hex",
  "hmac 0.13.0",
+ "noct-audit",
  "noct-blogs",
  "noct-codegen",
  "noct-core",
+ "noct-mail",
  "noct-posts",
+ "noct-security",
  "regex",
  "serde",
  "serde_json",
  "sha2 0.11.1",
  "sqlx",
+ "tokio",
  "tracing",
  "uuid",
 ]
 
 [[package]]
 name = "noct-notes"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -3162,7 +3172,7 @@ dependencies = [
 
 [[package]]
 name = "noct-pages"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -3179,7 +3189,7 @@ dependencies = [
 
 [[package]]
 name = "noct-platform"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "axum",
  "chrono",
@@ -3189,12 +3199,13 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "thiserror",
  "uuid",
 ]
 
 [[package]]
 name = "noct-posts"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -3213,7 +3224,7 @@ dependencies = [
 
 [[package]]
 name = "noct-profiles"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -3234,7 +3245,7 @@ dependencies = [
 
 [[package]]
 name = "noct-publications"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -3251,7 +3262,7 @@ dependencies = [
 
 [[package]]
 name = "noct-reports"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -3269,7 +3280,7 @@ dependencies = [
 
 [[package]]
 name = "noct-sandbox"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -3285,7 +3296,7 @@ dependencies = [
 
 [[package]]
 name = "noct-security"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -3304,7 +3315,7 @@ dependencies = [
 
 [[package]]
 name = "noct-storage"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "aws-config",
@@ -3317,7 +3328,7 @@ dependencies = [
 
 [[package]]
 name = "noct-taxonomy"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -3333,7 +3344,7 @@ dependencies = [
 
 [[package]]
 name = "noct-users"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "axum",
  "chrono",
@@ -3348,7 +3359,7 @@ dependencies = [
 
 [[package]]
 name = "noct-wiki"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -3367,7 +3378,7 @@ dependencies = [
 
 [[package]]
 name = "noct-worker"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "noct-api",
@@ -3733,9 +3744,9 @@ dependencies = [
 
 [[package]]
 name = "pulldown-cmark"
-version = "0.13.5"
+version = "0.13.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "278e9268c93b9e498a2da46c34d90ba93a3255eb99009646398f34bc73ab36eb"
+checksum = "3db2be46835f013dd3f4fa7f5f7402c537787b54ebb6fe2b94bbdd7e2669bb7b"
 dependencies = [
  "bitflags",
  "memchr",
@@ -5198,9 +5209,9 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "url"
-version = "2.5.8"
+version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed"
+checksum = "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a"
 dependencies = [
  "form_urlencoded",
  "idna",
@@ -5436,7 +5447,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]

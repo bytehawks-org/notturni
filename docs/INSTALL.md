@@ -74,9 +74,13 @@ Then edit by hand the variables that depend on the installation:
 | `NOCT_FRONTEND_REVALIDATE_URL` | internal URL of the frontend + `/api/revalidate` |
 | `NOCT_BACKUP_S3_*` | **external** S3 storage for the daily backup (empty = backup disabled) |
 
-Keep `.env` out of git and in a safe place: **`NOCT_SECRETS_KEY` must not be lost or rotated** (it encrypts the
-TOTP secrets; without it, users with MFA can no longer sign in). After the first installation, change the Super
-Admin password from the interface.
+Keep `.env` out of git and in a safe place. **`NOCT_SECRETS_KEY` must not be lost or changed**: it encrypts the
+TOTP secrets, the Git credentials and the secrets saved from the web (SMTP, storage, SSO, backup, tenant SMTP). Losing
+or changing it makes those values unreadable. The optional `NOCT_SECRETS_SALT` is part of the key: keep it with the key,
+and do not change or remove it once web settings are saved (a salted storage row then stops the API and the worker). Keep a copy outside the database and the server, because a database dump holds the
+sealed values. Set it before you save any setting from the web (`409` otherwise). See
+[CONFIGURATION.md, Web settings](CONFIGURATION.md#web-settings-precedence-secrets-and-operations). After the first
+installation, change the Super Admin password from the interface.
 
 ### 1.4 Common check at the end of the installation
 
@@ -142,6 +146,7 @@ Generate `.env` with `scripts/gen-env.sh --platform`: besides the common secrets
 ```bash
 podman compose logs -f backend                 # logs (platform: add worker)
 podman compose exec backend noct-ctl migrate status
+podman compose exec backend noct-ctl settings show   # settings saved from the web: sections, no values
 podman compose exec backend noct-ctl token create --name core-engine   # machine-to-machine API token
 podman compose up -d --build backend            # update after a git pull (platform: add worker)
 podman compose down                            # stop (data stays in the volumes)
@@ -159,9 +164,14 @@ podman compose down -v                         # stop and DELETE the data
    `NEXT_PUBLIC_*` build arguments, which are meant for `localhost`.
 2. **Close the unneeded ports**: remove (or bind to `127.0.0.1:`) the `ports:` entries of `postgres` and, if you run them, `redis`, `nats`,
    `garage`, `mailhog`, `smtp-relay` and `moderation`; only the reverse proxy should be reachable from outside.
-   The host firewall must block everything else.
+   The host firewall must block everything else. Also bind the `backend` (`8000`) and `frontend` (`3000`) ports to `127.0.0.1:`:
+   with `NOCT_TRUSTED_PROXIES=1` (the default) the API takes the client IP from the last value of `X-Forwarded-For`. A client that
+   reaches port 8000 or 3000 directly sends its own `X-Forwarded-For`, so it can choose the IP used for the rate limit (for example
+   on search, 120 requests per minute per IP) and bypass it. The frontend server-side search forwards that header unchanged.
 3. **Real SMTP**: in `.env` and in the `environment` block of the `backend` service, replace MailHog
-   (`NOCT_SMTP_HOST`, `_PORT`, `_USE_TLS`, credentials), or use the `smtp-relay` service.
+   (`NOCT_SMTP_HOST`, `_PORT`, `_USE_TLS`, credentials), or use the `smtp-relay` service. With `NOCT_SMTP_USE_TLS=true`,
+   port 465 uses implicit TLS and the other ports use STARTTLS. The SMTP settings can also be saved later from
+   `/admin/impostazioni` (super admin), without a restart.
 4. **Set** `NOCT_SESSION_COOKIE_SECURE=true`, `NOCT_CORS_ORIGINS`, `NOCT_OAUTH_REDIRECT_BASE_URL`,
    `NOCT_S3_PUBLIC_URL` (public URL of the read proxy, for example `https://s3.example.com`) and
    `NOCT_FRONTEND_URL` to the real https values; remove the `localhost` values from the `environment:` blocks of the compose file.
@@ -217,16 +227,14 @@ kubectl -n cert-manager rollout status deploy/cert-manager-webhook
 
 ### 3.4 Images
 
-The manifests point to `ghcr.io/bytehawks-org/notturni-{backend,frontend,moderation}` with the tag `0.2.0-rust`
-(`images:` in `k8s/kustomization.yaml`), published by the `publish-images` workflow on every push to the
-`migration/rust` branch. The earlier images (tags `sha-…`) are the Python ones and must not be used.
+The manifests point to `ghcr.io/bytehawks-org/notturni-{backend,frontend,moderation}` with the tag `0.2.2`
+(`images:` in `k8s/kustomization.yaml`), published by the `publish-images` workflow when a `vX.Y.Z` git tag is pushed. Pushes to `develop` publish the mutable `develop` tag and `sha-<commit>`; pushes to `main` publish `main` and `latest`. The earlier images (tags `sha-…` from before the Rust rewrite) are the Python ones and must not be used.
 
 **A. GitHub CI** (recommended): the frontend image does not depend on the domain (URL and name are set at runtime
-in the ConfigMap: `NOCT_INSTANCE_FQDN`/`NOCT_SITE_URL`, `NOCT_SITE_NAME`). Start the workflow (push to the branch, or *Run workflow*
-on `migration/rust`) and wait for the three builds (the backend and moderation arm64 builds under QEMU are slow). The GHCR
+in the ConfigMap: `NOCT_INSTANCE_FQDN`/`NOCT_SITE_URL`, `NOCT_SITE_NAME`). Start the workflow (push the `vX.Y.Z` tag, or *Run workflow*
+on the branch) and wait for the three builds (the backend and moderation builds are slow). The GHCR
 package must be readable by the cluster: public, or `imagePullSecrets` with a `read:packages` token.
-For later releases the workflow also publishes `sha-<commit>` and, on `vX.Y.Z` tags, the semver version:
-update the three `newTag` values.
+For later releases update the three `newTag` values to the new semver version.
 
 **B. Local build on the node** (no registry):
 

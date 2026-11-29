@@ -1,10 +1,10 @@
 //! Gate del login: se l'utente ha l'MFA attiva, il login si ferma con una sfida.
 
-use crate::{CHALLENGE_TTL_SECS, CHALLENGE_TYPE, EMAIL_CODE_TTL_MINUTES};
+use crate::{CHALLENGE_TTL_SECS, CHALLENGE_TYPE, EMAIL_CODE_TTL_MINUTES, handlers_impl::consume_code};
 use async_trait::async_trait;
 use chrono::Utc;
 use noct_core::{
-    ApiError, AppState, LoginGate,
+    ApiError, AppState, LoginGate, SecondFactor,
     bus::{Kind, outbox},
     security::jwt,
 };
@@ -37,6 +37,18 @@ pub async fn issue_email_code(conn: &mut PgConnection, user: Uuid) -> Result<Uui
     Ok(id)
 }
 
+/// Il metodo MFA attivo dell'utente, se c'è.
+async fn active_method(st: &AppState, user_id: Uuid) -> Result<Option<String>, ApiError> {
+    Ok(sqlx::query_scalar(
+        "SELECT s.method::text FROM mfa_settings s JOIN users u ON u.id = s.user_id
+         WHERE s.user_id = $1 AND u.mfa_enabled AND s.method IS NOT NULL",
+    )
+    .bind(user_id)
+    .fetch_optional(&st.db)
+    .await?
+    .flatten())
+}
+
 struct MfaGate;
 
 #[async_trait]
@@ -45,16 +57,34 @@ impl LoginGate for MfaGate {
         "auth_mfa"
     }
 
+    fn provides_second_factor(&self) -> bool {
+        true
+    }
+
+    async fn second_factor(&self, st: &AppState, user_id: Uuid, code: Option<&str>) -> Result<SecondFactor, ApiError> {
+        let Some(method) = active_method(st, user_id).await? else { return Ok(SecondFactor::NotConfigured) };
+        let mut tx = st.db.begin().await?;
+        let Some(code) = code.map(str::trim).filter(|c| !c.is_empty()) else {
+            if method == "email" {
+                issue_email_code(&mut tx, user_id).await?;
+                tx.commit().await?;
+            }
+            return Ok(SecondFactor::CodeRequired { method });
+        };
+        let secret: Option<String> = sqlx::query_scalar("SELECT totp_secret FROM mfa_settings WHERE user_id = $1")
+            .bind(user_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .flatten();
+        if !consume_code(&mut tx, st, user_id, &method, secret.as_deref(), code).await? {
+            return Ok(SecondFactor::Rejected);
+        }
+        tx.commit().await?;
+        Ok(SecondFactor::Verified)
+    }
+
     async fn challenge(&self, st: &AppState, user_id: Uuid, extra: Option<Value>) -> Result<Option<Value>, ApiError> {
-        let method: Option<String> = sqlx::query_scalar(
-            "SELECT s.method::text FROM mfa_settings s JOIN users u ON u.id = s.user_id
-             WHERE s.user_id = $1 AND u.mfa_enabled AND s.method IS NOT NULL",
-        )
-        .bind(user_id)
-        .fetch_optional(&st.db)
-        .await?
-        .flatten();
-        let Some(method) = method else { return Ok(None) };
+        let Some(method) = active_method(st, user_id).await? else { return Ok(None) };
 
         if method == "email" {
             let mut tx = st.db.begin().await?;

@@ -14,12 +14,16 @@ url = "string"
 content_type = "string"
 size_bytes = "int"
 alt_text = "string"
+title = "string"
 caption = { type = "string", nullable = true }
 categories = "string[]"
 is_sensitive = "bool"
 uploader_username = { type = "string", nullable = true }
 created_at = "timestamp"
-# [{post_id, post_slug, post_title, permalink}]: post che la citano nel testo o come copertina
+# [{kind, title, link, post_id, post_slug, post_title, permalink}]: every reference, in any blog.
+# kind: post, post_cover, revision, blog_cover, blog, blog_config, page, publication, note, comment,
+# sandbox, newsletter, branding, legal, site_text, avatar, profile. The post_* fields are null when
+# the reference is not a post; all fields but kind are null for a blog the viewer does not belong to
 used_in = "json"
 used_as_blog_cover = "bool"
 
@@ -30,8 +34,19 @@ total_bytes = "int"
 
 [type.MediaFileUpdate]
 alt_text = "string?"
+title = { type = "string", max = 200, optional = true }
 caption = "string?"
 categories = "string[]?"
+
+[type.MediaBulkDelete]
+# 1 to 100 media ids of the blog
+ids = "string[]"
+
+[type.MediaBulkDeleteOut]
+# ids of the deleted images
+deleted = "json"
+# [{id, reason: "in_use" | "not_found", used_in}]
+blocked = "json"
 
 [type.CoverImageUpdate]
 categories = "string[]"
@@ -93,7 +108,7 @@ handler = "update_media"
 scope = { blog = "slug" }
 request = "MediaFileUpdate"
 response = "MediaFileOut"
-summary = "Testo alternativo, didascalia e avviso sui contenuti"
+summary = "Titolo, testo alternativo, didascalia e avviso sui contenuti"
 
 [[route]]
 id = "delete_media"
@@ -104,7 +119,19 @@ kind = "custom"
 handler = "delete_media"
 scope = { blog = "slug" }
 status = 204
-summary = "Cancella un'immagine non più usata (409 se è in un post o è la copertina)"
+summary = "Cancella un'immagine non più usata (409 se qualcosa la cita ancora)"
+
+[[route]]
+id = "delete_unused_media"
+method = "POST"
+path = "/blogs/{slug}/media/delete"
+auth = "blog_write"
+kind = "custom"
+handler = "delete_unused_media"
+scope = { blog = "slug" }
+request = "MediaBulkDelete"
+response = "MediaBulkDeleteOut"
+summary = "Cancella le immagini non usate tra quelle indicate; riporta quelle bloccate"
 
 [[route]]
 id = "upload_cover"
@@ -173,6 +200,7 @@ url = "string"
 content_type = "string"
 size_bytes = "int"
 alt_text = "string"
+title = "string"
 caption = { type = "string", nullable = true }
 categories = "string[]"
 is_sensitive = "bool"

@@ -4,6 +4,7 @@ include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
 mod handlers_impl;
 pub mod upload;
+mod usage;
 pub mod variants;
 
 pub mod handlers {

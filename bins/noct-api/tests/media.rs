@@ -128,6 +128,7 @@ async fn media_upload_validates_what_is_really_inside() {
     let req = Request::builder().method(Method::GET).uri(path).body(Body::empty()).unwrap();
     let (s, h, _) = env.send(req).await;
     assert_eq!(s, StatusCode::OK);
+    assert_eq!(h.get("content-type").and_then(|v| v.to_str().ok()), Some("image/png"));
     assert_eq!(h.get("x-content-type-options").and_then(|v| v.to_str().ok()), Some("nosniff"));
     assert_eq!(h.get("cache-control").and_then(|v| v.to_str().ok()), Some("public, max-age=3600"));
     let req = Request::builder().method(Method::GET).uri("/api/v1/health").body(Body::empty()).unwrap();
@@ -416,4 +417,300 @@ async fn moderation_flags_uploads_and_never_blocks_them() {
     let (s, m) = upload(&env, "/blogs/diario/media", Some(anna), "image/png", &png(50)).await;
     assert_eq!((s, m["is_sensitive"].as_bool()), (StatusCode::CREATED, Some(false)), "{m}");
     env.teardown().await;
+}
+
+// ---- references, title, bulk delete ------------------------------------------------------------------------
+
+const REFERENCE_MODULES: &[&str] =
+    &["pages", "wiki", "publications", "notes", "newsletter", "branding", "legal", "comments", "sandbox"];
+
+async fn uploaded(env: &Env, blog: &str, who: Uuid) -> (String, String) {
+    let (s, m) = upload(env, &format!("/blogs/{blog}/media"), Some(who), "image/png", &png(10)).await;
+    assert_eq!(s, StatusCode::CREATED, "{m}");
+    (m["media_id"].as_str().unwrap().to_string(), m["url"].as_str().unwrap().to_string())
+}
+
+async fn exec(env: &Env, sql: &str) {
+    sqlx::raw_sql(sql).execute(&env.pool).await.unwrap_or_else(|e| panic!("{sql}: {e}"));
+}
+
+#[tokio::test]
+async fn every_kind_of_reference_blocks_deletion() {
+    let env = setup(REFERENCE_MODULES, &[]).await;
+    let anna = env.user("anna", "utente").await;
+    let blog = env.blog("diario", anna, "public").await;
+    let other = env.blog("altro", anna, "public").await;
+    let (id, url) = uploaded(&env, "diario", anna).await;
+    let path = format!("/blogs/diario/media/{id}");
+    // a post of another blog holds the references that need a post
+    let post: Uuid = sqlx::query_scalar(
+        "INSERT INTO posts (blog_id, author_id, author_display_name, translation_group_id, title, slug, content)
+         VALUES ($1, $2, 'anna', gen_random_uuid(), 'Host', 'host', '') RETURNING id",
+    )
+    .bind(other)
+    .bind(anna)
+    .fetch_one(&env.pool)
+    .await
+    .unwrap();
+    // the object key matches a relative URL too
+    let relative = url.strip_prefix("http://localhost:8000").unwrap().to_string();
+    let md = format!("![x]({url})");
+    let cases: Vec<(&str, String, String)> = vec![
+        ("post", format!("UPDATE posts SET content = '![x]({relative})'"), "UPDATE posts SET content = ''".into()),
+        (
+            "post_cover",
+            format!("UPDATE posts SET cover_image_url = '{url}'"),
+            "UPDATE posts SET cover_image_url = NULL".into(),
+        ),
+        (
+            "revision",
+            format!("INSERT INTO post_revisions (post_id, revision, title, content) VALUES ('{post}', 1, 't', '{md}')"),
+            "DELETE FROM post_revisions".into(),
+        ),
+        (
+            "blog_cover",
+            format!("UPDATE blogs SET cover_image_url = '{url}' WHERE id = '{other}'"),
+            "UPDATE blogs SET cover_image_url = NULL".into(),
+        ),
+        (
+            "blog",
+            format!("UPDATE blogs SET description = '{relative}' WHERE id = '{other}'"),
+            "UPDATE blogs SET description = NULL".into(),
+        ),
+        (
+            "blog_config",
+            format!("INSERT INTO blog_configs (blog_id, config) VALUES ('{blog}', '{{\"bg\": \"{url}\"}}')"),
+            "DELETE FROM blog_configs".into(),
+        ),
+        (
+            "page",
+            format!(
+                "INSERT INTO blog_pages (blog_id, slug, locale, title, content) VALUES ('{blog}', 'a', 'it', 't', '{md}')"
+            ),
+            "DELETE FROM blog_pages".into(),
+        ),
+        (
+            "page",
+            format!("INSERT INTO platform_pages (slug, locale, title, content) VALUES ('a', 'it', 't', '{md}')"),
+            "DELETE FROM platform_pages".into(),
+        ),
+        (
+            "publication",
+            format!("INSERT INTO publications (blog_id, name, title, description) VALUES ('{blog}', 'a', 't', '{md}')"),
+            "DELETE FROM publications".into(),
+        ),
+        (
+            "note",
+            format!("INSERT INTO blog_notes (blog_id, content, normalized) VALUES ('{blog}', '{md}', 'x')"),
+            "DELETE FROM blog_notes".into(),
+        ),
+        (
+            "note",
+            format!("INSERT INTO post_notes (post_id, idx, content, url) VALUES ('{post}', 1, 'n', '{url}')"),
+            "DELETE FROM post_notes".into(),
+        ),
+        (
+            "comment",
+            format!("INSERT INTO comments (post_id, author_display_name, content) VALUES ('{post}', 'x', '{md}')"),
+            "DELETE FROM comments".into(),
+        ),
+        (
+            "sandbox",
+            format!("INSERT INTO sandbox_notes (blog_id, title, body) VALUES ('{blog}', 't', '{md}')"),
+            "DELETE FROM sandbox_notes".into(),
+        ),
+        (
+            "newsletter",
+            format!(
+                "INSERT INTO newsletter_campaigns (blog_id, kind, subject, body_markdown) VALUES ('{blog}', 'manual', 's', '{md}')"
+            ),
+            "DELETE FROM newsletter_campaigns".into(),
+        ),
+        (
+            "newsletter",
+            format!("INSERT INTO newsletter_blog_settings (blog_id, banner_url) VALUES ('{blog}', '{url}')"),
+            "DELETE FROM newsletter_blog_settings".into(),
+        ),
+        (
+            "newsletter",
+            format!("INSERT INTO newsletter_platform_settings (id, banner_url) VALUES (1, '{url}')"),
+            "DELETE FROM newsletter_platform_settings".into(),
+        ),
+        (
+            "branding",
+            format!(
+                "INSERT INTO site_branding (id, extra_meta) VALUES (1, '[{{\"name\": \"i\", \"content\": \"{url}\"}}]')"
+            ),
+            "DELETE FROM site_branding".into(),
+        ),
+        (
+            "legal",
+            format!("INSERT INTO legal_documents (doc, locale, title, content) VALUES ('privacy', 'zz', 't', '{md}')"),
+            "DELETE FROM legal_documents WHERE locale = 'zz'".into(),
+        ),
+        (
+            "site_text",
+            format!(
+                "INSERT INTO platform_config (id, footer_column1_markdown) VALUES (1, '{md}') ON CONFLICT (id) DO UPDATE SET footer_column1_markdown = EXCLUDED.footer_column1_markdown"
+            ),
+            "UPDATE platform_config SET footer_column1_markdown = ''".into(),
+        ),
+        (
+            "site_text",
+            format!("INSERT INTO site_texts (locale, key, value) VALUES ('it', 'k', '{md}')"),
+            "DELETE FROM site_texts".into(),
+        ),
+        (
+            "avatar",
+            format!("UPDATE users SET avatar_object_key = '{}'", relative.rsplit_once("/notturni-content/").unwrap().1),
+            "UPDATE users SET avatar_object_key = NULL".into(),
+        ),
+        ("profile", format!("UPDATE users SET bio = '{md}'"), "UPDATE users SET bio = NULL".into()),
+        (
+            "profile",
+            format!("INSERT INTO social_links (user_id, label, url) VALUES ('{anna}', 'l', '{url}')"),
+            "DELETE FROM social_links".into(),
+        ),
+    ];
+    for (kind, add, remove) in &cases {
+        exec(&env, add).await;
+        let (s, b) = env.call(Method::DELETE, &path, Some(anna), None).await.into_pair();
+        assert_eq!(s, StatusCode::CONFLICT, "{kind}: {add}: {b}");
+        for list in ["/blogs/diario/media", "/users/me/media"] {
+            let (_, lib) = env.get(list, Some(anna)).await;
+            let items = if lib.is_array() { &lib } else { &lib["items"] };
+            let used = items[0]["used_in"].as_array().unwrap();
+            assert!(used.iter().any(|u| u["kind"] == *kind), "{kind} in {list}: {lib}");
+        }
+        exec(&env, remove).await;
+    }
+    assert_eq!(env.delete(&path, Some(anna)).await, StatusCode::NO_CONTENT);
+    let audits: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE action = 'media.deleted'")
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+    assert_eq!(audits, 1);
+    env.teardown().await;
+}
+
+#[tokio::test]
+async fn a_variant_url_counts_and_deletion_removes_the_variants() {
+    let w = world().await;
+    let env = &w.env;
+    let bucket = &env.state.config.storage.bucket_content;
+    let key = "site/media/abc-800x400.png";
+    let variant = "site/media/abc-800x400-600.webp";
+    for k in [key, variant] {
+        env.state.services.storage.put(bucket, k, png(1).into(), "image/png").await.unwrap();
+    }
+    let url = env.state.services.storage.public_url(bucket, key);
+    let variant_url = env.state.services.storage.public_url(bucket, variant);
+    let id: Uuid =
+        sqlx::query_scalar("INSERT INTO media_files (blog_id, object_key, url) VALUES ($1, $2, $3) RETURNING id")
+            .bind(w.blog)
+            .bind(key)
+            .bind(&url)
+            .fetch_one(&env.pool)
+            .await
+            .unwrap();
+    let path = format!("/blogs/diario/media/{id}");
+    exec(env, &format!("UPDATE blogs SET description = '{variant_url}'")).await;
+    assert_eq!(env.delete(&path, Some(w.anna)).await, StatusCode::CONFLICT);
+    exec(env, "UPDATE blogs SET description = NULL").await;
+    assert_eq!(env.delete(&path, Some(w.anna)).await, StatusCode::NO_CONTENT);
+    assert!(!on_disk(env, &url).exists());
+    assert!(!on_disk(env, &variant_url).exists());
+    w.env.teardown().await;
+}
+
+#[tokio::test]
+async fn references_in_foreign_blogs_block_without_disclosing_them() {
+    let w = world().await;
+    let env = &w.env;
+    let (id, url) = uploaded(env, "diario", w.anna).await;
+    let stranger = env.user("estraneo", "utente").await;
+    env.blog("segreto", stranger, "private").await;
+    let (s, post) = env
+        .post(
+            "/blogs/segreto/posts",
+            Some(stranger),
+            json!({"slug": "riservato", "title": "Riservato", "content": format!("![x]({url})")}),
+        )
+        .await;
+    assert_eq!(s, StatusCode::CREATED, "{post}");
+    let (_, lib) = env.get("/blogs/diario/media", Some(w.anna)).await;
+    assert_eq!(
+        lib["items"][0]["used_in"],
+        json!([{"kind": "post", "title": null, "link": null, "post_id": null, "post_slug": null,
+                "post_title": null, "permalink": null}])
+    );
+    assert_eq!(env.delete(&format!("/blogs/diario/media/{id}"), Some(w.anna)).await, StatusCode::CONFLICT);
+    w.env.teardown().await;
+}
+
+#[tokio::test]
+async fn title_is_saved_listed_and_limited() {
+    let w = world().await;
+    let env = &w.env;
+    let (id, _) = uploaded(env, "diario", w.anna).await;
+    let path = format!("/blogs/diario/media/{id}");
+    let (_, lib) = env.get("/blogs/diario/media", Some(w.anna)).await;
+    assert_eq!(lib["items"][0]["title"], "");
+    let (s, m) = env.patch(&path, Some(w.anna), json!({"title": "  Tramonto  "})).await;
+    assert_eq!((s, m["title"].as_str()), (StatusCode::OK, Some("Tramonto")), "{m}");
+    let (_, m) = env.patch(&path, Some(w.anna), json!({"alt_text": "a"})).await;
+    assert_eq!(m["title"], "Tramonto", "absent: unchanged");
+    let (s, _) = env.patch(&path, Some(w.anna), json!({"title": "è".repeat(201)})).await;
+    assert!(s.is_client_error(), "{s}");
+    assert_eq!(env.patch(&path, Some(w.anna), json!({"title": "è".repeat(200)})).await.0, StatusCode::OK);
+    let (_, mine) = env.get("/users/me/media", Some(w.anna)).await;
+    assert_eq!(mine[0]["title"], "è".repeat(200));
+    assert_eq!(mine[0]["blog_slug"], "diario");
+    w.env.teardown().await;
+}
+
+#[tokio::test]
+async fn bulk_delete_removes_only_unused_media_of_the_blog() {
+    let w = world().await;
+    let env = &w.env;
+    env.blog("altro", w.anna, "public").await;
+    let (free, free_url) = uploaded(env, "diario", w.anna).await;
+    let (used, used_url) = uploaded(env, "diario", w.anna).await;
+    let (foreign, foreign_url) = uploaded(env, "altro", w.anna).await;
+    exec(env, &format!("UPDATE blogs SET description = '{used_url}' WHERE slug = 'altro'")).await;
+    let path = "/blogs/diario/media/delete";
+    let missing = Uuid::new_v4().to_string();
+    let body = json!({"ids": [free, used, foreign, missing, free]});
+
+    assert_eq!(env.post(path, None, body.clone()).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(env.post(path, Some(w.carla), body.clone()).await.0, StatusCode::FORBIDDEN);
+    let stranger = env.user("estraneo", "utente").await;
+    assert_eq!(env.post(path, Some(stranger), body.clone()).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(env.post(path, Some(w.anna), json!({"ids": []})).await.0, StatusCode::BAD_REQUEST);
+    let many: Vec<String> = (0..101).map(|_| Uuid::new_v4().to_string()).collect();
+    assert_eq!(env.post(path, Some(w.anna), json!({"ids": many})).await.0, StatusCode::BAD_REQUEST);
+    assert!(env.post(path, Some(w.anna), json!({"ids": ["boh"]})).await.0.is_client_error());
+    assert!(on_disk(env, &free_url).exists());
+
+    let (s, out) = env.post(path, Some(w.anna), body).await;
+    assert_eq!(s, StatusCode::OK, "{out}");
+    assert_eq!(out["deleted"], json!([free]));
+    let blocked: Vec<(&str, &str)> = out["blocked"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| (b["id"].as_str().unwrap(), b["reason"].as_str().unwrap()))
+        .collect();
+    assert_eq!(blocked, [(used.as_str(), "in_use"), (foreign.as_str(), "not_found"), (missing.as_str(), "not_found")]);
+    assert_eq!(out["blocked"][0]["used_in"][0]["kind"], "blog");
+    assert!(!on_disk(env, &free_url).exists());
+    assert!(on_disk(env, &used_url).exists() && on_disk(env, &foreign_url).exists());
+    let (actor, payload): (Uuid, Value) =
+        sqlx::query_as("SELECT actor_id, payload FROM audit_log WHERE action = 'media.deleted'")
+            .fetch_one(&env.pool)
+            .await
+            .unwrap();
+    assert_eq!(actor, w.anna);
+    assert_eq!(payload["media"].as_array().unwrap().len(), 1);
+    w.env.teardown().await;
 }

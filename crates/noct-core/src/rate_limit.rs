@@ -28,6 +28,21 @@ impl RateLimiter {
     }
 }
 
+impl RateLimiter {
+    /// Come [`check`](Self::check), ma se la cache non risponde la richiesta è rifiutata (fail closed):
+    /// per le verifiche di credenziali che proteggono operazioni sensibili.
+    pub async fn check_closed(&self, key: &str, max: u32, window: Duration) -> Result<(), u64> {
+        match self.cache.incr_window(key, window).await {
+            Ok(hit) if hit.count > u64::from(max) => Err(hit.remaining.as_secs_f64().ceil().max(1.0) as u64),
+            Ok(_) => Ok(()),
+            Err(e) => {
+                tracing::warn!(error = %e, "rate limit non verificabile, richiesta rifiutata");
+                Err(window.as_secs().max(1))
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,5 +100,11 @@ mod tests {
         for _ in 0..10 {
             assert!(rl.check("k", 1, Duration::from_secs(60)).await.is_ok());
         }
+    }
+
+    #[tokio::test]
+    async fn the_closed_check_rejects_when_the_cache_is_down() {
+        let rl = RateLimiter::new(Arc::new(Broken));
+        assert_eq!(rl.check_closed("k", 100, Duration::from_secs(60)).await, Err(60));
     }
 }

@@ -86,6 +86,7 @@ login with `login_gates`; and to blog and post fields with `extensions`.
 | Blog deletion | job `blogs.purge_deleted`, daily: blogs deleted more than 30 days ago are removed together with their files |
 | Backup | `backup` module: copy of the Markdown of every published post; daily `pg_dump` and mirroring of the buckets to an **external** S3 storage (`NOCT_BACKUP_S3_*`) |
 | Garage | `noct-ctl garage-bootstrap` (layout, key, buckets; idempotent) |
+| Web settings | Stored in `instance_settings` (`crates/noct-platform/src/settings.rs`); API and worker poll the version every 5 s (`MODULES_POLL`, `bins/noct-api/src/lib.rs`) and rebuild storage and mailer. `noct-ctl settings show` and `settings reset <section>`. Precedence and limits: [CONFIGURATION.md](CONFIGURATION.md#web-settings-precedence-secrets-and-operations) |
 | User accounts without SMTP | `noct-ctl user create --email E --username U` and `noct-ctl user reset-password --email E`. The password is read from the first line of stdin (echo off on a terminal), never from an argument: `printf '%s\n' "$PW" \| noct-ctl user create ...`. `create` makes an active `utente` account and prints its id; with an empty stdin it generates a random password and prints it once as `generated_password=...` on stdout; `reset-password` sets the new password, deletes every session, invalidates the access tokens already issued and refuses unknown or inactive users (generic error) and SSO-only accounts. Same policy and hashing as the API. Audit events `admin.user_created` / `admin.user_password_reset` (actor `system`, payload `via: noct-ctl`, no password). Running them needs shell access to the deployment (`podman exec`, `kubectl exec`) and `NOCT_DATABASE_URL`. API counterpart of `create`: `POST /admin/users` |
 | Failed messages | `noct-ctl dead-letters`; outbound queue: `noct-ctl outbox` |
 | Hot modules | `GET /admin/modules`, `POST /admin/modules/{name}/enable|disable` (Super Admin); API and worker converge within ~5 seconds |
@@ -93,6 +94,36 @@ login with `login_gates`; and to blog and post fields with `extensions`.
 
 Container image: [`Dockerfile`](../Dockerfile) (cargo-chef, multi-arch, one image with the three binaries; the
 command selects the role). Kubernetes manifests are in [`k8s/`](../k8s/README.md). CI is in `.github/workflows/`.
+
+## Solo mode: primary blog and mode helpers
+
+The mode is read in one place: `AppState::is_solo()` (`crates/noct-core/src/state.rs`), true when
+`auth.deployment_mode` is `solo`. Use it for new mode checks. Older code may still read the
+setting directly with `module_config_str`.
+
+The primary blog is the one blog of a `solo` instance. Its code is in `crates/noct-blogs/src/primary.rs`:
+
+- `ensure_primary_blog(conn, owner_id, site)` is idempotent. It takes the advisory lock
+  `REGISTRATION_LOCK` (shared with registration), then checks the marker `platform_config.primary_blog_id`.
+  The marker counts only if the blog row exists. Otherwise it creates the blog (title from
+  `auth.site_name`, else the username; slug from the title, checked by `validate_slug_solo`), sets
+  the marker, and writes the audit event `blog.primary_created`. The caller must run it in a transaction.
+- Callers: `noct-auth` at the first registration (same transaction as the account) and `noct-auth`
+  `startup.rs` (after the `NOCT_SUPER_ADMIN_*` bootstrap, for the oldest active Super Admin).
+- The marker has no foreign key because `noct-platform` migrates before `blogs` exists. The migration is
+  `crates/noct-platform/migrations/0005_schema_update.sql`.
+- Permalinks: `crates/noct-posts/src/permalink.rs` (`permalink_for`, `Permalinks::load`) returns `/post/<slug>`
+  for the primary blog in `solo` and `/<blog>/<slug>` for the others. `out.rs`, `seo.rs` and the
+  bibliography handlers use it. Other modules (`modules/notes`, `fragments`, `publications`, `comments`,
+  `newsletter`, `pages`) and `crates/noct-media` still build `/{blog}/{post}` by hand; they depend on the
+  `308` redirect in the frontend (see ROADMAP.md, section 8).
+- Erasure (GDPR) keeps owned blogs, so the marker stays valid. After `blogs.purge_deleted` removes the row,
+  the next startup recreates the primary blog. A blog in the grace period (`deleted_at` set) keeps the
+  marker, and `GET /config` returns `primary_blog_slug` as `null` until it is restored.
+
+Other `solo` rules: slug checks (`rules::validate_slug_solo`, route collision list `SOLO_ROUTE_COLLISIONS`,
+which must match the static frontend routes; a drift test checks it, skipping names with a dot and `[`, `(`, `_` prefixes); no reserved list in admin config;
+no interests (`modules/interests`, `noct-profiles`); site texts `PUT` returns `403` (`noct-admin`).
 
 ## From v1: where things went
 

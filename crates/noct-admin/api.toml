@@ -331,3 +331,403 @@ handler = "put_site_texts"
 request = "AdminSiteTextsIn"
 response = "AdminSiteTextsOut"
 summary = "Modifica in blocco i testi dell'interfaccia di una lingua (atomico, in audit); solo chiavi dei gruppi ammessi, testo semplice senza graffe né tag"
+
+# ---- step-up --------------------------------------------------------------------------------------------------------
+# Le rotte sensibili chiedono l'header `X-Noct-Step-Up` con il token emesso qui; senza, 403 con
+# `code = "step_up_required"`. Limiti per utente e per IP nell'handler.
+
+# `code`: codice TOTP o ricevuto via email, richiesto con l'MFA attiva. Sono `json` perché un errore di
+# tipo non li ripeta nella risposta.
+[type.AdminStepUpIn]
+password = "json"
+code = { type = "json", optional = true }
+
+# 200. Senza `code` con l'MFA attiva: 202 `{code_required: true, method: totp|email}`.
+[type.AdminStepUpOut]
+step_up_token = "string"
+expires_in = "int"
+
+[[route]]
+id = "step_up"
+method = "POST"
+path = "/admin/step-up"
+auth = "platform_role:super_admin"
+kind = "custom"
+raw = true
+handler = "step_up"
+request = "AdminStepUpIn"
+response = "AdminStepUpOut"
+summary = "Conferma l'identità (password e secondo fattore) per le operazioni sensibili"
+
+# ---- SMTP globale (impostazioni salvate dal web) --------------------------------------------------------------------
+
+[type.AdminSmtpOut]
+# web (riga salvata) | env (variabili d'ambiente) | none (nessun SMTP)
+source = "string"
+host = { type = "string", nullable = true }
+port = { type = "int", nullable = true }
+# none | starttls | tls
+security = { type = "string", nullable = true }
+user = { type = "string", nullable = true }
+from = { type = "string", nullable = true }
+# la password non viene mai restituita
+password_set = "bool"
+# avviso: connessione in chiaro (`security = none`)
+insecure = "bool"
+# false senza una NOCT_SECRETS_KEY utilizzabile: il salvataggio risponde 409
+can_save = "bool"
+# secrets_unreadable | invalid_data: la riga salvata non è utilizzabile
+problem = { type = "string", nullable = true }
+updated_at = { type = "timestamp", nullable = true }
+
+# Sostituzione completa. `password`: stringa = nuova, `null` = cancella, assente = conserva quella salvata
+# (solo con host, porta e utente invariati). È `json` perché un errore di tipo non la ripeta nella risposta.
+[type.AdminSmtpIn]
+host = "string"
+port = "int"
+security = "string"
+user = "string?"
+from = "string"
+password = { type = "json", optional = true }
+
+# Corpo vuoto = impostazioni in uso; altrimenti tutti i campi di AdminSmtpIn.
+[type.AdminSmtpTestIn]
+host = "string?"
+port = "int?"
+security = "string?"
+user = "string?"
+from = "string?"
+password = { type = "json", optional = true }
+
+[type.AdminSmtpTestOut]
+ok = "bool"
+# dns | connect | tls | auth | rejected | other (mai il testo del server)
+error = { type = "string", nullable = true }
+
+[[route]]
+id = "get_smtp_settings"
+method = "GET"
+path = "/admin/settings/smtp"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "get_smtp_settings"
+response = "AdminSmtpOut"
+summary = "SMTP globale in uso e sua origine (web, ambiente, nessuno); la password non viene mai restituita"
+
+[[route]]
+id = "put_smtp_settings"
+method = "PUT"
+path = "/admin/settings/smtp"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "put_smtp_settings"
+request = "AdminSmtpIn"
+response = "AdminSmtpOut"
+rate_limit = { key = "user", max = 30, window = "5m" }
+summary = "Salva dal web l'SMTP globale, che sostituisce per intero quello dell'ambiente (in audit)"
+
+[[route]]
+id = "delete_smtp_settings"
+method = "DELETE"
+path = "/admin/settings/smtp"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "delete_smtp_settings"
+status = 204
+summary = "Cancella l'SMTP salvato dal web e torna a quello dell'ambiente (in audit)"
+
+[[route]]
+id = "test_smtp_settings"
+method = "POST"
+path = "/admin/settings/smtp/test"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "test_smtp_settings"
+request = "AdminSmtpTestIn"
+response = "AdminSmtpTestOut"
+rate_limit = { key = "user", max = 5, window = "1h" }
+summary = "Spedisce una email di prova all'indirizzo di chi la chiede, con le impostazioni in uso o con quelle inviate"
+
+# ---- storage S3 globale (impostazioni salvate dal web) ----------------------------------------------------------------
+
+[type.AdminStorageOut]
+# web (riga salvata) | env (variabili d'ambiente)
+source = "string"
+# s3 | localstorage
+backend = "string"
+endpoint_url = { type = "string", nullable = true }
+region = { type = "string", nullable = true }
+access_key_id = { type = "string", nullable = true }
+public_url = { type = "string", nullable = true }
+bucket_avatars = { type = "string", nullable = true }
+bucket_content = { type = "string", nullable = true }
+bucket_audit = { type = "string", nullable = true }
+# il segreto non viene mai restituito
+secret_set = "bool"
+# false senza una NOCT_SECRETS_KEY utilizzabile: il salvataggio risponde 409
+can_save = "bool"
+# false finché il processo non usa lo storage salvato: PUT e DELETE rispondono 409
+applied = "bool"
+# con oggetti presenti si accettano solo cambi che raggiungono gli stessi dati alle stesse URL
+objects_present = "bool"
+# secrets_unreadable | invalid_data: la riga salvata non è utilizzabile
+problem = { type = "string", nullable = true }
+updated_at = { type = "timestamp", nullable = true }
+# [{code: public_read_unavailable|audit_publicly_readable, bucket}], solo dopo un salvataggio
+warnings = "json"
+
+# Sostituzione completa. `secret_access_key`: stringa = nuova, assente = conserva quella salvata (solo con
+# endpoint e identificativo invariati). È `json` perché un errore di tipo non la ripeta nella risposta.
+[type.AdminStorageIn]
+endpoint_url = "string?"
+region = "string?"
+access_key_id = "string"
+secret_access_key = { type = "json", optional = true }
+public_url = "string?"
+bucket_avatars = "string"
+bucket_content = "string"
+bucket_audit = "string"
+
+# Corpo vuoto = impostazioni salvate o dell'ambiente; altrimenti i campi di AdminStorageIn.
+[type.AdminStorageTestIn]
+endpoint_url = "string?"
+region = "string?"
+access_key_id = "string?"
+secret_access_key = { type = "json", optional = true }
+public_url = "string?"
+bucket_avatars = "string?"
+bucket_content = "string?"
+bucket_audit = "string?"
+
+[type.AdminStorageTestOut]
+ok = "bool"
+# dns | bucket | write | read | delete | timeout (mai il testo del server)
+error = { type = "string", nullable = true }
+bucket = { type = "string", nullable = true }
+warnings = "json"
+
+[[route]]
+id = "get_storage_settings"
+method = "GET"
+path = "/admin/settings/storage"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "get_storage_settings"
+response = "AdminStorageOut"
+summary = "Storage in uso e sua origine (web o ambiente); il segreto non viene mai restituito"
+
+[[route]]
+id = "put_storage_settings"
+method = "PUT"
+path = "/admin/settings/storage"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "put_storage_settings"
+request = "AdminStorageIn"
+response = "AdminStorageOut"
+rate_limit = { key = "user", max = 20, window = "5m" }
+summary = "Prova e salva dal web lo storage S3; con oggetti presenti solo se raggiunge gli stessi dati (in audit)"
+
+[[route]]
+id = "delete_storage_settings"
+method = "DELETE"
+path = "/admin/settings/storage"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "delete_storage_settings"
+status = 204
+rate_limit = { key = "user", max = 20, window = "5m" }
+summary = "Torna allo storage dell'ambiente, con la stessa guardia sugli oggetti presenti (in audit)"
+
+[[route]]
+id = "test_storage_settings"
+method = "POST"
+path = "/admin/settings/storage/test"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "test_storage_settings"
+request = "AdminStorageTestIn"
+response = "AdminStorageTestOut"
+rate_limit = { key = "user", max = 20, window = "1h" }
+summary = "Crea i bucket mancanti e scrive, legge e cancella un oggetto di prova in ognuno"
+
+# ---- Turnstile, SSO e destinazione dei backup (impostazioni salvate dal web) ------------------------------------------
+# I segreti sono di sola scrittura: stringa = nuovo, assente = conserva quello salvato (solo con la stessa identità).
+# Sono `json` perché un errore di tipo non li ripeta nella risposta.
+
+[type.AdminTurnstileOut]
+# web | env | none
+source = "string"
+site_key = { type = "string", nullable = true }
+secret_set = "bool"
+can_save = "bool"
+# false se il modulo `comments` non è attivo
+module_enabled = "bool"
+# secrets_unreadable | invalid_data
+problem = { type = "string", nullable = true }
+updated_at = { type = "timestamp", nullable = true }
+
+[type.AdminTurnstileIn]
+site_key = "string"
+secret_key = { type = "json", optional = true }
+
+[[route]]
+id = "get_turnstile_settings"
+method = "GET"
+path = "/admin/settings/turnstile"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "get_turnstile_settings"
+response = "AdminTurnstileOut"
+summary = "Chiavi Turnstile in uso e loro origine; la chiave segreta non viene mai restituita"
+
+[[route]]
+id = "put_turnstile_settings"
+method = "PUT"
+path = "/admin/settings/turnstile"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "put_turnstile_settings"
+request = "AdminTurnstileIn"
+response = "AdminTurnstileOut"
+rate_limit = { key = "user", max = 20, window = "5m" }
+summary = "Salva dal web le chiavi Turnstile, che sostituiscono quelle dell'ambiente (in audit)"
+
+[[route]]
+id = "delete_turnstile_settings"
+method = "DELETE"
+path = "/admin/settings/turnstile"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "delete_turnstile_settings"
+status = 204
+rate_limit = { key = "user", max = 20, window = "5m" }
+summary = "Torna alle chiavi Turnstile dell'ambiente (in audit)"
+
+[type.AdminSsoOut]
+# [{provider, source (web|env|none), client_id, secret_set, problem, updated_at}]
+providers = "json"
+can_save = "bool"
+# false se il modulo `auth_sso` non è attivo
+module_enabled = "bool"
+
+[type.AdminSsoProviderIn]
+client_id = "string"
+client_secret = { type = "json", optional = true }
+
+[[route]]
+id = "get_sso_settings"
+method = "GET"
+path = "/admin/settings/sso"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "get_sso_settings"
+response = "AdminSsoOut"
+summary = "Credenziali dei provider SSO e loro origine; i segreti non vengono mai restituiti"
+
+[[route]]
+id = "put_sso_settings"
+method = "PUT"
+path = "/admin/settings/sso/{provider}"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "put_sso_settings"
+request = "AdminSsoProviderIn"
+response = "AdminSsoOut"
+rate_limit = { key = "user", max = 20, window = "5m" }
+summary = "Salva dal web le credenziali di un provider SSO (in audit)"
+
+[[route]]
+id = "delete_sso_settings"
+method = "DELETE"
+path = "/admin/settings/sso/{provider}"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "delete_sso_settings"
+status = 204
+rate_limit = { key = "user", max = 20, window = "5m" }
+summary = "Torna alle credenziali dell'ambiente per un provider SSO (in audit)"
+
+[type.AdminBackupS3Out]
+# web | env | none
+source = "string"
+bucket = { type = "string", nullable = true }
+endpoint_url = { type = "string", nullable = true }
+region = { type = "string", nullable = true }
+access_key_id = { type = "string", nullable = true }
+secret_set = "bool"
+can_save = "bool"
+# false se il modulo `backup` non è attivo
+module_enabled = "bool"
+problem = { type = "string", nullable = true }
+updated_at = { type = "timestamp", nullable = true }
+# sempre true: i dump contengono tutti i dati personali
+contains_personal_data = "bool"
+notice = "string"
+
+[type.AdminBackupS3In]
+bucket = "string"
+endpoint_url = "string?"
+region = "string?"
+access_key_id = "string"
+secret_access_key = { type = "json", optional = true }
+
+# Corpo vuoto = destinazione salvata o dell'ambiente; altrimenti i campi di AdminBackupS3In.
+[type.AdminBackupS3TestIn]
+bucket = "string?"
+endpoint_url = "string?"
+region = "string?"
+access_key_id = "string?"
+secret_access_key = { type = "json", optional = true }
+
+[type.AdminBackupS3TestOut]
+ok = "bool"
+# dns | write | delete | timeout (mai il testo del server)
+error = { type = "string", nullable = true }
+contains_personal_data = "bool"
+notice = "string"
+
+[[route]]
+id = "get_backup_s3_settings"
+method = "GET"
+path = "/admin/settings/backup-s3"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "get_backup_s3_settings"
+response = "AdminBackupS3Out"
+summary = "Destinazione S3 dei backup e sua origine; il segreto non viene mai restituito"
+
+[[route]]
+id = "put_backup_s3_settings"
+method = "PUT"
+path = "/admin/settings/backup-s3"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "put_backup_s3_settings"
+request = "AdminBackupS3In"
+response = "AdminBackupS3Out"
+rate_limit = { key = "user", max = 20, window = "5m" }
+summary = "Salva dal web la destinazione dei backup, che contengono tutti i dati personali (in audit)"
+
+[[route]]
+id = "delete_backup_s3_settings"
+method = "DELETE"
+path = "/admin/settings/backup-s3"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "delete_backup_s3_settings"
+status = 204
+rate_limit = { key = "user", max = 20, window = "5m" }
+summary = "Torna alla destinazione dei backup dell'ambiente (in audit)"
+
+[[route]]
+id = "test_backup_s3_settings"
+method = "POST"
+path = "/admin/settings/backup-s3/test"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "test_backup_s3_settings"
+request = "AdminBackupS3TestIn"
+response = "AdminBackupS3TestOut"
+rate_limit = { key = "user", max = 10, window = "1h" }
+summary = "Scrive e cancella un oggetto di prova nella destinazione dei backup (in audit)"

@@ -3,20 +3,25 @@
 use crate::{
     content,
     handlers_impl::{SUBJECT_CAMPAIGN, Settings, load_settings},
-    list_key, tokens,
+    list_key,
+    mailer::{ResolveError, resolve_mailer},
+    tokens,
 };
 use chrono::{DateTime, Utc};
 use noct_core::{
     AppState,
     bus::{HandlerError, Kind, Message, outbox},
-    mail::{Email, MailError},
+    mail::{Email, MailError, Mailer},
     markdown::render_safe_html,
 };
+use noct_posts::permalink::Permalinks;
 use serde_json::json;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 const BATCH: i64 = 100;
+/// Lo stesso valore di `[jobs.send_campaign] max_deliver` in module.toml.
+const CAMPAIGN_MAX_DELIVER: u32 = 5;
 
 fn retry(e: impl ToString) -> HandlerError {
     HandlerError::Retry(e.to_string())
@@ -36,7 +41,16 @@ fn payload_uuid(msg: &Message, key: &str) -> Result<Uuid, HandlerError> {
 
 // ---- conferma -------------------------------------------------------------------------------------------------------
 
+/// Una riga SMTP inutilizzabile non migliora riprovando; il resto sì.
+fn resolve_failure(e: ResolveError) -> HandlerError {
+    match e {
+        ResolveError::Broken { .. } => HandlerError::Permanent(e.to_string()),
+        ResolveError::Database(_) | ResolveError::Unresolvable { .. } => retry(e),
+    }
+}
+
 /// Spedisce il link di conferma. Il messaggio porta solo l'id dell'iscritto: il token si deriva qui.
+/// In `solo` usa l'SMTP del blog o del proprietario, in piattaforma sempre quello globale.
 pub async fn send_confirmation(st: AppState, msg: Message) -> Result<(), HandlerError> {
     let id = payload_uuid(&msg, "subscriber_id")?;
     let row: Option<(String, String, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
@@ -71,11 +85,16 @@ pub async fn send_confirmation(st: AppState, msg: Message) -> Result<(), Handler
          Il link scade tra {} ore. Se non hai richiesto tu questa iscrizione, ignora pure questa email.",
         crate::CONFIRM_TTL_HOURS
     );
-    st.services
+    let mailer = resolve_mailer(&st, blog.filter(|_| st.is_solo())).await.map_err(resolve_failure)?;
+    mailer
         .mailer
         .send(&Email::text(email, format!("Conferma la tua iscrizione alla newsletter di {label}"), body))
         .await
-        .map_err(retry)
+        // il testo dell'errore può contenere indirizzi: passa solo la categoria
+        .map_err(|e| match e {
+            MailError::NotConfigured => retry(e),
+            e => retry(format!("invio fallito ({}): {}", mailer.level.as_str(), e.category())),
+        })
 }
 
 // ---- campagne -------------------------------------------------------------------------------------------------------
@@ -94,6 +113,7 @@ enum Outcome {
 
 async fn build_content(
     st: &AppState,
+    links: &Permalinks,
     kind: &str,
     post: Option<Uuid>,
     blog_slug: Option<&str>,
@@ -118,7 +138,7 @@ async fn build_content(
         return Ok(Outcome::Skip("canceled", "il post non è più pubblicato"));
     }
     let excerpt = content::excerpt(&content);
-    let url = format!("https://{}{}", fqdn(st), noct_posts::rules::permalink(blog_slug, &slug));
+    let url = format!("https://{}{}", fqdn(st), links.of(blog_slug, &slug));
     Ok(Outcome::Send(Content {
         subject,
         text: format!("{title}\n\n{excerpt}\n\nLeggi tutto: {url}"),
@@ -152,7 +172,7 @@ pub async fn send_campaign(st: AppState, msg: Message) -> Result<(), HandlerErro
     if !got {
         return Err(retry("campagna già in invio da un altro worker"));
     }
-    let result = process(&st, id).await;
+    let result = process(&st, id, msg.delivered).await;
     // se la connessione cade il lock si rilascia da solo
     let _ = sqlx::query("SELECT pg_advisory_unlock(hashtextextended($1, 0))").bind(&key).execute(&mut *lock).await;
     result
@@ -160,7 +180,7 @@ pub async fn send_campaign(st: AppState, msg: Message) -> Result<(), HandlerErro
 
 type CampaignHead = (String, String, Option<Uuid>, Option<Uuid>, String, Option<String>);
 
-async fn process(st: &AppState, id: Uuid) -> Result<(), HandlerError> {
+async fn process(st: &AppState, id: Uuid, delivered: u32) -> Result<(), HandlerError> {
     let head: Option<CampaignHead> = sqlx::query_as(
         "SELECT kind::text, status::text, blog_id, post_id, subject, body_markdown FROM newsletter_campaigns WHERE id = $1",
     )
@@ -192,17 +212,30 @@ async fn process(st: &AppState, id: Uuid) -> Result<(), HandlerError> {
             }
         }
     };
-    let content = match build_content(st, &kind, post, slug.as_deref(), subject, body).await.map_err(retry)? {
+    let links = Permalinks::load(st).await.map_err(|e| retry(format!("{e:?}")))?;
+    let content = match build_content(st, &links, &kind, post, slug.as_deref(), subject, body).await.map_err(retry)? {
         Outcome::Send(c) => c,
         Outcome::Skip(status, why) => {
             tracing::warn!(campaign = %id, why, "campagna non inviabile");
             return finish(&st.db, id, status).await.map_err(retry);
         }
     };
+    let mailer = match resolve_mailer(st, blog).await {
+        Ok(m) => m,
+        Err(e) => {
+            // dopo l'ultima consegna la campagna non deve restare "in invio"
+            let last = matches!(e, ResolveError::Unresolvable { .. }) && delivered >= CAMPAIGN_MAX_DELIVER;
+            if last || matches!(e, ResolveError::Broken { .. }) {
+                tracing::error!(campaign = %id, error = %e, "campagna non inviata");
+                finish(&st.db, id, "failed").await.map_err(retry)?;
+            }
+            return Err(resolve_failure(e));
+        }
+    };
     let settings = load_settings(&st.db, blog).await.map_err(retry)?;
     let rendered = render_safe_html(&content.markdown);
     let key = list_key(blog);
-    let failed = deliver(st, id, &key, &label, &content, &rendered, &settings).await?;
+    let failed = deliver(st, mailer.mailer.as_ref(), id, &key, &label, &content, &rendered, &settings).await?;
     let sent: i64 = sqlx::query_scalar("SELECT count(*) FROM newsletter_deliveries WHERE campaign_id = $1")
         .bind(id)
         .fetch_one(&st.db)
@@ -223,8 +256,10 @@ async fn process(st: &AppState, id: Uuid) -> Result<(), HandlerError> {
 }
 
 /// Invia a tutti i destinatari non ancora raggiunti; restituisce quanti invii sono falliti.
+#[allow(clippy::too_many_arguments)] // funzione interna con un solo chiamante
 async fn deliver(
     st: &AppState,
+    mailer: &dyn Mailer,
     campaign: Uuid,
     list: &str,
     label: &str,
@@ -268,7 +303,7 @@ async fn deliver(
             let text = format!("{}{}", content.text, content::text_footer(label, confirmed_at, &link));
             let email = Email::alternative(email, content.subject.clone(), text, html)
                 .with_from_name(settings.sender_name.clone().unwrap_or_else(|| label.to_string()));
-            match st.services.mailer.send(&email).await {
+            match mailer.send(&email).await {
                 Ok(()) => {
                     // se il worker si ferma qui, alla ripresa questo iscritto non riceve una seconda copia
                     sqlx::query("INSERT INTO newsletter_deliveries (campaign_id, subscriber_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
@@ -285,7 +320,7 @@ async fn deliver(
                     return Err(HandlerError::Permanent("SMTP non configurato".into()));
                 }
                 Err(e) => {
-                    tracing::warn!(campaign = %campaign, error = %e, "invio fallito per un destinatario");
+                    tracing::warn!(campaign = %campaign, category = %e.category(), "invio fallito per un destinatario");
                     failed += 1;
                 }
             }
@@ -319,4 +354,16 @@ pub async fn dispatch_due(st: AppState, _msg: Message) -> Result<(), HandlerErro
         tracing::info!(campaigns = n, "campagne pianificate messe in invio");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_campaign_delivery_limit_matches_the_manifest() {
+        let manifest = include_str!("../module.toml");
+        let job = manifest.split("[jobs.send_campaign]").nth(1).and_then(|s| s.split("\n[").next()).unwrap();
+        assert!(job.contains(&format!("max_deliver = {CAMPAIGN_MAX_DELIVER}\n")), "{job}");
+    }
 }

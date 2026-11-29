@@ -95,4 +95,41 @@ columns = [
   { name = "sender_name", type = "varchar(120)", null = true },
   { name = "banner_url", type = "varchar(2048)", null = true },
   { name = "banner_alt_text", type = "varchar(300)", default = "''" },
+  # interruttore di piattaforma: se falso, i blog non possono configurare un SMTP proprio
+  { name = "custom_smtp_allowed", type = "boolean", default = "false" },
+]
+
+# SMTP proprio di un blog (riga unica per blog, opzionale: senza riga si usa il relay di piattaforma).
+# Contiene dati personali (username, indirizzo mittente): da elencare nella documentazione.
+# `password_sealed` è il segreto cifrato a riposo, mai in chiaro.
+[[table]]
+name = "newsletter_smtp_blog"
+timestamps = true
+primary_key = ["blog_id"]
+columns = [
+  { name = "blog_id", type = "uuid", ref = "blogs.id", on_delete = "cascade" },
+  { name = "configured_by_id", type = "uuid", ref = "users.id", on_delete = "cascade" },
+  { name = "host", type = "varchar(255)" },
+  { name = "port", type = "integer" },
+  { name = "security", type = "varchar(10)" },
+  { name = "username", type = "varchar(255)", null = true },
+  { name = "password_sealed", type = "text", null = true },
+  { name = "from_email", type = "varchar(255)" },
+]
+
+# SMTP proprio di un utente; stessa struttura di `newsletter_smtp_blog`, senza chi l'ha configurato.
+# Contiene dati personali (username, indirizzo mittente): da elencare nella documentazione.
+# `password_sealed` è il segreto cifrato a riposo, mai in chiaro.
+[[table]]
+name = "newsletter_smtp_user"
+timestamps = true
+primary_key = ["user_id"]
+columns = [
+  { name = "user_id", type = "uuid", ref = "users.id", on_delete = "cascade" },
+  { name = "host", type = "varchar(255)" },
+  { name = "port", type = "integer" },
+  { name = "security", type = "varchar(10)" },
+  { name = "username", type = "varchar(255)", null = true },
+  { name = "password_sealed", type = "text", null = true },
+  { name = "from_email", type = "varchar(255)" },
 ]

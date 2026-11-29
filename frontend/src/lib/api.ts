@@ -1,9 +1,20 @@
 import type { SensitivityCategory } from "./content-media";
+import { GALLERY_MAX } from "./gallery";
 import type {
   AdminBlog,
   AdminComment,
   AdminOverview,
   AdminPost,
+  AdminSmtpSettings,
+  AdminStorageSettings,
+  AdminBackupSettings,
+  AdminSsoSettings,
+  AdminTurnstileSettings,
+  BackupSettingsPayload,
+  BackupTestResult,
+  SsoProviderName,
+  SsoProviderPayload,
+  TurnstileSettingsPayload,
   AdminUser,
   CreatedUser,
   ApiToken,
@@ -55,6 +66,7 @@ import type {
   LinkBibliographyEntry,
   LoginResponse,
   MediaBibliographyEntry,
+  MediaBulkDeleteResult,
   MediaFile,
   MediaLibrary,
   MembershipBlog,
@@ -87,15 +99,24 @@ import type {
   PublicationDetail,
   ReportReason,
   SessionResponse,
+  SmtpSettingsPayload,
+  SmtpTestResult,
+  TenantSmtpSettings,
   SocialLink,
+  StorageSettingsPayload,
+  StorageTestResult,
 } from "./types";
 import { apiUrl } from "./site";
+import { askStepUp, dropStepUpToken, type StepUpGrant, stepUpToken } from "./step-up";
 
 export class ApiClientError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** Machine-readable error code of the API, when it sends one. */
+  code?: string;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -107,6 +128,10 @@ interface RequestOptions {
   /** Solo per refresh/logout: cookie di sessione, mai per le altre richieste
    * (autenticate via header Authorization con l'access token in memoria). */
   withCredentials?: boolean;
+  /** Annulla la richiesta (es. al cambio della query nel suggeritore di ricerca). */
+  signal?: AbortSignal;
+  /** The route may require step-up: send the token and, if the API asks, confirm and retry once. */
+  stepUp?: boolean;
 }
 
 const CSRF_COOKIE_NAME = "noct_csrf_token";
@@ -120,8 +145,32 @@ export function readCsrfCookie(): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
+const isStepUpRequired = (err: unknown) =>
+  err instanceof ApiClientError && err.status === 403 && err.code === "step_up_required";
+
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  if (!options.stepUp) return send<T>(path, options);
+  const sent = stepUpToken();
+  try {
+    return await send<T>(path, options, sent);
+  } catch (err) {
+    if (!isStepUpRequired(err)) throw err;
+    // Another call may have confirmed while this one was in flight.
+    if (stepUpToken() === sent) dropStepUpToken();
+    const fresh = stepUpToken() ?? (await askStepUp());
+    if (!fresh) throw err;
+    try {
+      return await send<T>(path, options, fresh);
+    } catch (again) {
+      if (isStepUpRequired(again)) dropStepUpToken();
+      throw again;
+    }
+  }
+}
+
+async function send<T>(path: string, options: RequestOptions, stepUp?: string | null): Promise<T> {
   const headers: Record<string, string> = {};
+  if (stepUp) headers["X-Noct-Step-Up"] = stepUp;
   if (options.token) headers["Authorization"] = `Bearer ${options.token}`;
   if (options.withCredentials) {
     const csrf = readCsrfCookie();
@@ -141,6 +190,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     headers,
     body,
     credentials: options.withCredentials ? "include" : "same-origin",
+    signal: options.signal,
   });
 
   if (res.status === 204) {
@@ -155,7 +205,8 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       data && typeof data === "object" && "detail" in data
         ? String((data as { detail: unknown }).detail)
         : `Errore ${res.status}`;
-    throw new ApiClientError(res.status, message);
+    const code = data && typeof data === "object" && "code" in data ? String((data as { code: unknown }).code) : undefined;
+    throw new ApiClientError(res.status, message, code);
   }
 
   return data as T;
@@ -168,6 +219,21 @@ function withQuery(path: string, params: Record<string, string | undefined>): st
   }
   const qs = search.toString();
   return qs ? `${path}?${qs}` : path;
+}
+
+/** A settings test needs step-up only when the body carries settings (`{}` tests the saved ones). */
+const carriesSettings = (payload: object) => Object.keys(payload).length > 0;
+
+/** Own SMTP of a blog or of the signed-in user: same routes under a different path. */
+function tenantSmtp(path: string) {
+  return {
+    get: (token: string) => request<TenantSmtpSettings>(path, { token }),
+    save: (token: string, payload: SmtpSettingsPayload) =>
+      request<TenantSmtpSettings>(path, { method: "PUT", token, body: payload }),
+    remove: (token: string) => request<void>(path, { method: "DELETE", token }),
+    test: (token: string, payload: SmtpSettingsPayload | Record<string, never>) =>
+      request<SmtpTestResult>(`${path}/test`, { method: "POST", token, body: payload }),
+  };
 }
 
 export const api = {
@@ -196,14 +262,14 @@ export const api = {
     totpSetup: (token: string) =>
       request<{ secret: string; provisioning_uri: string; qr_code_data_uri: string }>(
         "/api/v1/auth/mfa/totp/setup",
-        { method: "POST", token }
+        { method: "POST", token, stepUp: true }
       ),
     totpConfirm: (token: string, code: string) =>
-      request<void>("/api/v1/auth/mfa/totp/confirm", { method: "POST", token, body: { code } }),
+      request<void>("/api/v1/auth/mfa/totp/confirm", { method: "POST", token, body: { code }, stepUp: true }),
     emailSetup: (token: string) =>
-      request<void>("/api/v1/auth/mfa/email/setup", { method: "POST", token }),
+      request<void>("/api/v1/auth/mfa/email/setup", { method: "POST", token, stepUp: true }),
     emailConfirm: (token: string, code: string) =>
-      request<void>("/api/v1/auth/mfa/email/confirm", { method: "POST", token, body: { code } }),
+      request<void>("/api/v1/auth/mfa/email/confirm", { method: "POST", token, body: { code }, stepUp: true }),
     /** Senza `code` il backend risponde 202 (`code_required`; con il metodo email spedisce il codice),
      * con un `code` valido 204. */
     disableMfa: (token: string, code?: string) =>
@@ -220,7 +286,14 @@ export const api = {
 
   /** Ricerca pubblica nella piattaforma (post, Spazi, utenti): serve al modal del link dell'editor. */
   search: {
-    posts: (q: string, limit = 5) => request<Post[]>(withQuery("/api/v1/search/posts", { q, limit: String(limit) })),
+    posts: (q: string, limit = 5, signal?: AbortSignal) =>
+      request<Post[]>(withQuery("/api/v1/search/posts", { q, limit: String(limit) }), { signal }),
+    /** Ricerca tra i post pubblicati di un singolo blog (Space). */
+    blogPosts: (slug: string, q: string, limit = 8, signal?: AbortSignal) =>
+      request<Post[]>(
+        withQuery(`/api/v1/blogs/${encodeURIComponent(slug)}/search`, { q, limit: String(limit) }),
+        { signal }
+      ),
     blogs: (q: string, limit = 5) => request<PublicBlog[]>(withQuery("/api/v1/blogs", { q, limit: String(limit) })),
     users: (q: string, limit = 5) => request<PublicUser[]>(withQuery("/api/v1/users", { q, limit: String(limit) })),
   },
@@ -282,6 +355,8 @@ export const api = {
         comments_mode?: CommentsMode;
         mentions_enabled?: boolean;
         static_pages_enabled?: boolean;
+        /** Mappa pubblica su `/{slug}/mappa`. */
+        public_map_enabled?: boolean;
         search_indexing_enabled?: boolean;
         ai_crawling_enabled?: boolean;
         /** "" azzera (torna allo username di chi scrive); assente non tocca. */
@@ -385,10 +460,17 @@ export const api = {
     /** B7: libreria media (proprietario e collaboratori). */
     mediaLibrary: (token: string, slug: string) => request<MediaLibrary>(`/api/v1/blogs/${slug}/media`, { token }),
     syncMediaLibrary: (token: string, slug: string) => request<MediaLibrary>(`/api/v1/blogs/${slug}/media/sync`, { method: "POST", token }),
-    updateMedia: (token: string, slug: string, mediaId: string, payload: { alt_text?: string; caption?: string; categories?: SensitivityCategory[] }) =>
-      request<MediaFile>(`/api/v1/blogs/${slug}/media/${mediaId}`, { method: "PATCH", token, body: payload }),
+    updateMedia: (
+      token: string,
+      slug: string,
+      mediaId: string,
+      payload: { alt_text?: string; title?: string; caption?: string; categories?: SensitivityCategory[] },
+    ) => request<MediaFile>(`/api/v1/blogs/${slug}/media/${mediaId}`, { method: "PATCH", token, body: payload }),
     deleteMedia: (token: string, slug: string, mediaId: string) =>
       request<void>(`/api/v1/blogs/${slug}/media/${mediaId}`, { method: "DELETE", token }),
+    /** Bulk delete of unused media (1 to 100 ids of one blog). Blocked ids are reported, not failed. */
+    deleteUnusedMedia: (token: string, slug: string, ids: string[]) =>
+      request<MediaBulkDeleteResult>(`/api/v1/blogs/${slug}/media/delete`, { method: "POST", token, body: { ids } }),
     listCategories: (slug: string) => request<Category[]>(`/api/v1/blogs/${slug}/categories`),
     createCategory: (token: string, slug: string, payload: { name: string; slug: string }) =>
       request<Category>(`/api/v1/blogs/${slug}/categories`, { method: "POST", token, body: payload }),
@@ -928,7 +1010,49 @@ export const api = {
     /** B6: impostazioni di piattaforma (solo super admin) e coda GDPR. */
     getConfig: (token: string) => request<PlatformConfig>("/api/v1/admin/config", { token }),
     updateConfig: (token: string, payload: Partial<Omit<PlatformConfig, "sso_configured" | "reserved_builtin" | "updated_at" | "infrastructure">>) =>
-      request<PlatformConfig>("/api/v1/admin/config", { method: "PATCH", token, body: payload }),
+      request<PlatformConfig>("/api/v1/admin/config", { method: "PATCH", token, body: payload, stepUp: true }),
+    /** Proves the identity again. 200 with a token, or 202 when an MFA code is needed. */
+    stepUp: (token: string, payload: { password: string; code?: string }) =>
+      request<StepUpGrant | { code_required: true; method: "totp" | "email" }>("/api/v1/admin/step-up", {
+        method: "POST",
+        token,
+        body: payload,
+      }),
+    /** Global SMTP saved from the web (super admin only). */
+    getSmtpSettings: (token: string) => request<AdminSmtpSettings>("/api/v1/admin/settings/smtp", { token }),
+    saveSmtpSettings: (token: string, payload: SmtpSettingsPayload) =>
+      request<AdminSmtpSettings>("/api/v1/admin/settings/smtp", { method: "PUT", token, body: payload, stepUp: true }),
+    /** Reverts to the environment values. */
+    deleteSmtpSettings: (token: string) => request<void>("/api/v1/admin/settings/smtp", { method: "DELETE", token, stepUp: true }),
+    /** `{}` tests the saved (or environment) settings; nothing is saved. */
+    testSmtpSettings: (token: string, payload: SmtpSettingsPayload | Record<string, never>) =>
+      request<SmtpTestResult>("/api/v1/admin/settings/smtp/test", { method: "POST", token, body: payload, stepUp: carriesSettings(payload) }),
+    /** Global storage saved from the web (super admin only). */
+    getStorageSettings: (token: string) => request<AdminStorageSettings>("/api/v1/admin/settings/storage", { token }),
+    saveStorageSettings: (token: string, payload: StorageSettingsPayload) =>
+      request<AdminStorageSettings>("/api/v1/admin/settings/storage", { method: "PUT", token, body: payload, stepUp: true }),
+    /** Reverts to the environment values. */
+    deleteStorageSettings: (token: string) => request<void>("/api/v1/admin/settings/storage", { method: "DELETE", token, stepUp: true }),
+    /** `{}` tests the saved (or environment) settings; nothing is saved, missing buckets are created. */
+    testStorageSettings: (token: string, payload: StorageSettingsPayload | Record<string, never>) =>
+      request<StorageTestResult>("/api/v1/admin/settings/storage/test", { method: "POST", token, body: payload, stepUp: carriesSettings(payload) }),
+    /** Turnstile, SSO and backup destination saved from the web (super admin only). */
+    getTurnstileSettings: (token: string) => request<AdminTurnstileSettings>("/api/v1/admin/settings/turnstile", { token }),
+    saveTurnstileSettings: (token: string, payload: TurnstileSettingsPayload) =>
+      request<AdminTurnstileSettings>("/api/v1/admin/settings/turnstile", { method: "PUT", token, body: payload }),
+    deleteTurnstileSettings: (token: string) => request<void>("/api/v1/admin/settings/turnstile", { method: "DELETE", token }),
+    getSsoSettings: (token: string) => request<AdminSsoSettings>("/api/v1/admin/settings/sso", { token }),
+    saveSsoSettings: (token: string, provider: SsoProviderName, payload: SsoProviderPayload) =>
+      request<AdminSsoSettings>(`/api/v1/admin/settings/sso/${provider}`, { method: "PUT", token, body: payload, stepUp: true }),
+    deleteSsoSettings: (token: string, provider: SsoProviderName) =>
+      request<void>(`/api/v1/admin/settings/sso/${provider}`, { method: "DELETE", token, stepUp: true }),
+    getBackupSettings: (token: string) => request<AdminBackupSettings>("/api/v1/admin/settings/backup-s3", { token }),
+    saveBackupSettings: (token: string, payload: BackupSettingsPayload) =>
+      request<AdminBackupSettings>("/api/v1/admin/settings/backup-s3", { method: "PUT", token, body: payload, stepUp: true }),
+    deleteBackupSettings: (token: string) => request<void>("/api/v1/admin/settings/backup-s3", { method: "DELETE", token, stepUp: true }),
+    /** `{}` tests the saved (or environment) destination; nothing is saved. */
+    testBackupSettings: (token: string, payload: BackupSettingsPayload | Record<string, never>) =>
+      request<BackupTestResult>("/api/v1/admin/settings/backup-s3/test", { method: "POST", token, body: payload, stepUp: carriesSettings(payload) }),
     listGdpr: (token: string, status?: GdprRequestStatus) => request<GdprRequest[]>(withQuery("/api/v1/admin/gdpr", { status }), { token }),
     createGdpr: (token: string, payload: { username: string; type: GdprRequestType; note: string }) =>
       request<GdprRequest>("/api/v1/admin/gdpr", { method: "POST", token, body: payload }),
@@ -945,7 +1069,7 @@ export const api = {
       token: string,
       userId: string,
       payload: Partial<{ platform_role: PlatformRole; is_active: boolean; note: string }>
-    ) => request<AdminUser>(`/api/v1/admin/users/${userId}`, { method: "PATCH", token, body: payload }),
+    ) => request<AdminUser>(`/api/v1/admin/users/${userId}`, { method: "PATCH", token, body: payload, stepUp: true }),
     /** Reset forzoso della password: innesca verso l'utente lo stesso ciclo
      * email di "password dimenticata" — l'admin non imposta una password,
      * solo avvia l'invio. Sempre 202, nessun corpo. */
@@ -958,7 +1082,13 @@ export const api = {
       request<AdminBlog[]>(withQuery("/api/v1/admin/blogs", filters), { token }),
     blogReports: (token: string, blogId: string) => request<BlogReports>(`/api/v1/admin/blogs/${blogId}/reports`, { token }),
     blogAction: (token: string, blogId: string, action: BlogAdminAction, note: string) =>
-      request<AdminBlog>(`/api/v1/admin/blogs/${blogId}/action`, { method: "POST", token, body: { action, note } }),
+      request<AdminBlog>(`/api/v1/admin/blogs/${blogId}/action`, {
+        method: "POST",
+        token,
+        body: { action, note },
+        // Only this action can need step-up (owner who is a Super Admin).
+        stepUp: action === "deactivate_owner",
+      }),
     updateBlog: (token: string, blogId: string, payload: { is_suspended: boolean; note?: string }) =>
       request<AdminBlog>(`/api/v1/admin/blogs/${blogId}`, { method: "PATCH", token, body: payload }),
     listPosts: (token: string, q?: string) =>
@@ -1045,6 +1175,8 @@ export const api = {
         token,
         body: payload,
       }),
+    blogSmtp: (slug: string) => tenantSmtp(`/api/v1/blogs/${slug}/newsletter/smtp`),
+    mySmtp: tenantSmtp("/api/v1/me/newsletter/smtp"),
     adminStats: (token: string) => request<NewsletterStats>("/api/v1/admin/newsletter/stats", { token }),
     adminCampaigns: (token: string) => request<NewsletterCampaign[]>("/api/v1/admin/newsletter/campaigns", { token }),
     createAdminCampaign: (
@@ -1071,3 +1203,76 @@ export const api = {
       }),
   },
 };
+
+export type MediaUploadResult = Awaited<ReturnType<typeof api.blogs.uploadMedia>>;
+
+export type MediaUploadOutcome =
+  | { file: File; ok: true; media: MediaUploadResult }
+  | { file: File; ok: false; error: string };
+
+export interface UploadMediaManyOptions {
+  /** Parallel requests in flight. Default 3. */
+  concurrency?: number;
+  /** Called after each file settles (success, failure or aborted), with the count of settled files. */
+  onProgress?: (done: number, total: number) => void;
+  /** Aborting stops files not yet started; requests already in flight run to completion. */
+  signal?: AbortSignal;
+}
+
+/**
+ * Uploads several images to a blog through `api.blogs.uploadMedia`, one request per file.
+ *
+ * - Throws `RangeError` before any request when `files.length > GALLERY_MAX`
+ *   or when `concurrency` is not a positive integer.
+ * - The result keeps the input order, whatever the completion order.
+ * - A failed file yields `ok: false` with its error message; the others continue.
+ * - Files not started after `signal` aborts yield `ok: false` with an aborted message.
+ */
+export async function uploadMediaMany(
+  token: string,
+  slug: string,
+  files: File[],
+  opts: UploadMediaManyOptions = {},
+): Promise<MediaUploadOutcome[]> {
+  if (files.length > GALLERY_MAX) {
+    throw new RangeError(`Too many files: ${files.length} (max ${GALLERY_MAX})`);
+  }
+  const concurrency = opts.concurrency ?? 3;
+  if (!Number.isInteger(concurrency) || concurrency < 1) {
+    throw new RangeError(`Invalid concurrency: ${concurrency} (must be a positive integer)`);
+  }
+
+  const total = files.length;
+  const results: MediaUploadOutcome[] = new Array(total);
+  let nextIndex = 0;
+  let settled = 0;
+
+  const runOne = async (index: number): Promise<void> => {
+    const file = files[index];
+    let outcome: MediaUploadOutcome;
+    if (opts.signal?.aborted) {
+      outcome = { file, ok: false, error: "Caricamento annullato" };
+    } else {
+      try {
+        const media = await api.blogs.uploadMedia(token, slug, file);
+        outcome = { file, ok: true, media };
+      } catch (err) {
+        outcome = { file, ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    results[index] = outcome;
+    settled += 1;
+    opts.onProgress?.(settled, total);
+  };
+
+  const worker = async (): Promise<void> => {
+    while (nextIndex < total) {
+      const index = nextIndex;
+      nextIndex += 1;
+      await runOne(index);
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, total) }, () => worker()));
+  return results;
+}

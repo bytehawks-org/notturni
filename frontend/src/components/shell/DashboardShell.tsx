@@ -3,7 +3,8 @@ import Link from "next/link";
 
 import { useSiteName } from "@/components/SiteConfigProvider";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 
 export interface NavItem {
   href: string;
@@ -11,6 +12,10 @@ export interface NavItem {
   badge?: string | number;
   icon?: string;
   mobile?: boolean;
+  /** Titolo del gruppo: mostrato sopra la prima voce di ogni gruppo consecutivo. */
+  section?: string;
+  /** Separa la voce dal gruppo precedente con un filetto (es. link Amministrazione). */
+  separated?: boolean;
 }
 
 const COLLAPSE_STORAGE_KEY = "notturni_dashboard_sidebar_collapsed";
@@ -60,8 +65,16 @@ export function DashboardShell({
 }) {
   const siteName = useSiteName();
   const path = usePathname();
+  const t = useTranslations("Nav");
   const active = (href: string) => (href === "/dashboard" || href === "/admin" ? path === href : path.startsWith(href));
-  const tabs = items.filter((i) => i.mobile).slice(0, 5);
+  // Mobile: la tab bar mostra al massimo 5 celle. Se alcune voci non ci
+  // stanno (o sono mobile: false), la quinta cella diventa "Altro", che apre
+  // un foglio con tutte le voci: così nessuna voce resta irraggiungibile.
+  const mobileItems = items.filter((i) => i.mobile);
+  const hasHidden = items.some((i) => !i.mobile) || mobileItems.length > 5;
+  const tabs = mobileItems.slice(0, hasHidden ? 4 : 5);
+  const tabCount = tabs.length + (hasHidden ? 1 : 0);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const [collapsed, setCollapsed] = useState(false);
   // idratazione da localStorage: non disponibile lato server, va per forza
@@ -114,27 +127,38 @@ export function DashboardShell({
             )}
           </div>
         )}
-        {items.map((i) => (
-          <Link
-            key={i.href}
-            href={i.href}
-            title={collapsed ? i.label : undefined}
-            className={`flex items-center gap-2.5 rounded-lg px-3 py-2 ${collapsed ? "justify-center" : "justify-between"} ${
-              active(i.href) ? "bg-primary/12 font-semibold text-foreground" : "text-muted hover:text-foreground"
-            }`}
-          >
-            {collapsed ? (
-              <span className="text-base" aria-hidden="true">
-                {i.icon ?? i.label[0]}
-              </span>
-            ) : (
-              <>
-                <span>{i.label}</span>
-                {i.badge !== undefined && <span className="text-xs text-muted">{i.badge}</span>}
-              </>
-            )}
-          </Link>
-        ))}
+        {items.map((i, idx) => {
+          const prevSection = idx > 0 ? items[idx - 1].section : undefined;
+          const startsSection = i.section !== undefined && i.section !== prevSection;
+          const dividerBefore = idx > 0 && (startsSection || !!i.separated);
+          return (
+            <Fragment key={i.href}>
+              {dividerBefore && <div aria-hidden="true" className="my-2 border-t border-border" />}
+              {startsSection && !collapsed && (
+                <p className="px-3 pb-1 pt-3 font-mono text-[11px] uppercase tracking-[.06em] text-muted">{i.section}</p>
+              )}
+              <Link
+                href={i.href}
+                title={collapsed ? i.label : undefined}
+                aria-label={collapsed ? i.label : undefined}
+                className={`flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${collapsed ? "justify-center" : "justify-between"} ${
+                  active(i.href) ? "bg-primary/12 font-semibold text-foreground" : "text-muted hover:text-foreground"
+                }`}
+              >
+                {collapsed ? (
+                  <span className="text-base" aria-hidden="true">
+                    {i.icon ?? i.label[0]}
+                  </span>
+                ) : (
+                  <>
+                    <span>{i.label}</span>
+                    {i.badge !== undefined && <span className="text-xs text-muted">{i.badge}</span>}
+                  </>
+                )}
+              </Link>
+            </Fragment>
+          );
+        })}
         <div className="mt-auto flex flex-col gap-3">
           {footer && (
             <div className={collapsed ? "" : "border-t border-border pt-4"}>
@@ -152,16 +176,55 @@ export function DashboardShell({
         </div>
       </aside>
       <main className="min-w-0 flex-1 px-5 pb-28 pt-6 lg:h-screen lg:overflow-y-auto lg:px-10 lg:py-9 lg:pb-9">{children}</main>
-      {tabs.length > 0 && (
+      {moreOpen && (
+        <div className="fixed inset-x-0 bottom-0 z-50 max-h-[75vh] overflow-y-auto rounded-t-2xl border-t border-border bg-surface px-5 pb-[max(env(safe-area-inset-bottom),1rem)] pt-4 text-sm lg:hidden">
+          <div className="mb-2 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setMoreOpen(false)}
+              aria-label={t("closeMenu")}
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <span aria-hidden="true">✕</span>
+            </button>
+          </div>
+          {items.map((i, idx) => {
+            const prevSection = idx > 0 ? items[idx - 1].section : undefined;
+            const startsSection = i.section !== undefined && i.section !== prevSection;
+            const dividerBefore = idx > 0 && (startsSection || !!i.separated);
+            return (
+              <Fragment key={i.href}>
+                {dividerBefore && <div aria-hidden="true" className="my-2 border-t border-border" />}
+                {startsSection && (
+                  <p className="px-3 pb-1 pt-3 font-mono text-[11px] uppercase tracking-[.06em] text-muted">{i.section}</p>
+                )}
+                <Link
+                  href={i.href}
+                  onClick={() => setMoreOpen(false)}
+                  aria-current={active(i.href) ? "page" : undefined}
+                  className={`flex min-h-11 items-center rounded-lg px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                    active(i.href) ? "bg-primary/12 font-semibold text-foreground" : "text-muted hover:text-foreground"
+                  }`}
+                >
+                  {i.label}
+                </Link>
+              </Fragment>
+            );
+          })}
+        </div>
+      )}
+      {tabCount > 0 && (
         <nav
           className="fixed inset-x-0 bottom-0 z-40 grid border-t border-border bg-surface px-2 pb-[max(env(safe-area-inset-bottom),1rem)] pt-2.5 text-[11px] lg:hidden"
-          style={{ gridTemplateColumns: `repeat(${tabs.length}, 1fr)` }}
+          style={{ gridTemplateColumns: `repeat(${tabCount}, 1fr)` }}
         >
           {tabs.map((tab) => (
             <Link
               key={tab.href}
               href={tab.href}
-              className={`flex flex-col items-center gap-1 ${active(tab.href) ? "font-semibold text-primary" : "text-muted"}`}
+              aria-current={active(tab.href) ? "page" : undefined}
+              onClick={() => setMoreOpen(false)}
+              className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${active(tab.href) ? "font-semibold text-primary" : "text-muted"}`}
             >
               <span className="text-lg leading-none" aria-hidden="true">
                 {tab.icon}
@@ -169,6 +232,19 @@ export function DashboardShell({
               {tab.label}
             </Link>
           ))}
+          {hasHidden && (
+            <button
+              type="button"
+              onClick={() => setMoreOpen((o) => !o)}
+              aria-expanded={moreOpen}
+              className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${moreOpen ? "font-semibold text-primary" : ""}`}
+            >
+              <span className="text-lg leading-none" aria-hidden="true">
+                ⋯
+              </span>
+              {t("moreMenu")}
+            </button>
+          )}
         </nav>
       )}
     </div>

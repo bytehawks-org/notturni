@@ -8,7 +8,9 @@ mod db;
 mod error;
 mod extension;
 mod hooks;
+pub mod media_meta;
 mod patch;
+pub mod permalink;
 mod rate_limit;
 mod registry;
 pub mod revalidate;
@@ -16,13 +18,15 @@ mod route;
 mod runtime;
 mod services;
 mod state;
+mod step_up;
 
 pub use authz::{
     Access, Actor, BlogRef, Identity, PEER_IP_HEADER, RequestMeta, TokenOwner, TokenPrincipal, authenticate,
     can_view_blog, can_write_blog, client_ip, enforce, load_blog, membership_role, request_meta,
 };
 pub use config::{
-    Config, EXPERIMENTAL_FEATURES, StorageBackend, StorageConfig, is_placeholder_secret, parse_experimental_features,
+    Config, EXPERIMENTAL_FEATURES, MIN_SECRETS_KEY_CHARS, MIN_SECRETS_SALT_CHARS, SecretsKeyError, StorageBackend,
+    StorageConfig, is_placeholder_secret, parse_experimental_features,
 };
 pub use db::map_db_error;
 pub use error::ApiError;
@@ -31,7 +35,7 @@ pub mod catalog;
 pub use catalog::ModuleInfo;
 pub mod schedule;
 pub use hooks::{
-    AdminSection, AdminSections, LoginGate, LoginGates, PersonalData, PersonalDataProviders, StoredObject,
+    AdminSection, AdminSections, LoginGate, LoginGates, PersonalData, PersonalDataProviders, SecondFactor, StoredObject,
 };
 pub use patch::Patch;
 pub use rate_limit::RateLimiter;
@@ -44,10 +48,12 @@ pub use runtime::{
     Background, ConsumerDef, HandlerFn, HandlerFuture, StartupFuture, consumer, emit_event, event_envelope,
 };
 pub use schedule::Schedule;
-pub use services::Services;
+pub use services::{Services, same_smtp, same_storage};
 pub use state::AppState;
+pub use step_up::{STEP_UP_HEADER, STEP_UP_REQUIRED_CODE, STEP_UP_TTL_SECS, issue_step_up_token, require_step_up};
 
 /// Ri-esportati per il codice generato.
+pub use noct_manifest::ConfigValue;
 pub use noct_migrate::Migration;
 
 /// Le librerie di infrastruttura, raggiungibili da un solo crate.

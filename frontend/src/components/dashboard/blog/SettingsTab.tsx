@@ -8,15 +8,16 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardTitle, SectionLabel } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Toggle } from "@/components/ui/Controls";
-import { FieldGroup, Input, Label, TextArea } from "@/components/ui/Field";
+import { FieldGroup, FieldHelp, Input, Label, TextArea } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
 import { CoverImageUpload } from "@/components/editor/CoverImageUpload";
 import { FaviconUpload } from "@/components/dashboard/blog/FaviconUpload";
+import { usePrimaryBlogSlug } from "@/lib/primary-blog-client";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatDate } from "@/lib/format";
 import { languageName } from "@/lib/languages";
-import { blogAddress, siteHost, siteUrl, subdomainsEnabled } from "@/lib/site";
+import { blogAddress, isPrimaryBlog, siteHost, siteUrl, subdomainsEnabled } from "@/lib/site";
 import { useExperimentalFeatures } from "@/lib/experimental";
 import { effectiveDisplayMode } from "@/lib/space-mode";
 import type { Blog, BlogMember, BlogVisibility, Category, CommentsMode, SpaceDisplayMode } from "@/lib/types";
@@ -34,6 +35,7 @@ const COMMENT_MODES: CommentsMode[] = ["members", "everyone", "closed"];
  * cancellazione con 30 giorni di tolleranza e ripristino. */
 export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit: boolean; onUpdated: (blog: Blog) => void }) {
   const { user, authFetch } = useAuth();
+  const primarySlug = usePrimaryBlogSlug();
   const t = useTranslations("Settings");
   const tc = useTranslations("Common");
   const locale = useLocale();
@@ -48,6 +50,7 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
   const [commentsMode, setCommentsMode] = useState<CommentsMode>(blog.comments_mode);
   const [mentionsEnabled, setMentionsEnabled] = useState(blog.mentions_enabled);
   const [staticPagesEnabled, setStaticPagesEnabled] = useState(blog.static_pages_enabled);
+  const [publicMapEnabled, setPublicMapEnabled] = useState(blog.public_map_enabled);
   const [searchIndexingEnabled, setSearchIndexingEnabled] = useState(blog.search_indexing_enabled);
   const [aiCrawlingEnabled, setAiCrawlingEnabled] = useState(blog.ai_crawling_enabled);
   const [defaultAuthorName, setDefaultAuthorName] = useState(blog.default_author_display_name ?? "");
@@ -106,6 +109,7 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
           comments_mode: commentsMode,
           mentions_enabled: mentionsEnabled,
           static_pages_enabled: staticPagesEnabled,
+          public_map_enabled: publicMapEnabled,
           search_indexing_enabled: searchIndexingEnabled,
           ai_crawling_enabled: aiCrawlingEnabled,
           default_author_display_name: defaultAuthorName,
@@ -176,11 +180,11 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
               <Input id="blog-title" value={title} onChange={(e) => setTitle(e.target.value)} disabled={!canEdit} />
             </FieldGroup>
             <FieldGroup className="mb-0">
-              <Label htmlFor="blog-slug" hint={t("slugHint")}>
-                {t("slug")}
-              </Label>
-              <span className="flex items-center gap-1 rounded-lg border border-border bg-surface px-3 py-2.5 font-mono text-[13px] text-muted">
-                {subdomainsEnabled() ? (
+              <Label htmlFor="blog-slug">{t("slug")}</Label>
+              <span id="blog-slug" aria-describedby="blog-slug-help" className="flex items-center gap-1 rounded-lg border border-border bg-surface px-3 py-2.5 font-mono text-[13px] text-muted">
+                {isPrimaryBlog(blog.slug, primarySlug) ? (
+                  <span className="text-foreground">{subdomainsEnabled() ? siteHost() : siteUrl()}</span>
+                ) : subdomainsEnabled() ? (
                   <>
                     <span className="text-foreground">{blog.slug}</span>.{siteHost()}
                   </>
@@ -190,6 +194,7 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
                   </>
                 )}
               </span>
+              <FieldHelp id="blog-slug-help">{t("slugHint")}</FieldHelp>
             </FieldGroup>
             <FieldGroup className="mb-0">
               <Label htmlFor="blog-subtitle" hint={`${subtitle.length} / 64`}>
@@ -210,10 +215,8 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
           </FieldGroup>
           <div className="grid gap-4 sm:grid-cols-2">
             <FieldGroup className="mb-0">
-              <Label htmlFor="blog-cover" hint={t("coverImageHint")}>
-                {t("coverImage")}
-              </Label>
-              <div className="max-w-xs">
+              <Label htmlFor="blog-cover">{t("coverImage")}</Label>
+              <div id="blog-cover" aria-describedby="blog-cover-help" className="max-w-xs">
                 <CoverImageUpload
                   value={blog.cover_image_url}
                   isSensitive={blog.cover_image_is_sensitive}
@@ -239,11 +242,10 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
                   }
                 />
               </div>
+              <FieldHelp id="blog-cover-help">{t("coverImageHint")}</FieldHelp>
             </FieldGroup>
             <FieldGroup className="mb-0">
-              <Label htmlFor="blog-favicon" hint={t("faviconHint")}>
-                {t("favicon")}
-              </Label>
+              <Label htmlFor="blog-favicon">{t("favicon")}</Label>
               <FaviconUpload
                 value={blog.favicon_url}
                 onUpload={(file) =>
@@ -254,6 +256,7 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
                 }
                 onRemove={() => authFetch((tk) => api.blogs.deleteFavicon(tk, blog.slug)).then(onUpdated)}
               />
+              <FieldHelp id="blog-favicon-help">{t("faviconHint")}</FieldHelp>
             </FieldGroup>
           </div>
         </section>
@@ -342,6 +345,8 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
             <span className="-mt-2 text-[13px] text-muted">{t("features.mentionsSub")}</span>
             <Toggle checked={staticPagesEnabled} onChange={(v) => canEdit && setStaticPagesEnabled(v)} label={t("features.pages")} />
             <span className="-mt-2 text-[13px] text-muted">{t("features.pagesSub")}</span>
+            <Toggle checked={publicMapEnabled} onChange={(v) => canEdit && setPublicMapEnabled(v)} label={t("features.publicMap")} />
+            <span className="-mt-2 text-[13px] text-muted">{t("features.publicMapSub")}</span>
           </div>
           <div className="flex flex-col gap-2">
             <SectionLabel>{t("commentsPolicy")}</SectionLabel>
@@ -368,7 +373,7 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
             <Label htmlFor="blog-domain">{t("customDomain")}</Label>
             <Input id="blog-domain" disabled value={blog.custom_domain ?? ""} placeholder={`${blog.slug}.example.eu`} />
           </FieldGroup>
-          <span className="text-[13px] text-muted">{t("domainNote", { host: blogAddress(blog.slug) })}</span>
+          <span className="text-[13px] text-muted">{t("domainNote", { host: isPrimaryBlog(blog.slug, primarySlug) ? (subdomainsEnabled() ? siteHost() : siteUrl()) : blogAddress(blog.slug) })}</span>
         </section>
 
         {canEdit && (

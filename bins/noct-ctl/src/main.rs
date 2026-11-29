@@ -2,10 +2,13 @@
 //! vita delle migrazioni, OpenAPI.
 
 use anyhow::{Context, Result, anyhow, bail};
+use chrono::{DateTime, Utc};
 use clap::{Parser, Subcommand};
 use noct_core::{Config, ModuleDef, Registry};
 use noct_manifest::{Manifest, Schema, Sources, topological_order};
 use noct_migrate::{Migration, ModuleMigrations, Status, diff, parse_file_name, render_file};
+use noct_platform::settings::{self, Section};
+use serde_json::json;
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::{fs, path::Path};
 
@@ -45,6 +48,20 @@ enum Cmd {
     User(UserCmd),
     /// Porta Garage allo stato atteso (layout del nodo, chiave applicativa, bucket); idempotente.
     GarageBootstrap,
+    /// Impostazioni salvate dal web.
+    #[command(subcommand)]
+    Settings(SettingsCmd),
+}
+
+#[derive(Subcommand)]
+enum SettingsCmd {
+    /// Elenca le sezioni: data di modifica e presenza dei segreti. Non mostra mai i valori.
+    Show,
+    /// Cancella una sezione salvata: si torna ai valori dell'ambiente. Non richiede NOCT_SECRETS_KEY.
+    Reset {
+        /// Nome della sezione, come lo mostra `settings show`.
+        section: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -140,6 +157,7 @@ async fn main() -> Result<()> {
                 Cmd::Audit(cmd) => audit(cmd).await,
                 Cmd::User(cmd) => user(cmd).await,
                 Cmd::GarageBootstrap => garage_bootstrap().await,
+                Cmd::Settings(cmd) => settings_cmd(cmd).await,
                 Cmd::Outbox => outbox().await,
                 Cmd::DeadLetters => dead_letters().await,
                 Cmd::Validate => validate(&registry, &enabled),
@@ -193,6 +211,101 @@ async fn main() -> Result<()> {
             }
         }
     }
+}
+
+// ---- settings ------------------------------------------------------------------------------------------------------
+
+/// Converte il nome da riga di comando nella sezione. Solo i nomi stabili di [`Section`].
+fn parse_section(name: &str) -> Result<Section> {
+    Section::parse(name).ok_or_else(|| {
+        let names: Vec<&str> = Section::ALL.iter().map(|s| s.as_str()).collect();
+        anyhow!("sezione sconosciuta `{name}`: usare una tra `{}`", names.join("`, `"))
+    })
+}
+
+/// Una riga di `instance_settings` per `settings show`. Non contiene i valori, né cifrati né in chiaro.
+#[derive(Debug, PartialEq, Eq)]
+struct SettingRow {
+    section: String,
+    updated_at: DateTime<Utc>,
+    has_secrets: bool,
+}
+
+/// Le righe salvate. Legge solo le colonne non sensibili e la presenza del segreto: non serve la
+/// chiave e una riga rotta non impedisce di elencare le altre.
+async fn setting_rows(pool: &PgPool) -> Result<Vec<SettingRow>> {
+    let rows: Vec<(String, DateTime<Utc>, bool)> =
+        sqlx::query_as("SELECT section, updated_at, secrets IS NOT NULL FROM instance_settings ORDER BY section")
+            .fetch_all(pool)
+            .await
+            .context("lettura di instance_settings (migrazioni applicate?)")?;
+    Ok(rows
+        .into_iter()
+        .map(|(section, updated_at, has_secrets)| SettingRow { section, updated_at, has_secrets })
+        .collect())
+}
+
+/// Tabella di `settings show`: una riga per sezione, anche per quelle non salvate (vale l'ambiente).
+fn format_settings(rows: &[SettingRow]) -> String {
+    use std::fmt::Write;
+    let mut out = String::new();
+    let _ = writeln!(out, "{:<14} {:<26} segreti", "sezione", "aggiornata");
+    for section in Section::ALL {
+        let name = section.as_str();
+        match rows.iter().find(|r| r.section == name) {
+            Some(r) => {
+                let updated = r.updated_at.format("%Y-%m-%d %H:%M:%S UTC");
+                let secrets = if r.has_secrets { "sì" } else { "no" };
+                let _ = writeln!(out, "{name:<14} {updated:<26} {secrets}");
+            }
+            None => {
+                let _ = writeln!(out, "{name:<14} {:<26} -", "non impostata (vale l'ambiente)");
+            }
+        }
+    }
+    out
+}
+
+/// Cancella la sezione e alza la versione; l'audit sta nella stessa transazione. `false` se la sezione
+/// non era salvata: in quel caso non cambia nulla. Non decifra la riga e non richiede la chiave, così
+/// funziona anche con una riga rotta.
+async fn reset_section(pool: &PgPool, section: Section) -> Result<bool> {
+    let mut tx = pool.begin().await?;
+    if !settings::delete(&mut tx, section).await.context("cancellazione della sezione")? {
+        return Ok(false);
+    }
+    noct_audit::record(
+        &mut tx,
+        noct_audit::Entry {
+            action: "platform.settings_reset",
+            actor: noct_audit::AuditActor::System,
+            target: None,
+            blog_id: None,
+            meta: &noct_core::RequestMeta::default(),
+            payload: json!({ "section": section.as_str(), "via": "noct-ctl" }),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+async fn settings_cmd(cmd: SettingsCmd) -> Result<()> {
+    match cmd {
+        SettingsCmd::Show => {
+            let rows = setting_rows(&connect().await?).await?;
+            print!("{}", format_settings(&rows));
+        }
+        SettingsCmd::Reset { section } => {
+            let section = parse_section(&section)?;
+            if reset_section(&connect().await?, section).await? {
+                println!("sezione `{}` cancellata: valgono i valori dell'ambiente", section.as_str());
+            } else {
+                println!("sezione `{}` non salvata: nulla da cancellare", section.as_str());
+            }
+        }
+    }
+    Ok(())
 }
 
 async fn connect() -> Result<PgPool> {
@@ -415,8 +528,46 @@ async fn outbox() -> Result<()> {
     Ok(())
 }
 
+/// L'ambiente più le impostazioni salvate dal web, come in API e worker. Uno storage salvato e
+/// inutilizzabile ferma il comando; un SMTP inutilizzabile disattiva solo la posta.
+async fn effective_config(pool: &PgPool, env_config: &Config) -> Result<Config> {
+    use noct_platform::settings::{self, Section, Stored};
+    let mut conn = pool.acquire().await?;
+    let stored = match settings::load_all(&mut conn, env_config).await {
+        Ok(stored) => stored,
+        // migrazioni non ancora applicate: nessuna impostazione salvata
+        Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("42P01") => Stored::default(),
+        Err(e) => return Err(e).context("lettura delle impostazioni salvate"),
+    };
+    let mut config = settings::apply(env_config, &stored);
+    for (section, error) in stored.errors() {
+        let name = section.as_str();
+        let message = format!(
+            "impostazioni `{name}` salvate non utilizzabili: {error}; \
+             `noct-ctl settings reset {name}` torna a quelle dell'ambiente"
+        );
+        match section {
+            Section::Storage => bail!(message),
+            Section::Smtp => {
+                eprintln!("attenzione: {message}");
+                config.smtp = None;
+            }
+            // nessun comando di `noct-ctl` usa queste sezioni
+            Section::Turnstile | Section::Sso(_) | Section::BackupS3 => eprintln!("attenzione: {message}"),
+        }
+    }
+    if stored.smtp.is_some()
+        && let Err(e) = noct_core::Services::build_mailer(config.smtp.as_ref())
+    {
+        eprintln!("attenzione: impostazioni `smtp` salvate non utilizzabili: {e}");
+        config.smtp = None;
+    }
+    Ok(config)
+}
+
 async fn dead_letters() -> Result<()> {
     let config = Config::from_env(&env).map_err(anyhow::Error::msg)?;
+    let config = effective_config(&connect().await?, &config).await?;
     let services = noct_core::Services::connect(&config).await.map_err(anyhow::Error::msg)?;
     let dead = services.bus.dead_letters().await?;
     if dead.is_empty() {
@@ -545,6 +696,7 @@ async fn user(cmd: UserCmd) -> Result<()> {
 async fn light_state() -> Result<noct_core::AppState> {
     let config = Config::from_env(&|k| env(k)).map_err(|e| anyhow!(e))?;
     let pool = connect().await?;
+    let config = effective_config(&pool, &config).await?;
     let services = noct_core::Services::connect(&config).await.map_err(|e| anyhow!(e))?;
     Ok(noct_core::AppState::new(pool, config, services, Default::default()))
 }
@@ -693,4 +845,141 @@ async fn garage_bootstrap() -> Result<()> {
         println!("bucket {name} pronto ({})", if public { "pubblico" } else { "privato" });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod settings_tests {
+    use super::*;
+    use noct_core::mail::SmtpSecurity;
+    use noct_platform::settings::{SmtpSecrets, SmtpSettings};
+    use uuid::Uuid;
+
+    /// Chiave sintetica, lunga quanto richiesto e senza segnaposto.
+    const KEY: &str = "k7Qz2vN9mW4xR8tY1pL6sD3fG0hJ5kBc";
+    const PASSWORD: &str = "synthetic-smtp-password-42";
+
+    /// Database effimero migrato con i moduli di default. Ritorna il pool e l'admin per eliminarlo.
+    async fn scratch_db() -> (PgPool, PgPool, String) {
+        let admin_url = std::env::var("NOCT_TEST_DATABASE_URL").expect("NOCT_TEST_DATABASE_URL non impostata");
+        let admin = PgPoolOptions::new().max_connections(2).connect(&admin_url).await.unwrap();
+        let name = format!("noct_ctl_{}", Uuid::new_v4().simple());
+        sqlx::query(&format!("CREATE DATABASE {name}")).execute(&admin).await.unwrap();
+        let url = format!("{}/{name}", admin_url.rsplit_once('/').unwrap().0);
+        let pool = PgPoolOptions::new().max_connections(2).connect(&url).await.unwrap();
+        let registry = Registry::new(noct_bundle::all()).unwrap_or_else(|e| panic!("{e}"));
+        let enabled = registry.resolve_enabled(Some(&[])).unwrap_or_else(|e| panic!("{e}"));
+        registry.migrate(&pool, &enabled).await.unwrap();
+        (pool, admin, name)
+    }
+
+    async fn drop_db(pool: PgPool, admin: PgPool, name: &str) {
+        pool.close().await;
+        sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)")).execute(&admin).await.unwrap();
+    }
+
+    fn keyed_config() -> Config {
+        let mut config = Config::minimal("postgres://unused/unused");
+        config.secrets_key = Some(KEY.into());
+        config
+    }
+
+    fn smtp() -> SmtpSettings {
+        SmtpSettings {
+            host: "smtp.example.com".into(),
+            port: 465,
+            security: SmtpSecurity::Tls,
+            user: Some("mailer".into()),
+            from: "noreply@example.com".into(),
+        }
+    }
+
+    /// Salva SMTP con un segreto, come fa l'API.
+    async fn save_smtp(pool: &PgPool) {
+        let mut tx = pool.begin().await.unwrap();
+        let secrets = SmtpSecrets { password: Some(PASSWORD.into()) };
+        settings::save(&mut tx, &keyed_config(), &smtp(), &secrets, None).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    async fn version(pool: &PgPool) -> i64 {
+        sqlx::query_scalar("SELECT version FROM noct_module_state WHERE id = 1")
+            .fetch_optional(pool)
+            .await
+            .unwrap()
+            .unwrap_or(0)
+    }
+
+    async fn audit_count(pool: &PgPool) -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE action = 'platform.settings_reset'")
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    #[test]
+    fn unknown_section_is_rejected_and_stable_names_are_accepted() {
+        assert_eq!(parse_section("smtp").unwrap(), Section::Smtp);
+        assert_eq!(parse_section("storage").unwrap(), Section::Storage);
+        let err = parse_section("web").unwrap_err().to_string();
+        assert!(err.contains("web") && err.contains("smtp") && err.contains("storage"), "{err}");
+    }
+
+    #[test]
+    fn table_lists_every_section_and_never_shows_secret_values() {
+        let rows = [SettingRow {
+            section: "smtp".into(),
+            updated_at: DateTime::parse_from_rfc3339("2026-11-28T10:00:00Z").unwrap().with_timezone(&Utc),
+            has_secrets: true,
+        }];
+        let text = format_settings(&rows);
+        assert!(text.contains("smtp") && text.contains("sì"), "{text}");
+        assert!(text.contains("storage") && text.contains("non impostata"), "{text}");
+        assert!(!text.contains(PASSWORD) && !text.contains("enc:v1:"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn show_hides_secrets_and_reports_their_presence() {
+        let (pool, admin, name) = scratch_db().await;
+        save_smtp(&pool).await;
+        let rows = setting_rows(&pool).await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].has_secrets);
+        let text = format_settings(&rows);
+        assert!(!text.contains(PASSWORD) && !text.contains("enc:v1:") && !text.contains("mailer"), "{text}");
+        drop_db(pool, admin, &name).await;
+    }
+
+    #[tokio::test]
+    async fn reset_removes_the_row_bumps_the_version_and_audits() {
+        let (pool, admin, name) = scratch_db().await;
+        save_smtp(&pool).await;
+        let before = version(&pool).await;
+
+        assert!(reset_section(&pool, Section::Smtp).await.unwrap());
+        assert!(setting_rows(&pool).await.unwrap().is_empty());
+        assert_eq!(version(&pool).await, before + 1);
+        assert_eq!(audit_count(&pool).await, 1);
+
+        // seconda volta: nulla da cancellare, né versione né audit cambiano
+        assert!(!reset_section(&pool, Section::Smtp).await.unwrap());
+        assert_eq!(version(&pool).await, before + 1);
+        assert_eq!(audit_count(&pool).await, 1);
+        drop_db(pool, admin, &name).await;
+    }
+
+    #[tokio::test]
+    async fn reset_works_on_a_broken_row_without_the_key() {
+        let (pool, admin, name) = scratch_db().await;
+        // dati non validi e segreto non decifrabile (nessun NOCT_SECRETS_KEY in questo processo)
+        sqlx::query("INSERT INTO instance_settings (section, data, secrets) VALUES ('storage', '\"rotto\"'::jsonb, 'enc:v1:garbage')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let rows = setting_rows(&pool).await.unwrap();
+        assert!(rows[0].has_secrets);
+
+        assert!(reset_section(&pool, Section::Storage).await.unwrap());
+        assert!(setting_rows(&pool).await.unwrap().is_empty());
+        drop_db(pool, admin, &name).await;
+    }
 }

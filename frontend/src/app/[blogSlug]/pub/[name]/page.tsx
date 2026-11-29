@@ -9,8 +9,9 @@ import { BlogHeaderActions } from "@/components/blog/PostHeaderActions";
 import { PublicationIndex } from "@/components/publications/PublicationIndex";
 import { BlogHeader } from "@/components/shell/BlogHeader";
 import { Button } from "@/components/ui/Button";
-import { blogLinks } from "@/lib/blog-path";
-import { getPublicBlog, getPublicBlogConfig, getPublicPublication } from "@/lib/server-api";
+import { currentBlogLinks } from "@/lib/blog-links";
+import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPublication } from "@/lib/server-api";
+import { spaceHref } from "@/lib/site";
 
 interface PageParams {
   blogSlug: string;
@@ -19,12 +20,12 @@ interface PageParams {
 
 export async function generateMetadata({ params }: { params: Promise<PageParams> }): Promise<Metadata> {
   const { blogSlug, name } = await params;
-  const [blog, pub] = await Promise.all([getPublicBlog(blogSlug), getPublicPublication(blogSlug, name)]);
+  const [blog, pub, primary] = await Promise.all([getPublicBlog(blogSlug), getPublicPublication(blogSlug, name), getPrimaryBlogSlug()]);
   if (!blog || !pub) return {};
   return {
     title: `${pub.title} — ${blog.title}`,
     description: pub.description ?? undefined,
-    alternates: { canonical: `/${blogSlug}/pub/${name}` },
+    alternates: { canonical: spaceHref(blogSlug, `/pub/${name}`, primary) },
   };
 }
 
@@ -36,13 +37,13 @@ export default async function PublicationPage({ params }: { params: Promise<Page
     getPublicBlogConfig(blogSlug),
     getPublicPublication(blogSlug, name),
     getTranslations("Publication"),
-    blogLinks(blogSlug),
+    currentBlogLinks(blogSlug),
   ]);
   if (!blog) notFound();
   if (blogIsOffline(blog)) {
     return (
       <BlogPageShell config={config}>
-        <BlogHeader basePath={links.basePath} name={blog.title} current="publications" hasPublications />
+        <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} current="publications" hasPublications />
         <BlogStateNotice blog={blog} />
       </BlogPageShell>
     );
@@ -52,7 +53,7 @@ export default async function PublicationPage({ params }: { params: Promise<Page
   const first = pub.chapters[0];
   return (
     <BlogPageShell config={config}>
-      <BlogHeader basePath={links.basePath} name={blog.title} current="publications" hasPublications actions={<BlogHeaderActions slug={blogSlug} />} />
+      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} current="publications" hasPublications actions={<BlogHeaderActions slug={blogSlug} />} />
       <main className="mx-auto w-full max-w-[860px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
         <span className="font-mono text-[11px] uppercase tracking-[.08em] text-muted">{t("label")}</span>
         <h1 className="mt-2 font-serif text-[34px] font-medium leading-[1.12] tracking-tight md:text-[44px]">{pub.title}</h1>

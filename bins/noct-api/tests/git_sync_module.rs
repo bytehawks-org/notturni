@@ -5,6 +5,7 @@ mod common;
 
 use axum::http::StatusCode;
 use common::*;
+use noct_core::security::secrets;
 use serde_json::{Value, json};
 use std::{path::Path, process::Command};
 use uuid::Uuid;
@@ -272,6 +273,30 @@ async fn a_sync_exports_the_tree_to_a_dedicated_branch_and_skips_unchanged_runs(
         .await
         .unwrap();
     assert_eq!(audited, 5);
+    let _ = std::fs::remove_dir_all(remote);
+    env.teardown().await;
+}
+
+#[tokio::test]
+async fn a_token_sealed_before_the_dedicated_key_still_syncs() {
+    let env = setup(
+        &["git_sync", "auth_mfa"],
+        &[("NOCT_GIT_SYNC_ALLOW_PRIVATE", "true"), ("NOCT_SECRETS_KEY", "chiave-dedicata-di-prova-0123456789abcdef")],
+    )
+    .await;
+    let anna = env.user("anna", "utente").await;
+    let blog = space(&env, anna, "diario", "blog").await;
+    page(&env, anna, "diario", "primo", json!({}), true).await;
+    let (remote, remote_url) = bare_repo(true);
+    let body = json!({"remote_url": remote_url, "secret": "tok", "branch": "backup"});
+    let (s, c) = env.put("/blogs/diario/git-sync", Some(anna), body).await;
+    assert_eq!(s, StatusCode::OK, "{c}");
+    let id = config_id(&env, blog).await;
+    let legacy = secrets::seal(&secrets::derive_key(None, &env.state.config.jwt_secret), "tok");
+    sqlx::query("UPDATE git_sync_configs SET secret = $1").bind(legacy).execute(&env.pool).await.unwrap();
+    noct_git_sync::sync::run(&env.state, id, false).await.unwrap();
+    let (_, c) = env.get("/blogs/diario/git-sync", Some(anna)).await;
+    assert_eq!((c["last_status"].clone(), c["last_error"].clone()), (json!("ok"), Value::Null), "{c}");
     let _ = std::fs::remove_dir_all(remote);
     env.teardown().await;
 }

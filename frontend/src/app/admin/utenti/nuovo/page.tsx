@@ -7,7 +7,7 @@ import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
-import { Input, Label } from "@/components/ui/Field";
+import { FieldHelp, Input, Label } from "@/components/ui/Field";
 import { ApiClientError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type { CreatedUser } from "@/lib/types";
@@ -116,10 +116,11 @@ export default function NewUserPage() {
               <Input id="new-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="off" />
             </div>
             <div>
-              <Label htmlFor="new-password" hint={t("passwordHint")}>
+              <Label htmlFor="new-password">
                 {t("password")}
               </Label>
-              <Input id="new-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+              <Input id="new-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" aria-describedby="new-password-help" />
+              <FieldHelp id="new-password-help">{t("passwordHint")}</FieldHelp>
             </div>
             <p className="text-[13px] text-muted">{t("inviteHelp")}</p>
             <div>

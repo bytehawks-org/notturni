@@ -1,8 +1,8 @@
-//! Handler `custom` del modulo: `GET /graph`.
+//! Handler `custom` del modulo: `GET /graph` e `GET /blogs/{slug}/graph`.
 
 use crate::rules::{BlogIn, Inputs, PostIn, build};
 use chrono::{DateTime, Utc};
-use noct_core::{ApiError, RouteCtx};
+use noct_core::{ApiError, AppState, RouteCtx, permalink::Permalinks};
 use serde_json::{Value, json};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -54,10 +54,7 @@ pub async fn get_graph(ctx: RouteCtx) -> Result<Value, ApiError> {
         Some(_) => return Err(ApiError::bad_request("`kind` ammette blog, wiki o docs.")),
     };
     let blog_filter = ctx.query.get("blog").map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-    let limit = match ctx.query.get("limit") {
-        Some(v) => v.parse::<i64>().map_err(|_| ApiError::bad_request("`limit` non valido."))?.clamp(1, MAX_LIMIT),
-        None => DEFAULT_LIMIT,
-    };
+    let limit = limit_param(&ctx)?;
     // le bozze compaiono solo nella mappa dei propri Spazi
     let drafts = scope == "mine" && flag(&ctx, "drafts");
 
@@ -79,6 +76,35 @@ pub async fn get_graph(ctx: RouteCtx) -> Result<Value, ApiError> {
     if blogs.is_empty() && blog_filter.is_some() {
         return Err(ApiError::not_found("Spazio non trovato."));
     }
+
+    render(st, scope, blogs, drafts, limit).await
+}
+
+/// The map of one space, only when its owner enabled it. The route scope already returns 404 when the reader
+/// cannot view the space. Drafts, hidden and scheduled posts are never included, not even for the owner.
+/// Other spaces are never loaded, so links that leave this space are dropped.
+pub async fn get_space_graph(ctx: RouteCtx) -> Result<Value, ApiError> {
+    let st = &ctx.state;
+    let scoped = ctx.blog.as_ref().ok_or_else(|| ApiError::internal("scope del blog assente"))?;
+    let blog: Option<BlogRow> =
+        sqlx::query_as("SELECT id, slug, title, kind::text AS kind FROM blogs WHERE id = $1 AND public_map_enabled")
+            .bind(scoped.id)
+            .fetch_optional(&st.db)
+            .await?;
+    let blog = blog.ok_or_else(|| ApiError::not_found("Mappa non disponibile."))?;
+    let limit = limit_param(&ctx)?;
+    render(st, "space", vec![blog], false, limit).await
+}
+
+fn limit_param(ctx: &RouteCtx) -> Result<i64, ApiError> {
+    match ctx.query.get("limit") {
+        Some(v) => Ok(v.parse::<i64>().map_err(|_| ApiError::bad_request("`limit` non valido."))?.clamp(1, MAX_LIMIT)),
+        None => Ok(DEFAULT_LIMIT),
+    }
+}
+
+/// Loads the posts of `blogs` (already authorized by the caller) with their relations and builds the response.
+async fn render(st: &AppState, scope: &str, blogs: Vec<BlogRow>, drafts: bool, limit: i64) -> Result<Value, ApiError> {
     let blog_ids: Vec<Uuid> = blogs.iter().map(|b| b.id).collect();
 
     let mut posts: Vec<PostRow> = sqlx::query_as(
@@ -132,7 +158,9 @@ pub async fn get_graph(ctx: RouteCtx) -> Result<Value, ApiError> {
         Vec::new()
     };
 
+    let primary_slug = Permalinks::load(st).await?.primary_slug().map(str::to_string);
     let inputs = Inputs {
+        primary_slug,
         blogs: blogs.into_iter().map(|b| BlogIn { slug: b.slug, title: b.title, kind: b.kind }).collect(),
         posts: posts
             .into_iter()

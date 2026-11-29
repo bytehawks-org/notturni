@@ -11,10 +11,16 @@ use std::{
 pub struct AppState {
     pub db: PgPool,
     pub config: Arc<Config>,
+    /// La configurazione del solo ambiente, senza le impostazioni salvate dal web: ciò a cui si torna
+    /// cancellandole. [`AppState::config`] è quella effettiva.
+    pub env_config: Arc<Config>,
     pub services: Services,
     pub limiter: RateLimiter,
     /// Configurazione risolta di ogni modulo attivo: modulo → chiave → valore.
     pub module_config: Arc<BTreeMap<String, BTreeMap<String, ConfigValue>>>,
+    /// La configurazione dei moduli del solo ambiente, senza le impostazioni salvate dal web (come
+    /// [`AppState::env_config`]).
+    pub env_module_config: Arc<BTreeMap<String, BTreeMap<String, ConfigValue>>>,
     /// Estensioni di blog e post dei moduli attivi.
     pub extensions: Extensions,
     /// Gate del login dei moduli attivi (sfida MFA...).
@@ -41,12 +47,16 @@ impl AppState {
         module_config: BTreeMap<String, BTreeMap<String, ConfigValue>>,
     ) -> Self {
         let limiter = RateLimiter::new(services.cache.clone());
+        let config = Arc::new(config);
+        let module_config = Arc::new(module_config);
         Self {
             db,
-            config: Arc::new(config),
+            env_config: config.clone(),
+            config,
             services,
             limiter,
-            module_config: Arc::new(module_config),
+            env_module_config: module_config.clone(),
+            module_config,
             extensions: Extensions::default(),
             login_gates: LoginGates::default(),
             personal_data: PersonalDataProviders::default(),
@@ -55,6 +65,20 @@ impl AppState {
             modules_changed: Arc::new(tokio::sync::Notify::new()),
             modules: Arc::new(BTreeSet::new()),
         }
+    }
+
+    /// La configurazione dell'ambiente, quando quella passata a [`new`](Self::new) ha già le
+    /// impostazioni salvate dal web.
+    pub fn with_env_config(mut self, env_config: Config) -> Self {
+        self.env_config = Arc::new(env_config);
+        self
+    }
+
+    /// La configurazione dei moduli dell'ambiente, quando quella passata a [`new`](Self::new) ha già le
+    /// impostazioni salvate dal web.
+    pub fn with_env_module_config(mut self, env: BTreeMap<String, BTreeMap<String, ConfigValue>>) -> Self {
+        self.env_module_config = Arc::new(env);
+        self
     }
 
     pub fn with_login_gates(mut self, gates: LoginGates) -> Self {
@@ -102,9 +126,57 @@ impl AppState {
         self.modules.contains(name)
     }
 
+    /// `true` quando l'istanza gira in modalità `solo` (`auth.deployment_mode = "solo"`).
+    /// Il default, `platform`, e il valore non impostato danno `false`.
+    pub fn is_solo(&self) -> bool {
+        self.module_config_str("auth", "deployment_mode") == Some("solo")
+    }
+
     /// Registra le estensioni dei moduli attivi (vedi [`Registry::extensions`](crate::Registry::extensions)).
     pub fn with_extensions(mut self, extensions: Extensions) -> Self {
         self.extensions = extensions;
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Config, Services};
+    use noct_bus::MemoryBus;
+    use noct_cache::MemoryCache;
+    use noct_http::{Moderation, Revalidator};
+    use noct_mail::NotConfiguredMailer;
+    use noct_storage::LocalStorage;
+
+    /// Stato di test: pool pigro (nessuna connessione reale), servizi in memoria.
+    fn state_with_deployment_mode(mode: Option<&str>) -> AppState {
+        let cfg = Config::minimal("postgres://x@127.0.0.1:1/x");
+        let services = Services {
+            storage: Arc::new(LocalStorage::new(std::env::temp_dir(), "http://localhost.invalid")),
+            cache: Arc::new(MemoryCache::default()),
+            bus: Arc::new(MemoryBus::default()),
+            mailer: Arc::new(NotConfiguredMailer),
+            revalidate: Revalidator::new(cfg.frontend_revalidate_url.clone(), cfg.revalidate_secret.clone()),
+            moderation: Moderation::new(cfg.moderation_service_url.clone()),
+        };
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect_lazy("postgres://x@127.0.0.1:1/x")
+            .expect("pool pigro");
+        let mut module_cfg = BTreeMap::new();
+        if let Some(mode) = mode {
+            let auth = BTreeMap::from([("deployment_mode".to_string(), ConfigValue::String(mode.to_string()))]);
+            module_cfg.insert("auth".to_string(), auth);
+        }
+        AppState::new(pool, cfg, services, module_cfg)
+    }
+
+    #[tokio::test]
+    async fn is_solo_only_for_solo_deployment_mode() {
+        assert!(state_with_deployment_mode(Some("solo")).is_solo());
+        assert!(!state_with_deployment_mode(Some("platform")).is_solo());
+        assert!(!state_with_deployment_mode(Some("")).is_solo());
+        assert!(!state_with_deployment_mode(None).is_solo(), "non impostato = platform");
     }
 }

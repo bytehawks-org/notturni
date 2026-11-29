@@ -8,6 +8,7 @@ import { FragmentMenu, type FragmentSelection } from "@/components/blog/Fragment
 import { Alert } from "@/components/ui/Alert";
 import { useToast } from "@/components/ui/Toast";
 import { ApiClientError, api } from "@/lib/api";
+import { useSiteFlags } from "@/components/SiteConfigProvider";
 import { useAuth } from "@/lib/auth-context";
 import {
   findOverlappingFragmentIds,
@@ -25,13 +26,7 @@ type SelectionMenu = { sel: FragmentSelection; fragmentIds: string[] };
  * (/dashboard/frammenti). I frammenti già salvati dall'utente su questo post
  * vengono ri-evidenziati ad ogni lettura. "Copia link"/"Cita" funzionano
  * anche da anonimi: sono pure operazioni sugli appunti. */
-export function FragmentReader({
-  postId,
-  html,
-  className,
-  permalink,
-  quoteAttribution,
-}: {
+type FragmentReaderProps = {
   postId: string;
   html: string;
   className: string;
@@ -39,7 +34,23 @@ export function FragmentReader({
   permalink: string;
   /** "Autore, Titolo" da accodare alla citazione. */
   quoteAttribution: string;
-}) {
+};
+
+/** In modalità solo i frammenti non esistono: il corpo del post è reso senza menu né evidenziazioni
+ * e senza alcuna chiamata API. Altrove, il lettore con selezione (`FragmentSelectionReader`). */
+export function FragmentReader(props: FragmentReaderProps) {
+  const { isSolo } = useSiteFlags();
+  if (isSolo) return <div className={props.className} dangerouslySetInnerHTML={{ __html: props.html }} />;
+  return <FragmentSelectionReader {...props} />;
+}
+
+function FragmentSelectionReader({
+  postId,
+  html,
+  className,
+  permalink,
+  quoteAttribution,
+}: FragmentReaderProps) {
   const { user, loading, authFetch } = useAuth();
   const t = useTranslations("Fragment");
   const notify = useToast();

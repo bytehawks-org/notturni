@@ -39,20 +39,24 @@ export default function DashboardPagesPage() {
   useEffect(load, [load]);
 
   return (
-    <div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto flex max-w-6xl flex-col gap-5">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <h1 className="font-serif text-2xl text-foreground">{t("title")}</h1>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <SearchInput value={q} onChange={setQ} placeholder={t("searchPlaceholder")} />
-          <Label htmlFor="locale-filter">{t("language")}</Label>
-          <Input
-            id="locale-filter"
-            className="w-16"
-            maxLength={2}
-            value={locale}
-            onChange={(e) => setLocale(e.target.value.toLowerCase())}
-          />
-          <Button onClick={() => setShowCreate((s) => !s)}>{showCreate ? tc("cancel") : t("newPage")}</Button>
+          <div className="flex items-center gap-2">
+            <Label htmlFor="locale-filter">{t("language")}</Label>
+            <Input
+              id="locale-filter"
+              className="w-16"
+              maxLength={2}
+              value={locale}
+              onChange={(e) => setLocale(e.target.value.toLowerCase())}
+            />
+          </div>
+          <Button className="whitespace-nowrap" onClick={() => setShowCreate((s) => !s)}>
+            {showCreate ? tc("cancel") : t("newPage")}
+          </Button>
         </div>
       </div>
 

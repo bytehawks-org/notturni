@@ -7,7 +7,8 @@ use axum::{
     response::Response,
     routing::get,
 };
-use noct_core::{ApiError, AppState, Config, Registry, Services, StorageBackend};
+use noct_core::{ApiError, AppState, Config, Registry, Services, StorageBackend, same_smtp, same_storage};
+use noct_platform::settings::{self, Section, Stored};
 use serde_json::{Value, json};
 use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
@@ -21,6 +22,8 @@ pub type EnvFn = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 pub const MODULES_POLL: std::time::Duration = std::time::Duration::from_secs(5);
 /// Dopo un cambio non applicabile (es. migrazione fallita) si riprova più di rado.
 const RELOAD_RETRY: std::time::Duration = std::time::Duration::from_secs(30);
+/// Tempo massimo per preparare lo storage salvato dal web: un endpoint muto non deve fermare il processo.
+const STORAGE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Tutto ciò che serve a un processo (API o worker) per partire: moduli validati
 /// e attivi, database migrato, servizi di infrastruttura connessi.
@@ -29,9 +32,94 @@ pub struct Runtime {
     pub enabled: Vec<usize>,
     pub state: AppState,
     env: EnvFn,
+    /// La configurazione del solo ambiente: base di ogni sovrapposizione delle impostazioni web.
+    /// Quella effettiva è `state.config`.
+    env_config: Config,
+    /// La sezione SMTP salvata non è utilizzabile e il processo gira senza invio di posta.
+    smtp_unusable: bool,
     /// Versione di `noct_module_state` applicata da questo processo.
     version: i64,
-    retry_at: Option<std::time::Instant>,
+    /// Versione non applicabile e momento prima del quale non la si riprova.
+    retry: Option<(i64, std::time::Instant)>,
+}
+
+/// Ambiente più impostazioni salvate dal web.
+struct Overlay {
+    /// La configurazione effettiva. Con una sezione SMTP inutilizzabile `smtp` è `None` (mai il valore
+    /// dell'ambiente); con una sezione storage inutilizzabile non va usata (vedi `storage_error`).
+    config: Config,
+    /// Lo storage viene dal web.
+    web_storage: bool,
+    smtp_error: Option<String>,
+    storage_error: Option<String>,
+    /// Le sezioni lette, per sovrapporle alla configurazione dei moduli (`settings::apply_modules`).
+    stored: Stored,
+}
+
+async fn overlay(pool: &sqlx::PgPool, env_config: &Config) -> Result<Overlay> {
+    let mut conn = pool.acquire().await.context("impostazioni salvate")?;
+    let stored = match settings::load_all(&mut conn, env_config).await {
+        Ok(stored) => stored,
+        // tabella non ancora creata (`NOCT_AUTO_MIGRATE=false`): nessuna impostazione salvata
+        Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("42P01") => Stored::default(),
+        Err(e) => return Err(e).context("lettura delle impostazioni salvate"),
+    };
+    let mut config = settings::apply(env_config, &stored);
+    let (mut smtp_error, mut storage_error) = (None, None);
+    for (section, error) in stored.errors() {
+        let name = section.as_str();
+        let message = format!(
+            "impostazioni `{name}` salvate non utilizzabili: {error}; \
+             `noct-ctl settings reset {name}` torna a quelle dell'ambiente"
+        );
+        match section {
+            Section::Smtp => smtp_error = Some(message),
+            Section::Storage => storage_error = Some(message),
+            // `apply` e `apply_modules` lasciano la funzione disattivata
+            Section::Turnstile | Section::Sso(_) | Section::BackupS3 => {
+                tracing::error!(error = %message, "funzione disattivata");
+            }
+        }
+    }
+    if smtp_error.is_none()
+        && stored.smtp.is_some()
+        && let Err(e) = Services::build_mailer(config.smtp.as_ref())
+    {
+        smtp_error = Some(format!(
+            "impostazioni `smtp` salvate non utilizzabili: {e}; \
+             `noct-ctl settings reset smtp` torna a quelle dell'ambiente"
+        ));
+    }
+    if smtp_error.is_some() {
+        config.smtp = None;
+    }
+    Ok(Overlay { config, web_storage: stored.storage.is_some(), smtp_error, storage_error, stored })
+}
+
+/// Prepara lo storage di `config`. Per quello salvato dal web c'è un limite di tempo, e l'errore indica
+/// come tornare all'ambiente senza contenere le credenziali (finisce in `last_error`).
+async fn storage_service(config: &Config, web: bool) -> Result<Arc<dyn noct_core::storage::Storage>> {
+    let build = Services::build_storage(&config.storage);
+    if !web {
+        return build.await.map_err(anyhow::Error::msg);
+    }
+    let detail = match tokio::time::timeout(STORAGE_TIMEOUT, build).await {
+        Ok(Ok(storage)) => return Ok(storage),
+        Ok(Err(e)) => e,
+        Err(_) => "tempo scaduto".to_string(),
+    };
+    // il testo del server può citare le credenziali: nei log senza, altrove per niente
+    let s3 = &config.storage.s3;
+    let detail = [&s3.secret_access_key, &s3.access_key_id]
+        .into_iter()
+        .flatten()
+        .filter(|v| !v.is_empty())
+        .fold(detail, |d, v| d.replace(v.as_str(), "[redacted]"));
+    tracing::error!(error = %detail, "storage salvato dal web non utilizzabile");
+    Err(anyhow::anyhow!(
+        "impostazioni `storage` salvate non utilizzabili (endpoint, credenziali o bucket: dettagli nei log); \
+         `noct-ctl settings reset storage` torna a quelle dell'ambiente"
+    ))
 }
 
 /// Moduli da attivare secondo lo stato desiderato: i core più gli opzionali con `enabled`. Alla prima
@@ -95,7 +183,21 @@ pub async fn bootstrap(env: EnvFn) -> Result<Runtime> {
     let module_cfg = registry
         .module_configs(&enabled, &|k| env(k))
         .map_err(|e| anyhow::anyhow!("configurazione dei moduli non valida:\n{e}"))?;
-    let services = Services::connect(&config).await.map_err(anyhow::Error::msg).context("servizi di infrastruttura")?;
+    // le impostazioni salvate dal web si leggono dopo le migrazioni e prima di connettere i servizi
+    let env_config = config;
+    let Overlay { config, web_storage, smtp_error, storage_error, stored } = overlay(&pool, &env_config).await?;
+    // mai un ripiego silenzioso sullo storage dell'ambiente: gli oggetti finirebbero altrove
+    if let Some(e) = storage_error {
+        anyhow::bail!(e);
+    }
+    if let Some(e) = &smtp_error {
+        tracing::error!(error = %e, "invio di posta disattivato");
+    }
+    let storage = storage_service(&config, web_storage).await.context("servizi di infrastruttura")?;
+    let services = Services::connect_with_storage(&config, storage)
+        .await
+        .map_err(anyhow::Error::msg)
+        .context("servizi di infrastruttura")?;
     tracing::info!(
         storage = services.storage.backend(),
         cache = services.cache.backend(),
@@ -104,75 +206,136 @@ pub async fn bootstrap(env: EnvFn) -> Result<Runtime> {
     );
     tracing::info!(modules = ?registry.names(&enabled), "moduli attivi");
     let state = registry
-        .wire(&enabled, AppState::new(pool, config, services, module_cfg))
+        .wire(
+            &enabled,
+            AppState::new(pool, config, services, settings::apply_modules(&module_cfg, &stored))
+                .with_env_config(env_config.clone())
+                .with_env_module_config(module_cfg),
+        )
         .map_err(anyhow::Error::msg)
         .context("collegamento dei moduli")?;
     // hook di avvio dei moduli (validazione della configurazione, provisioning del Super Admin...)
     registry.run_startup(&enabled, &state).await.map_err(anyhow::Error::msg)?;
-    Ok(Runtime { registry, enabled, state, env, version, retry_at: None })
+    let smtp_unusable = smtp_error.is_some();
+    Ok(Runtime { registry, enabled, state, env, env_config, smtp_unusable, version, retry: None })
 }
 
 impl Runtime {
-    /// Se l'amministratore ha cambiato i moduli attivi, applica il nuovo stato: migra lo schema,
-    /// ricostruisce lo `AppState` e lo restituisce (con l'elenco dei moduli) perché il chiamante
-    /// scambi router e consumer. `None` se non è cambiato niente o il cambio non è applicabile
-    /// (l'errore finisce in `noct_module_state.last_error` e nei log; si riprova dopo un po').
+    /// Se l'amministratore ha cambiato i moduli attivi o le impostazioni salvate, applica il nuovo
+    /// stato: migra lo schema, ricostruisce i soli servizi cambiati (storage, mailer) e restituisce il
+    /// nuovo `AppState` perché il chiamante scambi router e consumer. Cache e bus restano gli stessi.
+    /// `None` se non è cambiato niente o il cambio non è applicabile: in quel caso resta lo stato
+    /// precedente, l'errore finisce in `noct_module_state.last_error` e nei log, e la stessa versione
+    /// si riprova dopo un po' (una versione nuova subito).
     pub async fn reload_if_changed(&mut self) -> Result<Option<AppState>> {
-        if self.retry_at.is_some_and(|t| t > std::time::Instant::now()) {
-            return Ok(None);
-        }
         let db = self.state.db.clone();
         let version: i64 =
             sqlx::query_scalar("SELECT version FROM noct_module_state WHERE id = 1").fetch_one(&db).await?;
-        if version == self.version {
+        if version == self.version
+            || self.retry.is_some_and(|(failed, until)| failed == version && until > std::time::Instant::now())
+        {
             return Ok(None);
         }
         match self.apply(&db).await {
             Ok(state) => {
                 self.version = version;
-                self.retry_at = None;
-                Ok(Some(state))
+                self.retry = None;
+                Ok(state)
             }
             Err(e) => {
-                tracing::error!(error = %format!("{e:#}"), "attivazione dei moduli non riuscita");
-                let _ = sqlx::query("UPDATE noct_module_state SET last_error = $1 WHERE id = 1")
+                tracing::error!(error = %format!("{e:#}"), "nuova configurazione non applicata");
+                // l'errore di una versione superata non copre l'esito di quella nuova
+                let _ = sqlx::query("UPDATE noct_module_state SET last_error = $1 WHERE id = 1 AND version = $2")
                     .bind(format!("{e:#}"))
+                    .bind(version)
                     .execute(&db)
                     .await;
-                self.retry_at = Some(std::time::Instant::now() + RELOAD_RETRY);
+                self.retry = Some((version, std::time::Instant::now() + RELOAD_RETRY));
                 Ok(None)
             }
         }
     }
 
-    async fn apply(&mut self, db: &sqlx::PgPool) -> Result<AppState> {
+    /// Costruisce tutto il nuovo stato prima di toccare `self`: un errore lascia il processo com'era.
+    /// `None` se moduli e impostazioni effettive sono quelli già in uso.
+    async fn apply(&mut self, db: &sqlx::PgPool) -> Result<Option<AppState>> {
         let names: Vec<String> =
             sqlx::query_scalar("SELECT name FROM noct_modules WHERE enabled").fetch_all(db).await?;
         let known: std::collections::BTreeSet<String> = self.registry.catalog().into_iter().map(|m| m.name).collect();
         let names: Vec<String> = names.into_iter().filter(|n| known.contains(n)).collect();
         let enabled =
             self.registry.resolve_enabled(Some(&names)).map_err(|e| anyhow::anyhow!("moduli non attivabili:\n{e}"))?;
-        if enabled != self.enabled {
-            let env = self.env.clone();
-            self.registry.migrate(db, &enabled).await.context("migrazioni")?;
-            let module_cfg = self
-                .registry
-                .module_configs(&enabled, &|k| env(k))
-                .map_err(|e| anyhow::anyhow!("configurazione dei moduli non valida:\n{e}"))?;
-            let mut base = self.state.clone();
-            base.module_config = Arc::new(module_cfg);
-            let state = self.registry.wire(&enabled, base).map_err(anyhow::Error::msg)?;
-            // gli hook di avvio dei soli moduli nuovi
-            let added: Vec<usize> = enabled.iter().copied().filter(|i| !self.enabled.contains(i)).collect();
-            self.registry.run_startup(&added, &state).await.map_err(anyhow::Error::msg)?;
-            tracing::info!(modules = ?self.registry.names(&enabled), "moduli attivi aggiornati");
-            self.enabled = enabled;
-            self.state = state;
+        let next = overlay(db, &self.env_config).await?;
+        if let Some(e) = next.storage_error {
+            anyhow::bail!(e);
         }
+        if let Some(e) = &next.smtp_error {
+            // già senza posta dall'avvio: l'errore noto non blocca gli altri cambi
+            if !self.smtp_unusable {
+                anyhow::bail!(e.clone());
+            }
+            tracing::error!(error = %e, "invio di posta disattivato");
+        }
+        let modules_changed = enabled != self.enabled;
+        let storage_changed = !same_storage(&self.state.config.storage, &next.config.storage);
+        let smtp_changed = !same_smtp(self.state.config.smtp.as_ref(), next.config.smtp.as_ref());
+
+        let site_key_changed = self.state.config.turnstile_site_key != next.config.turnstile_site_key;
+        // l'ambiente dei moduli si rilegge solo quando cambia l'elenco dei moduli attivi
+        let env_module_config = if modules_changed {
+            let env = self.env.clone();
+            Arc::new(
+                self.registry
+                    .module_configs(&enabled, &|k| env(k))
+                    .map_err(|e| anyhow::anyhow!("configurazione dei moduli non valida:\n{e}"))?,
+            )
+        } else {
+            self.state.env_module_config.clone()
+        };
+        let module_config = settings::apply_modules(&env_module_config, &next.stored);
+        let module_config_changed = *self.state.module_config != module_config;
+
+        let mut applied = None;
+        if modules_changed || storage_changed || smtp_changed || site_key_changed || module_config_changed {
+            let mut state = self.state.clone();
+            if modules_changed {
+                self.registry.migrate(db, &enabled).await.context("migrazioni")?;
+            }
+            state.env_module_config = env_module_config;
+            state.module_config = Arc::new(module_config);
+            if storage_changed {
+                state.services.storage = storage_service(&next.config, next.web_storage).await?;
+            }
+            if smtp_changed {
+                state.services.mailer =
+                    Services::build_mailer(next.config.smtp.as_ref()).map_err(anyhow::Error::msg)?;
+            }
+            state.config = Arc::new(next.config);
+            if modules_changed {
+                state = self.registry.wire(&enabled, state).map_err(anyhow::Error::msg)?;
+                // gli hook di avvio dei soli moduli nuovi
+                let added: Vec<usize> = enabled.iter().copied().filter(|i| !self.enabled.contains(i)).collect();
+                self.registry.run_startup(&added, &state).await.map_err(anyhow::Error::msg)?;
+                tracing::info!(modules = ?self.registry.names(&enabled), "moduli attivi aggiornati");
+                self.enabled = enabled;
+            }
+            if storage_changed || smtp_changed || site_key_changed || module_config_changed {
+                tracing::info!(
+                    storage = storage_changed,
+                    smtp = smtp_changed,
+                    turnstile_site_key = site_key_changed,
+                    modules_config = module_config_changed,
+                    "impostazioni aggiornate"
+                );
+            }
+            self.state = state;
+            applied = Some(self.state.clone());
+        }
+        self.smtp_unusable = next.smtp_error.is_some();
         sqlx::query("UPDATE noct_module_state SET last_error = NULL WHERE id = 1 AND last_error IS NOT NULL")
             .execute(db)
             .await?;
-        Ok(self.state.clone())
+        Ok(applied)
     }
 }
 
@@ -337,7 +500,7 @@ async fn ready(State(st): State<AppState>) -> (StatusCode, Json<Value>) {
 }
 
 /// Ciclo di vita di un processo dopo l'avvio: tiene allineati router e consumer allo stato desiderato
-/// dei moduli finché `shutdown` non scatta, poi ferma i consumer. Lo usano l'API (con un router da
+/// dei moduli e delle impostazioni finché `shutdown` non scatta, poi ferma i consumer. Lo usano l'API (con un router da
 /// scambiare) e il worker (senza).
 pub async fn supervise(
     mut rt: Runtime,
@@ -369,7 +532,7 @@ pub async fn supervise(
                 }
             }
             Ok(None) => {}
-            Err(e) => tracing::warn!(error = %format!("{e:#}"), "controllo dei moduli attivi"),
+            Err(e) => tracing::warn!(error = %format!("{e:#}"), "controllo di moduli e impostazioni"),
         }
     }
     if let Some(b) = background {

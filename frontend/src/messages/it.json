@@ -64,13 +64,23 @@
     "legal": "Privacy e cookie",
     "seo": "Identità e SEO",
     "collaborators": "Collaboratori",
-    "setup": "Configurazione guidata"
+    "setup": "Configurazione guidata",
+    "sectionContent": "Contenuti",
+    "sectionArchive": "Archivio",
+    "sectionAccount": "Account",
+    "sectionModeration": "Moderazione",
+    "sectionUsers": "Utenti",
+    "sectionSite": "Sito",
+    "sectionSystem": "Sistema",
+    "moreMenu": "Altro",
+    "closeMenu": "Chiudi menu"
   },
   "BlogNav": {
     "posts": "Post",
     "publications": "Pubblicazioni",
     "bibliography": "Bibliografia",
     "media": "Media",
+    "map": "Mappa",
     "links": "Link",
     "about": "Chi siamo",
     "search": "Cerca"
@@ -161,6 +171,8 @@
     }
   },
   "Links": {
+    "domains": "{count, plural, one {# sito} other {# siti}}",
+    "domainIndex": "Indice dei siti",
     "count": "{count, plural, one {# link} other {# link}}",
     "posts": "{count, plural, one {# post} other {# post}}",
     "in": "in"
@@ -423,6 +435,8 @@
       "bibliographySub": "Pagine pubbliche /bibliografia, /media e /link",
       "pages": "Pagine statiche",
       "pagesSub": "Chi siamo, contatti… sotto /pagina/{slug}",
+      "publicMap": "Mappa pubblica",
+      "publicMapSub": "I lettori vedono la mappa dei collegamenti sotto /mappa",
       "publications": "Pubblicazioni",
       "publicationsSub": "Raggruppa i post in capitoli sotto /pub/{name}",
       "brainMap": "Brain map",
@@ -583,6 +597,147 @@
     "rejected": "Richiesta rifiutata",
     "rejectTitle": "Rifiutare la richiesta di @{username}?"
   },
+  "TenantSmtp": {
+    "blogTitle": "SMTP del blog",
+    "personalTitle": "SMTP personale per le newsletter",
+    "blogNote": "Per le email della newsletter di questo blog. Porte ammesse: 25, 465, 587, 2525.",
+    "personalNote": "Per le newsletter dei tuoi blog senza un SMTP proprio. Porte ammesse: 25, 465, 587, 2525.",
+    "processorNotice": "Il provider SMTP tratta i dati degli iscritti per tuo conto. Le email degli account continuano a usare l'SMTP del sito.",
+    "platformNotice": "Anche le email di conferma iscrizione usano l'SMTP del sito.",
+    "disabled": "L'amministratore della piattaforma ha disattivato l'SMTP personalizzato. Le email usano l'SMTP del sito. Puoi solo cancellare le impostazioni salvate.",
+    "stale": "Esistono impostazioni salvate da un proprietario precedente. Vengono ignorate. Puoi sostituirle o cancellarle.",
+    "inUse": {
+      "blog": "In uso: SMTP del blog",
+      "personal": "In uso: il tuo SMTP personale",
+      "site": "In uso: SMTP del sito"
+    },
+    "failing": {
+      "blog": "Invio non riuscito: SMTP del blog",
+      "personal": "Invio non riuscito: il tuo SMTP personale",
+      "site": "Invio non riuscito: SMTP del sito"
+    },
+    "broken": {
+      "blog": "L'SMTP del blog non è utilizzabile: l'invio fallisce, senza passare a un altro livello. Salvalo di nuovo o cancellalo.",
+      "personal": "Il tuo SMTP personale non è utilizzabile: l'invio fallisce, senza passare all'SMTP del sito."
+    },
+    "openProfile": "Correggilo nel profilo",
+    "removeLabel": "Cancella impostazioni SMTP",
+    "removeTitle": "Cancellare le impostazioni SMTP?",
+    "removeBody": "Le impostazioni salvate vengono cancellate, password inclusa. Digita {text} per confermare.",
+    "removed": "Impostazioni SMTP cancellate",
+    "toggleLabel": "Consenti SMTP del blog e personale",
+    "toggleHint": "Autori e proprietari possono usare un proprio SMTP per le newsletter. Se disattivi, tutte le newsletter usano l'SMTP del sito; le impostazioni salvate restano e si possono cancellare."
+  },
+  "AdminSmtp": {
+    "title": "Email in uscita (SMTP)",
+    "note": "Usato per le email degli account e le newsletter del sito. I valori salvati sostituiscono tutte le variabili NOCT_SMTP_* e si applicano in pochi secondi.",
+    "source": {
+      "web": "Salvato dal web",
+      "env": "Da ambiente",
+      "none": "Non configurato"
+    },
+    "resetLabel": "Torna ai valori di ambiente",
+    "resetTitle": "Tornare ai valori di ambiente?",
+    "resetBody": "Le impostazioni salvate qui vengono cancellate, password inclusa. Digita {text} per confermare.",
+    "resetToast": "Impostazioni SMTP salvate rimosse"
+  },
+  "AdminStorage": {
+    "title": "Storage dei file (S3)",
+    "note": "Storage globale di avatar, media e archivio audit. I valori salvati sostituiscono la configurazione di ambiente e si applicano in pochi secondi.",
+    "source": {
+      "web": "Salvato dal web",
+      "env": "Da ambiente"
+    },
+    "localBackend": "L'ambiente usa il filesystem locale. Salvando qui passi a S3: il cambio è rifiutato se esistono file salvati.",
+    "publicRead": "I bucket di avatar e contenuti devono consentire la lettura pubblica. Il bucket audit deve restare privato.",
+    "noMigration": "La migrazione dei dati non è supportata: nessun file viene copiato.",
+    "objectsPresent": "Esistono già file salvati. Sono ammessi solo cambi che raggiungono gli stessi dati con gli stessi bucket e URL pubblici (per esempio la rotazione delle credenziali).",
+    "notApplied": "Le impostazioni salvate non sono ancora in uso. Attendi qualche secondo e ricarica la pagina.",
+    "endpoint": "URL endpoint",
+    "endpointHelp": "Solo https (http per localhost). Serve almeno uno tra URL endpoint e URL pubblico.",
+    "publicUrl": "URL pubblico",
+    "publicUrlHelp": "Indirizzo da cui i browser leggono i file. Vuoto: si usa l'endpoint.",
+    "region": "Regione",
+    "accessKeyId": "Access key ID",
+    "secret": "Secret access key",
+    "secretSet": "Un segreto è impostato. Lascia vuoto per mantenerlo. Inseriscilo di nuovo se cambi endpoint o access key ID.",
+    "secretEnv": "Un segreto è impostato nell'ambiente. Non viene copiato: inseriscilo per salvare queste impostazioni.",
+    "secretUnset": "Nessun segreto impostato.",
+    "bucketAvatars": "Bucket avatar",
+    "bucketContent": "Bucket contenuti",
+    "bucketAudit": "Bucket audit (privato)",
+    "save": "Salva impostazioni storage",
+    "saved": "Impostazioni storage salvate",
+    "saveTitle": "Salvare le impostazioni storage?",
+    "saveBody": "Il server userà questo storage per tutti i file. I bucket mancanti vengono creati. Nessun dato viene migrato. Digita {text} per confermare.",
+    "test": "Prova storage",
+    "testing": "Prova in corso…",
+    "testHelp": "La prova crea i bucket mancanti, scrive, legge e cancella un oggetto in ciascuno. Non salva nulla.",
+    "testOk": "Prova dello storage riuscita.",
+    "testErrors": {
+      "dns": "Prova fallita: il nome host non si risolve.",
+      "bucket": "Prova fallita: bucket non accessibile o non creabile.",
+      "write": "Prova fallita: scrittura non riuscita.",
+      "read": "Prova fallita: lettura non riuscita.",
+      "delete": "Prova fallita: cancellazione non riuscita.",
+      "timeout": "Prova fallita: tempo scaduto.",
+      "other": "Prova fallita."
+    },
+    "failedBucket": "Bucket: {bucket}",
+    "warnings": {
+      "public_read_unavailable": "Il bucket {bucket} non risulta leggibile pubblicamente dal server: controlla l'accesso pubblico in lettura.",
+      "audit_publicly_readable": "Il bucket audit {bucket} è leggibile pubblicamente: rendilo privato."
+    },
+    "conflict": "Operazione rifiutata. Possibili cause: il cambio non raggiungerebbe i file esistenti (la migrazione non è supportata), le impostazioni salvate non sono ancora in uso, sono cambiate nel frattempo, oppure manca NOCT_SECRETS_KEY.",
+    "noKey": "Salvataggio non possibile: il server non ha una NOCT_SECRETS_KEY utilizzabile.",
+    "problems": {
+      "secrets_unreadable": "Il segreto salvato non è leggibile (per esempio dopo un cambio di chiave). Se non puoi salvare né cancellare, usa noct-ctl settings reset storage.",
+      "invalid_data": "Le impostazioni salvate non sono leggibili. Se non puoi salvare né cancellare, usa noct-ctl settings reset storage."
+    },
+    "resetLabel": "Torna allo storage di ambiente",
+    "resetTitle": "Tornare allo storage di ambiente?",
+    "resetBody": "Le impostazioni salvate qui vengono cancellate, segreto incluso. Nessun dato viene migrato. Digita {text} per confermare.",
+    "resetToast": "Impostazioni storage salvate rimosse"
+  },
+  "SmtpSettings": {
+    "host": "Host",
+    "port": "Porta",
+    "security": "Sicurezza",
+    "securityOptions": {
+      "none": "Nessuna",
+      "starttls": "STARTTLS",
+      "tls": "TLS"
+    },
+    "insecure": "Senza cifratura, credenziali e messaggi viaggiano in chiaro. Il passaggio a Nessuna richiede di nuovo la password.",
+    "user": "Utente",
+    "userHelp": "Lascia vuoto per non usare l'autenticazione.",
+    "from": "Mittente (From)",
+    "fromHelp": "Indirizzo, anche nella forma Nome <indirizzo>.",
+    "password": "Password",
+    "passwordSet": "Una password è impostata. Lascia vuoto per mantenerla. Inseriscila di nuovo se cambi host, porta o utente.",
+    "passwordEnv": "Una password è impostata nell'ambiente. Non viene copiata: inseriscila per salvare queste impostazioni.",
+    "passwordUnset": "Nessuna password impostata.",
+    "clearPassword": "Rimuovi la password",
+    "save": "Salva impostazioni SMTP",
+    "saved": "Impostazioni SMTP salvate",
+    "test": "Invia email di prova",
+    "testHelp": "Il messaggio di prova arriva all'email del tuo account. Usa i valori del modulo e non salva nulla.",
+    "testing": "Invio…",
+    "testOk": "Email di prova inviata.",
+    "testErrors": {
+      "dns": "Prova fallita: il nome host non si risolve o non è ammesso.",
+      "connect": "Prova fallita: connessione al server non riuscita.",
+      "tls": "Prova fallita: errore TLS.",
+      "auth": "Prova fallita: autenticazione rifiutata.",
+      "rejected": "Prova fallita: il server ha rifiutato il messaggio.",
+      "other": "Prova fallita."
+    },
+    "noKey": "Salvataggio non possibile: il server non ha una NOCT_SECRETS_KEY utilizzabile.",
+    "problems": {
+      "secrets_unreadable": "La password salvata non è leggibile (per esempio dopo un cambio di chiave). Inseriscila di nuovo e salva, oppure cancella le impostazioni.",
+      "invalid_data": "Le impostazioni salvate non sono leggibili. Salvale di nuovo o cancellale."
+    }
+  },
   "PlatformSettings": {
     "title": "Impostazioni piattaforma",
     "subtitle": "Solo super admin · ogni modifica finisce nel registro",
@@ -621,7 +776,7 @@
     "footerMarkdownPlaceholder": "Markdown libero…",
     "anonComments": "Commenti anonimi (consentiti a livello di piattaforma)",
     "infra": "Infrastruttura",
-    "infraNote": "L'infrastruttura si imposta con variabili d'ambiente NOCT_* o valori Helm, mai da questa pagina. Qui è mostrata in sola lettura. La procedura guidata genera i valori da usare.",
+    "infraNote": "L'infrastruttura si imposta con variabili d'ambiente NOCT_* o valori Helm ed è mostrata qui in sola lettura. Fa eccezione l'SMTP, modificabile nella sezione qui sopra. La procedura guidata genera i valori da usare.",
     "reg": {
       "open": "Aperta",
       "invite": "Su invito",
@@ -893,6 +1048,8 @@
     "replyPlaceholder": "Scrivi una risposta…"
   },
   "BibliographyPage": {
+    "filterLabel": "Filtra per tipo",
+    "sortLabel": "Ordinamento",
     "title": "Bibliografia",
     "subtitle": "{notes, plural, one {# nota} other {# note}} in {posts, plural, one {# post} other {# post}}, deduplicate. Ogni voce rimanda ai post che la citano.",
     "all": "Tutte · {count}",
@@ -901,6 +1058,8 @@
     "empty": "Nessuna nota, per ora."
   },
   "MediaPage": {
+    "viewLabel": "Vista",
+    "revealImage": "Mostra immagine sensibile",
     "title": "Media",
     "subtitle": "{count, plural, one {# immagine citata} other {# immagini citate}} nei post pubblicati. Ogni immagine porta il suo testo alternativo; quelle segnalate restano sfocate finché non scegli di mostrarle.",
     "grid": "Griglia",
@@ -1127,6 +1286,26 @@
     "loading": "Caricamento…",
     "empty": "Nessuna immagine qui per ora.",
     "cancel": "Annulla"
+  },
+  "Gallery": {
+    "label": "Galleria di immagini",
+    "moreCount": "+{count}",
+    "insertTitle": "Inserisci galleria",
+    "selectUpTo": "Seleziona fino a {max} immagini",
+    "tooMany": "Puoi aggiungere al massimo {max} immagini",
+    "uploading": "Caricamento {done} di {total}",
+    "fileFailed": "{name}: caricamento non riuscito",
+    "retry": "Riprova",
+    "remove": "Rimuovi immagine",
+    "moveUp": "Sposta immagine indietro",
+    "moveDown": "Sposta immagine avanti",
+    "editorBlockLabel": "Galleria di immagini"
+  },
+  "Lightbox": {
+    "prev": "Immagine precedente",
+    "next": "Immagine successiva",
+    "close": "Chiudi",
+    "counter": "{current} / {total}"
   },
   "Editor": {
     "status": "Stato",
@@ -1582,13 +1761,26 @@
       }
     }
   },
-  "MediaTab": {
+  "MediaManager": {
     "summary": "{count, plural, one {# file} other {# file}} · {size}",
     "storedNote": "Immagini caricate dall'editor o da qui, archiviate sullo storage dell'istanza (S3-compatible o locale).",
     "sync": "Importa dai post",
     "synced": "Immagini dei post importate",
     "upload": "Carica",
     "uploaded": "Immagine caricata",
+    "uploadTo": "Carica in",
+    "search": "Cerca",
+    "searchPlaceholder": "Titolo, testo alternativo o nome file",
+    "sortLabel": "Ordina",
+    "sort": {
+      "date-desc": "Più recenti",
+      "date-asc": "Più vecchie",
+      "size-desc": "Più grandi",
+      "size-asc": "Più piccole"
+    },
+    "blogFilter": "Blog",
+    "allBlogs": "Tutti i blog",
+    "filterLabel": "Filtra i media",
     "filter": {
       "all": "Tutte",
       "unused": "Non usate",
@@ -1597,14 +1789,29 @@
     },
     "emptyTitle": "Nessuna immagine",
     "emptyBody": "Carica un'immagine o importa quelle già citate nei post.",
+    "noMatch": "Nessuna immagine corrisponde alla ricerca e ai filtri.",
+    "gridLabel": "File media",
     "badge": {
       "noAlt": "Senza alt",
       "unused": "Non usata",
+      "locked": "In uso",
       "sensitive": "Sensibile"
     },
     "missingAlt": "Testo alternativo mancante",
-    "in": "in",
     "notUsed": "Non usata in nessun post",
+    "lockedReason": "In uso: rimuovi prima i riferimenti",
+    "selectedCount": "{count, plural, one {# selezionata} other {# selezionate}}",
+    "selectUnused": "Seleziona non usate",
+    "clearSelection": "Deseleziona tutto",
+    "deleteSelected": "Elimina selezionate ({count})",
+    "selectItem": "Seleziona {name}",
+    "bulkConfirm": "Eliminare {count, plural, one {# immagine non usata} other {# immagini non usate}}? Non è reversibile.",
+    "bulkResult": "{deleted} eliminate, {blocked} non eliminate.",
+    "blockedInUse": "in uso",
+    "blockedNotFound": "non trovata",
+    "detail": "Dettagli del file",
+    "title": "Titolo",
+    "titlePlaceholder": "Facoltativo, mostrato nella libreria",
     "alt": "Testo alternativo",
     "required": "richiesto",
     "caption": "Didascalia",
@@ -1617,12 +1824,37 @@
     "clean": "ok",
     "neverLeaves": "l'immagine non lascia mai il server",
     "usedIn": "Usata in",
-    "uploadedOn": "Caricata il {date}",
+    "uploadedLabel": "Caricata",
+    "sizeLabel": "Dimensione",
+    "blogLabel": "Blog",
     "saved": "Dettagli salvati",
     "copyUrl": "Copia URL",
+    "copyMarkdown": "Copia Markdown",
     "urlCopied": "URL copiato",
+    "markdownCopied": "Markdown copiato",
+    "copyFailed": "Copia non riuscita",
     "deleted": "Immagine eliminata",
-    "deleteBlocked": "Usata in un post: rimuovila prima dal contenuto"
+    "deleteBlocked": "In uso: rimuovila prima dal contenuto",
+    "deleteConfirm": "Eliminare questa immagine? Non è reversibile.",
+    "usage": {
+      "post": "Post",
+      "post_cover": "Copertina di un post",
+      "revision": "Revisione",
+      "blog_cover": "Copertina del blog",
+      "blog": "Blog",
+      "blog_config": "Impostazioni del blog",
+      "page": "Pagina",
+      "publication": "Pubblicazione",
+      "note": "Nota",
+      "comment": "Commento",
+      "sandbox": "Sandbox",
+      "newsletter": "Newsletter",
+      "branding": "Branding",
+      "legal": "Documento legale",
+      "site_text": "Testo del sito",
+      "avatar": "Avatar",
+      "profile": "Profilo"
+    }
   },
   "NotesTab": {
     "search": "Cerca nelle note…",
@@ -1689,13 +1921,26 @@
     "deleteTitle": "Eliminare “{title}”?",
     "deleteBody": "I post restano, solo senza pubblicazione. Digita il nome nell'URL per confermare."
   },
+  "SearchModal": {
+    "suggestions": "Suggerimenti",
+    "suggestionsCount": "{count, plural, one {# suggerimento} other {# suggerimenti}}",
+    "typeMore": "Scrivi almeno {min} caratteri.",
+    "error": "Ricerca non disponibile. Riprova.",
+    "rateLimited": "Troppe richieste. Attendi un momento e riprova."
+  },
   "SearchPage": {
     "title": "Ricerca",
     "placeholder": "Cerca articoli su Notturni…",
     "searchButton": "Cerca",
     "resultsCount": "{count} risultati per «{query}»",
     "noQuery": "Scrivi qualcosa da cercare.",
-    "noResults": "Nessun risultato per «{query}»."
+    "noResults": "Nessun risultato per «{query}».",
+    "rateLimited": "Troppe richieste. Attendi un momento e riprova.",
+    "previous": "← Precedenti",
+    "next": "Successivi →",
+    "pageNav": "Paginazione",
+    "resultsRange": "Risultati {from}–{to} per «{query}»",
+    "page": "Pagina {page}"
   },
   "BlogSearchPage": {
     "title": "Cerca in {blog}",
@@ -1703,7 +1948,13 @@
     "searchButton": "Cerca",
     "resultsCount": "{count} risultati per «{query}»",
     "noQuery": "Scrivi qualcosa da cercare.",
-    "noResults": "Nessun risultato per «{query}»."
+    "noResults": "Nessun risultato per «{query}».",
+    "rateLimited": "Troppe richieste. Attendi un momento e riprova.",
+    "previous": "← Precedenti",
+    "next": "Successivi →",
+    "pageNav": "Paginazione",
+    "resultsRange": "Risultati {from}–{to} per «{query}»",
+    "page": "Pagina {page}"
   },
   "UsersPage": {
     "title": "Persone su Notturni",
@@ -1992,6 +2243,19 @@
     "saved": "Testi salvati",
     "saveN": "{count, plural, =0 {Nessuna modifica} one {Salva 1 modifica} other {Salva # modifiche}}"
   },
+  "PublicMapPage": {
+    "title": "Mappa dei collegamenti",
+    "subtitle": "{nodes} elementi · {edges} collegamenti",
+    "graphLabel": "Grafo dei collegamenti: {nodes} nodi e {edges} collegamenti.",
+    "empty": "Niente da mappare, per ora.",
+    "open": "Apri",
+    "types": {
+      "blog": "Spazio",
+      "post": "Post",
+      "tag": "Tag",
+      "category": "Categoria"
+    }
+  },
   "GraphPage": {
     "title": "Mappa dei collegamenti",
     "intro": "I tuoi contenuti come rete: post, spazi, tag, categorie e i link tra un post e l’altro. Clicca un nodo per vedere cosa lo collega al resto.",
@@ -2224,7 +2488,7 @@
   "AdminSetup": {
     "title": "Configurazione guidata",
     "subtitle": "Rispondi a poche domande e copia la configurazione generata.",
-    "notice": "Questa pagina genera solo testo. Nulla cambia finché non modifichi il deployment (.env o values Helm) e riavvii i servizi.",
+    "notice": "Questa pagina genera solo testo. Nulla cambia finché non modifichi il deployment (.env o values Helm) e riavvii i servizi. SMTP e storage S3 si possono impostare anche in seguito dal web, in Impostazioni piattaforma (serve NOCT_SECRETS_KEY).",
     "questions": "Domande",
     "mode": "Modalità di installazione",
     "storage": "Storage",
@@ -2269,5 +2533,83 @@
     "invalid": "Dati non validi: {message}",
     "inviteHelp": "Per dare all'account accesso a un blog: Dashboard > blog > Collaboratori, poi invitalo per nome utente.",
     "superAdminOnly": "Solo un Super Admin può creare account."
+  },
+  "AdminIntegrations": {
+    "source": {
+      "web": "Salvato dal web",
+      "env": "Da ambiente",
+      "none": "Non configurato"
+    },
+    "saved": "Impostazioni salvate",
+    "reset": "Torna ai valori di ambiente",
+    "resetTitle": "Tornare ai valori di ambiente?",
+    "resetBody": "Le impostazioni salvate qui vengono cancellate, segreto incluso. Tornano validi i valori di ambiente, se presenti. Digita {text} per confermare.",
+    "resetToast": "Impostazioni salvate rimosse",
+    "secretSet": "Un segreto è impostato. Lascia vuoto per mantenerlo. Inseriscilo di nuovo se cambi {identity}.",
+    "secretEnv": "Un segreto è impostato nell'ambiente. Non viene copiato: inseriscilo per salvare queste impostazioni.",
+    "secretUnset": "Nessun segreto impostato.",
+    "noKey": "Salvataggio non possibile: il server non ha una NOCT_SECRETS_KEY utilizzabile.",
+    "moduleDisabled": "Il modulo {module} è disattivato: i suoi valori di ambiente non vengono letti. I valori salvati si applicano quando lo attivi.",
+    "problems": {
+      "secrets_unreadable": "Il segreto salvato non è leggibile, quindi la funzione è spenta. Salvalo di nuovo, torna ai valori di ambiente oppure usa noct-ctl settings reset {section}.",
+      "invalid_data": "Le impostazioni salvate non sono leggibili, quindi la funzione è spenta. Salvale di nuovo, torna ai valori di ambiente oppure usa noct-ctl settings reset {section}."
+    },
+    "turnstile": {
+      "saveLabel": "Salva chiavi Turnstile",
+      "title": "Turnstile (antispam)",
+      "note": "Chiavi Cloudflare Turnstile per i moduli dei commenti. I valori salvati sostituiscono la configurazione di ambiente.",
+      "siteKey": "Site key",
+      "secret": "Secret key",
+      "identity": "la site key"
+    },
+    "sso": {
+      "saveLabel": "Salva credenziali {provider}",
+      "title": "Accesso unico (SSO)",
+      "note": "Credenziali OAuth di ogni provider. I valori salvati sostituiscono la configurazione di ambiente di quel provider.",
+      "privacy": "Privacy: questi provider possono trattare dati fuori dall'UE/SEE. Verifica la base giuridica del trasferimento e descrivilo nell'informativa privacy prima di attivare un provider.",
+      "redirect": "Registra questo URL di redirect presso il provider. Sostituisci la prima parte con l'origine pubblica del backend (NOCT_OAUTH_REDIRECT_BASE_URL):",
+      "clientId": "Client ID",
+      "secret": "Client secret",
+      "identity": "il client ID"
+    },
+    "backup": {
+      "title": "Destinazione dei backup (S3)",
+      "note": "Storage S3 che riceve i dump del database. I valori salvati sostituiscono la configurazione di ambiente.",
+      "bucket": "Bucket dei backup",
+      "bucketHelp": "Deve essere diverso dai bucket dell'applicazione.",
+      "endpoint": "URL endpoint dei backup",
+      "endpointHelp": "Facoltativo. Solo https (http per localhost).",
+      "region": "Regione dei backup",
+      "accessKeyId": "Access key ID dei backup",
+      "secret": "Secret access key dei backup",
+      "identity": "un altro campo",
+      "saveLabel": "Salva destinazione dei backup",
+      "saveTitle": "Salvare la destinazione dei backup?",
+      "saveBody": "I dump del database contengono tutti i dati personali dell'istanza e saranno inviati a questa destinazione. Digita {text} per confermare.",
+      "test": "Prova destinazione",
+      "testing": "Prova in corso…",
+      "testHelp": "La prova scrive e cancella un oggetto casuale. Non crea bucket e non salva nulla.",
+      "testOk": "Prova della destinazione riuscita.",
+      "testErrors": {
+        "dns": "Prova fallita: il nome host non si risolve.",
+        "write": "Prova fallita: scrittura non riuscita.",
+        "delete": "Prova fallita: cancellazione non riuscita.",
+        "timeout": "Prova fallita: tempo scaduto.",
+        "other": "Prova fallita."
+      }
+    }
+  },
+  "StepUp": {
+    "title": "Conferma la tua identità",
+    "body": "Questa azione è delicata. Inserisci la password attuale per continuare.",
+    "password": "Password attuale",
+    "code": "Codice di verifica",
+    "codeSent": "Abbiamo inviato un codice al tuo indirizzo email. Inseriscilo per continuare.",
+    "codeTotp": "Inserisci il codice dell'app di autenticazione. Ogni codice vale una sola volta: se l'hai appena usato, attendi il successivo.",
+    "resend": "Invia un nuovo codice",
+    "failed": "Password o codice non validi.",
+    "noPassword": "L'account non ha una password (accesso solo tramite SSO). Impostane una con la procedura «password dimenticata».",
+    "factorUnavailable": "L'account usa l'autenticazione a due fattori, ma non è verificabile: il modulo auth_mfa è disattivato.",
+    "rateLimited": "Troppi tentativi. Attendi qualche minuto e riprova."
   }
 }

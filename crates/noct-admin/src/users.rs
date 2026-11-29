@@ -1,7 +1,7 @@
 use crate::ADMIN_ROLES;
 use crate::handlers_impl::{Target, actor_id, audit, is_super_admin, path_uuid, require_note, text_filter};
 use chrono::{DateTime, Utc};
-use noct_core::{ApiError, RouteCtx};
+use noct_core::{ApiError, RouteCtx, require_step_up};
 use serde_json::{Value, json};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -95,6 +95,16 @@ pub async fn update_user(ctx: RouteCtx, body: crate::AdminUserUpdate) -> Result<
     }
     let role_changes = new_role.is_some_and(|r| r != role);
     let active_changes = body.is_active.is_some_and(|a| a != active);
+    // assegnare, togliere o (dis)attivare un Super Admin, e promuovere ad Amministratore, richiede lo step-up
+    let sensitive = (role_changes
+        && (role == "super_admin" || matches!(new_role, Some("super_admin" | "amministratore"))))
+        || (active_changes && role == "super_admin");
+    if sensitive {
+        if !is_super_admin(&ctx) {
+            return Err(ApiError::forbidden("Solo un Super Admin può assegnare o rimuovere ruoli di amministrazione."));
+        }
+        require_step_up(&ctx).await?;
+    }
     let note = if role_changes || active_changes { Some(require_note(body.note.as_deref())?) } else { None };
 
     if let Some(r) = new_role {

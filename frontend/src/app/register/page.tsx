@@ -9,7 +9,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { SsoButtons } from "@/components/auth/SsoButtons";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { FieldGroup, Input, Label } from "@/components/ui/Field";
+import { FieldHelp, FieldGroup, Input, Label } from "@/components/ui/Field";
 import { ApiClientError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 
@@ -162,7 +162,7 @@ export default function RegisterPage() {
               />
             </FieldGroup>
             <FieldGroup className="mb-0">
-              <Label htmlFor="password" hint={t("passwordHint")}>
+              <Label htmlFor="password">
                 {t("password")}
               </Label>
               <Input
@@ -173,7 +173,9 @@ export default function RegisterPage() {
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                aria-describedby="password-help"
               />
+              <FieldHelp id="password-help">{t("passwordHint")}</FieldHelp>
             </FieldGroup>
             <FieldGroup className="mb-0">
               <Label htmlFor="repeat-password">{t("repeatPassword")}</Label>

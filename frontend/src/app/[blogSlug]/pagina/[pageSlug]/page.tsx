@@ -4,10 +4,12 @@ import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 
 import { BlogPageShell } from "@/components/blog/BlogPageShell";
+import { LightboxMetadata } from "@/components/Lightbox";
 import { BlogHeader } from "@/components/shell/BlogHeader";
-import { blogBasePath } from "@/lib/blog-path";
+import { currentBlogLinks } from "@/lib/blog-links";
 import { excerpt, renderMarkdown } from "@/lib/markdown";
-import { getPublicBlog, getPublicBlogConfig, getPublicPage, getPublicPublications } from "@/lib/server-api";
+import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPage, getPublicPublications } from "@/lib/server-api";
+import { spaceHref } from "@/lib/site";
 
 interface PageParams {
   blogSlug: string;
@@ -27,15 +29,16 @@ export async function generateMetadata({
 }, parent: ResolvingMetadata): Promise<Metadata> {
   const { blogSlug, pageSlug } = await params;
   const { locale = "it" } = await searchParams;
-  const [page, blog] = await Promise.all([getPublicPage(blogSlug, pageSlug, locale), getPublicBlog(blogSlug)]);
+  const [page, blog, primary] = await Promise.all([getPublicPage(blogSlug, pageSlug, locale), getPublicBlog(blogSlug), getPrimaryBlogSlug()]);
   if (!page) return {};
   const description = excerpt(page.content);
+  const href = spaceHref(blogSlug, `/pagina/${pageSlug}`, primary);
   return {
     title: page.title,
     description,
-    alternates: { canonical: `/${blogSlug}/pagina/${pageSlug}` },
+    alternates: { canonical: href },
     robots: blog?.search_indexing_enabled === false ? { index: false, follow: false } : undefined,
-    openGraph: await withSiteOpenGraph(parent, { title: page.title, description, type: "website", url: `/${blogSlug}/pagina/${pageSlug}` }),
+    openGraph: await withSiteOpenGraph(parent, { title: page.title, description, type: "website", url: href }),
   };
 }
 
@@ -48,10 +51,10 @@ export default async function PublicBlogPagePage({
 }) {
   const { blogSlug, pageSlug } = await params;
   const { locale = "it" } = await searchParams;
-  const [page, blog, basePath, config, publications] = await Promise.all([
+  const [page, blog, links, config, publications] = await Promise.all([
     getPublicPage(blogSlug, pageSlug, locale),
     getPublicBlog(blogSlug),
-    blogBasePath(blogSlug),
+    currentBlogLinks(blogSlug),
     getPublicBlogConfig(blogSlug),
     getPublicPublications(blogSlug).catch(() => []),
   ]);
@@ -67,7 +70,8 @@ export default async function PublicBlogPagePage({
 
   return (
     <BlogPageShell config={config}>
-      <BlogHeader basePath={basePath} name={blog?.title ?? blogSlug} current="posts" hasPublications={publications.length > 0} />
+      <LightboxMetadata items={page.image_metadata} />
+      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog?.title ?? blogSlug} hasMap={blog?.public_map_enabled} current="posts" hasPublications={publications.length > 0} />
       <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-12">
         <h1 className="font-serif text-5xl font-semibold leading-tight text-foreground">{page.title}</h1>
 

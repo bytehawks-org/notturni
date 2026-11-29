@@ -23,6 +23,9 @@ columns = [
   { name = "footer_bottom_bar_markdown", type = "text", null = true },
   { name = "updated_at", type = "timestamptz", null = true },
   { name = "updated_by_id", type = "uuid", null = true, ref = "users.id", on_delete = "set_null" },
+  # blog primario dell'istanza `solo` (`blogs.id`, null in `platform`). Senza FK: `platform` si
+  # migra prima di `blogs`. Un id che non corrisponde più a un blog vale come "non impostato".
+  { name = "primary_blog_id", type = "uuid", null = true },
 ]
 
 # Stato desiderato dei moduli opzionali (§10 del piano): `NOCT_MODULES` o i default dei manifest
@@ -63,3 +66,17 @@ columns = [
   { name = "updated_by", type = "uuid", null = true, ref = "users.id", on_delete = "set_null" },
 ]
 uniques = [{ name = "uq_site_texts_locale_key", columns = ["locale", "key"] }]
+
+# Impostazioni globali dell'istanza, una riga per sezione (es. `smtp`, `storage`). `data` contiene i
+# valori non sensibili in JSON; `secrets` i valori sensibili (cifratura applicativa, mai in chiaro).
+# Il nome `values` è evitato: è una parola riservata di PostgreSQL.
+[[table]]
+name = "instance_settings"
+primary_key = ["section"]
+columns = [
+  { name = "section", type = "varchar(32)" },
+  { name = "data", type = "jsonb", default = "'{}'" },
+  { name = "secrets", type = "text", null = true },
+  { name = "updated_at", type = "timestamptz", default = "now()" },
+  { name = "updated_by_id", type = "uuid", null = true, ref = "users.id", on_delete = "set_null" },
+]

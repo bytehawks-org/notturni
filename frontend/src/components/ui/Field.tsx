@@ -17,12 +17,24 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
   }
 );
 
+// `hint` is for short values only (e.g. a counter "0 / 64"). Long help text
+// goes in <FieldHelp>, rendered under the control, so it never squeezes the label.
 export function Label({ children, htmlFor, hint }: { children: ReactNode; htmlFor?: string; hint?: ReactNode }) {
   return (
-    <label htmlFor={htmlFor} className="mb-1.5 flex justify-between text-xs font-semibold uppercase tracking-[.04em] text-muted">
+    <label htmlFor={htmlFor} className="mb-1.5 flex justify-between gap-3 text-xs font-semibold uppercase tracking-[.04em] text-muted">
       <span>{children}</span>
-      {hint && <span className="font-normal normal-case tracking-normal">{hint}</span>}
+      {hint && <span className="shrink-0 font-normal normal-case tracking-normal">{hint}</span>}
     </label>
+  );
+}
+
+// Help text rendered below the control, full width. Link it to the control
+// with aria-describedby={id} on the control.
+export function FieldHelp({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <p id={id} className="mt-1.5 text-xs leading-relaxed text-muted">
+      {children}
+    </p>
   );
 }
 

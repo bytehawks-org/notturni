@@ -9,6 +9,134 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-11-29 (0.2.2)
+
+### Added
+- `NOCT_SECRETS_SALT` (optional, at least 16 characters, requires `NOCT_SECRETS_KEY`; startup fails otherwise): the dedicated key is derived with HKDF-SHA256 from the key and the salt. New values use it; older values stay readable. Changing or removing it makes the salted values unreadable.
+- Step-up authentication for sensitive admin actions: `POST /api/v1/admin/step-up` (password, plus the MFA code when MFA is active) returns a 5-minute token sent in the `X-Noct-Step-Up` header. Protected: web SMTP, storage, backup and SSO (save, delete, tests with settings), `PATCH /admin/config`, promotion to `amministratore`, changes of Super Admin role or status, disabling `auth_mfa`, MFA setup and confirm for a Super Admin with active MFA, and `deactivate_owner` on a Super Admin owner. Limits: 10 attempts per user and 20 per IP in 5 minutes. The admin UI shows a "Confirm your identity" dialog and retries the action once.
+- Privacy: fact `tenant_smtp`. The newsletter section of the IT and EN privacy texts names the tenant SMTP providers when the fact is true (in `solo`: only with a saved blog or user row).
+
+### Changed
+- Web settings and tenant SMTP secrets use the `enc:v2:` format, bound to the section or scope, the record id and the destination fields. A secret opens only in the row it was saved for. A row edited by hand shows `secrets_unreadable`; save it again. `enc:v1:` rows of these stores are rejected.
+- `endpoint_url` of storage and backup may use `http` for the origin of `NOCT_S3_ENDPOINT_URL` (for example `http://garage:3900`), as well as for localhost. `public_url` keeps its rule (`http` only for the origin of `NOCT_S3_PUBLIC_URL`).
+- `NOCT_MFA_DISABLE_REQUIRES_CODE=false` is ignored for `super_admin`: disabling MFA always needs the code.
+- A Super Admin with active MFA needs a step-up for the MFA setup and confirm routes. The first enrolment and the other roles are unchanged.
+
+### Known limits
+- The browser dialog and the per-IP step-up limit were not verified on a running stack. Tests and API checks passed on an isolated compose stack (2026-11-29).
+- Changing or removing the salt with a salted `storage` row stops the API and the worker at startup. Recover with `noct-ctl settings reset storage`.
+- Saving the same values again does not re-seal them with a new salt: change a value, or delete the section and save it again.
+- A `super_admin` without MFA can enrol a factor with the session alone. Not protected: module enable and disable (except `auth_mfa`), demotion and deactivation of an `amministratore`, admin password reset, Turnstile settings.
+- Step-up tokens are bearer tokens for 5 minutes and survive logout.
+- With an unreadable TOTP secret, `/auth/mfa/verify` answers `500`. With an unreadable saved SMTP row, email-MFA step-up answers `202` but no mail is sent.
+
+## 2026-11-28
+
+### Added
+- Settings from the web (super admin, `/admin/impostazioni`; API `/api/v1/admin/settings/...`): global SMTP, S3 storage, Turnstile, SSO client credentials per provider, and the backup destination. A saved section replaces the matching `NOCT_*` group, and deleting it returns to the environment. Secrets are write-only and sealed with `NOCT_SECRETS_KEY`. Storage changes are refused while objects exist unless the new settings reach the same data. Applied by API and worker within about 5 seconds, no restart. Table `instance_settings` (`crates/noct-platform/migrations/0006_schema_update.sql`). CLI: `noct-ctl settings show` and `noct-ctl settings reset <section>`.
+- Tenant SMTP: a blog owner can set the SMTP of a blog, and every user can set their own (`/api/v1/blogs/{slug}/newsletter/smtp`, `/api/v1/me/newsletter/smtp`, with `/test` for each). Campaigns use blog SMTP, then owner SMTP, then global SMTP. Account mail always uses global SMTP. Platform: switch `custom_smtp_allowed` (default off; always on in `solo`). Migration `modules/newsletter/migrations/0002_schema_update.sql` (`ADD` tables and column). Ports 25, 465, 587 and 2525 only, TLS or STARTTLS mandatory.
+- `NOCT_SMTP_ALLOW_PRIVATE_HOSTS` (newsletter module, default `false`): allows tenant SMTP to private networks and IP literals. Development only.
+- Admin UI: cards for SMTP, storage, Turnstile, SSO and backup destination; blog newsletter tab and profile card for tenant SMTP.
+- GDPR: the account export has a `newsletter_smtp` section without passwords. Erasure deletes the user's SMTP row and the blog rows they configured.
+- Public link map per Space: `GET /api/v1/blogs/{slug}/graph` (no login) and the page `/{blog}/mappa` (on the primary blog of `solo`: `/mappa`). The owner enables it with the blog field `public_map_enabled` (default `false`, owner only), in Settings > Features. With the setting off, both return `404`. Only published, visible posts of that Space are shown. `limit` 1 to 800, default 300. Rate limit 120 requests per minute per IP. When enabled, the page is listed in the sitemaps and has a nav entry. Migration `crates/noct-blogs/migrations/0005_schema_update.sql` (`ADD COLUMN`). Code: `modules/graph`, `frontend/src/app/[blogSlug]/mappa/page.tsx`.
+- Media library: title per image (`media_files.title`, max 200 characters, trimmed; migration `crates/noct-media/migrations/0002_schema_update.sql`, `ADD COLUMN`). Editable with `PATCH /api/v1/blogs/{slug}/media/{media_id}`.
+- Media library: `POST /api/v1/blogs/{slug}/media/delete` deletes several unused images at once (`{ids}`, 1 to 100). It returns `deleted` and `blocked` (`reason`: `in_use` or `not_found`, with `used_in`). Audit event `media.deleted`.
+- Media library: `used_in` lists every reference with `kind` (for example `post`, `post_cover`, `revision`, `blog_cover`, `page`, `newsletter`, `legal`, `avatar`). Code: `crates/noct-media/src/usage.rs`.
+- Media manager UI, shared by `/dashboard/media` and the blog Media tab: search, filters (unused, no alt, with warning, blog), sort, a detail panel with copy URL and copy Markdown, and bulk delete of unused images. Images in use cannot be selected.
+- Image metadata: single posts (by id and by permalink, and in create and update responses) and single static pages return `image_metadata`, a map `{url: {title, caption, alt_text}}`. Lists do not carry it. Images with no metadata are omitted.
+- Media bibliography entries expose `title` and `caption`. `alt_text` falls back to the library alt when the content has none.
+- Lightbox: shows the image title and caption. Alt text written in the content wins over the library alt.
+- Public index pages (`bibliografia`, `link`, `media`, `mappa`) share a new header and toolbar (`frontend/src/components/blog/PublicIndexHeader.tsx`, `PublicIndexParts.tsx`). Bibliography entries are cards with one filter and sort bar. Link entries are grouped by domain with citation counts. Media tiles are 4:3 with 1 to 4 columns.
+- Dashboard and admin menus are grouped under headings. The mobile tab bar shows four tabs and an "Altro" (More) sheet that lists every item.
+
+### Changed
+- SMTP: `NOCT_SMTP_USE_TLS=true` with port 465 now means implicit TLS. Before, it used STARTTLS, which failed on 465. Ports other than 465 keep STARTTLS. Each send and each health check stops after 15 seconds.
+- SSRF guard: IPv4-compatible (`::/96`) and IPv4-translated IPv6 addresses are blocked, and so are 6to4 and Teredo addresses whose embedded IPv4 is blocked. Applies to link preview, Git sync and tenant SMTP.
+- Setting `NOCT_SECRETS_KEY` later no longer breaks TOTP secrets and Git credentials sealed with the JWT-derived key: they still open, and new values use the dedicated key (no re-encryption). Git sync uses `NOCT_SECRETS_KEY` even when `auth_mfa` is off. Web settings require the dedicated key.
+- `Config` `Debug` redacts the database, Redis and NATS URLs, the JWT secret, `revalidate`, and the SMTP and S3 credentials.
+- `noct-ctl dead-letters` needs the database.
+- Solo: fragments are off. Every fragment route (`/posts/{id}/fragments`, `/users/me/fragments`, `/fragments/{id}`) returns `404`. The fragments page `/dashboard/frammenti` returns not found, and the reader shows the post body without highlights. Saved fragments stay in the database. The GDPR export and account erasure still handle them.
+- Solo: the "Segnala" (Report) button is hidden for logged-in users in the UI. Anonymous readers and platform mode are unchanged. The report API is unchanged.
+- Media delete (`DELETE /api/v1/blogs/{slug}/media/{media_id}`): any reference blocks deletion with `409`, in any Space, in a post or page content or cover, a revision, a comment, a newsletter campaign, a legal text, a profile or avatar, or the blog cover. One post can appear once per kind.
+- Forms: long help texts are shown under the field with `FieldHelp`, not inside the label.
+- Solo sitemaps and crawl rules: the primary blog's `/mappa` is listed when the map is enabled. Its `robots.txt` `Disallow` list includes `/mappa` when the primary blog opts out.
+
+### Security
+- Web secrets are write-only in the API, sealed at rest, and never logged or audited. Each change is audited (field names only).
+- Tenant SMTP and the web SMTP refuse link-local addresses on save and test. Tenant SMTP pins the resolved address for each job and blocks private addresses unless `NOCT_SMTP_ALLOW_PRIVATE_HOSTS` is set.
+
+### Fixed
+- Solo (in-memory bus): background jobs and events were lost after a module toggle or a web settings change, because the consumer restart left a dead consumer registered. Events published during the restart now reach the new consumer.
+
+### Known limits
+- The media delete takes share locks on the searched tables (5 seconds `lock_timeout`). A timeout returns a server error, not `409`. An editor who still holds the image URL can save it after the delete commits.
+- Substring match on URLs: an external URL that contains an image URL blocks its deletion. Percent-encoded URLs are not found.
+- The public map has no search and no list view. It loads only the posts of the requested Space.
+- Image metadata in posts and bibliographies reads only the library of the same Space. Raw HTML `<img>` and the blog cover are not resolved.
+- Public index pages have no pagination (the API returns full lists).
+- Visual and live checks at 375, 768 and 1280 px are pending.
+- Web settings: no MFA or re-authentication step before changing the backup destination (closed in 0.2.2 by the step-up, but a `super_admin` without MFA can still enrol a factor; see above). No key rotation tool: changing `NOCT_SECRETS_KEY` makes the saved secrets unreadable (re-enter them). `noct-ctl settings reset storage` skips the object guard.
+- Web settings: a replica can apply a change up to about 5 seconds after the others. The runtime SMTP mailer resolves the saved host again without a check. Tenant SMTP: no successful TLS send is covered by tests (no trusted test server).
+- Memory bus (solo): a process restart still loses queued messages. A consumer name that never comes back keeps a queue that grows until restart.
+- Web settings verified live on compose (solo and platform) through the HTTP API. Not verified: K3s, the browser forms, tenant SMTP delivery over TLS, use of the web Turnstile and SSO keys, a successful backup destination test and backup run.
+- Web storage settings accept `http` for localhost only: the compose endpoint `http://garage:3900` cannot be saved from the web.
+
+## 2026-11-27
+
+### Security
+- Updated `ammonia` (4.2.5, mutation XSS in SVG/MathML), `lettre` (0.11.24, SMTP injection and denial of service), `pulldown-cmark` (0.13.6, quadratic parsing) and `url` (2.5.9, stack overflow).
+- CI: `cargo audit` ignores two advisories on crates that are in `Cargo.lock` but never compiled (`libsqlite3-sys`, `rsa`), see `.cargo/audit.toml`. The supply-chain job has `checks: write`, needed to publish the audit report.
+
+### Added
+- Live search: a search modal with suggestions while typing (2 to 100 characters, 8 suggestions, 300 ms debounce). Results pages are paginated at 20 per page, up to page 1000. Frontend: `frontend/src/components/SearchModal.tsx`, `frontend/src/lib/search*.ts`.
+- Search API: `q` longer than 200 characters returns `422`; `GET /search/posts` and `GET /blogs/{slug}/search` are rate-limited to 120 requests per minute per IP (`429` with `Retry-After`). See [docs/API.md](docs/API.md#search).
+
+### Changed
+- Solo mode: the primary blog's sub-pages are served at the domain root: `/pagina/...`, `/pub/...`, `/bibliografia`, `/media`, `/link`, `/search`. The old `/<primary-slug>/...` addresses of those pages and of the feed files answer `308` to the root path. With `NOCT_SUBDOMAINS_ENABLED=true` the root routing applies to the apex host only; with `false` it applies to every host. Routing: `frontend/src/proxy.ts` and `frontend/src/lib/solo-routing.ts`.
+- Solo mode: the root sitemap and the per-Space sitemap list the primary blog's `/pagina/` and `/pub/` entries at their root paths.
+- Solo mode: a primary blog that opts out of search or AI crawling gets `Disallow` lines for its root routes (never `Disallow: /`). Code: `PRIMARY_ROOT_DISALLOW` in `crates/noct-posts/src/seo.rs`.
+- Solo mode: slugs `bibliografia`, `link`, `media`, `pagina` and `pub` are site routes. New Spaces cannot take them (`400`). The primary blog gets a suffixed slug (`-2`, `-3`, ...) when its title matches one of them.
+- Solo mode: at startup the backend logs one warning line with the existing Spaces whose slug collides with a site route. It does not rename or delete them. Code: `warn_route_collisions` in `crates/noct-blogs/src/primary.rs`. Upgrade note: owners of such a Space must rename it by hand.
+- Solo mode: the primary blog's address and links never include its slug in the server-rendered home and blog directory.
+- Frontend: the per-Space sitemap is read without cache, so a Space that turns indexing off leaves the sitemaps and `robots.txt` at once. Cost: one backend call per request.
+- Backend: the paths of a Space's sub-pages come from one helper, `space_path_for` in `crates/noct-core/src/permalink.rs` (`/` for the primary blog's home in `solo`, root paths for its sub-pages).
+
+### Fixed
+- Editor: a multi-image upload closed the picker without adding anything. The paragraph inserted after the gallery replaced the gallery node. Both nodes are now inserted in one operation. Regression test: `insertGalleryBlock`.
+
+## 2026-11-25
+
+### Added
+- Image gallery in posts (E04, code complete; live and browser checks pending). Markdown format: a fenced block with info string `gallery`, one image per line, max 10 lines. A gallery with one image is saved as a plain image. Sensitive tiles use the `sensitive` or `sensitive:<categories>` title, as single images do.
+- Backend: `POST` and `PATCH` of a post return `400` when a `gallery` block has more than 10 image lines (`rules::validate_galleries`, `MAX_GALLERY_IMAGES = 10`). Drafts are checked too.
+- Public post: gallery layouts for 1, 2, 3 and 4 or more images. With more than 4 images, the fourth tile shows "+N" (N = images beyond four). The lightbox moves through the whole gallery (arrows, Home/End, Escape, focus back to the opener). Sensitive tiles are skipped until revealed.
+- Editor: gallery block with a multi-file picker (1 to 10 files per upload, one `POST /blogs/{slug}/media` per file, per-file errors and retry), alt text, move up/down and remove for each image. Alt text loses `[` and `]` on save.
+- Newsletter: the gallery is sent as a sequence of plain images.
+- Tests: unit tests for `validate_galleries`, `expand_gallery_fences`, the frontend gallery helpers, renderer, lightbox, editor node view, and a backend integration test for `post_media` with a gallery.
+- Solo personal site: one primary blog per instance, created at the first registration and at backend startup (idempotent). Marker `platform_config.primary_blog_id` (migration `0005`, nullable, no foreign key). Title from the new optional `NOCT_SITE_NAME` or else the owner's username; audit event `blog.primary_created`. A blog removed by the purge job is recreated at the next restart. `GET /api/v1/config` returns `primary_blog_slug`. See [docs/API.md](docs/API.md#solo-mode-primary-blog-and-personal-site-routes) and [docs/CONFIGURATION.md](docs/CONFIGURATION.md#solo-personal-site).
+- Frontend: `/` shows the primary blog in `solo`; `/post/<slug>` serves its posts; `/<primary>` and `/<primary>/<post>` redirect (308) to `/` and `/post/<post>`; root `feed.xml` and `atom.xml` serve the primary blog.
+- Backend helpers: `AppState::is_solo()` and the permalink helper `noct-posts::permalink` (primary blog at `/post/<slug>`, others at `/<blog>/<slug>`).
+- Tests: `solo_primary_blog`, `solo_primary_permalink`, `solo_slugs`, `solo_admin_config`, `solo_interests`, `solo_site_texts` (backend, against PostgreSQL) and Vitest tests for the solo UI.
+- Workflow `publish-chart.yml`: publishes the Helm chart as an OCI artifact to `oci://ghcr.io/bytehawks-org/charts/notturni`. Pushes to `develop` publish `<chart version>-develop` and `<chart version>-develop.<sha7>` with `appVersion: develop` (default images tagged `develop`); `vX.Y.Z` tags publish that version. See [docs/HELM.md](docs/HELM.md#installing-from-the-oci-registry-no-clone).
+
+### Changed
+- CI and image publishing no longer reference the removed `migration/rust` branch (workflows `ci`, `codeql`, `sbom`, `publish-images`; the fixed `0.2.0-rust` image tag is gone). Images, chart `appVersion` and the Kubernetes manifests now use `0.2.1`, published by pushing the `v0.2.1` git tag. `docs/INSTALL.md` section 3.4 updated.
+- Solo: the primary blog no longer counts toward `max_blogs_per_user` (creation and ownership transfer). Platform mode is unchanged, also when a marker is left over from a switch from `solo`. Tests: `solo_primary_blog` (solo limit, platform limit, leftover marker).
+- Solo: the primary blog cannot be transferred. `POST /api/v1/blogs/{slug}/transfer` returns `400` ("Il blog primario non può essere trasferito."); the owner stays unchanged. Other blogs transfer as before. Platform mode is unchanged. Tests: `solo_primary_blog`.
+- Solo: space slugs are checked only for format and collisions with site routes (no minimum length, no reserved list); create-space form shows the path address and no minimum length.
+- Solo: `reserved_blog_names` is rejected by `PATCH /admin/config` (`400`) and returned as `[]`; the admin settings page hides the reserved-names and interests editors.
+- Solo: user interests are off (`GET /api/v1/interests` returns `[]`, profile `PATCH` with a non-empty list returns `400`, UI hidden). Stored values stay in the database and in the GDPR export.
+- Solo: `PUT /api/v1/admin/site-texts/{locale}` returns `403`; the `/admin/testi` page redirects to `/admin`. Footer texts stay editable.
+- Texts in `.env.example` and the Helm chart now show the path address of a space as `/<slug>` (they said `/blog/<slug>`).
+- Platform behaviour is unchanged.
+
+### Fixed
+- Frontend `getPrimaryBlogSlug()` revalidates every 5 seconds instead of using a long cache. A cached `null` from before the first registration no longer delays the home page and the redirects.
+- Solo: the global sitemap and the per-Space sitemap list the primary blog as `/` and its posts as `/post/<slug>`, instead of the `/<slug>/<post>` addresses that redirect.
+
+### Verified
+- Live check on podman compose, solo and platform (2026-11-25): stack start, primary blog and routes, API restrictions, sitemaps. Not yet checked: the browser redirect of `/admin/testi` and the visual check of the solo UI. See [ROADMAP.md](ROADMAP.md).
+
 ## 2026-11-23
 
 ### Added
