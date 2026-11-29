@@ -758,6 +758,16 @@ export interface AdminBlog {
   reports_open: number;
 }
 
+/** `POST /api/v1/admin/blogs`: a space that an administrator creates for a registered user. */
+export interface AdminBlogCreate {
+  slug: string;
+  title: string;
+  /** Email or username of an active account. */
+  owner: string;
+  kind?: SpaceKind;
+  visibility?: BlogVisibility;
+}
+
 export type ReportReason = "spam" | "abuse" | "illegal" | "other";
 export type BlogAdminAction = "suspend" | "restore" | "hide_reported_posts" | "deactivate_owner" | "dismiss";
 
@@ -954,6 +964,8 @@ export interface TenantSmtpSettings extends SmtpSettingsView {
   stale: boolean;
   /** False when the platform switch is off: only read and delete work. */
   allowed: boolean;
+  /** True when `security: "none"` can be saved, tested and used. */
+  plaintext_allowed: boolean;
 }
 
 export interface SmtpTestResult {
@@ -1294,6 +1306,8 @@ export type NewsletterSettingsUpdate = Partial<{
 export interface AdminNewsletterSettings {
   /** Blogs and users can save their own SMTP (platform; super admin only to change). */
   custom_smtp_allowed: boolean;
+  /** Blog and personal SMTP may use no encryption (super admin only to change). */
+  custom_smtp_plaintext_allowed: boolean;
   newsletter_sender_name: string | null;
   newsletter_banner_url: string | null;
   newsletter_banner_alt_text: string;
@@ -1301,6 +1315,7 @@ export interface AdminNewsletterSettings {
 
 export type AdminNewsletterSettingsUpdate = Partial<{
   custom_smtp_allowed: boolean;
+  custom_smtp_plaintext_allowed: boolean;
   newsletter_sender_name: string | null;
   newsletter_banner_url: string | null;
   newsletter_banner_alt_text: string | null;

@@ -262,6 +262,13 @@ Statuses are copied from the rows linked in each line. A criterion with several 
 | Memory bus (`solo`): a process restart still loses queued messages (the consumer restart fix is complete) | partial | 2026-11-28 |
 | Web settings: the infrastructure block and the "not applied" state are not polled in the UI (reload the page) | to-do | 2026-11-28 |
 | Web settings: experimental features, custom domain DNS server and default interests can be set from the web (E06 matrix: later) | to-do | 2026-11-28 |
+| Platform polish (E09): Space titles (`Title · Subtitle`, `| Powered by <platform>` in platform only), Space favicon rules (no icon when unset), default favicon PNG, `favicon.ico` removed; verification card hidden in solo | complete | 2026-11-29 |
+| Opt-in plaintext SMTP (`security = none`) for blog and user SMTP, behind the super admin switch `custom_smtp_plaintext_allowed` (solo and platform, off by default) | complete | 2026-11-29 |
+| Admin creation of Spaces for a registered user (`POST /api/v1/admin/blogs`), short and reserved names allowed except site routes and infrastructure names; platform only | complete | 2026-11-29 |
+| Content migration from solo to platform | to-do | 2026-11-29 |
+| Reserved slugs: `mine`, `member-of` and `received-invitations` are not reserved, and a Space with such a slug is shadowed by the static `/blogs/...` API routes | to-do | 2026-11-29 |
+| `openGraph.title` of Space pages does not carry the Space title | to-do | 2026-11-29 |
+| Tenant SMTP plaintext: mention unencrypted tenant SMTP in the generated legal texts (`modules/legal`) | to-do | 2026-11-29 |
 
 Add new postponed requests here, with the date of the request.
 

@@ -342,6 +342,14 @@
           "renamed_from": null
         },
         {
+          "name": "custom_smtp_plaintext_allowed",
+          "type": "boolean",
+          "null": false,
+          "default": "false",
+          "references": null,
+          "renamed_from": null
+        },
+        {
           "name": "created_at",
           "type": "timestamptz",
           "null": false,

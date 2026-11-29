@@ -165,6 +165,21 @@ describe("PlatformSettingsPage in solo", () => {
     expect(await screen.findByText("synthetic notice")).toBeInTheDocument();
   });
 
+  it("hides the verification card", async () => {
+    renderWithIntl(<PlatformSettingsPage />);
+    await screen.findByText("Footer");
+    expect(screen.queryByText("Verification")).toBeNull();
+  });
+
+  it("omits the verification_* fields from the PATCH body", async () => {
+    renderWithIntl(<PlatformSettingsPage />);
+    await screen.findByText("Footer");
+    const body = await editFooterAndSave();
+    expect(body).not.toHaveProperty("verification_gold_identifiers");
+    expect(body).not.toHaveProperty("verification_silver_identifiers");
+    expect(body).not.toHaveProperty("verification_blue_domains");
+  });
+
   it("omits reserved_blog_names from the PATCH body", async () => {
     renderWithIntl(<PlatformSettingsPage />);
     await screen.findByText("Footer");
@@ -203,6 +218,20 @@ describe("PlatformSettingsPage in platform", () => {
     expect(await screen.findByLabelText("Site key")).toBeInTheDocument();
     expect(await screen.findByText(/outside the EU/)).toBeInTheDocument();
     expect(await screen.findByText("synthetic notice")).toBeInTheDocument();
+  });
+
+  it("shows the verification card", async () => {
+    renderWithIntl(<PlatformSettingsPage />);
+    await screen.findByText("Footer");
+    expect(screen.getByText("Verification")).toBeInTheDocument();
+  });
+
+  it("sends the verification_* fields in the PATCH body", async () => {
+    renderWithIntl(<PlatformSettingsPage />);
+    await screen.findByText("Footer");
+    const body = await editFooterAndSave();
+    expect(body).toHaveProperty("verification_gold_identifiers");
+    expect(body).toHaveProperty("verification_blue_domains");
   });
 
   it("sends reserved_blog_names in the PATCH body", async () => {

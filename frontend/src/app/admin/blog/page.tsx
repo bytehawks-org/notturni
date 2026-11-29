@@ -3,23 +3,120 @@
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { SearchInput } from "@/components/SearchInput";
+import { useSiteFlags } from "@/components/SiteConfigProvider";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
+import { Card, CardTitle } from "@/components/ui/Card";
+import { FieldHelp, Input, Label } from "@/components/ui/Field";
 import { FilterChip, Pill } from "@/components/ui/Pill";
 import { EmptyState, SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { ApiClientError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useExperimentalFeatures } from "@/lib/experimental";
 import { usePrimaryBlogSlug } from "@/lib/primary-blog-client";
 import { postHref, spaceHref } from "@/lib/site";
 import { formatDate } from "@/lib/format";
-import type { AdminBlog, BlogAdminAction, BlogReports } from "@/lib/types";
+import type { AdminBlog, BlogAdminAction, BlogReports, BlogVisibility, SpaceKind } from "@/lib/types";
 
 const STATES = ["all", "reported", "active", "suspended", "paused", "deleted"] as const;
 const ACTIONS: BlogAdminAction[] = ["suspend", "hide_reported_posts", "deactivate_owner", "dismiss"];
+const SPACE_KINDS: SpaceKind[] = ["blog", "wiki", "docs"];
+const VISIBILITIES: BlogVisibility[] = ["public", "members", "private"];
+const SELECT_CLASS =
+  "w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20";
+
+/** Creates a space with a short or reserved name and assigns it to a registered user (platform mode only). */
+function CreateSpaceForm({ onCreated }: { onCreated: () => void }) {
+  const { authFetch } = useAuth();
+  const t = useTranslations("AdminBlogs.create");
+  const tc = useTranslations("Common");
+  const tv = useTranslations("Visibility");
+  const notify = useToast();
+  // wiki and docs are experimental: listed only when the instance enables them
+  const experimental = useExperimentalFeatures();
+  const kinds = SPACE_KINDS.filter((k) => k === "blog" || experimental.includes(k));
+  const [slug, setSlug] = useState("");
+  const [title, setTitle] = useState("");
+  const [owner, setOwner] = useState("");
+  const [kind, setKind] = useState<SpaceKind>("blog");
+  const [visibility, setVisibility] = useState<BlogVisibility>("public");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const payload = { slug: slug.trim(), title: title.trim(), owner: owner.trim(), kind, visibility };
+      const created = await authFetch((token) => api.admin.createBlog(token, payload));
+      notify(t("done", { slug: created.slug, owner: created.owner_username }));
+      setSlug("");
+      setTitle("");
+      setOwner("");
+      onCreated();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : tc("unexpectedError"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <CardTitle>{t("title")}</CardTitle>
+        {error && <Alert kind="error">{error}</Alert>}
+        <div className="grid gap-4 md:grid-cols-2">
+          <div>
+            <Label htmlFor="space-slug">{t("slug")}</Label>
+            <Input id="space-slug" value={slug} onChange={(e) => setSlug(e.target.value)} required maxLength={63} autoComplete="off" aria-describedby="space-slug-help" />
+            <FieldHelp id="space-slug-help">{t("slugHint")}</FieldHelp>
+          </div>
+          <div>
+            <Label htmlFor="space-title">{t("name")}</Label>
+            <Input id="space-title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={255} />
+          </div>
+          <div>
+            <Label htmlFor="space-owner">{t("owner")}</Label>
+            <Input id="space-owner" value={owner} onChange={(e) => setOwner(e.target.value)} required autoComplete="off" />
+          </div>
+          <div>
+            <Label htmlFor="space-visibility">{t("visibility")}</Label>
+            <select id="space-visibility" value={visibility} onChange={(e) => setVisibility(e.target.value as BlogVisibility)} className={SELECT_CLASS}>
+              {VISIBILITIES.map((v) => (
+                <option key={v} value={v}>
+                  {tv(v)}
+                </option>
+              ))}
+            </select>
+          </div>
+          {kinds.length > 1 && (
+            <div>
+              <Label htmlFor="space-kind">{t("kind")}</Label>
+              <select id="space-kind" value={kind} onChange={(e) => setKind(e.target.value as SpaceKind)} className={SELECT_CLASS}>
+                {kinds.map((k) => (
+                  <option key={k} value={k}>
+                    {t(`kinds.${k}`)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+        <div>
+          <Button type="submit" disabled={busy || !slug.trim() || !title.trim() || !owner.trim()}>
+            {busy ? tc("saving") : t("submit")}
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
 
 /** Tutti i blog + pannello segnalazioni (mockup 5e): tabella con contatori
  * e filtri, pannello laterale con segnalazioni aperte, azione a scelta e
@@ -33,6 +130,7 @@ export default function DashboardAllBlogsPage() {
   const locale = useLocale();
   const notify = useToast();
   const searchParams = useSearchParams();
+  const { isSolo } = useSiteFlags();
   const [q, setQ] = useState("");
   const [state, setState] = useState<(typeof STATES)[number]>((searchParams.get("state") as (typeof STATES)[number]) || "all");
   const [blogs, setBlogs] = useState<AdminBlog[] | null>(null);
@@ -101,6 +199,7 @@ export default function DashboardAllBlogsPage() {
         ))}
       </div>
       {error && <Alert kind="error">{error}</Alert>}
+      {!isSolo && <CreateSpaceForm onCreated={load} />}
 
       <div className={`grid gap-6 ${panel ? "xl:grid-cols-[minmax(0,1fr)_380px]" : ""}`}>
         <div>

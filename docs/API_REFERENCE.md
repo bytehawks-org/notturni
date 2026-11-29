@@ -1,6 +1,6 @@
 # API reference — endpoints by module
 
-List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module (241 routes in 27 modules).
+List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module (242 routes in 27 modules).
 This page complements [API.md](API.md), which describes payloads, domain rules and examples of the main flows. Here the goal is to
 know **which routes exist, with which verb, who can access them, and why they exist**. The complete machine-readable schema
 (request/response types) is served by `GET /api/v1/openapi.json` of the running backend.
@@ -51,6 +51,7 @@ Platform administration: overview, users, blogs, posts, audit log and settings. 
 | PATCH | `/admin/users/{user_id}` | role: super admin, administrator | Role and activation (note required; administration roles only by the Super Admin) |  |
 | POST | `/admin/users/{user_id}/reset-password` | role: super admin, administrator | Starts for the user the same email cycle as forgotten password | 202; rate limit 20/5 min per user |
 | GET | `/admin/blogs` | role: super admin, administrator | All blogs with counters; filters `q`, `visibility`, `state` (active\|suspended\|paused\|deleted\|reported) |  |
+| POST | `/admin/blogs` | role: super admin, administrator | Creates a Space and assigns it to an active user (`owner` = email or username). Short or reserved names allowed, site routes and infrastructure names refused. Platform mode only (400 in solo); counts toward `max_blogs_per_user` | 201 |
 | PATCH | `/admin/blogs/{blog_id}` | role: super admin, administrator | Suspends or reactivates a blog (note required if it changes) |  |
 | GET | `/admin/posts` | role: super admin, administrator | All posts with open reports (`q`) |  |
 | PATCH | `/admin/posts/{post_id}` | role: super admin, administrator | Hides or shows a post (note required if it changes) |  |
@@ -401,7 +402,7 @@ Newsletters per blog and platform digest: double opt-in subscription, unsubscrip
 | POST | `/me/newsletter/smtp/test` | user | Sends a test email to the caller with the saved or submitted settings | 3/1 h per user, shared |
 | GET | `/admin/newsletter/stats` | role: super admin, administrator | Digest subscribers by status |  |
 | GET | `/admin/newsletter/settings` | role: super admin, administrator | Digest sender name and banner |  |
-| PATCH | `/admin/newsletter/settings` | role: super admin, administrator | Updates the digest settings |  |
+| PATCH | `/admin/newsletter/settings` | role: super admin, administrator | Updates the digest settings; `custom_smtp_allowed` and `custom_smtp_plaintext_allowed` are super admin only | |
 | GET | `/admin/newsletter/campaigns` | role: super admin, administrator | Digest campaigns |  |
 | POST | `/admin/newsletter/campaigns` | role: super admin, administrator | Creates a digest campaign | 201 |
 | PATCH | `/admin/newsletter/campaigns/{campaign_id}` | role: super admin, administrator | Edits a digest campaign that is still scheduled |  |

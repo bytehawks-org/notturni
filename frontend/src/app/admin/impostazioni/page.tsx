@@ -213,9 +213,14 @@ export default function PlatformSettingsPage() {
           footer_bottom_bar_markdown: draft.footer_bottom_bar_markdown ?? "",
           interests: draft.interests,
           max_blog_storage_mb: draft.max_blog_storage_mb ?? 0,
-          verification_gold_identifiers: draft.verification_gold_identifiers,
-          verification_silver_identifiers: draft.verification_silver_identifiers,
-          verification_blue_domains: draft.verification_blue_domains,
+          // In solo i campi di verifica non vanno inviati (come reserved_blog_names).
+          ...(isSolo
+            ? {}
+            : {
+                verification_gold_identifiers: draft.verification_gold_identifiers,
+                verification_silver_identifiers: draft.verification_silver_identifiers,
+                verification_blue_domains: draft.verification_blue_domains,
+              }),
         })
       );
       setConfig(updated);
@@ -519,6 +524,8 @@ export default function PlatformSettingsPage() {
         </div>
       </Card>
 
+      {/* Solo: la verifica manuale non si usa (il backend non riceve i campi verification_*). */}
+      {!isSolo && (
       <Card className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
           <CardTitle>{t("verification")}</CardTitle>
@@ -558,6 +565,7 @@ export default function PlatformSettingsPage() {
           <span className="text-[13px] text-muted">{t("verificationBlueHint", { domain: String(config.infrastructure.instance_fqdn) })}</span>
         </div>
       </Card>
+      )}
 
       <AdminSmtpCard />
 

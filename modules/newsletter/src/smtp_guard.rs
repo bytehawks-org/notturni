@@ -53,14 +53,16 @@ pub fn allow_private(st: &AppState) -> bool {
 
 /// Verifica la destinazione e restituisce l'indirizzo a cui connettersi.
 ///
-/// `allow_private` consente IP letterali e indirizzi non pubblici; porta e TLS si controllano sempre.
+/// `allow_private` consente IP letterali e indirizzi non pubblici; `allow_plaintext` (interruttore del
+/// super admin) consente `security = none`. La porta si controlla sempre.
 pub async fn resolve_destination(
     host: &str,
     port: u16,
     security: SmtpSecurity,
     allow_private: bool,
+    allow_plaintext: bool,
 ) -> Result<IpAddr, SmtpGuardError> {
-    resolve_with(host, port, security, allow_private, |name| async move {
+    resolve_with(host, port, security, allow_private, allow_plaintext, |name| async move {
         Ok(tokio::net::lookup_host((name, port)).await?.map(|a| a.ip()).collect())
     })
     .await
@@ -72,6 +74,7 @@ async fn resolve_with<R, F>(
     port: u16,
     security: SmtpSecurity,
     allow_private: bool,
+    allow_plaintext: bool,
     resolver: R,
 ) -> Result<IpAddr, SmtpGuardError>
 where
@@ -81,7 +84,7 @@ where
     if !ALLOWED_PORTS.contains(&port) {
         return Err(SmtpGuardError::Port);
     }
-    if security == SmtpSecurity::None {
+    if security == SmtpSecurity::None && !allow_plaintext {
         return Err(SmtpGuardError::Insecure);
     }
     if let Ok(ip) = host.parse::<IpAddr>() {
@@ -138,7 +141,7 @@ mod tests {
     /// Esegue il controllo con un resolver finto che risponde `addrs`.
     async fn check(host: &str, allow_private: bool, addrs: &[&str]) -> Result<IpAddr, SmtpGuardError> {
         let addrs: Vec<IpAddr> = addrs.iter().map(|s| ip(s)).collect();
-        resolve_with(host, 587, SmtpSecurity::StartTls, allow_private, |_| async move { Ok(addrs) }).await
+        resolve_with(host, 587, SmtpSecurity::StartTls, allow_private, false, |_| async move { Ok(addrs) }).await
     }
 
     /// Un resolver che non deve essere chiamato.
@@ -155,12 +158,13 @@ mod tests {
     #[tokio::test]
     async fn only_listed_ports_are_accepted() {
         for port in ALLOWED_PORTS {
-            let got = resolve_with(HOST, port, SmtpSecurity::Tls, false, |_| async { Ok(vec![ip("8.8.8.8")]) }).await;
+            let got =
+                resolve_with(HOST, port, SmtpSecurity::Tls, false, false, |_| async { Ok(vec![ip("8.8.8.8")]) }).await;
             assert_eq!(got, Ok(ip("8.8.8.8")), "{port}");
         }
         for port in [0, 22, 80, 443, 1025, 5432, 6379] {
             for allow in [false, true] {
-                let got = resolve_with(HOST, port, SmtpSecurity::Tls, allow, unreachable_resolver).await;
+                let got = resolve_with(HOST, port, SmtpSecurity::Tls, allow, false, unreachable_resolver).await;
                 assert_eq!(got, Err(SmtpGuardError::Port), "{port}");
             }
         }
@@ -169,9 +173,22 @@ mod tests {
     #[tokio::test]
     async fn plaintext_is_refused_even_with_the_flag_on() {
         for allow in [false, true] {
-            let got = resolve_with(HOST, 587, SmtpSecurity::None, allow, unreachable_resolver).await;
+            let got = resolve_with(HOST, 587, SmtpSecurity::None, allow, false, unreachable_resolver).await;
             assert_eq!(got, Err(SmtpGuardError::Insecure));
         }
+    }
+
+    #[tokio::test]
+    async fn the_plaintext_opt_in_keeps_port_and_address_checks() {
+        let none = SmtpSecurity::None;
+        let public = |_: String| async { Ok(vec![ip("8.8.8.8")]) };
+        assert_eq!(resolve_with(HOST, 25, none, false, true, public).await, Ok(ip("8.8.8.8")));
+        let private = |_: String| async { Ok(vec![ip("10.0.0.1")]) };
+        assert_eq!(resolve_with(HOST, 25, none, false, true, private).await, Err(SmtpGuardError::Blocked));
+        let got = resolve_with("127.0.0.1", 25, none, false, true, unreachable_resolver).await;
+        assert_eq!(got, Err(SmtpGuardError::InvalidHost));
+        let got = resolve_with(HOST, 1025, none, false, true, unreachable_resolver).await;
+        assert_eq!(got, Err(SmtpGuardError::Port));
     }
 
     #[tokio::test]
@@ -200,7 +217,7 @@ mod tests {
             "smtp://example.com",
             "pòsta.example.com",
         ] {
-            let got = resolve_with(host, 587, SmtpSecurity::StartTls, false, unreachable_resolver).await;
+            let got = resolve_with(host, 587, SmtpSecurity::StartTls, false, false, unreachable_resolver).await;
             assert_eq!(got, Err(SmtpGuardError::InvalidHost), "{host:?}");
         }
         let long = format!("{}com", "a.".repeat(130));
@@ -219,7 +236,7 @@ mod tests {
     #[tokio::test]
     async fn localhost_is_refused_with_the_system_resolver() {
         for host in ["localhost", "LOCALHOST"] {
-            let got = resolve_destination(host, 25, SmtpSecurity::StartTls, false).await;
+            let got = resolve_destination(host, 25, SmtpSecurity::StartTls, false, false).await;
             assert_eq!(got, Err(SmtpGuardError::Blocked), "{host}");
         }
     }
@@ -227,7 +244,8 @@ mod tests {
     #[tokio::test]
     async fn no_address_or_resolver_error_is_unresolvable() {
         assert_eq!(check(HOST, false, &[]).await, Err(SmtpGuardError::Unresolvable));
-        let got = resolve_with(HOST, 587, SmtpSecurity::Tls, false, |_| async { Err(io::Error::other("dns")) }).await;
+        let got =
+            resolve_with(HOST, 587, SmtpSecurity::Tls, false, false, |_| async { Err(io::Error::other("dns")) }).await;
         assert_eq!(got, Err(SmtpGuardError::Unresolvable));
     }
 
@@ -242,7 +260,7 @@ mod tests {
         assert_eq!(check("127.0.0.1", true, &[]).await, Ok(ip("127.0.0.1")));
         assert_eq!(check("::1", true, &[]).await, Ok(ip("::1")));
         assert_eq!(check("mailhog", true, &["10.0.0.5"]).await, Ok(ip("10.0.0.5")));
-        let got = resolve_destination("localhost", 2525, SmtpSecurity::StartTls, true).await;
+        let got = resolve_destination("localhost", 2525, SmtpSecurity::StartTls, true, false).await;
         assert!(got.is_ok_and(|ip| ip.is_loopback()));
     }
 

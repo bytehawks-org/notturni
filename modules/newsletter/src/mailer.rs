@@ -9,7 +9,7 @@ use crate::{
     smtp_settings::{self, Lookup, Saved},
 };
 use noct_core::{AppState, mail::Mailer};
-use noct_mail::SmtpMailer;
+use noct_mail::{SmtpMailer, SmtpSecurity};
 use std::{fmt, sync::Arc};
 use uuid::Uuid;
 
@@ -35,6 +35,9 @@ impl Level {
 pub struct Resolved {
     pub level: Level,
     pub mailer: Arc<dyn Mailer>,
+    /// SMTP di blog o proprietario senza cifratura: chi spedisce più messaggi ricontrolla il permesso
+    /// con [`plaintext_still_allowed`].
+    pub plaintext: bool,
 }
 
 #[derive(Debug)]
@@ -80,11 +83,20 @@ pub async fn resolve_mailer(st: &AppState, blog: Option<Uuid>) -> Result<Resolve
         None => None,
     };
     let resolved = match chosen {
-        Some((level, row)) => Resolved { level, mailer: Arc::new(build(st, level, row).await?) },
-        None => Resolved { level: Level::Global, mailer: st.services.mailer.clone() },
+        Some((level, row)) => {
+            let (mailer, plaintext) = build(st, level, row).await?;
+            Resolved { level, mailer: Arc::new(mailer), plaintext }
+        }
+        None => Resolved { level: Level::Global, mailer: st.services.mailer.clone(), plaintext: false },
     };
     tracing::info!(level = resolved.level.as_str(), "mailer scelto");
     Ok(resolved)
+}
+
+/// `true` finché la piattaforma consente sia un SMTP proprio sia la connessione in chiaro.
+pub async fn plaintext_still_allowed(st: &AppState) -> Result<bool, sqlx::Error> {
+    let mut conn = st.db.acquire().await?;
+    Ok(smtp_settings::custom_smtp_allowed(st, &mut conn).await? && smtp_settings::plaintext_allowed(&mut conn).await?)
 }
 
 /// La prima riga presente fra blog e proprietario, se la piattaforma consente un SMTP proprio.
@@ -105,7 +117,8 @@ async fn tenant_settings(st: &AppState, blog: Uuid) -> Result<Option<(Level, Loo
     Ok((!matches!(row, Lookup::Absent)).then_some((Level::Owner, row)))
 }
 
-async fn build(st: &AppState, level: Level, row: Lookup) -> Result<SmtpMailer, ResolveError> {
+/// Il mailer della riga e se spedisce in chiaro.
+async fn build(st: &AppState, level: Level, row: Lookup) -> Result<(SmtpMailer, bool), ResolveError> {
     let broken = |category| ResolveError::Broken { level, category };
     let Lookup::Saved(saved) = row else { return Err(broken("invalid_data")) };
     let Saved { mut config, password_unreadable, .. } = *saved;
@@ -113,13 +126,18 @@ async fn build(st: &AppState, level: Level, row: Lookup) -> Result<SmtpMailer, R
         return Err(broken("secrets_unreadable"));
     }
     let allow_private = smtp_guard::allow_private(st);
-    let ip = smtp_guard::resolve_destination(&config.host, config.port, config.security, allow_private).await.map_err(
-        |e| match e {
-            SmtpGuardError::Unresolvable => ResolveError::Unresolvable { level },
-            _ => broken("destination_refused"),
-        },
-    )?;
+    // si rilegge a ogni job: spento l'interruttore, una riga `none` salvata non spedisce più
+    let allow_plaintext = smtp_settings::plaintext_allowed(&mut *st.db.acquire().await?).await?;
+    let ip =
+        smtp_guard::resolve_destination(&config.host, config.port, config.security, allow_private, allow_plaintext)
+            .await
+            .map_err(|e| match e {
+                SmtpGuardError::Unresolvable => ResolveError::Unresolvable { level },
+                _ => broken("destination_refused"),
+            })?;
     config.connect_addr = Some(ip);
     // l'errore di costruzione può ripetere il mittente: non si propaga
-    SmtpMailer::new(&config).map_err(|_| broken("invalid_settings"))
+    let mailer = if allow_plaintext { SmtpMailer::new_allowing_plaintext(&config) } else { SmtpMailer::new(&config) };
+    let plaintext = config.security == SmtpSecurity::None;
+    mailer.map(|m| (m, plaintext)).map_err(|_| broken("invalid_settings"))
 }

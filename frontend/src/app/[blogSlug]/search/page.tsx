@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+
+import { spaceTitleOf } from "@/lib/metadata";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 
@@ -21,8 +23,9 @@ interface PageParams {
 export async function generateMetadata({ params }: { params: Promise<PageParams> }): Promise<Metadata> {
   const { blogSlug } = await params;
   const [blog, t] = await Promise.all([getPublicBlog(blogSlug), getTranslations("BlogSearchPage")]);
-  if (!blog) return { title: t("title", { blog: blogSlug }) };
-  return { title: t("title", { blog: blog.title }), robots: { index: false, follow: false } };
+  // Il nome della pagina è il pulsante di ricerca: il titolo del blog lo aggiunge `spaceTitleOf`.
+  if (!blog) return { title: await spaceTitleOf({ page: t("searchButton") }) };
+  return { title: await spaceTitleOf({ page: t("searchButton"), title: blog.title, subtitle: blog.subtitle }), robots: { index: false, follow: false } };
 }
 
 /** Ricerca ristretta al singolo blog (sottodominio incluso — CLAUDE.md #5):

@@ -10,6 +10,8 @@ pub const MAX_SUBTITLE_LENGTH: usize = 64;
 pub const MAX_DESCRIPTION_LENGTH: usize = 256;
 /// Limite del footer per blog (stesso del footer di piattaforma).
 pub const MAX_FOOTER_MARKDOWN_LENGTH: usize = 5000;
+/// Larghezza della colonna `blogs.slug` ed etichetta DNS più lunga ammessa.
+pub const MAX_SLUG_LENGTH: usize = 63;
 
 /// Nomi che la piattaforma tiene per sé (sottodomini e servizi); i nomi di 3 caratteri o
 /// meno sono riservati a prescindere. Il Super Admin può aggiungerne altri.
@@ -61,10 +63,27 @@ pub const SOLO_ROUTE_COLLISIONS: &[&str] = &[
     "storage",
 ];
 
+/// Names of the platform infrastructure (hosts and services). Nobody can register them in platform mode.
+/// `RESERVED_SUBDOMAINS` in `frontend/src/proxy.ts` must hold exactly this set.
+pub const INFRASTRUCTURE_SLUGS: &[&str] = &["www", "mail", "api", "admin", "s3", "monitor", "stats", "status"];
+
+/// Slug rules for a space that a platform administrator creates. Short names and reserved names are allowed.
+/// Format, maximum length, site routes and infrastructure names are still enforced.
+/// Never use this function on a self-service path.
+pub fn validate_slug_admin(slug: &str) -> Result<(), String> {
+    if !SLUG_RE.is_match(slug) || slug.chars().count() > MAX_SLUG_LENGTH {
+        return Err("Lo slug può contenere solo lettere minuscole, numeri e trattini.".into());
+    }
+    if SOLO_ROUTE_COLLISIONS.contains(&slug) || INFRASTRUCTURE_SLUGS.contains(&slug) {
+        return Err(format!("'{slug}' è un nome riservato alla piattaforma."));
+    }
+    Ok(())
+}
+
 /// Validazione dello slug in modalità solo: formato e collisione con le rotte del sito, niente
 /// lunghezza minima né elenchi riservati di piattaforma.
 pub fn validate_slug_solo(slug: &str) -> Result<(), String> {
-    if !SLUG_RE.is_match(slug) || slug.chars().count() > 63 {
+    if !SLUG_RE.is_match(slug) || slug.chars().count() > MAX_SLUG_LENGTH {
         return Err("Lo slug può contenere solo lettere minuscole, numeri e trattini.".into());
     }
     if SOLO_ROUTE_COLLISIONS.contains(&slug) {
@@ -310,6 +329,27 @@ mod tests {
         }
         assert!(validate_slug_solo(&"a".repeat(63)).is_ok());
         assert!(validate_slug_solo(&"a".repeat(64)).is_err());
+    }
+
+    #[test]
+    fn admin_slug_allows_short_and_reserved_names() {
+        for ok in ["a", "ab", "abc", "blog", "journal", "il-mio-blog"] {
+            assert!(validate_slug_admin(ok).is_ok(), "{ok}");
+        }
+        assert!(validate_slug_admin(&"a".repeat(63)).is_ok());
+        assert!(validate_slug_admin(&"a".repeat(64)).is_err());
+        for bad in ["Blog-Mio", "-ab", "ab-", "ab--cd", "ab_cd", "a.b", ""] {
+            assert!(validate_slug_admin(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn admin_slug_rejects_site_routes_and_infrastructure_names() {
+        let infrastructure = ["www", "mail", "api", "admin", "s3", "monitor", "stats", "status"];
+        for name in SOLO_ROUTE_COLLISIONS.iter().chain(&infrastructure) {
+            assert!(validate_slug_admin(name).is_err(), "{name}");
+        }
+        assert_eq!(INFRASTRUCTURE_SLUGS, infrastructure);
     }
 
     #[test]

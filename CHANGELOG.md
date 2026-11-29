@@ -9,6 +9,25 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-11-29 (unreleased, E09 platform polish)
+
+### Added
+- Platform administrators create a Space for a registered user: `POST /api/v1/admin/blogs` (see [docs/API.md](docs/API.md#platform-administration)). The slug may be short (under 4 characters) or a reserved name, but never a site route or an infrastructure name. Platform mode only.
+- Super admin switch "Allow SMTP without encryption" (`custom_smtp_plaintext_allowed`, off by default, solo and platform). It lets blog and user SMTP use `security = none`. Migration `modules/newsletter/migrations/0003_schema_update.sql` (additive column).
+
+### Changed
+- Browser titles of Spaces: home `Title · Subtitle`, subpages `Page · Title · Subtitle`; a missing subtitle is omitted. Platform mode appends ` | Powered by <platform name>`, solo does not. Global pages keep `%s · <site name>`.
+- Favicon of Space pages: the Space favicon, or no icon at all when the Space has none. Other pages use the `/admin/seo` icons, or the default PNG `public/notturni-default-favicon.png`. The `src/app/favicon.ico` file is removed.
+- The subdomain rewrite of the proxy also covers `blog` and `journal` (`/{name}`). `search` and `users` are never rewritten, and neither are the infrastructure names (`www`, `mail`, `api`, `admin`, `s3`, `monitor`, `stats`, `status`).
+
+### Fixed
+- Solo: the verification card in `/admin/impostazioni` is hidden, and the `verification_*` fields are not sent.
+
+### Known limits
+- The `openGraph.title` of Space pages does not carry the Space title.
+- Pages with no own title (for example `pub/[name]` when the publication is missing) fall back to the Space title.
+- Saved `none` rows stay readable after the switch goes off. Their sends fail; the test returns `400`.
+
 ## 2026-11-29 (0.2.2)
 
 ### Added

@@ -66,7 +66,9 @@ function draftOf(view: SmtpSettingsView, options: SmtpSecurity[]): Draft {
   return {
     host: view.host ?? "",
     port: String(view.port ?? 587),
-    security: view.security ?? (options.includes("starttls") ? "starttls" : options[0]),
+    // A saved value that is no longer offered falls back to the default.
+    security:
+      view.security && options.includes(view.security) ? view.security : options.includes("starttls") ? "starttls" : options[0],
     user: view.user ?? "",
     from: view.from ?? "",
     password: "",
