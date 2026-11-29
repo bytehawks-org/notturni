@@ -173,7 +173,10 @@ and their status, see [ROADMAP.md](ROADMAP.md). For the product abstract, see
   labeled with its source blog.
 - **Extended administration:** reader reports with a panel and a mandatory audit
   note, persisted platform settings, a GDPR request queue with second approval, and
-  interface language (it/en).
+  interface language (it/en). The super admin can set SMTP, S3 storage, Turnstile,
+  SSO credentials and the backup destination from the web, after a step-up (password, and the MFA code when MFA is
+  active); blog owners and users can set their own SMTP for blog mail. Both need `NOCT_SECRETS_KEY` (see
+  [docs/CONFIGURATION.md](docs/CONFIGURATION.md#web-settings-precedence-secrets-and-operations)).
 - **Self-hosting:** hostname/FQDN and installation mode are configurable
   (`NOCT_INSTANCE_FQDN`, `NOCT_DEPLOYMENT_MODE=solo|platform`). `solo` is for a
   personal blog or site with a single owner: the first registered user becomes

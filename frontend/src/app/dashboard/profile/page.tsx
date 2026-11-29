@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { LanguagePicker } from "@/components/LanguagePicker";
 import { useSiteFlags } from "@/components/SiteConfigProvider";
+import { PersonalSmtpCard } from "@/components/newsletter/TenantSmtp";
 import { UiLanguagePicker } from "@/components/shell/UiLanguagePicker";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -892,6 +893,8 @@ export default function ProfilePage() {
 
             {emailChangeMessage && <Alert kind="success">{emailChangeMessage}</Alert>}
             {emailChangeError && <Alert kind="error">{emailChangeError}</Alert>}
+
+            <PersonalSmtpCard />
           </section>
 
           <section id="verifica" className="flex scroll-mt-6 flex-col gap-6">

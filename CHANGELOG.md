@@ -9,9 +9,35 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-11-29 (0.2.2)
+
+### Added
+- `NOCT_SECRETS_SALT` (optional, at least 16 characters, requires `NOCT_SECRETS_KEY`; startup fails otherwise): the dedicated key is derived with HKDF-SHA256 from the key and the salt. New values use it; older values stay readable. Changing or removing it makes the salted values unreadable.
+- Step-up authentication for sensitive admin actions: `POST /api/v1/admin/step-up` (password, plus the MFA code when MFA is active) returns a 5-minute token sent in the `X-Noct-Step-Up` header. Protected: web SMTP, storage, backup and SSO (save, delete, tests with settings), `PATCH /admin/config`, promotion to `amministratore`, changes of Super Admin role or status, disabling `auth_mfa`, MFA setup and confirm for a Super Admin with active MFA, and `deactivate_owner` on a Super Admin owner. Limits: 10 attempts per user and 20 per IP in 5 minutes. The admin UI shows a "Confirm your identity" dialog and retries the action once.
+- Privacy: fact `tenant_smtp`. The newsletter section of the IT and EN privacy texts names the tenant SMTP providers when the fact is true (in `solo`: only with a saved blog or user row).
+
+### Changed
+- Web settings and tenant SMTP secrets use the `enc:v2:` format, bound to the section or scope, the record id and the destination fields. A secret opens only in the row it was saved for. A row edited by hand shows `secrets_unreadable`; save it again. `enc:v1:` rows of these stores are rejected.
+- `endpoint_url` of storage and backup may use `http` for the origin of `NOCT_S3_ENDPOINT_URL` (for example `http://garage:3900`), as well as for localhost. `public_url` keeps its rule (`http` only for the origin of `NOCT_S3_PUBLIC_URL`).
+- `NOCT_MFA_DISABLE_REQUIRES_CODE=false` is ignored for `super_admin`: disabling MFA always needs the code.
+- A Super Admin with active MFA needs a step-up for the MFA setup and confirm routes. The first enrolment and the other roles are unchanged.
+
+### Known limits
+- The browser dialog and the per-IP step-up limit were not verified on a running stack. Tests and API checks passed on an isolated compose stack (2026-11-29).
+- Changing or removing the salt with a salted `storage` row stops the API and the worker at startup. Recover with `noct-ctl settings reset storage`.
+- Saving the same values again does not re-seal them with a new salt: change a value, or delete the section and save it again.
+- A `super_admin` without MFA can enrol a factor with the session alone. Not protected: module enable and disable (except `auth_mfa`), demotion and deactivation of an `amministratore`, admin password reset, Turnstile settings.
+- Step-up tokens are bearer tokens for 5 minutes and survive logout.
+- With an unreadable TOTP secret, `/auth/mfa/verify` answers `500`. With an unreadable saved SMTP row, email-MFA step-up answers `202` but no mail is sent.
+
 ## 2026-11-28
 
 ### Added
+- Settings from the web (super admin, `/admin/impostazioni`; API `/api/v1/admin/settings/...`): global SMTP, S3 storage, Turnstile, SSO client credentials per provider, and the backup destination. A saved section replaces the matching `NOCT_*` group, and deleting it returns to the environment. Secrets are write-only and sealed with `NOCT_SECRETS_KEY`. Storage changes are refused while objects exist unless the new settings reach the same data. Applied by API and worker within about 5 seconds, no restart. Table `instance_settings` (`crates/noct-platform/migrations/0006_schema_update.sql`). CLI: `noct-ctl settings show` and `noct-ctl settings reset <section>`.
+- Tenant SMTP: a blog owner can set the SMTP of a blog, and every user can set their own (`/api/v1/blogs/{slug}/newsletter/smtp`, `/api/v1/me/newsletter/smtp`, with `/test` for each). Campaigns use blog SMTP, then owner SMTP, then global SMTP. Account mail always uses global SMTP. Platform: switch `custom_smtp_allowed` (default off; always on in `solo`). Migration `modules/newsletter/migrations/0002_schema_update.sql` (`ADD` tables and column). Ports 25, 465, 587 and 2525 only, TLS or STARTTLS mandatory.
+- `NOCT_SMTP_ALLOW_PRIVATE_HOSTS` (newsletter module, default `false`): allows tenant SMTP to private networks and IP literals. Development only.
+- Admin UI: cards for SMTP, storage, Turnstile, SSO and backup destination; blog newsletter tab and profile card for tenant SMTP.
+- GDPR: the account export has a `newsletter_smtp` section without passwords. Erasure deletes the user's SMTP row and the blog rows they configured.
 - Public link map per Space: `GET /api/v1/blogs/{slug}/graph` (no login) and the page `/{blog}/mappa` (on the primary blog of `solo`: `/mappa`). The owner enables it with the blog field `public_map_enabled` (default `false`, owner only), in Settings > Features. With the setting off, both return `404`. Only published, visible posts of that Space are shown. `limit` 1 to 800, default 300. Rate limit 120 requests per minute per IP. When enabled, the page is listed in the sitemaps and has a nav entry. Migration `crates/noct-blogs/migrations/0005_schema_update.sql` (`ADD COLUMN`). Code: `modules/graph`, `frontend/src/app/[blogSlug]/mappa/page.tsx`.
 - Media library: title per image (`media_files.title`, max 200 characters, trimmed; migration `crates/noct-media/migrations/0002_schema_update.sql`, `ADD COLUMN`). Editable with `PATCH /api/v1/blogs/{slug}/media/{media_id}`.
 - Media library: `POST /api/v1/blogs/{slug}/media/delete` deletes several unused images at once (`{ids}`, 1 to 100). It returns `deleted` and `blocked` (`reason`: `in_use` or `not_found`, with `used_in`). Audit event `media.deleted`.
@@ -24,11 +50,23 @@ For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md)
 - Dashboard and admin menus are grouped under headings. The mobile tab bar shows four tabs and an "Altro" (More) sheet that lists every item.
 
 ### Changed
+- SMTP: `NOCT_SMTP_USE_TLS=true` with port 465 now means implicit TLS. Before, it used STARTTLS, which failed on 465. Ports other than 465 keep STARTTLS. Each send and each health check stops after 15 seconds.
+- SSRF guard: IPv4-compatible (`::/96`) and IPv4-translated IPv6 addresses are blocked, and so are 6to4 and Teredo addresses whose embedded IPv4 is blocked. Applies to link preview, Git sync and tenant SMTP.
+- Setting `NOCT_SECRETS_KEY` later no longer breaks TOTP secrets and Git credentials sealed with the JWT-derived key: they still open, and new values use the dedicated key (no re-encryption). Git sync uses `NOCT_SECRETS_KEY` even when `auth_mfa` is off. Web settings require the dedicated key.
+- `Config` `Debug` redacts the database, Redis and NATS URLs, the JWT secret, `revalidate`, and the SMTP and S3 credentials.
+- `noct-ctl dead-letters` needs the database.
 - Solo: fragments are off. Every fragment route (`/posts/{id}/fragments`, `/users/me/fragments`, `/fragments/{id}`) returns `404`. The fragments page `/dashboard/frammenti` returns not found, and the reader shows the post body without highlights. Saved fragments stay in the database. The GDPR export and account erasure still handle them.
 - Solo: the "Segnala" (Report) button is hidden for logged-in users in the UI. Anonymous readers and platform mode are unchanged. The report API is unchanged.
 - Media delete (`DELETE /api/v1/blogs/{slug}/media/{media_id}`): any reference blocks deletion with `409`, in any Space, in a post or page content or cover, a revision, a comment, a newsletter campaign, a legal text, a profile or avatar, or the blog cover. One post can appear once per kind.
 - Forms: long help texts are shown under the field with `FieldHelp`, not inside the label.
 - Solo sitemaps and crawl rules: the primary blog's `/mappa` is listed when the map is enabled. Its `robots.txt` `Disallow` list includes `/mappa` when the primary blog opts out.
+
+### Security
+- Web secrets are write-only in the API, sealed at rest, and never logged or audited. Each change is audited (field names only).
+- Tenant SMTP and the web SMTP refuse link-local addresses on save and test. Tenant SMTP pins the resolved address for each job and blocks private addresses unless `NOCT_SMTP_ALLOW_PRIVATE_HOSTS` is set.
+
+### Fixed
+- Solo (in-memory bus): background jobs and events were lost after a module toggle or a web settings change, because the consumer restart left a dead consumer registered. Events published during the restart now reach the new consumer.
 
 ### Known limits
 - The media delete takes share locks on the searched tables (5 seconds `lock_timeout`). A timeout returns a server error, not `409`. An editor who still holds the image URL can save it after the delete commits.
@@ -37,6 +75,11 @@ For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md)
 - Image metadata in posts and bibliographies reads only the library of the same Space. Raw HTML `<img>` and the blog cover are not resolved.
 - Public index pages have no pagination (the API returns full lists).
 - Visual and live checks at 375, 768 and 1280 px are pending.
+- Web settings: no MFA or re-authentication step before changing the backup destination (closed in 0.2.2 by the step-up, but a `super_admin` without MFA can still enrol a factor; see above). No key rotation tool: changing `NOCT_SECRETS_KEY` makes the saved secrets unreadable (re-enter them). `noct-ctl settings reset storage` skips the object guard.
+- Web settings: a replica can apply a change up to about 5 seconds after the others. The runtime SMTP mailer resolves the saved host again without a check. Tenant SMTP: no successful TLS send is covered by tests (no trusted test server).
+- Memory bus (solo): a process restart still loses queued messages. A consumer name that never comes back keeps a queue that grows until restart.
+- Web settings verified live on compose (solo and platform) through the HTTP API. Not verified: K3s, the browser forms, tenant SMTP delivery over TLS, use of the web Turnstile and SSO keys, a successful backup destination test and backup run.
+- Web storage settings accept `http` for localhost only: the compose endpoint `http://garage:3900` cannot be saved from the web.
 
 ## 2026-11-27
 

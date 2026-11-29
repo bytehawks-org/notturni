@@ -5,7 +5,14 @@ pub use crate::blogs::{list_blogs, list_posts, update_blog, update_post};
 pub use crate::config::{get_config, update_config};
 pub use crate::modules::{disable_module, enable_module, list_modules};
 pub use crate::overview::admin_overview;
+pub use crate::settings::{
+    delete_backup_s3_settings, delete_smtp_settings, delete_sso_settings, delete_storage_settings,
+    delete_turnstile_settings, get_backup_s3_settings, get_smtp_settings, get_sso_settings, get_storage_settings,
+    get_turnstile_settings, put_backup_s3_settings, put_smtp_settings, put_sso_settings, put_storage_settings,
+    put_turnstile_settings, test_backup_s3_settings, test_smtp_settings, test_storage_settings,
+};
 pub use crate::site_texts::put_site_texts;
+pub use crate::step_up::step_up;
 pub use crate::users::{create_user, list_users, reset_user_password, update_user};
 
 use noct_audit::{AuditActor, Entry, user_actor};

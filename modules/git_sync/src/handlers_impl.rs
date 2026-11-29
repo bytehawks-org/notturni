@@ -146,7 +146,7 @@ pub async fn put_git_sync(ctx: RouteCtx, body: GitSyncIn) -> Result<Value, ApiEr
     }
 
     // credenziale: token (https) oppure chiave di deploy generata qui (ssh)
-    let key = sync::secrets_key(st);
+    let key = sync::secrets_keys(st)[0];
     let (secret, public_key) = if ssh_mode {
         if body.secret.is_some() {
             return Err(ApiError::bad_request("Con SSH la chiave la genera la piattaforma: non inviare `secret`."));

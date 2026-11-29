@@ -1,6 +1,6 @@
 [module]
 name = "interests"
-version = "0.2.1"
+version = "0.2.2"
 kind = "optional"
 default_enabled = true
 requires = []

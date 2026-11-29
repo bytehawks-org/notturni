@@ -1,6 +1,6 @@
 # API reference — endpoints by module
 
-List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module (237 routes in 27 modules).
+List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module (241 routes in 27 modules).
 This page complements [API.md](API.md), which describes payloads, domain rules and examples of the main flows. Here the goal is to
 know **which routes exist, with which verb, who can access them, and why they exist**. The complete machine-readable schema
 (request/response types) is served by `GET /api/v1/openapi.json` of the running backend.
@@ -61,6 +61,24 @@ Platform administration: overview, users, blogs, posts, audit log and settings. 
 | POST | `/admin/modules/{name}/enable` | role: super admin | Enables an optional module (hot: migrates the schema, mounts the routes, starts the consumers) |  |
 | POST | `/admin/modules/{name}/disable` | role: super admin | Disables an optional module (routes unmounted, data and tables intact; rejected if another active module requires it) |  |
 | PUT | `/admin/site-texts/{locale}` | role: super admin, administrator | Bulk-edits the UI texts of one language (atomic, audited); only keys of the allowed groups, plain text without braces or tags. In solo, always 403 | |
+| GET | `/admin/settings/smtp` | role: super admin | Global SMTP in use and its source (web, environment, none); the password is never returned |  |
+| PUT | `/admin/settings/smtp` | role: super admin | Saves the global SMTP from the web, replacing the environment one entirely (audited) | rate limit 30/5 min per user |
+| DELETE | `/admin/settings/smtp` | role: super admin | Deletes the SMTP saved from the web and reverts to the environment one (audited) | 204 |
+| POST | `/admin/settings/smtp/test` | role: super admin | Sends a test email to the caller, with the settings in use or the submitted ones | rate limit 5/1 h per user |
+| GET | `/admin/settings/storage` | role: super admin | Storage in use and its source (web or environment); the secret is never returned |  |
+| PUT | `/admin/settings/storage` | role: super admin | Probes and saves the S3 storage from the web; with existing objects only if it reaches the same data (audited) | rate limit 20/5 min per user |
+| DELETE | `/admin/settings/storage` | role: super admin | Reverts to the environment storage, with the same guard on existing objects (audited) | 204, rate limit 20/5 min per user |
+| POST | `/admin/settings/storage/test` | role: super admin | Creates missing buckets and writes, reads and deletes a probe object in each | rate limit 20/1 h per user |
+| GET | `/admin/settings/turnstile` | role: super admin | Turnstile keys in use and their source (web, environment, none); the secret key is never returned |  |
+| PUT | `/admin/settings/turnstile` | role: super admin | Saves the Turnstile keys from the web, replacing the environment ones (audited) | rate limit 20/5 m per user |
+| DELETE | `/admin/settings/turnstile` | role: super admin | Reverts to the environment Turnstile keys (audited) | 204, rate limit 20/5 m per user |
+| GET | `/admin/settings/sso` | role: super admin | Credentials of the SSO providers and their source; secrets are never returned |  |
+| PUT | `/admin/settings/sso/{provider}` | role: super admin | Saves the credentials of one SSO provider from the web (audited) | rate limit 20/5 m per user |
+| DELETE | `/admin/settings/sso/{provider}` | role: super admin | Reverts one SSO provider to the environment credentials (audited) | 204, rate limit 20/5 m per user |
+| GET | `/admin/settings/backup-s3` | role: super admin | S3 destination of the backups and its source; the secret is never returned |  |
+| PUT | `/admin/settings/backup-s3` | role: super admin | Saves from the web the backup destination, which receives all personal data (audited) | rate limit 20/5 m per user |
+| DELETE | `/admin/settings/backup-s3` | role: super admin | Reverts to the environment backup destination (audited) | 204, rate limit 20/5 m per user |
+| POST | `/admin/settings/backup-s3/test` | role: super admin | Writes and deletes a probe object in the backup destination (audited) | rate limit 10/1 h per user |
 
 ## auth  (core)
 
@@ -373,6 +391,14 @@ Newsletters per blog and platform digest: double opt-in subscription, unsubscrip
 | DELETE | `/blogs/{slug}/newsletter/campaigns/{campaign_id}` | write on the Space | Cancels a campaign that is still scheduled |  |
 | GET | `/blogs/{slug}/newsletter/settings` | write on the Space | Automatic sending, sender name and email banner |  |
 | PATCH | `/blogs/{slug}/newsletter/settings` | write on the Space | Updates the settings (absent field = unchanged, `null` = cleared) |  |
+| GET | `/blogs/{slug}/newsletter/smtp` | owner of the Space | Own SMTP of the blog; the password is never returned |  |
+| PUT | `/blogs/{slug}/newsletter/smtp` | owner of the Space | Saves the own SMTP of the blog (audited) | rate limit 30/5 min per user |
+| DELETE | `/blogs/{slug}/newsletter/smtp` | owner of the Space | Deletes the own SMTP of the blog (audited) | 204 |
+| POST | `/blogs/{slug}/newsletter/smtp/test` | owner of the Space | Sends a test email to the caller with the saved or submitted settings | 3/1 h per user, shared |
+| GET | `/me/newsletter/smtp` | user | Own SMTP of the user; the password is never returned |  |
+| PUT | `/me/newsletter/smtp` | user | Saves the own SMTP of the user (audited) | rate limit 30/5 min per user |
+| DELETE | `/me/newsletter/smtp` | user | Deletes the own SMTP of the user (audited) | 204 |
+| POST | `/me/newsletter/smtp/test` | user | Sends a test email to the caller with the saved or submitted settings | 3/1 h per user, shared |
 | GET | `/admin/newsletter/stats` | role: super admin, administrator | Digest subscribers by status |  |
 | GET | `/admin/newsletter/settings` | role: super admin, administrator | Digest sender name and banner |  |
 | PATCH | `/admin/newsletter/settings` | role: super admin, administrator | Updates the digest settings |  |

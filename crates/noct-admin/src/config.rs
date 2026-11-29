@@ -3,7 +3,7 @@
 
 use crate::handlers_impl::{actor_id, audit};
 use chrono::{DateTime, Utc};
-use noct_core::{ApiError, JsonMap, RouteCtx, StorageBackend, body_map, revalidate};
+use noct_core::{ApiError, JsonMap, RouteCtx, StorageBackend, body_map, require_step_up, revalidate};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection};
@@ -144,6 +144,7 @@ impl Changes {
 
 pub async fn update_config(ctx: RouteCtx, _body: crate::AdminConfigUpdate) -> Result<Value, ApiError> {
     let admin = actor_id(&ctx)?;
+    require_step_up(&ctx).await?;
     let raw = body_map(&ctx.body);
     let mut tx = ctx.state.db.begin().await?;
     let mut row = load(&mut tx, true).await?;

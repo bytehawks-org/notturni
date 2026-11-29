@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { StepUpDialogHost } from "@/components/admin/StepUpDialog";
 import { DashboardShell, type NavItem } from "@/components/shell/DashboardShell";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/Button";
@@ -142,6 +143,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       >
         {children}
       </DashboardShell>
+      <StepUpDialogHost />
     </div>
   );
 }

@@ -3,7 +3,7 @@
 //!
 //! The validations and the hashing are the same as `register` and `reset_password`.
 
-use crate::util::hash_password;
+use crate::util::{hash_password, verify_password};
 use noct_audit::{AuditActor, Entry};
 use noct_core::{
     ApiError, RequestMeta, map_db_error,
@@ -31,6 +31,11 @@ pub struct CreatedUser {
     pub username: String,
     pub email: String,
     pub platform_role: String,
+}
+
+/// Checks `password` against a stored hash, off the async runtime.
+pub async fn password_matches(password: String, hash: String) -> Result<bool, ApiError> {
+    verify_password(password, hash).await
 }
 
 /// Creates an active account (`users.is_active` defaults to true; there is no email verification step).

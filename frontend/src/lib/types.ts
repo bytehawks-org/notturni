@@ -915,6 +915,167 @@ export interface InstanceConfig {
   primary_blog_slug: string | null;
 }
 
+export type SmtpSecurity = "none" | "starttls" | "tls";
+export type SmtpTestError = "dns" | "connect" | "tls" | "auth" | "rejected" | "other";
+
+/** SMTP settings fields shared by the site and by blog/user settings. The password is never returned. */
+export interface SmtpSettingsView {
+  host: string | null;
+  port: number | null;
+  security: SmtpSecurity | null;
+  user: string | null;
+  from: string | null;
+  password_set: boolean;
+  can_save: boolean;
+  problem: "secrets_unreadable" | "invalid_data" | null;
+  updated_at: string | null;
+}
+
+/** `GET/PUT /admin/settings/smtp`, super admin only. */
+export interface AdminSmtpSettings extends SmtpSettingsView {
+  source: "web" | "env" | "none";
+  insecure: boolean;
+}
+
+/** `PUT` and test body. `password`: omitted keeps the saved one, `null` removes it. */
+export interface SmtpSettingsPayload {
+  host: string;
+  port: number;
+  security: SmtpSecurity;
+  user: string | null;
+  from: string;
+  password?: string | null;
+}
+
+/** `GET/PUT /blogs/{slug}/newsletter/smtp` and `/me/newsletter/smtp`. */
+export interface TenantSmtpSettings extends SmtpSettingsView {
+  configured: boolean;
+  /** Blogs only: settings saved by a previous owner exist and are ignored. */
+  stale: boolean;
+  /** False when the platform switch is off: only read and delete work. */
+  allowed: boolean;
+}
+
+export interface SmtpTestResult {
+  ok: boolean;
+  error: SmtpTestError | null;
+}
+
+export interface StorageWarning {
+  code: "public_read_unavailable" | "audit_publicly_readable";
+  bucket: string;
+}
+
+/** `GET/PUT /admin/settings/storage`, super admin only. The secret is never returned. */
+export interface AdminStorageSettings {
+  source: "web" | "env";
+  /** `localstorage`: only `public_url` and the bucket names are set. */
+  backend: "s3" | "localstorage";
+  endpoint_url: string | null;
+  region: string | null;
+  access_key_id: string | null;
+  public_url: string | null;
+  bucket_avatars: string | null;
+  bucket_content: string | null;
+  bucket_audit: string | null;
+  secret_set: boolean;
+  can_save: boolean;
+  /** False while the server does not use the saved storage yet. */
+  applied: boolean;
+  objects_present: boolean;
+  problem: "secrets_unreadable" | "invalid_data" | null;
+  updated_at: string | null;
+  warnings: StorageWarning[];
+}
+
+/** `PUT` and test body. An omitted secret keeps the saved one (same endpoint and key id only). */
+export interface StorageSettingsPayload {
+  endpoint_url: string | null;
+  region: string | null;
+  access_key_id: string;
+  public_url: string | null;
+  bucket_avatars: string;
+  bucket_content: string;
+  bucket_audit: string;
+  secret_access_key?: string;
+}
+
+export interface StorageTestResult {
+  ok: boolean;
+  error: "dns" | "bucket" | "write" | "read" | "delete" | "timeout" | null;
+  bucket: string | null;
+  warnings: StorageWarning[];
+}
+
+/** State of a saved settings record. Secrets are write-only: only `secret_set` is returned. */
+export interface SecretSettingsState {
+  source: "web" | "env" | "none";
+  secret_set: boolean;
+  problem: "secrets_unreadable" | "invalid_data" | null;
+  updated_at: string | null;
+}
+
+export interface SettingsSectionFlags {
+  can_save: boolean;
+  /** False while the module is disabled: saved values apply when it is enabled. */
+  module_enabled: boolean;
+}
+
+/** `GET/PUT /admin/settings/turnstile`, super admin only. */
+export interface AdminTurnstileSettings extends SecretSettingsState, SettingsSectionFlags {
+  site_key: string | null;
+}
+
+/** `PUT` body. An omitted secret keeps the saved one (same site key only). */
+export interface TurnstileSettingsPayload {
+  site_key: string;
+  secret_key?: string;
+}
+
+export type SsoProviderName = "google" | "microsoft" | "github" | "linkedin";
+
+export interface AdminSsoProvider extends SecretSettingsState {
+  provider: SsoProviderName;
+  client_id: string | null;
+}
+
+/** `GET /admin/settings/sso` and `PUT .../sso/{provider}`. */
+export interface AdminSsoSettings extends SettingsSectionFlags {
+  providers: AdminSsoProvider[];
+}
+
+/** `PUT` body. An omitted secret keeps the saved one (same client id only). */
+export interface SsoProviderPayload {
+  client_id: string;
+  client_secret?: string;
+}
+
+/** `GET/PUT /admin/settings/backup-s3`. */
+export interface AdminBackupSettings extends SecretSettingsState, SettingsSectionFlags {
+  bucket: string | null;
+  endpoint_url: string | null;
+  region: string | null;
+  access_key_id: string | null;
+  contains_personal_data: boolean;
+  notice: string;
+}
+
+/** `PUT` and test body. An omitted secret keeps the saved one (all other fields unchanged only). */
+export interface BackupSettingsPayload {
+  bucket: string;
+  endpoint_url: string | null;
+  region: string | null;
+  access_key_id: string;
+  secret_access_key?: string;
+}
+
+export interface BackupTestResult {
+  ok: boolean;
+  error: "dns" | "write" | "delete" | "timeout" | null;
+  contains_personal_data: boolean;
+  notice: string;
+}
+
 /** `GET/PATCH /admin/config` (B6, mockup 5f), solo super admin. */
 export interface PlatformConfig {
   default_locale: string;
@@ -1131,12 +1292,15 @@ export type NewsletterSettingsUpdate = Partial<{
 /** Come NewsletterSettings, per il digest di piattaforma (blog_id=None):
  * nessun newsletter_auto_notify_enabled. */
 export interface AdminNewsletterSettings {
+  /** Blogs and users can save their own SMTP (platform; super admin only to change). */
+  custom_smtp_allowed: boolean;
   newsletter_sender_name: string | null;
   newsletter_banner_url: string | null;
   newsletter_banner_alt_text: string;
 }
 
 export type AdminNewsletterSettingsUpdate = Partial<{
+  custom_smtp_allowed: boolean;
   newsletter_sender_name: string | null;
   newsletter_banner_url: string | null;
   newsletter_banner_alt_text: string | null;

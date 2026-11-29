@@ -10,7 +10,9 @@ mod config;
 mod handlers_impl;
 mod modules;
 mod overview;
+mod settings;
 mod site_texts;
+mod step_up;
 mod users;
 
 pub mod handlers {

@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
+import { BlogSmtpCard } from "@/components/newsletter/TenantSmtp";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
@@ -33,8 +34,10 @@ const STATUS_TONE: Record<NewsletterCampaignStatus, "neutral" | "ok" | "warn" | 
 export function NewsletterTab({
   blogSlug,
   initialSettings,
+  isOwner,
 }: {
   blogSlug: string;
+  isOwner: boolean;
   initialSettings: NewsletterSettings;
 }) {
   const { authFetch } = useAuth();
@@ -118,6 +121,8 @@ export function NewsletterTab({
         onSave={handleSaveBranding}
         onUpload={(file) => authFetch((token) => api.blogs.uploadMedia(token, blogSlug, file))}
       />
+
+      {isOwner && <BlogSmtpCard blogSlug={blogSlug} />}
 
       <Card className="flex flex-col gap-3">
         <div className="flex items-baseline justify-between">

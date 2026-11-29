@@ -1,5 +1,5 @@
 //! Controlli di rete senza I/O, condivisi dai moduli che contattano host scelti dagli utenti
-//! (anteprima dei link, sincronizzazione Git): quali indirizzi non vanno mai raggiunti.
+//! (anteprima dei link, sincronizzazione Git, SMTP dei tenant): quali indirizzi non vanno mai raggiunti.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
@@ -21,16 +21,37 @@ fn v4_blocked(ip: Ipv4Addr) -> bool {
         || (o[0] == 203 && o[1] == 0 && o[2] == 113) // documentazione
 }
 
+/// L'IPv4 scritto in due segmenti consecutivi di un indirizzo IPv6.
+fn embedded_v4(high: u16, low: u16) -> Ipv4Addr {
+    Ipv4Addr::from((u32::from(high) << 16) | u32::from(low))
+}
+
 fn v6_blocked(ip: Ipv6Addr) -> bool {
     if let Some(v4) = ip.to_ipv4_mapped() {
         return v4_blocked(v4);
     }
     let seg = ip.segments();
+    // ::/96: non specificato, loopback e indirizzi IPv4-compatibili (deprecati, RFC 4291)
+    if seg[..6] == [0; 6] {
+        return true;
+    }
+    // IPv4-translated ::ffff:0:0:0/96 (SIIT, RFC 2765)
+    if seg[..6] == [0, 0, 0, 0, 0xffff, 0] {
+        return true;
+    }
+    // 6to4 2002::/16 (RFC 3056): conta l'IPv4 incorporato
+    if seg[0] == 0x2002 {
+        return v4_blocked(embedded_v4(seg[1], seg[2]));
+    }
+    // Teredo 2001::/32 (RFC 4380): server in chiaro, client con i bit invertiti
+    if seg[0] == 0x2001 && seg[1] == 0 {
+        return v4_blocked(embedded_v4(seg[2], seg[3])) || v4_blocked(embedded_v4(!seg[6], !seg[7]));
+    }
     ip.is_loopback()
-        || ip.is_unspecified()
         || ip.is_multicast()
         || (seg[0] & 0xfe00) == 0xfc00 // unique local
         || (seg[0] & 0xffc0) == 0xfe80 // link local
+        || (seg[0] & 0xffc0) == 0xfec0 // site local (deprecato, RFC 3879)
         || (seg[0] == 0x2001 && seg[1] == 0x0db8) // documentazione
         || (seg[0] == 0x0064 && seg[1] == 0xff9b) // NAT64
 }
@@ -52,6 +73,30 @@ mod tests {
     }
 
     #[test]
+    fn ipv6_forms_embedding_ipv4_are_checked() {
+        for s in [
+            "::127.0.0.1",
+            "::10.0.0.1",
+            "::8.8.8.8",
+            "::ffff:0:127.0.0.1",
+            "2002:7f00:1::1",            // 6to4 di 127.0.0.1
+            "2002:a00:1::",              // 6to4 di 10.0.0.1
+            "2002:a9fe:a9fe::1",         // 6to4 di 169.254.169.254
+            "2002:c0a8:101::1",          // 6to4 di 192.168.1.1
+            "2001:0:a00:1::f7f7:f7f7",   // Teredo con server privato
+            "2001:0:808:808::f5ff:fffe", // Teredo con client 10.0.0.1
+            "64:ff9b::7f00:1",           // NAT64
+            "64:ff9b:1::a00:1",          // NAT64 locale
+        ] {
+            assert!(is_blocked(ip(s)), "{s} deve essere bloccato");
+        }
+        // 6to4 e Teredo con soli IPv4 pubblici restano raggiungibili
+        for s in ["2002:808:808::1", "2001:0:808:808::f7f7:f7f7"] {
+            assert!(!is_blocked(ip(s)), "{s} è pubblico");
+        }
+    }
+
+    #[test]
     fn private_and_reserved_addresses_are_blocked() {
         for s in [
             "127.0.0.1",
@@ -68,6 +113,7 @@ mod tests {
             "::1",
             "::",
             "fe80::1",
+            "fec0::1",
             "fc00::1",
             "fd12::1",
             "ff02::1",

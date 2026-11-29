@@ -245,6 +245,23 @@ Statuses are copied from the rows linked in each line. A criterion with several 
 | Pagination for the public index pages `bibliografia`, `link`, `media`: the API returns full lists | to-do | 2026-11-28 |
 | Solo: `fragments` stays in the setup `BASE_MODULES` (`frontend/src/lib/setup-wizard.ts`) so the GDPR export and erasure keep working; remove it once those flows do not need the module | to-do | 2026-11-28 |
 | Mobile navigation: a dedicated page instead of the "Altro" sheet | to-do | 2026-11-28 |
+| Settings from the web (E06): global SMTP, S3 storage, Turnstile, SSO credentials, backup destination, and tenant SMTP for blogs and users. Code and tests complete; verified live on compose (solo and platform) through the HTTP API on 2026-11-28. Still open: K3s, browser check of the forms, tenant SMTP delivery over TLS, use of the web Turnstile and SSO keys, successful backup destination test and backup run. Hardening of 2026-11-29 (step-up, `NOCT_SECRETS_SALT`, `http` endpoint rule, tenant SMTP privacy fact): verified live through the API on an isolated compose stack; browser forms not verified | partial | 2026-11-29 |
+| Web settings: rotation tool for `NOCT_SECRETS_KEY` (re-seal the saved secrets; today: re-enter them) | to-do | 2026-11-28 |
+| Web settings: migration tool for object storage (copy objects, rewrite stored URLs) to allow a storage change with existing data (today the change is refused) | to-do | 2026-11-28 |
+| Web settings: per-user and per-blog limits and per-user or per-blog storage | to-do | 2026-11-28 |
+| Web settings: re-authentication or MFA step-up before changing the backup destination or a secret: step-up (password, plus MFA code) on the sensitive admin actions is implemented and verified live through the API on 2026-11-29; the browser dialog is not verified; the gaps are listed in the rows below | partial | 2026-11-29 |
+| Step-up: a `super_admin` without MFA can enrol a factor from a session (the owner's step-up is then blocked); the first enrolment is open by design | to-do | 2026-11-29 |
+| Step-up: not protected are module enable and disable (except `auth_mfa`), demotion and deactivation of an `amministratore`, admin password reset, Turnstile settings (decided) | to-do | 2026-11-29 |
+| Step-up: refused MFA confirm calls consume the per-account MFA attempt limit; step-up tokens are bearer tokens for 5 minutes and survive logout | to-do | 2026-11-29 |
+| Web settings: adding `NOCT_SECRETS_SALT` does not re-seal saved values (an identical save writes nothing); needs a change or delete and save | to-do | 2026-11-29 |
+| Web settings: with a salted `storage` row, a changed or removed salt stops API and worker at startup (recovery: `noct-ctl settings reset storage`); other salted sections show `secrets_unreadable` | to-do | 2026-11-29 |
+| MFA: an unreadable TOTP secret makes `/auth/mfa/verify` answer `500`; email-MFA step-up with an unreadable SMTP row answers `202` and sends no mail | to-do | 2026-11-29 |
+| Fresh platform start: the API and the worker can race on the first Super Admin creation and log an ERROR (start succeeds) | to-do | 2026-11-29 |
+| Web settings: integration with an external secret manager | to-do | 2026-11-28 |
+| Web settings: the global SMTP runtime mailer does not check or pin the saved host at send time (checked on save and test only) | to-do | 2026-11-28 |
+| Memory bus (`solo`): a process restart still loses queued messages (the consumer restart fix is complete) | partial | 2026-11-28 |
+| Web settings: the infrastructure block and the "not applied" state are not polled in the UI (reload the page) | to-do | 2026-11-28 |
+| Web settings: experimental features, custom domain DNS server and default interests can be set from the web (E06 matrix: later) | to-do | 2026-11-28 |
 
 Add new postponed requests here, with the date of the request.
 

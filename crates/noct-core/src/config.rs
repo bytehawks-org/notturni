@@ -1,6 +1,24 @@
-use noct_mail::SmtpConfig;
+use noct_mail::{SmtpConfig, SmtpSecurity};
+use noct_security::secrets;
 use noct_storage::S3Config;
-use std::path::PathBuf;
+use std::{fmt, path::PathBuf};
+
+/// Lunghezza minima, in caratteri, della chiave dedicata per salvare segreti dalle impostazioni web.
+pub const MIN_SECRETS_KEY_CHARS: usize = 32;
+
+/// Lunghezza minima, in caratteri, del sale facoltativo `NOCT_SECRETS_SALT`.
+pub const MIN_SECRETS_SALT_CHARS: usize = 16;
+
+/// Perché le impostazioni web non possono salvare segreti. I messaggi non contengono mai la chiave.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum SecretsKeyError {
+    #[error("NOCT_SECRETS_KEY non impostata")]
+    Missing,
+    #[error("NOCT_SECRETS_KEY troppo corta: servono almeno {MIN_SECRETS_KEY_CHARS} caratteri")]
+    TooShort,
+    #[error("NOCT_SECRETS_KEY è un valore d'esempio: generane uno con `openssl rand -base64 32`")]
+    Placeholder,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StorageBackend {
@@ -8,7 +26,7 @@ pub enum StorageBackend {
     Local,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct StorageConfig {
     pub backend: StorageBackend,
     pub s3: S3Config,
@@ -20,9 +38,56 @@ pub struct StorageConfig {
     pub bucket_audit: String,
 }
 
+/// Al posto di un valore sensibile nelle stampe `Debug`: dice solo se c'è.
+fn redacted<T>(value: &Option<T>) -> Option<&'static str> {
+    value.as_ref().map(|_| REDACTED)
+}
+
+const REDACTED: &str = "[redacted]";
+
+/// Scritta a mano per non stampare le credenziali S3.
+impl fmt::Debug for StorageConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { backend, s3, local_base_path, local_public_url, bucket_avatars, bucket_content, bucket_audit } =
+            self;
+        let S3Config { endpoint_url, region, access_key_id, secret_access_key, public_url } = s3;
+        f.debug_struct("StorageConfig")
+            .field("backend", backend)
+            .field("s3.endpoint_url", endpoint_url)
+            .field("s3.region", region)
+            .field("s3.access_key_id", &redacted(access_key_id))
+            .field("s3.secret_access_key", &redacted(secret_access_key))
+            .field("s3.public_url", public_url)
+            .field("local_base_path", local_base_path)
+            .field("local_public_url", local_public_url)
+            .field("bucket_avatars", bucket_avatars)
+            .field("bucket_content", bucket_content)
+            .field("bucket_audit", bucket_audit)
+            .finish()
+    }
+}
+
+/// Come la `Debug` di `SmtpConfig`, senza utente e password.
+struct RedactedSmtp<'a>(&'a SmtpConfig);
+
+impl fmt::Debug for RedactedSmtp<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let SmtpConfig { host, port, user, password, security, connect_addr, from } = self.0;
+        f.debug_struct("SmtpConfig")
+            .field("host", host)
+            .field("port", port)
+            .field("user", &redacted(user))
+            .field("password", &redacted(password))
+            .field("security", security)
+            .field("connect_addr", connect_addr)
+            .field("from", from)
+            .finish()
+    }
+}
+
 /// Configurazione di piattaforma letta dall'ambiente (prefisso `NOCT_`).
 /// Quella dei singoli moduli è dichiarata nei loro `module.toml`.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Config {
     pub database_url: String,
     pub bind_addr: String,
@@ -31,6 +96,12 @@ pub struct Config {
     /// Segreto HMAC dei JWT (e da cui derivano gli OTP): almeno 32 byte, mai un valore di esempio.
     pub jwt_secret: String,
     pub jwt_access_ttl_minutes: i64,
+    /// Chiave dedicata dei segreti a riposo (`NOCT_SECRETS_KEY`). `None` = i segreti si cifrano con una
+    /// chiave derivata dal segreto JWT. Mai stampata da `Debug`.
+    pub secrets_key: Option<String>,
+    /// Sale facoltativo della chiave dedicata (`NOCT_SECRETS_SALT`): vale solo insieme a `secrets_key`.
+    /// Cambiarlo o toglierlo rende illeggibili i segreti cifrati con esso. Mai stampato da `Debug`.
+    pub secrets_salt: Option<String>,
     /// Quanti proxy fidati stanno davanti all'API (Traefik = 1). Si legge l'IP del client
     /// dal N-esimo valore *da destra* di `X-Forwarded-For`; 0 ignora l'header e usa l'IP del peer.
     pub trusted_proxies: usize,
@@ -71,6 +142,65 @@ pub struct Config {
     pub experimental_features: Vec<String>,
 }
 
+/// Scritta a mano per non stampare segreti e credenziali (anche quelle dentro gli URL dei servizi). La
+/// destrutturazione è esaustiva: un campo nuovo non compila finché non lo si aggiunge qui.
+impl fmt::Debug for Config {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            database_url: _,
+            bind_addr,
+            modules,
+            jwt_secret: _,
+            jwt_access_ttl_minutes,
+            secrets_key,
+            secrets_salt,
+            trusted_proxies,
+            storage,
+            redis_url,
+            nats_url,
+            nats_prefix,
+            smtp,
+            worker_inline,
+            subdomains_enabled,
+            site_slug,
+            frontend_revalidate_url,
+            revalidate_secret,
+            moderation_service_url,
+            instance_fqdn,
+            cors_origins,
+            cors_origin_regex,
+            turnstile_site_key,
+            experimental_features,
+        } = self;
+        f.debug_struct("Config")
+            .field("database_url", &REDACTED)
+            .field("bind_addr", bind_addr)
+            .field("modules", modules)
+            .field("jwt_secret", &REDACTED)
+            .field("jwt_access_ttl_minutes", jwt_access_ttl_minutes)
+            .field("secrets_key", &redacted(secrets_key))
+            .field("secrets_salt", &redacted(secrets_salt))
+            .field("trusted_proxies", trusted_proxies)
+            .field("storage", storage)
+            .field("redis_url", &redacted(redis_url))
+            .field("nats_url", &redacted(nats_url))
+            .field("nats_prefix", nats_prefix)
+            .field("smtp", &smtp.as_ref().map(RedactedSmtp))
+            .field("worker_inline", worker_inline)
+            .field("subdomains_enabled", subdomains_enabled)
+            .field("site_slug", site_slug)
+            .field("frontend_revalidate_url", frontend_revalidate_url)
+            .field("revalidate_secret", &redacted(revalidate_secret))
+            .field("moderation_service_url", moderation_service_url)
+            .field("instance_fqdn", instance_fqdn)
+            .field("cors_origins", cors_origins)
+            .field("cors_origin_regex", cors_origin_regex)
+            .field("turnstile_site_key", turnstile_site_key)
+            .field("experimental_features", experimental_features)
+            .finish()
+    }
+}
+
 /// Funzioni sperimentali conosciute: `wiki` e `docs` abilitano la creazione di Spazi di quel tipo
 /// (e la scelta della relativa modalità di visualizzazione).
 pub const EXPERIMENTAL_FEATURES: &[&str] = &["wiki", "docs"];
@@ -94,6 +224,54 @@ pub fn parse_experimental_features(raw: &str) -> Result<Vec<String>, String> {
 }
 
 impl Config {
+    /// La chiave con cui le impostazioni web cifrano i segreti: solo quella dedicata, lunga almeno
+    /// [`MIN_SECRETS_KEY_CHARS`] caratteri e diversa dai segnaposto dei file d'esempio. Non ripiega mai
+    /// sul segreto JWT.
+    pub fn web_settings_key(&self) -> Result<[u8; 32], SecretsKeyError> {
+        let key = self.secrets_key.as_deref().filter(|k| !k.is_empty()).ok_or(SecretsKeyError::Missing)?;
+        if is_placeholder_secret(key) {
+            return Err(SecretsKeyError::Placeholder);
+        }
+        if key.chars().count() < MIN_SECRETS_KEY_CHARS {
+            return Err(SecretsKeyError::TooShort);
+        }
+        Ok(self.dedicated_key(key))
+    }
+
+    /// Le chiavi con cui si leggono i segreti salvati dal web: quella di [`Self::web_settings_key`] e, con
+    /// un sale, quella senza sale per le righe salvate prima. Mai quella derivata dal JWT.
+    pub fn web_settings_open_keys(&self) -> Result<Vec<[u8; 32]>, SecretsKeyError> {
+        let mut keys = vec![self.web_settings_key()?];
+        if self.secrets_salt.is_some() {
+            keys.push(secrets::derive_key(self.secrets_key.as_deref(), &self.jwt_secret));
+        }
+        Ok(keys)
+    }
+
+    /// Le chiavi dei segreti a riposo che ammettono il ripiego sul JWT (TOTP, credenziali Git), in ordine
+    /// di preferenza: la prima cifra, le altre leggono i valori precedenti. `module_key` è la chiave
+    /// dedicata dichiarata da un modulo, usata se manca `secrets_key`.
+    pub fn at_rest_keys(&self, module_key: Option<&str>) -> Vec<[u8; 32]> {
+        let dedicated = self.secrets_key.as_deref().or(module_key).filter(|k| !k.is_empty());
+        let mut keys = Vec::new();
+        if let Some(key) = dedicated {
+            keys.push(self.dedicated_key(key));
+            if self.secrets_salt.is_some() {
+                keys.push(secrets::derive_key(Some(key), &self.jwt_secret));
+            }
+        }
+        keys.push(secrets::derive_key(None, &self.jwt_secret));
+        keys
+    }
+
+    /// La chiave dei valori nuovi cifrati con la chiave dedicata `key`.
+    fn dedicated_key(&self, key: &str) -> [u8; 32] {
+        match self.secrets_salt.as_deref() {
+            Some(salt) => secrets::derive_salted_key(key, salt),
+            None => secrets::derive_key(Some(key), &self.jwt_secret),
+        }
+    }
+
     pub fn feature_enabled(&self, name: &str) -> bool {
         self.experimental_features.iter().any(|f| f == name)
     }
@@ -107,6 +285,8 @@ impl Config {
             // solo per test e prove locali: `from_env` richiede sempre NOCT_JWT_SECRET
             jwt_secret: "segreto-di-test-NON-usare-in-produzione-0123456789".into(),
             jwt_access_ttl_minutes: 15,
+            secrets_key: None,
+            secrets_salt: None,
             trusted_proxies: 1,
             storage: StorageConfig {
                 backend: StorageBackend::Local,
@@ -174,6 +354,24 @@ impl Config {
             cfg.jwt_access_ttl_minutes =
                 v.parse().ok().filter(|n| *n > 0).ok_or("NOCT_JWT_ACCESS_TOKEN_TTL_MINUTES non valido")?;
         }
+        cfg.secrets_key = get("NOCT_SECRETS_KEY");
+        cfg.secrets_salt = get("NOCT_SECRETS_SALT");
+        // i messaggi non ripetono mai il valore
+        if let Some(salt) = &cfg.secrets_salt {
+            if cfg.secrets_key.is_none() {
+                return Err("NOCT_SECRETS_SALT richiede anche NOCT_SECRETS_KEY".into());
+            }
+            if is_placeholder_secret(salt) {
+                return Err(
+                    "NOCT_SECRETS_SALT è un valore d'esempio: generane uno con `openssl rand -base64 24`".into()
+                );
+            }
+            if salt.chars().count() < MIN_SECRETS_SALT_CHARS {
+                return Err(format!(
+                    "NOCT_SECRETS_SALT troppo corto: servono almeno {MIN_SECRETS_SALT_CHARS} caratteri"
+                ));
+            }
+        }
         if let Some(v) = get("NOCT_TRUSTED_PROXIES") {
             cfg.trusted_proxies = v.parse().map_err(|_| format!("NOCT_TRUSTED_PROXIES non valido: `{v}`"))?;
         }
@@ -222,17 +420,21 @@ impl Config {
         }
         cfg.smtp = match get("NOCT_SMTP_HOST") {
             None => None,
-            Some(host) => Some(SmtpConfig {
-                host,
-                port: get("NOCT_SMTP_PORT")
+            Some(host) => {
+                let port = get("NOCT_SMTP_PORT")
                     .map(|p| p.parse().map_err(|_| format!("NOCT_SMTP_PORT non valida: `{p}`")))
                     .transpose()?
-                    .unwrap_or(587),
-                user: get("NOCT_SMTP_USER"),
-                password: get("NOCT_SMTP_PASSWORD"),
-                use_tls: flag("NOCT_SMTP_USE_TLS").unwrap_or(true),
-                from: get("NOCT_SMTP_FROM_EMAIL").unwrap_or_else(|| "no-reply@notturni.eu".into()),
-            }),
+                    .unwrap_or(587);
+                Some(SmtpConfig {
+                    host,
+                    port,
+                    user: get("NOCT_SMTP_USER"),
+                    password: get("NOCT_SMTP_PASSWORD"),
+                    security: smtp_security(flag("NOCT_SMTP_USE_TLS").unwrap_or(true), port),
+                    connect_addr: None,
+                    from: get("NOCT_SMTP_FROM_EMAIL").unwrap_or_else(|| "no-reply@notturni.eu".into()),
+                })
+            }
         };
         cfg.worker_inline = flag("NOCT_WORKER_INLINE").unwrap_or(cfg.nats_url.is_none());
         cfg.subdomains_enabled = flag("NOCT_SUBDOMAINS_ENABLED").unwrap_or(true);
@@ -261,6 +463,15 @@ impl Config {
             cfg.cors_origin_regex = Some(v);
         }
         Ok(cfg)
+    }
+}
+
+/// `NOCT_SMTP_USE_TLS=true` significa TLS implicito sulla porta 465 e STARTTLS sulle altre.
+fn smtp_security(use_tls: bool, port: u16) -> SmtpSecurity {
+    match (use_tls, port) {
+        (false, _) => SmtpSecurity::None,
+        (true, 465) => SmtpSecurity::Tls,
+        (true, _) => SmtpSecurity::StartTls,
     }
 }
 
@@ -337,8 +548,121 @@ mod tests {
         assert_eq!(c.storage.backend, StorageBackend::S3);
         assert_eq!(c.storage.s3.endpoint_url.as_deref(), Some("http://garage:3900"));
         let smtp = c.smtp.unwrap();
-        assert_eq!((smtp.port, smtp.use_tls), (1025, false));
+        assert_eq!((smtp.port, smtp.security, smtp.connect_addr), (1025, SmtpSecurity::None, None));
         assert!(!c.worker_inline, "con NATS i worker sono processi a parte");
+    }
+
+    #[test]
+    fn smtp_security_follows_the_flag_and_the_port() {
+        let security = |extra: &[(&str, &str)]| {
+            let mut vars =
+                vec![("NOCT_DATABASE_URL", "x"), ("NOCT_JWT_SECRET", SECRET), ("NOCT_SMTP_HOST", "smtp.example.com")];
+            vars.extend_from_slice(extra);
+            cfg(&vars).unwrap().smtp.unwrap().security
+        };
+        assert_eq!(security(&[]), SmtpSecurity::StartTls);
+        assert_eq!(security(&[("NOCT_SMTP_PORT", "465")]), SmtpSecurity::Tls);
+        assert_eq!(security(&[("NOCT_SMTP_PORT", "465"), ("NOCT_SMTP_USE_TLS", "true")]), SmtpSecurity::Tls);
+        assert_eq!(security(&[("NOCT_SMTP_PORT", "2525"), ("NOCT_SMTP_USE_TLS", "true")]), SmtpSecurity::StartTls);
+        assert_eq!(security(&[("NOCT_SMTP_PORT", "465"), ("NOCT_SMTP_USE_TLS", "false")]), SmtpSecurity::None);
+    }
+
+    #[test]
+    fn the_secrets_key_is_optional_and_never_printed() {
+        let base = [("NOCT_DATABASE_URL", "x"), ("NOCT_JWT_SECRET", SECRET)];
+        let with = |v: &'static str| cfg(&[base[0], base[1], ("NOCT_SECRETS_KEY", v)]).unwrap();
+        assert_eq!(cfg(&base).unwrap().secrets_key, None);
+        assert_eq!(with("").secrets_key, None, "empty = unset");
+        let c = with("synthetic-dedicated-key-0123456789");
+        assert_eq!(c.secrets_key.as_deref(), Some("synthetic-dedicated-key-0123456789"));
+        let printed = format!("{c:?} {c:#?}");
+        assert!(!printed.contains("synthetic-dedicated-key"));
+        assert!(printed.contains("[redacted]"));
+    }
+
+    #[test]
+    fn the_secrets_salt_is_optional_validated_and_never_printed() {
+        const KEY: (&str, &str) = ("NOCT_SECRETS_KEY", "synthetic-dedicated-key-0123456789");
+        let base = [("NOCT_DATABASE_URL", "x"), ("NOCT_JWT_SECRET", SECRET)];
+        let with = |extra: &[(&str, &str)]| cfg(&[&base[..], extra].concat());
+        assert_eq!(with(&[KEY]).unwrap().secrets_salt, None);
+        assert_eq!(with(&[("NOCT_SECRETS_SALT", "")]).unwrap().secrets_salt, None, "empty = unset");
+        let c = with(&[KEY, ("NOCT_SECRETS_SALT", "synthetic-salt-0123")]).unwrap();
+        assert_eq!(c.secrets_salt.as_deref(), Some("synthetic-salt-0123"));
+        let printed = format!("{c:?} {c:#?}");
+        assert!(!printed.contains("synthetic-salt"), "{printed}");
+
+        for (extra, expected) in [
+            (vec![("NOCT_SECRETS_SALT", "synthetic-salt-0123")], "richiede anche NOCT_SECRETS_KEY"),
+            (vec![KEY, ("NOCT_SECRETS_SALT", "synthetic-short")], "troppo corto"),
+            (vec![KEY, ("NOCT_SECRETS_SALT", "changeme-synthetic-salt")], "esempio"),
+        ] {
+            let error = with(&extra).unwrap_err();
+            assert!(error.contains("NOCT_SECRETS_SALT") && error.contains(expected), "{error}");
+            assert!(!error.contains("synthetic-"), "{error}");
+        }
+    }
+
+    #[test]
+    fn the_key_chain_seals_with_the_salt_and_still_reads_older_values() {
+        let mut c = Config::minimal("x");
+        let jwt = secrets::derive_key(None, &c.jwt_secret);
+        assert_eq!(c.at_rest_keys(None), [jwt]);
+        let key = "k".repeat(MIN_SECRETS_KEY_CHARS);
+        let unsalted = secrets::derive_key(Some(&key), &c.jwt_secret);
+        assert_eq!(c.at_rest_keys(Some(&key)), [unsalted, jwt]);
+        c.secrets_key = Some(key.clone());
+        assert_eq!(c.web_settings_open_keys(), Ok(vec![unsalted]));
+        c.secrets_salt = Some("synthetic-salt-0123".into());
+        let salted = secrets::derive_salted_key(&key, "synthetic-salt-0123");
+        assert_eq!(c.at_rest_keys(None), [salted, unsalted, jwt]);
+        assert_eq!(c.web_settings_key(), Ok(salted));
+        assert_eq!(c.web_settings_open_keys(), Ok(vec![salted, unsalted]));
+    }
+
+    #[test]
+    fn debug_never_prints_credentials() {
+        let c = cfg(&[
+            ("NOCT_DATABASE_URL", "postgres://u:hidden-db@db.example.com/d"),
+            ("NOCT_JWT_SECRET", "hidden-jwt-0123456789abcdef0123456789"),
+            ("NOCT_SMTP_HOST", "smtp.example.com"),
+            ("NOCT_SMTP_USER", "hidden-smtp-user"),
+            ("NOCT_SMTP_PASSWORD", "hidden-smtp-password"),
+            ("NOCT_S3_ACCESS_KEY_ID", "hidden-s3-id"),
+            ("NOCT_S3_SECRET_ACCESS_KEY", "hidden-s3-secret"),
+            ("NOCT_REDIS_URL", "redis://:hidden-redis@redis.example.com"),
+            ("NOCT_NATS_URL", "nats://u:hidden-nats@nats.example.com"),
+            ("NOCT_REVALIDATE_SECRET", "hidden-revalidate"),
+        ])
+        .unwrap();
+        let printed = format!("{c:?} {c:#?} {:?}", c.storage);
+        assert!(!printed.contains("hidden-"), "{printed}");
+        assert!(printed.contains("smtp.example.com"));
+    }
+
+    #[test]
+    fn web_settings_reject_example_placeholders() {
+        let mut c = Config::minimal("x");
+        for value in ["cambia-questo-valore-con-uno-casuale-lungo", "CHANGEME-CHANGEME-CHANGEME-CHANGEME"] {
+            c.secrets_key = Some(value.into());
+            assert_eq!(c.web_settings_key(), Err(SecretsKeyError::Placeholder));
+        }
+    }
+
+    #[test]
+    fn web_settings_need_a_long_enough_dedicated_key() {
+        let mut c = Config::minimal("x");
+        assert_eq!(c.web_settings_key(), Err(SecretsKeyError::Missing));
+        c.secrets_key = Some(String::new());
+        assert_eq!(c.web_settings_key(), Err(SecretsKeyError::Missing));
+        c.secrets_key = Some("k".repeat(MIN_SECRETS_KEY_CHARS - 1));
+        assert_eq!(c.web_settings_key(), Err(SecretsKeyError::TooShort));
+        // caratteri, non byte
+        c.secrets_key = Some("è".repeat(MIN_SECRETS_KEY_CHARS - 1));
+        assert_eq!(c.web_settings_key(), Err(SecretsKeyError::TooShort));
+        let long = "k".repeat(MIN_SECRETS_KEY_CHARS);
+        c.secrets_key = Some(long.clone());
+        assert_eq!(c.web_settings_key(), Ok(secrets::derive_key(Some(&long), &c.jwt_secret)));
     }
 
     #[test]

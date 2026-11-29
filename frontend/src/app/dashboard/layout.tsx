@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 
+import { StepUpDialogHost } from "@/components/admin/StepUpDialog";
 import { DashboardShell, type NavItem } from "@/components/shell/DashboardShell";
 import { UiLanguagePicker } from "@/components/shell/UiLanguagePicker";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -116,6 +117,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       >
         {children}
       </DashboardShell>
+      {/* Changing the MFA of a Super Admin (profile page) needs step-up. */}
+      <StepUpDialogHost />
     </div>
   );
 }

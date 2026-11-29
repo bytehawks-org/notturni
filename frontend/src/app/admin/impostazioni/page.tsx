@@ -4,7 +4,12 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { useSiteFlags } from "@/components/SiteConfigProvider";
+import { AdminBackupCard } from "@/components/admin/BackupSettingsForm";
 import { InfrastructurePanel } from "@/components/admin/InfrastructurePanel";
+import { AdminSmtpCard } from "@/components/admin/SmtpSettingsForm";
+import { AdminSsoCard } from "@/components/admin/SsoSettingsForm";
+import { AdminStorageCard } from "@/components/admin/StorageSettingsForm";
+import { AdminTurnstileCard } from "@/components/admin/TurnstileSettingsForm";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle, SectionLabel } from "@/components/ui/Card";
@@ -151,7 +156,7 @@ function ChipListEditor({
 }
 
 /** Impostazioni di piattaforma (mockup 5f), solo super admin: accesso,
- * blog e moderazione, infrastruttura in sola lettura. */
+ * blog e moderazione, SMTP, storage, Turnstile, SSO e backup, infrastruttura in sola lettura. */
 export default function PlatformSettingsPage() {
   const { user, authFetch } = useAuth();
   const t = useTranslations("PlatformSettings");
@@ -553,6 +558,16 @@ export default function PlatformSettingsPage() {
           <span className="text-[13px] text-muted">{t("verificationBlueHint", { domain: String(config.infrastructure.instance_fqdn) })}</span>
         </div>
       </Card>
+
+      <AdminSmtpCard />
+
+      <AdminStorageCard />
+
+      <AdminTurnstileCard />
+
+      <AdminSsoCard />
+
+      <AdminBackupCard />
 
       <InfrastructurePanel infrastructure={config.infrastructure} />
     </div>

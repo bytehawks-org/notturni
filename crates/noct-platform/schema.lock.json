@@ -2,6 +2,60 @@
   "enums": [],
   "tables": [
     {
+      "name": "instance_settings",
+      "columns": [
+        {
+          "name": "section",
+          "type": "varchar(32)",
+          "null": false,
+          "default": null,
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "data",
+          "type": "jsonb",
+          "null": false,
+          "default": "'{}'",
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "secrets",
+          "type": "text",
+          "null": true,
+          "default": null,
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "null": false,
+          "default": "now()",
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "updated_by_id",
+          "type": "uuid",
+          "null": true,
+          "default": null,
+          "references": {
+            "table": "users",
+            "column": "id",
+            "on_delete": "set_null"
+          },
+          "renamed_from": null
+        }
+      ],
+      "primary_key": [
+        "section"
+      ],
+      "indexes": [],
+      "uniques": []
+    },
+    {
       "name": "noct_module_state",
       "columns": [
         {

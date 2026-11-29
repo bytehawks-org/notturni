@@ -473,3 +473,88 @@ async fn rejecting_closes_the_request_with_a_reason_and_super_admins_cannot_be_d
     );
     env.teardown().await;
 }
+
+// ---- SMTP del tenant ----------------------------------------------------------------------------------------------------
+
+/// Righe SMTP di tenant con una password sigillata sintetica: anna sul proprio utente e sul blog `diario`,
+/// bruno sul blog `altrui` (anna ne è solo co-autrice, non la ha configurata).
+async fn tenant_smtp_rows(env: &Env, anna: Uuid, bruno: Uuid) {
+    sqlx::query(
+        "INSERT INTO newsletter_smtp_user (user_id, host, port, security, username, password_sealed, from_email)
+         VALUES ($1, 'smtp.anna.example.com', 587, 'starttls', 'anna-smtp', 'SEALED-ANNA-USER', 'anna@example.com')",
+    )
+    .bind(anna)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO newsletter_smtp_blog (blog_id, configured_by_id, host, port, security, username, password_sealed, from_email)
+         SELECT id, $1, 'smtp.diario.example.com', 465, 'tls', 'diario-smtp', 'SEALED-ANNA-BLOG', 'diario@example.com'
+         FROM blogs WHERE slug = 'diario'",
+    )
+    .bind(anna)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO newsletter_smtp_blog (blog_id, configured_by_id, host, port, security, username, password_sealed, from_email)
+         SELECT id, $1, 'smtp.altrui.example.com', 587, 'starttls', 'altrui-smtp', 'SEALED-BRUNO-BLOG', 'altrui@example.com'
+         FROM blogs WHERE slug = 'altrui'",
+    )
+    .bind(bruno)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn export_includes_tenant_smtp_settings_without_password() {
+    let w = world().await;
+    let env = &w.env;
+    tenant_smtp_rows(env, w.anna, w.bruno).await;
+
+    let (s, data) = env.get("/users/me/export-data", Some(w.anna)).await;
+    assert_eq!(s, StatusCode::OK, "{data}");
+    let smtp = &data["newsletter_smtp"];
+    assert_eq!(
+        smtp["user"],
+        json!({"host": "smtp.anna.example.com", "port": 587, "username": "anna-smtp", "from_email": "anna@example.com"})
+    );
+    // solo il blog configurato da anna, non quello di bruno
+    let blogs = smtp["blogs"].as_array().unwrap();
+    assert_eq!(blogs.len(), 1, "{smtp}");
+    assert_eq!(blogs[0]["host"], "smtp.diario.example.com");
+    assert_eq!(blogs[0]["from_email"], "diario@example.com");
+    assert!(blogs[0]["blog_id"].as_str().is_some());
+
+    let text = data.to_string();
+    for secret in ["SEALED-ANNA-USER", "SEALED-ANNA-BLOG", "password_sealed", "SEALED-BRUNO-BLOG"] {
+        assert!(!text.contains(secret), "{secret} nell'esportazione");
+    }
+    // l'esportazione di bruno contiene la sua riga, non quella di anna
+    let (_, other) = env.get("/users/me/export-data", Some(w.bruno)).await;
+    assert!(other["newsletter_smtp"]["user"].is_null());
+    assert_eq!(other["newsletter_smtp"]["blogs"][0]["host"], "smtp.altrui.example.com");
+    w.env.teardown().await;
+}
+
+#[tokio::test]
+async fn deleting_the_account_erases_only_the_users_tenant_smtp() {
+    let w = world().await;
+    let env = &w.env;
+    tenant_smtp_rows(env, w.anna, w.bruno).await;
+
+    let (s, b) = env.delete_json("/users/me", Some(w.anna), json!({"confirm_username": "anna"})).await;
+    assert_eq!((s, b), (StatusCode::NO_CONTENT, Value::Null));
+
+    assert_eq!(count(env, "SELECT count(*) FROM newsletter_smtp_user WHERE user_id = $1", w.anna).await, 0);
+    assert_eq!(count(env, "SELECT count(*) FROM newsletter_smtp_blog WHERE configured_by_id = $1", w.anna).await, 0);
+    // la configurazione di bruno sul suo blog resta intatta
+    let host: String = sqlx::query_scalar("SELECT host FROM newsletter_smtp_blog WHERE configured_by_id = $1")
+        .bind(w.bruno)
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+    assert_eq!(host, "smtp.altrui.example.com");
+    w.env.teardown().await;
+}

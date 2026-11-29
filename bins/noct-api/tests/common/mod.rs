@@ -92,6 +92,10 @@ impl Env {
         let mut req = Request::builder().method(method).uri(format!("/api/v1{path}"));
         if let Some(u) = who {
             req = req.header(header::AUTHORIZATION, format!("Bearer {}", self.access_token(u)));
+            // le rotte sensibili chiedono anche lo step-up; senza header si prova con `send`
+            if let Some(token) = self.step_up_token(u).await {
+                req = req.header(noct_core::STEP_UP_HEADER, token);
+            }
         }
         let req = match body {
             Some(b) => req.header(header::CONTENT_TYPE, "application/json").body(Body::from(b.to_string())),
@@ -150,6 +154,23 @@ impl Env {
             chrono::Utc::now().timestamp(),
             900,
         )
+    }
+
+    /// Token di step-up valido per `user` (come lo emetterebbe `/admin/step-up` dopo ogni verifica).
+    pub async fn step_up_token(&self, user: Uuid) -> Option<String> {
+        let changed: Option<chrono::DateTime<chrono::Utc>> =
+            sqlx::query_scalar("SELECT credentials_changed_at FROM users WHERE id = $1")
+                .bind(user)
+                .fetch_optional(&self.pool)
+                .await
+                .unwrap()?;
+        Some(noct_core::issue_step_up_token(
+            self.state.config.jwt_secret.as_bytes(),
+            user,
+            changed,
+            true,
+            chrono::Utc::now().timestamp(),
+        ))
     }
 
     pub async fn user(&self, name: &str, role: &str) -> Uuid {

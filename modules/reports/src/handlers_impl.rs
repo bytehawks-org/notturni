@@ -2,7 +2,7 @@
 
 use crate::ReportRequest;
 use chrono::{DateTime, Utc};
-use noct_core::{ApiError, AppState, RouteCtx, can_view_blog, load_blog, parse_uuid};
+use noct_core::{ApiError, AppState, RouteCtx, can_view_blog, load_blog, parse_uuid, require_step_up};
 use noct_posts::VISIBLE_SQL;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -226,7 +226,8 @@ pub async fn blog_action(ctx: RouteCtx, body: BlogAction) -> Result<Value, ApiEr
         }
         "deactivate_owner" => {
             let (owner, role, username): (Uuid, String, String) = sqlx::query_as(
-                "SELECT u.id, u.platform_role::text, u.username FROM blogs b JOIN users u ON u.id = b.owner_id WHERE b.id = $1",
+                "SELECT u.id, u.platform_role::text, u.username FROM blogs b JOIN users u ON u.id = b.owner_id WHERE b.id = $1
+                 FOR UPDATE OF u",
             )
             .bind(id)
             .fetch_one(&mut *tx)
@@ -237,6 +238,10 @@ pub async fn blog_action(ctx: RouteCtx, body: BlogAction) -> Result<Value, ApiEr
             }
             if owner == admin {
                 return Err(ApiError::bad_request("Non puoi disattivare il tuo stesso account."));
+            }
+            // stessa regola della gestione utenti: disattivare un Super Admin richiede lo step-up
+            if role == "super_admin" {
+                require_step_up(&ctx).await?;
             }
             sqlx::query(
                 "UPDATE users SET is_active = FALSE, credentials_changed_at = now(), updated_at = now() WHERE id = $1",

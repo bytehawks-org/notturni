@@ -247,3 +247,76 @@ async fn editing_translations_stale_detection_and_page_conflicts() {
     assert_eq!(env.get("/admin/legal/privacy/ita", Some(root)).await.0, StatusCode::BAD_REQUEST);
     env.teardown().await;
 }
+
+#[tokio::test]
+async fn tenant_smtp_sentence_follows_toggle_and_saved_rows() {
+    const MARKER: &str = "fornitore di posta elettronica scelto dall'autore del blog";
+    let env = setup(&["legal", "pages", "newsletter"], &[]).await;
+    let root = env.user("root", "super_admin").await;
+    let anna = env.user("anna", "utente").await;
+    env.put("/admin/legal/settings", Some(root), complete()).await;
+
+    // di default: interruttore spento e nessuna riga SMTP di tenant → fatto falso, frase assente
+    let (_, ov) = env.get("/admin/legal", Some(root)).await;
+    assert_eq!(ov["flags"]["tenant_smtp"], json!(false), "{ov}");
+    env.post("/admin/legal/privacy/it/publish", Some(root), json!({})).await;
+    let text = env.get("/pages/privacy?locale=it", None).await.1["content"].as_str().unwrap().to_string();
+    assert!(text.contains("**Newsletter.**") && !text.contains(MARKER), "frase assente senza SMTP proprio");
+
+    // interruttore di piattaforma acceso → fatto vero, frase presente
+    let (s, b) = env.patch("/admin/newsletter/settings", Some(root), json!({"custom_smtp_allowed": true})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let (_, ov) = env.get("/admin/legal", Some(root)).await;
+    assert_eq!(ov["flags"]["tenant_smtp"], json!(true), "{ov}");
+    env.post("/admin/legal/privacy/it/publish", Some(root), json!({})).await;
+    let text = env.get("/pages/privacy?locale=it", None).await.1["content"].as_str().unwrap().to_string();
+    assert!(text.contains(MARKER), "frase presente con interruttore acceso");
+
+    // interruttore spento ma con una riga SMTP salvata di utente → fatto vero
+    env.patch("/admin/newsletter/settings", Some(root), json!({"custom_smtp_allowed": false})).await;
+    sqlx::query(
+        "INSERT INTO newsletter_smtp_user (user_id, host, port, security, username, password_sealed, from_email)
+         VALUES ($1, 'smtp.anna.example.com', 587, 'starttls', 'anna-smtp', 'SEALED-ANNA-USER', 'anna@example.com')",
+    )
+    .bind(anna)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    let (_, ov) = env.get("/admin/legal", Some(root)).await;
+    assert_eq!(ov["flags"]["tenant_smtp"], json!(true), "{ov}");
+    env.post("/admin/legal/privacy/it/publish", Some(root), json!({})).await;
+    let text = env.get("/pages/privacy?locale=it", None).await.1["content"].as_str().unwrap().to_string();
+    assert!(text.contains(MARKER), "frase presente con riga salvata");
+    env.teardown().await;
+}
+
+/// In `solo` l'SMTP proprio è sempre permesso: la frase compare solo se una configurazione è salvata,
+/// anche con l'interruttore di piattaforma rimasto acceso.
+#[tokio::test]
+async fn tenant_smtp_sentence_in_solo_needs_a_saved_row() {
+    let env = setup(&["legal", "pages", "newsletter"], &[("NOCT_DEPLOYMENT_MODE", "solo")]).await;
+    let root = env.user("root", "super_admin").await;
+    env.put("/admin/legal/settings", Some(root), complete()).await;
+    sqlx::query(
+        "INSERT INTO newsletter_platform_settings (id, custom_smtp_allowed) VALUES (1, true)
+         ON CONFLICT (id) DO UPDATE SET custom_smtp_allowed = true",
+    )
+    .execute(&env.pool)
+    .await
+    .unwrap();
+
+    let (_, ov) = env.get("/admin/legal", Some(root)).await;
+    assert_eq!(ov["flags"]["tenant_smtp"], json!(false), "{ov}");
+
+    sqlx::query(
+        "INSERT INTO newsletter_smtp_user (user_id, host, port, security, username, password_sealed, from_email)
+         VALUES ($1, 'smtp.root.example.com', 587, 'starttls', 'root-smtp', 'SEALED-ROOT-USER', 'root@example.com')",
+    )
+    .bind(root)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    let (_, ov) = env.get("/admin/legal", Some(root)).await;
+    assert_eq!(ov["flags"]["tenant_smtp"], json!(true), "{ov}");
+    env.teardown().await;
+}
