@@ -9,7 +9,7 @@ import { useState, type FormEvent } from "react";
 import { OtpInput, OTP_INPUT_LENGTH } from "@/components/auth/OtpInput";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { FieldGroup, Input, Label } from "@/components/ui/Field";
+import { FieldHelp, FieldGroup, Input, Label } from "@/components/ui/Field";
 import { api, ApiClientError } from "@/lib/api";
 
 /** /forgot-password (CLAUDE.md #3, hardening alpha): due passi come il login
@@ -125,7 +125,7 @@ export default function ForgotPasswordPage() {
             />
 
             <FieldGroup className="mb-0">
-              <Label htmlFor="new-password" hint={t("passwordHint")}>
+              <Label htmlFor="new-password">
                 {t("newPassword")}
               </Label>
               <Input
@@ -136,7 +136,9 @@ export default function ForgotPasswordPage() {
                 autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
+                aria-describedby="new-password-help"
               />
+              <FieldHelp id="new-password-help">{t("passwordHint")}</FieldHelp>
             </FieldGroup>
 
             {error && <Alert kind="error">{error}</Alert>}

@@ -1,10 +1,15 @@
 [module]
 name = "newsletter"
-version = "0.2.1"
+version = "0.2.2"
 kind = "optional"
 default_enabled = true
-requires = ["users", "blogs", "posts", "events"]
+requires = ["users", "blogs", "posts", "events", "audit"]
 description = "Newsletter per blog e digest di piattaforma: iscrizione con doppio consenso, disiscrizione e cancellazione senza login, notifica automatica dei nuovi post e campagne manuali"
+
+[config]
+# Solo per sviluppo e test: consente SMTP dei tenant su IP letterali e reti private. In produzione resta
+# spento (protezione SSRF: l'host SMTP lo sceglie l'utente). Porte e TLS restano obbligatori.
+allow_private_smtp_hosts = { type = "bool", env = "NOCT_SMTP_ALLOW_PRIVATE_HOSTS", default = false }
 
 [events]
 # alla pubblicazione di un post nasce (una sola volta) la campagna di notifica agli iscritti

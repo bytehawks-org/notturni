@@ -1,5 +1,5 @@
 [module]
 name = "users"
-version = "0.2.1"
+version = "0.2.2"
 kind = "core"
 description = "Utenti della piattaforma (entità minima della Fase 1: profilo, sessioni e MFA arrivano con il crate auth)"

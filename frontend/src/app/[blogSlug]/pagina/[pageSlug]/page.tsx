@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 
 import { BlogPageShell } from "@/components/blog/BlogPageShell";
+import { LightboxMetadata } from "@/components/Lightbox";
 import { BlogHeader } from "@/components/shell/BlogHeader";
 import { currentBlogLinks } from "@/lib/blog-links";
 import { excerpt, renderMarkdown } from "@/lib/markdown";
@@ -69,7 +70,8 @@ export default async function PublicBlogPagePage({
 
   return (
     <BlogPageShell config={config}>
-      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog?.title ?? blogSlug} current="posts" hasPublications={publications.length > 0} />
+      <LightboxMetadata items={page.image_metadata} />
+      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog?.title ?? blogSlug} hasMap={blog?.public_map_enabled} current="posts" hasPublications={publications.length > 0} />
       <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-12">
         <h1 className="font-serif text-5xl font-semibold leading-tight text-foreground">{page.title}</h1>
 

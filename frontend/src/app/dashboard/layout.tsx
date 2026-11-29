@@ -4,10 +4,12 @@ import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 
+import { StepUpDialogHost } from "@/components/admin/StepUpDialog";
 import { DashboardShell, type NavItem } from "@/components/shell/DashboardShell";
 import { UiLanguagePicker } from "@/components/shell/UiLanguagePicker";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/Button";
+import { useSiteFlags } from "@/components/SiteConfigProvider";
 import { useAuth } from "@/lib/auth-context";
 import { usePrimaryBlogSlug } from "@/lib/primary-blog-client";
 import { spaceHref } from "@/lib/site";
@@ -26,6 +28,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const tc = useTranslations("Common");
   const currentBlogSlug = BLOG_CONTEXT_RE.exec(pathname)?.[1];
   const primarySlug = usePrimaryBlogSlug();
+  const { isSolo } = useSiteFlags();
 
   useEffect(() => {
     if (!loading && !user) {
@@ -44,18 +47,23 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const isAdmin = PLATFORM_ADMIN_ROLES.includes(user.platform_role);
   const isModerator = PLATFORM_MODERATION_ROLES.includes(user.platform_role);
 
+  // Sezioni: vedi DashboardShell (il titolo di gruppo compare solo se c'è una voce visibile).
   const items: NavItem[] = [
-    { href: "/dashboard", label: t("myBlogs"), icon: "✎", mobile: true },
-    { href: "/dashboard/post", label: t("posts"), icon: "▤", mobile: true },
-    { href: "/dashboard/media", label: t("media"), icon: "▣", mobile: true },
-    { href: "/dashboard/pubblicazioni", label: t("publications"), icon: "▥", mobile: true },
-    { href: "/dashboard/link", label: t("links"), icon: "⛓", mobile: true },
-    { href: "/dashboard/mappa", label: t("map"), icon: "◎", mobile: false },
-    { href: "/dashboard/bibliografia", label: t("bibliography"), icon: "❦", mobile: true },
-    { href: "/dashboard/frammenti", label: t("fragments"), icon: "❝", mobile: true },
-    { href: "/dashboard/profile", label: t("profile"), icon: "◯", mobile: true },
-    { href: "/dashboard/token", label: t("apiTokens"), icon: "◈", mobile: true },
-    ...(isAdmin || isModerator ? [{ href: "/admin", label: t("administrationShort"), icon: "⚙", mobile: true } as NavItem] : []),
+    { href: "/dashboard", label: t("myBlogs"), icon: "✎", mobile: true, section: t("sectionContent") },
+    { href: "/dashboard/post", label: t("posts"), icon: "▤", mobile: true, section: t("sectionContent") },
+    { href: "/dashboard/pubblicazioni", label: t("publications"), icon: "▥", mobile: true, section: t("sectionContent") },
+    { href: "/dashboard/media", label: t("media"), icon: "▣", mobile: true, section: t("sectionContent") },
+    { href: "/dashboard/bibliografia", label: t("bibliography"), icon: "❦", mobile: true, section: t("sectionArchive") },
+    { href: "/dashboard/link", label: t("links"), icon: "⛓", mobile: true, section: t("sectionArchive") },
+    { href: "/dashboard/mappa", label: t("map"), icon: "◎", mobile: false, section: t("sectionArchive") },
+    // solo: nessun frammento (vedi FragmentReader e app/dashboard/frammenti)
+    ...(isSolo ? [] : [{ href: "/dashboard/frammenti", label: t("fragments"), icon: "❝", mobile: true, section: t("sectionArchive") } as NavItem]),
+    { href: "/dashboard/profile", label: t("profile"), icon: "◯", mobile: true, section: t("sectionAccount") },
+    { href: "/dashboard/token", label: t("apiTokens"), icon: "◈", mobile: true, section: t("sectionAccount") },
+    // Link di footer separato dal resto del menu (solo admin e moderatori)
+    ...(isAdmin || isModerator
+      ? [{ href: "/admin", label: t("administrationShort"), icon: "⚙", mobile: true, separated: true } as NavItem]
+      : []),
   ];
 
   return (
@@ -109,6 +117,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       >
         {children}
       </DashboardShell>
+      {/* Changing the MFA of a Super Admin (profile page) needs step-up. */}
+      <StepUpDialogHost />
     </div>
   );
 }

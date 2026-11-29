@@ -33,6 +33,8 @@ created_at = "timestamp"
 # `/p/{slug}` per il sito, `/{blog}/pagina/{slug}` per i blog
 permalink = "string"
 mentions_enabled = "bool"
+# single page only: {url: {title, caption, alt_text}} for the library images shown by the page
+image_metadata = { type = "json", optional = true }
 
 [type.PageTranslationSummary]
 id = "uuid"

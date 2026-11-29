@@ -168,6 +168,7 @@ export default function BlogDetailPage() {
       {tab === "newsletter" && isWriter && (
         <NewsletterTab
           blogSlug={blog.slug}
+          isOwner={isOwner}
           initialSettings={{
             newsletter_auto_notify_enabled: blog.newsletter_auto_notify_enabled,
             newsletter_sender_name: blog.newsletter_sender_name,

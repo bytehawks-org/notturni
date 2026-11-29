@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { CloseIcon } from "@/components/editor/icons";
+import type { ImageMetadata, ImageMetadataMap } from "@/lib/types";
 
 interface LightboxItem {
   src: string;
@@ -18,7 +19,20 @@ interface LightboxState {
 
 const LightboxContext = createContext<((src: string, alt?: string) => void) | null>(null);
 
+/** Adds the library metadata of one view; returns the function that removes it. */
+const MetadataContext = createContext<((items: ImageMetadataMap) => () => void) | null>(null);
+
 const SWIPE_THRESHOLD_PX = 50;
+
+/** The keys are URLs as written in the content; the rendered `src` can be percent-encoded. */
+function findMetadata(maps: ImageMetadataMap[], src: string): ImageMetadata | undefined {
+  for (const map of maps) {
+    if (Object.hasOwn(map, src)) return map[src];
+    const key = Object.keys(map).find((k) => encodeURI(k) === src);
+    if (key !== undefined) return map[key];
+  }
+  return undefined;
+}
 
 /** Raccoglie le immagini del gruppo gallery di `el` (immagine o pulsante di
  * ingrandimento). Gli id di gruppo sono contatori per-render (g1, g2...) e
@@ -66,6 +80,11 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
   const tl = useTranslations("Lightbox");
   const tg = useTranslations("Gallery");
   const [state, setState] = useState<LightboxState | null>(null);
+  const [metadata, setMetadata] = useState<ImageMetadataMap[]>([]);
+  const register = useCallback((items: ImageMetadataMap) => {
+    setMetadata((all) => [...all, items]);
+    return () => setMetadata((all) => all.filter((m) => m !== items));
+  }, []);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const touchX = useRef<number | null>(null);
@@ -196,15 +215,23 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(() => open, [open]);
 
+  const current = state?.items[state.index];
+  const meta = current ? findMetadata(metadata, current.src) : undefined;
+  // the alt written in the content wins; the library value is only a fallback
+  const alt = current ? current.alt || meta?.alt_text || "" : "";
+  const title = meta?.title ?? "";
+  const caption = meta?.caption ?? "";
+  const hasText = !!(title || caption);
+
   return (
     <LightboxContext.Provider value={value}>
-      {children}
+      <MetadataContext.Provider value={register}>{children}</MetadataContext.Provider>
       {state && (
         <div
           ref={dialogRef}
           role="dialog"
           aria-modal="true"
-          aria-label={state.items[state.index].alt || tg("label")}
+          aria-label={alt || title || tg("label")}
           onClick={close}
           onTouchStart={(e) => {
             touchX.current = e.touches[0]?.clientX ?? null;
@@ -217,7 +244,9 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
             const dx = end - start;
             if (Math.abs(dx) >= SWIPE_THRESHOLD_PX) go(dx < 0 ? "next" : "prev");
           }}
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-6"
+          className={`fixed inset-0 z-[100] flex flex-col items-center justify-center gap-3 bg-black/90 p-6 ${
+            hasText && state.items.length > 1 ? "pb-12" : ""
+          }`}
         >
           <button
             ref={closeRef}
@@ -265,14 +294,33 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
           {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno arbitrario */}
           <img
             src={state.items[state.index].src}
-            alt={state.items[state.index].alt}
+            alt={alt}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[90vh] max-w-full rounded-md object-contain shadow-2xl"
+            className={`${hasText ? "max-h-[70vh]" : "max-h-[90vh]"} min-h-0 max-w-full rounded-md object-contain shadow-2xl`}
           />
+          {hasText && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[18vh] max-w-2xl shrink-0 overflow-y-auto text-center text-sm text-white/80"
+            >
+              {title && <p className="font-medium text-white">{title}</p>}
+              {caption && <p className="whitespace-pre-line">{caption}</p>}
+            </div>
+          )}
         </div>
       )}
     </LightboxContext.Provider>
   );
+}
+
+/** Gives the lightbox the library title, caption and alt of the images of a view. Renders
+ * nothing; usable from a Server Component. */
+export function LightboxMetadata({ items }: { items?: ImageMetadataMap }) {
+  const register = useContext(MetadataContext);
+  useEffect(() => {
+    if (items && register) return register(items);
+  }, [items, register]);
+  return null;
 }
 
 /** `open(src, alt?)`: apre la lightbox su un'immagine. Usato solo da

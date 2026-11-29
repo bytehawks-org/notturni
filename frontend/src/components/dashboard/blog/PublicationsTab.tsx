@@ -9,7 +9,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { FieldGroup, Input, Label, TextArea } from "@/components/ui/Field";
+import { FieldHelp, FieldGroup, Input, Label, TextArea } from "@/components/ui/Field";
 import { EmptyState, SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { usePrimaryBlogSlug } from "@/lib/primary-blog-client";
@@ -194,10 +194,11 @@ export function PublicationsTab({ blogSlug, canWrite }: { blogSlug: string; canW
                 <Input id="pub-title" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
               </FieldGroup>
               <FieldGroup className="mb-0">
-                <Label htmlFor="pub-name" hint={t("nameHint")}>
+                <Label htmlFor="pub-name">
                   {t("name")}
                 </Label>
-                <Input id="pub-name" required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value.toLowerCase() })} />
+                <Input id="pub-name" required pattern="[a-z0-9]+(-[a-z0-9]+)*" aria-describedby="pub-name-help" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value.toLowerCase() })} />
+                <FieldHelp id="pub-name-help">{t("nameHint")}</FieldHelp>
               </FieldGroup>
               <FieldGroup className="mb-0">
                 <Label htmlFor="pub-desc">{t("description")}</Label>

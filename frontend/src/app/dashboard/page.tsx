@@ -11,7 +11,7 @@ import { StatusPill } from "@/components/blog/StatusPill";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
-import { FieldGroup, Input, Label } from "@/components/ui/Field";
+import { FieldHelp, FieldGroup, Input, Label } from "@/components/ui/Field";
 import { FilterChip } from "@/components/ui/Pill";
 import { EmptyState, SkeletonCards, SkeletonRows } from "@/components/ui/States";
 import { ApiClientError, api } from "@/lib/api";
@@ -244,7 +244,7 @@ export default function DashboardHomePage() {
           <form onSubmit={handleCreate}>
             <FieldGroup>
               {/* Solo: nessun minimo di 4 caratteri (lo impone il backend solo), max 63, e l'indirizzo del blog è `{siteUrl}/{slug}`. */}
-              <Label htmlFor="slug" hint={isSolo ? `${siteUrl()}/${slug}` : t("slugHint")}>
+              <Label htmlFor="slug">
                 {t("slug")}
               </Label>
               <Input
@@ -255,10 +255,11 @@ export default function DashboardHomePage() {
                 pattern="[a-z0-9]+(-[a-z0-9]+)*"
                 placeholder="il-mio-blog"
                 value={slug}
-                aria-describedby={slugError ? "slug-error" : undefined}
+                aria-describedby={slugError ? "slug-error slug-help" : "slug-help"}
                 aria-invalid={slugError ? true : undefined}
                 onChange={(e) => setSlug(e.target.value)}
               />
+              <FieldHelp id="slug-help">{isSolo ? `${siteUrl()}/${slug}` : t("slugHint")}</FieldHelp>
               {slugError && (
                 <p id="slug-error" role="alert" className="mt-1.5 text-xs text-danger">
                   {slugError}
@@ -278,11 +279,12 @@ export default function DashboardHomePage() {
               <Input id="default-author-name" value={defaultAuthorName} onChange={(e) => setDefaultAuthorNameInput(e.target.value)} />
             </FieldGroup>
             <FieldGroup>
-              <Label htmlFor="kind" hint={t("kindHint")}>
+              <Label htmlFor="kind">
                 {t("kind")}
               </Label>
               <select
                 id="kind"
+                aria-describedby="kind-help"
                 value={kind}
                 onChange={(e) => setKind(e.target.value as SpaceKind)}
                 className="w-full max-w-xs rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20"
@@ -293,6 +295,7 @@ export default function DashboardHomePage() {
                   </option>
                 ))}
               </select>
+              <FieldHelp id="kind-help">{t("kindHint")}</FieldHelp>
             </FieldGroup>
             <FieldGroup>
               <Label htmlFor="visibility">{t("visibility")}</Label>

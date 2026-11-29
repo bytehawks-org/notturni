@@ -8,8 +8,10 @@ import { BlogPageShell } from "@/components/blog/BlogPageShell";
 import { BlogStateNotice, blogIsOffline } from "@/components/blog/BlogStateNotice";
 import { BlogHeaderActions } from "@/components/blog/PostHeaderActions";
 import { ExpandIcon } from "@/components/editor/icons";
+import { LightboxMetadata } from "@/components/Lightbox";
+import { PublicIndexHeader } from "@/components/blog/PublicIndexHeader";
 import { BlogHeader } from "@/components/shell/BlogHeader";
-import { FilterChip } from "@/components/ui/Pill";
+import { PublicEmptyState, PublicFilterGroup, PublicFilterLink, PublicToolbar } from "@/components/blog/PublicIndexParts";
 import { SENSITIVITY_CATEGORY_LABELS, isMediaSensitive } from "@/lib/content-media";
 import { currentBlogLinks } from "@/lib/blog-links";
 import { formatDate } from "@/lib/format";
@@ -41,24 +43,28 @@ function MediaFigure({
   defaultLocale,
   resolvePermalink,
   expandLabel,
+  revealLabel,
 }: {
   entry: MediaBibliographyEntry;
   locale: string;
   defaultLocale: string;
   resolvePermalink: (permalink: string) => string;
   expandLabel: string;
+  revealLabel: string;
 }) {
   // Stessa condizione della libreria media del dashboard: segnalata
   // dall'automoderazione (`is_sensitive`) oppure dall'autore (categorie).
   // Con il modulo `image_moderation` spento solo le categorie la segnalano.
   const sensitive = isMediaSensitive(entry);
   const first = entry.citations[0];
+  // The library title leads; the alt text replaces a missing title.
+  const heading = entry.title || entry.alt_text;
   return (
     <figure className="flex min-w-0 flex-col gap-2">
       {sensitive ? (
         // <label> per l'associazione nativa label→checkbox (vedi pagina del post).
-        <label className="sensitive-image-wrapper relative block aspect-square overflow-hidden rounded-[10px] border border-border bg-surface md:aspect-[4/3]">
-          <input type="checkbox" className="sensitive-image-toggle" />
+        <label className="sensitive-image-wrapper relative block aspect-[4/3] overflow-hidden rounded-[10px] border border-border bg-surface focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary">
+          <input type="checkbox" className="sensitive-image-toggle" aria-label={revealLabel} />
           {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno */}
           <img src={entry.url} alt={entry.alt_text} className="h-full w-full object-cover" />
           <span className="sensitive-image-overlay">{SENSITIVITY_CATEGORY_LABELS[entry.categories[0] ?? "other"]}</span>
@@ -67,7 +73,7 @@ function MediaFigure({
           </button>
         </label>
       ) : (
-        <span className="relative block aspect-square overflow-hidden rounded-[10px] border border-border bg-surface md:aspect-[4/3]">
+        <span className="relative block aspect-[4/3] overflow-hidden rounded-[10px] border border-border bg-surface">
           {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno */}
           <img
             src={entry.url}
@@ -79,20 +85,24 @@ function MediaFigure({
             // tastiera resterebbe senza nome accessibile (bug segnalato
             // dalla review Copilot).
             aria-label={entry.alt_text || expandLabel}
-            className="h-full w-full object-cover"
+            className="h-full w-full cursor-zoom-in rounded-[10px] object-cover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
           />
         </span>
       )}
-      <figcaption className="flex flex-col gap-0.5 text-[13px] leading-snug">
-        <span className="truncate font-medium">{entry.alt_text}</span>
+      <figcaption className="flex min-w-0 flex-1 flex-col gap-1 text-[13px] leading-snug">
+        {heading && <span className="line-clamp-2 break-words font-serif text-[17px] text-foreground">{heading}</span>}
+        {entry.caption && <span className="line-clamp-3 whitespace-pre-line break-words text-muted">{entry.caption}</span>}
         {first && (
-          <span className="truncate text-muted">
-            <Link href={resolvePermalink(first.permalink)} className="no-underline hover:underline">
+          <span className="mt-auto flex min-w-0 flex-wrap items-center gap-x-1.5 border-t border-border text-muted">
+            <Link
+              href={resolvePermalink(first.permalink)}
+              className="inline-flex min-h-11 min-w-0 items-center break-words text-primary no-underline hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+            >
               {first.post_title}
               {first.locale !== defaultLocale ? ` (${first.locale})` : ""}
             </Link>
-            {first.used_at && ` · ${formatDate(first.used_at, locale, { day: "numeric", month: "short", year: "numeric" })}`}
-            {entry.citations.length > 1 && ` +${entry.citations.length - 1}`}
+            {first.used_at && <span>· {formatDate(first.used_at, locale, { day: "numeric", month: "short", year: "numeric" })}</span>}
+            {entry.citations.length > 1 && <span>+{entry.citations.length - 1}</span>}
           </span>
         )}
       </figcaption>
@@ -123,7 +133,7 @@ export default async function BlogMediaBibliographyPage({
   if (blogIsOffline(blog)) {
     return (
       <BlogPageShell config={config}>
-        <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasPublications={hasPublications} current="media" />
+        <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasPublications={hasPublications} current="media" />
         <BlogStateNotice blog={blog} />
       </BlogPageShell>
     );
@@ -139,43 +149,52 @@ export default async function BlogMediaBibliographyPage({
     byPost.set(key, group);
   }
 
+  const metadata = Object.fromEntries(
+    entries.map((e) => [e.url, { title: e.title ?? "", caption: e.caption ?? null, alt_text: e.alt_text }]),
+  );
+
   return (
     <BlogPageShell config={config}>
-      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasPublications={hasPublications} current="media" actions={<BlogHeaderActions slug={blogSlug} />} />
+      <LightboxMetadata items={metadata} />
+      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasPublications={hasPublications} current="media" actions={<BlogHeaderActions slug={blogSlug} />} />
       <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
-        <div className="flex flex-col gap-1.5">
-          <h1 className="font-serif text-[34px] font-medium leading-[1.12] tracking-tight md:text-[40px]">{t("title")}</h1>
-          <p className="text-muted md:text-base">{t("subtitle", { count: entries.length })}</p>
-        </div>
-        <div className="mt-6 flex gap-1.5 border-b border-border pb-3">
-          <Link href={`${links.basePath}/media`} className="no-underline">
-            <FilterChip active={view !== "post"}>{t("grid")}</FilterChip>
-          </Link>
-          <Link href={`${links.basePath}/media?view=post`} className="no-underline">
-            <FilterChip active={view === "post"}>{t("byPost")}</FilterChip>
-          </Link>
-        </div>
+        <PublicIndexHeader title={t("title")} description={t("subtitle", { count: entries.length })} />
+        <PublicToolbar>
+          <PublicFilterGroup label={t("viewLabel")}>
+            <PublicFilterLink href={`${links.basePath}/media`} active={view !== "post"}>
+              {t("grid")}
+            </PublicFilterLink>
+            <PublicFilterLink href={`${links.basePath}/media?view=post`} active={view === "post"}>
+              {t("byPost")}
+            </PublicFilterLink>
+          </PublicFilterGroup>
+        </PublicToolbar>
         {entries.length === 0 ? (
-          <p className="py-10 text-center text-sm text-muted">{t("empty")}</p>
+          <PublicEmptyState>{t("empty")}</PublicEmptyState>
         ) : view === "post" ? (
           <div className="mt-6 flex flex-col gap-8">
             {[...byPost.entries()].map(([permalink, group]) => (
               <section key={permalink} className="flex flex-col gap-3">
-                <Link href={links.fromPermalink(permalink)} className="font-serif text-[19px] text-foreground no-underline hover:text-primary">
-                  {group.title}
-                </Link>
-                <div className="grid grid-cols-2 gap-3 md:gap-5 lg:grid-cols-4">
+                <h2 className="border-b border-border font-serif text-[19px] md:text-[22px]">
+                  <Link
+                    href={links.fromPermalink(permalink)}
+                    className="inline-flex min-h-11 items-center break-words text-foreground no-underline hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    {group.title}
+                  </Link>
+                </h2>
+                <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   {group.items.map((entry, i) => (
-                    <MediaFigure key={i} entry={entry} locale={locale} defaultLocale={blog.default_locale} resolvePermalink={links.fromPermalink} expandLabel={t("expandImage")} />
+                    <MediaFigure key={i} entry={entry} locale={locale} defaultLocale={blog.default_locale} resolvePermalink={links.fromPermalink} expandLabel={t("expandImage")} revealLabel={t("revealImage")} />
                   ))}
                 </div>
               </section>
             ))}
           </div>
         ) : (
-          <div className="mt-6 grid grid-cols-2 gap-3 md:gap-5 lg:grid-cols-4">
+          <div className="mt-6 grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {entries.map((entry, i) => (
-              <MediaFigure key={i} entry={entry} locale={locale} defaultLocale={blog.default_locale} resolvePermalink={links.fromPermalink} expandLabel={t("expandImage")} />
+              <MediaFigure key={i} entry={entry} locale={locale} defaultLocale={blog.default_locale} resolvePermalink={links.fromPermalink} expandLabel={t("expandImage")} revealLabel={t("revealImage")} />
             ))}
           </div>
         )}

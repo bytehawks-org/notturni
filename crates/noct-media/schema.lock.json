@@ -77,6 +77,14 @@
           "renamed_from": null
         },
         {
+          "name": "title",
+          "type": "varchar(200)",
+          "null": false,
+          "default": "''",
+          "references": null,
+          "renamed_from": null
+        },
+        {
           "name": "caption",
           "type": "text",
           "null": true,

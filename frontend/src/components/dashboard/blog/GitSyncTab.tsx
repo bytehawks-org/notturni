@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Toggle } from "@/components/ui/Controls";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { FieldGroup, Input, Label } from "@/components/ui/Field";
+import { FieldGroup, FieldHelp, Input, Label } from "@/components/ui/Field";
 import { SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
@@ -216,9 +216,7 @@ export function GitSyncTab({ blogSlug }: { blogSlug: string }) {
               </div>
             </FieldGroup>
             <FieldGroup>
-              <Label htmlFor="git-url" hint={method === "ssh" ? t("urlHintSsh") : t("urlHint")}>
-                {t("url")}
-              </Label>
+              <Label htmlFor="git-url">{t("url")}</Label>
               <Input
                 id="git-url"
                 type={method === "ssh" ? "text" : "url"}
@@ -226,26 +224,24 @@ export function GitSyncTab({ blogSlug }: { blogSlug: string }) {
                 placeholder={method === "ssh" ? "git@github.com:utente/testi.git" : "https://github.com/utente/testi.git"}
                 value={remoteUrl}
                 onChange={(e) => setRemoteUrl(e.target.value)}
+                aria-describedby="git-url-help"
               />
+              <FieldHelp id="git-url-help">{method === "ssh" ? t("urlHintSsh") : t("urlHint")}</FieldHelp>
             </FieldGroup>
             <FieldGroup>
-              <Label htmlFor="git-branch" hint={t("branchHint")}>
-                {t("branch")}
-              </Label>
-              <Input id="git-branch" placeholder="notturni-backup" value={branch} onChange={(e) => setBranch(e.target.value)} />
+              <Label htmlFor="git-branch">{t("branch")}</Label>
+              <Input id="git-branch" placeholder="notturni-backup" value={branch} onChange={(e) => setBranch(e.target.value)} aria-describedby="git-branch-help" />
+              <FieldHelp id="git-branch-help">{t("branchHint")}</FieldHelp>
             </FieldGroup>
             {method === "https" ? (
               <>
                 <FieldGroup>
-                  <Label htmlFor="git-user" hint={t("usernameHint")}>
-                    {t("username")}
-                  </Label>
-                  <Input id="git-user" placeholder="git" value={username} onChange={(e) => setUsername(e.target.value)} />
+                  <Label htmlFor="git-user">{t("username")}</Label>
+                  <Input id="git-user" placeholder="git" value={username} onChange={(e) => setUsername(e.target.value)} aria-describedby="git-user-help" />
+                  <FieldHelp id="git-user-help">{t("usernameHint")}</FieldHelp>
                 </FieldGroup>
                 <FieldGroup>
-                  <Label htmlFor="git-token" hint={status.has_secret && status.auth_method === "https" ? t("tokenSet") : t("tokenHint")}>
-                    {t("token")}
-                  </Label>
+                  <Label htmlFor="git-token">{t("token")}</Label>
                   <Input
                     id="git-token"
                     type="password"
@@ -254,14 +250,18 @@ export function GitSyncTab({ blogSlug }: { blogSlug: string }) {
                     placeholder={status.has_secret && status.auth_method === "https" ? "••••••••" : ""}
                     value={secret}
                     onChange={(e) => setSecret(e.target.value)}
+                    aria-describedby="git-token-help"
                   />
+                  <FieldHelp id="git-token-help">
+                    {status.has_secret && status.auth_method === "https" ? t("tokenSet") : t("tokenHint")}
+                  </FieldHelp>
                 </FieldGroup>
               </>
             ) : (
               <>
                 {status.auth_method === "ssh" && status.ssh_public_key ? (
                   <FieldGroup>
-                    <Label hint={t("deployKeyHint")}>{t("deployKey")}</Label>
+                    <Label>{t("deployKey")}</Label>
                     <textarea
                       readOnly
                       rows={3}
@@ -269,6 +269,7 @@ export function GitSyncTab({ blogSlug }: { blogSlug: string }) {
                       onFocus={(e) => e.currentTarget.select()}
                       className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 font-mono text-xs text-foreground"
                     />
+                    <FieldHelp id="deploy-key-help">{t("deployKeyHint")}</FieldHelp>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <Button type="button" variant="secondary" size="sm" onClick={copyPublicKey}>
                         {t("copy")}
@@ -283,7 +284,7 @@ export function GitSyncTab({ blogSlug }: { blogSlug: string }) {
                 )}
                 {status.auth_method === "ssh" && status.ssh_host_fingerprints.length > 0 && (
                   <FieldGroup>
-                    <Label hint={t("hostKeyHint")}>{t("hostKey")}</Label>
+                    <Label>{t("hostKey")}</Label>
                     <ul className="flex flex-col gap-1 font-mono text-xs text-foreground">
                       {status.ssh_host_fingerprints.map((f) => (
                         <li key={f} className="break-all">
@@ -291,18 +292,19 @@ export function GitSyncTab({ blogSlug }: { blogSlug: string }) {
                         </li>
                       ))}
                     </ul>
+                    <FieldHelp id="host-key-help">{t("hostKeyHint")}</FieldHelp>
                   </FieldGroup>
                 )}
                 <FieldGroup>
-                  <Label htmlFor="git-fp" hint={t("expectedFingerprintHint")}>
-                    {t("expectedFingerprint")}
-                  </Label>
+                  <Label htmlFor="git-fp">{t("expectedFingerprint")}</Label>
                   <Input
                     id="git-fp"
                     placeholder="SHA256:…"
                     value={hostFingerprint}
                     onChange={(e) => setHostFingerprint(e.target.value)}
+                    aria-describedby="git-fp-help"
                   />
+                  <FieldHelp id="git-fp-help">{t("expectedFingerprintHint")}</FieldHelp>
                 </FieldGroup>
               </>
             )}

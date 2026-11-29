@@ -59,4 +59,28 @@ describe("setup wizard generator", () => {
     expect(generateValues(PLATFORM_DEFAULTS)).not.toMatch(/^modules:/m);
     expect(generateValues(PLATFORM_DEFAULTS)).toContain("moderation:\n  enabled: true");
   });
+
+  it("garage lists every required Secret key in the values comment", () => {
+    const values = generateValues({ ...PLATFORM_DEFAULTS, storage: "garage" as const });
+    for (const k of ["NOCT_GARAGE_RPC_SECRET", "NOCT_GARAGE_ADMIN_TOKEN", "NOCT_S3_ACCESS_KEY_ID", "NOCT_S3_SECRET_ACCESS_KEY"]) {
+      expect(values).toContain(`#   ${k}`);
+    }
+  });
+
+  it("s3 values list the S3 key pair but no Garage keys", () => {
+    const values = generateValues({ ...SOLO_DEFAULTS, storage: "s3" as const });
+    expect(values).toContain("#   NOCT_S3_ACCESS_KEY_ID");
+    expect(values).not.toContain("NOCT_GARAGE_");
+  });
+
+  it("relay env comment names the compose profile needed for smtp-relay", () => {
+    const env = generateEnv({ ...SOLO_DEFAULTS, smtp: "relay" as const });
+    expect(env).toMatch(/^# .*--profile mail-relay/m);
+    expect(env).toContain("NOCT_SMTP_HOST=smtp-relay");
+  });
+
+  it("no relay comment outside the relay branch", () => {
+    expect(generateEnv(SOLO_DEFAULTS)).not.toContain("mail-relay");
+    expect(generateEnv({ ...SOLO_DEFAULTS, smtp: "host" })).not.toContain("mail-relay");
+  });
 });

@@ -3,7 +3,7 @@
 //! whitelist di tag, attributi e schemi di URL.
 
 use ammonia::Builder;
-use pulldown_cmark::{Options, Parser, html};
+use pulldown_cmark::{Event, Options, Parser, Tag, html};
 use std::collections::{HashMap, HashSet};
 
 const TAGS: &[&str] = &[
@@ -81,6 +81,18 @@ pub fn expand_gallery_fences(markdown: &str) -> String {
     out
 }
 
+/// URLs of the images that the Markdown shows, gallery blocks included. Images quoted inside
+/// code are not shown, so they are not returned.
+pub fn image_urls(markdown: &str) -> Vec<String> {
+    let expanded = expand_gallery_fences(markdown);
+    Parser::new(&expanded)
+        .filter_map(|event| match event {
+            Event::Start(Tag::Image { dest_url, .. }) => Some(dest_url.into_string()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Converte Markdown in HTML e lo sanifica.
 pub fn render_safe_html(markdown: &str) -> String {
     let mut options = Options::empty();
@@ -106,6 +118,12 @@ mod tests {
                 && html.contains("<code>codice</code>")
         );
         assert!(html.contains("<ul>") && html.contains("<li>a</li>"));
+    }
+
+    #[test]
+    fn image_urls_cover_galleries_and_skip_code() {
+        let md = "![a](https://example.com/a.png \"t\")\n\n```gallery\n![b](/b.png)\n```\n\n`![c](/c.png)`\n\n```\n![d](/d.png)\n```\n";
+        assert_eq!(image_urls(md), ["https://example.com/a.png", "/b.png"]);
     }
 
     #[test]

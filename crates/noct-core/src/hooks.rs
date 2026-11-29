@@ -29,6 +29,33 @@ pub trait LoginGate: Send + Sync {
     async fn completed(&self, _st: &AppState, _user_id: Uuid, _extra: &Value) -> Result<(), ApiError> {
         Ok(())
     }
+
+    /// `true` se il gate verifica un secondo fattore con [`LoginGate::second_factor`]: spegnere il suo
+    /// modulo indebolisce ogni accesso.
+    fn provides_second_factor(&self) -> bool {
+        false
+    }
+
+    /// Verifica il secondo fattore di un utente già autenticato (step-up). Un codice accettato è
+    /// consumato. Senza `code` il gate può spedirne uno.
+    async fn second_factor(
+        &self,
+        _st: &AppState,
+        _user_id: Uuid,
+        _code: Option<&str>,
+    ) -> Result<SecondFactor, ApiError> {
+        Ok(SecondFactor::NotConfigured)
+    }
+}
+
+/// Esito di [`LoginGate::second_factor`]. `NotConfigured` non dice che l'utente è senza MFA: il
+/// chiamante controlla `users.mfa_enabled` (il modulo potrebbe essere spento).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SecondFactor {
+    NotConfigured,
+    CodeRequired { method: String },
+    Verified,
+    Rejected,
 }
 
 /// I gate dei moduli attivi.
@@ -59,6 +86,27 @@ impl LoginGates {
             }
         }
         Ok(None)
+    }
+
+    /// Il modulo `name` è attivo e fornisce un secondo fattore.
+    pub fn is_second_factor_module(&self, name: &str) -> bool {
+        self.list.iter().any(|g| g.module() == name && g.provides_second_factor())
+    }
+
+    /// L'esito del primo gate che ha un secondo fattore per l'utente.
+    pub async fn second_factor(
+        &self,
+        st: &AppState,
+        user_id: Uuid,
+        code: Option<&str>,
+    ) -> Result<SecondFactor, ApiError> {
+        for gate in self.list.iter() {
+            let outcome = gate.second_factor(st, user_id, code).await?;
+            if outcome != SecondFactor::NotConfigured {
+                return Ok(outcome);
+            }
+        }
+        Ok(SecondFactor::NotConfigured)
     }
 
     /// Notifica a tutti i gate che la sfida è stata superata.

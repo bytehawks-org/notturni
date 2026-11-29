@@ -18,6 +18,11 @@ vi.mock("@/lib/auth-context", () => ({
 const api = vi.hoisted(() => ({
   getConfig: vi.fn(),
   updateConfig: vi.fn(),
+  getSmtpSettings: vi.fn(),
+  getStorageSettings: vi.fn(),
+  getTurnstileSettings: vi.fn(),
+  getSsoSettings: vi.fn(),
+  getBackupSettings: vi.fn(),
 }));
 vi.mock("@/lib/api", () => ({
   ApiClientError: class extends Error {},
@@ -78,6 +83,51 @@ beforeEach(() => {
   flags.isSolo = true;
   api.getConfig.mockReset().mockImplementation(async () => makeConfig());
   api.updateConfig.mockReset().mockImplementation(async () => makeConfig());
+  api.getSmtpSettings.mockReset().mockResolvedValue({
+    source: "none",
+    host: null,
+    port: null,
+    security: null,
+    user: null,
+    from: null,
+    password_set: false,
+    insecure: false,
+    can_save: true,
+    problem: null,
+    updated_at: null,
+  });
+  api.getStorageSettings.mockReset().mockResolvedValue({
+    source: "env",
+    backend: "localstorage",
+    endpoint_url: null,
+    region: null,
+    access_key_id: null,
+    public_url: "https://example.com/storage",
+    bucket_avatars: "avatars",
+    bucket_content: "content",
+    bucket_audit: "audit",
+    secret_set: false,
+    can_save: true,
+    applied: true,
+    objects_present: false,
+    problem: null,
+    updated_at: null,
+    warnings: [],
+  });
+  const section = { source: "none", secret_set: false, problem: null, updated_at: null };
+  const flagsOk = { can_save: true, module_enabled: true };
+  api.getTurnstileSettings.mockReset().mockResolvedValue({ ...section, ...flagsOk, site_key: null });
+  api.getSsoSettings.mockReset().mockResolvedValue({ ...flagsOk, providers: [] });
+  api.getBackupSettings.mockReset().mockResolvedValue({
+    ...section,
+    ...flagsOk,
+    bucket: null,
+    endpoint_url: null,
+    region: null,
+    access_key_id: null,
+    contains_personal_data: true,
+    notice: "synthetic notice",
+  });
 });
 
 describe("PlatformSettingsPage in solo", () => {
@@ -96,6 +146,23 @@ describe("PlatformSettingsPage in solo", () => {
     expect(screen.getByLabelText(/Column 1/)).toBeInTheDocument();
     expect(screen.getByLabelText(/Column 2/)).toBeInTheDocument();
     expect(screen.getByLabelText(/Column 3/)).toBeInTheDocument();
+  });
+
+  it("shows the SMTP card", async () => {
+    renderWithIntl(<PlatformSettingsPage />);
+    expect(await screen.findByLabelText("Host")).toBeInTheDocument();
+  });
+
+  it("shows the storage card", async () => {
+    renderWithIntl(<PlatformSettingsPage />);
+    expect(await screen.findByLabelText("Endpoint URL")).toBeInTheDocument();
+  });
+
+  it("shows the Turnstile, SSO and backup cards", async () => {
+    renderWithIntl(<PlatformSettingsPage />);
+    expect(await screen.findByLabelText("Site key")).toBeInTheDocument();
+    expect(await screen.findByText(/outside the EU/)).toBeInTheDocument();
+    expect(await screen.findByText("synthetic notice")).toBeInTheDocument();
   });
 
   it("omits reserved_blog_names from the PATCH body", async () => {
@@ -119,6 +186,23 @@ describe("PlatformSettingsPage in platform", () => {
     expect(screen.getByPlaceholderText("name")).toBeInTheDocument();
     expect(screen.getByText("User interests")).toBeInTheDocument();
     expect(screen.getByText("Footer")).toBeInTheDocument();
+  });
+
+  it("shows the SMTP card", async () => {
+    renderWithIntl(<PlatformSettingsPage />);
+    expect(await screen.findByLabelText("Host")).toBeInTheDocument();
+  });
+
+  it("shows the storage card", async () => {
+    renderWithIntl(<PlatformSettingsPage />);
+    expect(await screen.findByLabelText("Endpoint URL")).toBeInTheDocument();
+  });
+
+  it("shows the Turnstile, SSO and backup cards", async () => {
+    renderWithIntl(<PlatformSettingsPage />);
+    expect(await screen.findByLabelText("Site key")).toBeInTheDocument();
+    expect(await screen.findByText(/outside the EU/)).toBeInTheDocument();
+    expect(await screen.findByText("synthetic notice")).toBeInTheDocument();
   });
 
   it("sends reserved_blog_names in the PATCH body", async () => {

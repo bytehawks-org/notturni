@@ -2,7 +2,7 @@
 # citati nei post (`post_links`) e link interni `[[pagina]]` (modulo wiki), solo per i contenuti visibili a chi chiede.
 
 [type.GraphOut]
-# `scope` = mine | platform
+# `scope` = mine | platform | space (rotta pubblica di un singolo Spazio)
 scope = "string"
 # nodi: {id, type: blog|post|tag|category, label, ...}; archi: {source, target, type: in|tag|category|link}
 nodes = "json"
@@ -19,3 +19,16 @@ kind = "custom"
 handler = "get_graph"
 response = "GraphOut"
 summary = "Grafo dei collegamenti tra post, Spazi, tag, categorie e link: dei propri Spazi (`scope=mine`, anche con bozze se `drafts=true`) o, agli amministratori, di tutto ciò che è pubblico (`scope=platform`); filtri `blog`, `kind`, `limit` (max 800)"
+
+# Pubblica solo se il proprietario l'ha abilitata (`public_map_enabled`); `scope` applica la visibilità dello Spazio
+[[route]]
+id = "get_space_graph"
+method = "GET"
+path = "/blogs/{slug}/graph"
+auth = "public"
+kind = "custom"
+handler = "get_space_graph"
+scope = { blog = "slug" }
+response = "GraphOut"
+rate_limit = { key = "ip", max = 120, window = "1m" }
+summary = "Mappa dei collegamenti di un solo Spazio, se il proprietario l'ha abilitata (altrimenti 404): solo post pubblicati e non nascosti; `limit` (max 800)"

@@ -9,6 +9,7 @@ use axum::{
 };
 use common::*;
 use noct_auth_mfa::totp;
+use noct_core::security::secrets;
 use serde_json::{Value, json};
 use std::time::Duration;
 use uuid::Uuid;
@@ -399,15 +400,77 @@ async fn totp_secrets_are_encrypted_at_rest_and_plaintext_rows_still_work() {
     let (_, _, j) = login(&env, "anna").await;
     let challenge = j["challenge"].as_str().unwrap().to_string();
     assert_eq!(verify(&env, &challenge, &next_code(&secret, 0)).await.0, StatusCode::OK);
-    // una chiave diversa non decifra: errore del server, mai un accesso
-    let other = setup(&["auth_mfa"], &[("NOCT_SECRETS_KEY", "un'altra-chiave-lunga-e-casuale-0123456789")]).await;
-    let bruno = register(&other, "bruno").await;
-    let secret2 = enable_totp(&other, bruno).await;
-    sqlx::query("UPDATE mfa_settings SET totp_secret = $1").bind(stored).execute(&other.pool).await.unwrap();
-    let (_, _, j) = login(&other, "bruno").await;
-    let (s, _, _) = verify(&other, j["challenge"].as_str().unwrap(), &next_code(&secret2, 1)).await;
+    env.teardown().await;
+}
+
+/// Aggiungere il sale non rende illeggibili i segreti salvati prima; i nuovi lo usano.
+#[tokio::test]
+async fn a_salt_added_later_keeps_older_totp_secrets_readable() {
+    const DEDICATED: &str = "un'altra-chiave-lunga-e-casuale-0123456789";
+    const SALT: &str = "synthetic-salt-0123456789";
+    let mut env = setup(&["auth_mfa"], &[("NOCT_SECRETS_KEY", DEDICATED)]).await;
+    let mut config = (*env.state.config).clone();
+    config.secrets_key = Some(DEDICATED.into());
+    config.secrets_salt = Some(SALT.into());
+    env.state.config = std::sync::Arc::new(config);
+    env.app = noct_api::app(&env.registry, &env.enabled, env.state.clone());
+    let anna = register(&env, "anna").await;
+    let secret = enable_totp(&env, anna).await;
+    let stored: String = sqlx::query_scalar("SELECT totp_secret FROM mfa_settings").fetch_one(&env.pool).await.unwrap();
+    let salted = secrets::derive_salted_key(DEDICATED, SALT);
+    assert_eq!(secrets::open(&salted, &stored).unwrap(), secret);
+
+    for (step, key) in
+        [secrets::derive_key(Some(DEDICATED), ""), secrets::derive_key(None, &env.state.config.jwt_secret)]
+            .into_iter()
+            .enumerate()
+    {
+        sqlx::query("UPDATE mfa_settings SET totp_secret = $1, totp_last_step = NULL")
+            .bind(secrets::seal(&key, &secret))
+            .execute(&env.pool)
+            .await
+            .unwrap();
+        let (_, _, j) = login(&env, "anna").await;
+        let challenge = j["challenge"].as_str().unwrap().to_string();
+        let (s, _, body) = verify(&env, &challenge, &next_code(&secret, step as u64)).await;
+        assert_eq!(s, StatusCode::OK, "{body}");
+    }
+    env.teardown().await;
+}
+
+/// Imposta una chiave dedicata dopo che il segreto è stato cifrato con quella derivata dal JWT: il login
+/// continua a funzionare. Un valore cifrato con una chiave estranea resta illeggibile.
+#[tokio::test]
+async fn a_dedicated_secrets_key_still_opens_values_sealed_with_the_jwt_derived_key() {
+    let env = setup(&["auth_mfa"], &[("NOCT_SECRETS_KEY", "un'altra-chiave-lunga-e-casuale-0123456789")]).await;
+    let anna = register(&env, "anna").await;
+    let secret = enable_totp(&env, anna).await;
+    let jwt_key = secrets::derive_key(None, &env.state.config.jwt_secret);
+    let dedicated_key = secrets::derive_key(Some("un'altra-chiave-lunga-e-casuale-0123456789"), "");
+    let stored: String = sqlx::query_scalar("SELECT totp_secret FROM mfa_settings").fetch_one(&env.pool).await.unwrap();
+    // i nuovi valori si cifrano con la chiave dedicata
+    assert_eq!(secrets::open(&dedicated_key, &stored).unwrap(), secret);
+
+    let legacy = secrets::seal(&jwt_key, &secret);
+    sqlx::query("UPDATE mfa_settings SET totp_secret = $1, totp_last_step = NULL")
+        .bind(legacy)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    let (_, _, j) = login(&env, "anna").await;
+    let (s, _, body) = verify(&env, j["challenge"].as_str().unwrap(), &next_code(&secret, 0)).await;
+    assert_eq!(s, StatusCode::OK, "{body}");
+
+    // né la chiave dedicata né quella derivata decifrano: errore del server, mai un accesso
+    let foreign = secrets::seal(&secrets::derive_key(Some("chiave-estranea"), ""), &secret);
+    sqlx::query("UPDATE mfa_settings SET totp_secret = $1, totp_last_step = NULL")
+        .bind(foreign)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    let (_, _, j) = login(&env, "anna").await;
+    let (s, _, _) = verify(&env, j["challenge"].as_str().unwrap(), &next_code(&secret, 1)).await;
     assert_eq!(s, StatusCode::INTERNAL_SERVER_ERROR);
-    other.teardown().await;
     env.teardown().await;
 }
 

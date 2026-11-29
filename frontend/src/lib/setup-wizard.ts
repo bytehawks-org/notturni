@@ -90,7 +90,13 @@ export function generateEnv(a: SetupAnswers): string {
   if (a.smtp === "host") {
     l.push("NOCT_SMTP_HOST=<smtp-host>", "NOCT_SMTP_PORT=587", "NOCT_SMTP_USE_TLS=true", "NOCT_SMTP_USER=<user>", "NOCT_SMTP_PASSWORD=<generate>");
   } else if (a.smtp === "relay") {
-    l.push("NOCT_SMTP_HOST=smtp-relay", "NOCT_SMTP_PORT=587", "NOCT_SMTP_USE_TLS=false");
+    // smtp-relay runs only under its compose profile; without it the host name does not resolve.
+    l.push(
+      "# The smtp-relay service starts only with: podman compose --profile mail-relay up -d",
+      "NOCT_SMTP_HOST=smtp-relay",
+      "NOCT_SMTP_PORT=587",
+      "NOCT_SMTP_USE_TLS=false",
+    );
     if (a.relayHost.trim()) l.push(`NOCT_SMTP_RELAY_HOST=${a.relayHost.trim()}`);
     l.push("NOCT_SMTP_RELAY_USERNAME=<user>", "NOCT_SMTP_RELAY_PASSWORD=<generate>");
   } else {
@@ -123,7 +129,9 @@ export function generateValues(a: SetupAnswers): string {
   l.push("", "secrets:", "  existingSecret: <name-of-your-secret>");
   const keys = ["NOCT_POSTGRES_PASSWORD", "NOCT_JWT_SECRET", "NOCT_REVALIDATE_SECRET"];
   if (a.mode === "platform") keys.push("NOCT_SUPER_ADMIN_PASSWORD");
-  if (a.storage === "s3") keys.push("NOCT_S3_ACCESS_KEY_ID", "NOCT_S3_SECRET_ACCESS_KEY");
+  // Garage also needs the S3 key pair (the backend uses it) plus its own RPC secret and admin token.
+  if (a.storage !== "local") keys.push("NOCT_S3_ACCESS_KEY_ID", "NOCT_S3_SECRET_ACCESS_KEY");
+  if (a.storage === "garage") keys.push("NOCT_GARAGE_RPC_SECRET", "NOCT_GARAGE_ADMIN_TOKEN");
   if (a.smtp === "host") keys.push("NOCT_SMTP_USER", "NOCT_SMTP_PASSWORD");
   if (a.smtp === "relay") keys.push("NOCT_SMTP_RELAY_USERNAME", "NOCT_SMTP_RELAY_PASSWORD");
   l.push("", "# Create the Secret above with these keys (never put them in this file):", ...keys.map((k) => `#   ${k}`));

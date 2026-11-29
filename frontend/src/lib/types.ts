@@ -102,6 +102,8 @@ export interface Blog {
   mentions_enabled: boolean;
   /** Pagine statiche del blog: feature opt-in, disattiva di default. */
   static_pages_enabled: boolean;
+  /** Mappa dei collegamenti pubblica su `/{slug}/mappa` (opt-in, disattiva di default). */
+  public_map_enabled: boolean;
   /** Opt-in per crawler, attivi di default.
    * Escludere il blog esclude anche tutti i suoi post, indipendentemente da
    * un eventuale override di Post.search_indexing_enabled/ai_crawling_enabled. */
@@ -262,6 +264,8 @@ export interface Post {
   /** Testo alternativo della cover (accessibilità), indipendente dall'eventuale
    * alt text della stessa immagine in libreria media. */
   cover_image_alt_text: string;
+  /** Single post only. */
+  image_metadata?: ImageMetadataMap;
   status: PostStatus;
   published_at: string | null;
   created_at: string;
@@ -421,9 +425,22 @@ export interface ContentCitation {
   used_at: string | null;
 }
 
+/** Library metadata of an image shown by public content. */
+export interface ImageMetadata {
+  title: string;
+  caption: string | null;
+  alt_text: string;
+}
+
+/** Keyed by the image URL as the content writes it. */
+export type ImageMetadataMap = Record<string, ImageMetadata>;
+
 export interface MediaBibliographyEntry {
   url: string;
+  /** Alt written in the content, otherwise the library value. */
   alt_text: string;
+  title?: string;
+  caption?: string | null;
   categories: SensitivityCategory[];
   is_sensitive: boolean;
   citations: ContentCitation[];
@@ -487,11 +504,36 @@ export interface BlockedAuthor {
 }
 
 /** Libreria media del blog (B7, mockup 3c). */
+/** Kind of a reference to a media file (`used_in[].kind`, crates/noct-media/api.toml). */
+export type MediaUsageKind =
+  | "post"
+  | "post_cover"
+  | "revision"
+  | "blog_cover"
+  | "blog"
+  | "blog_config"
+  | "page"
+  | "publication"
+  | "note"
+  | "comment"
+  | "sandbox"
+  | "newsletter"
+  | "branding"
+  | "legal"
+  | "site_text"
+  | "avatar"
+  | "profile";
+
+/** One reference to a media file. Every field but `kind` is null for a blog the viewer
+ * does not belong to, and the `post_*` fields are null when the reference is not a post. */
 export interface MediaUsage {
-  post_id: string;
-  post_slug: string;
-  post_title: string;
-  permalink: string;
+  kind: MediaUsageKind;
+  title: string | null;
+  link: string | null;
+  post_id: string | null;
+  post_slug: string | null;
+  post_title: string | null;
+  permalink: string | null;
 }
 
 export interface MediaFile {
@@ -500,6 +542,7 @@ export interface MediaFile {
   content_type: string;
   size_bytes: number;
   alt_text: string;
+  title: string;
   caption: string | null;
   categories: SensitivityCategory[];
   is_sensitive: boolean;
@@ -511,6 +554,18 @@ export interface MediaFile {
 export interface MediaLibrary {
   items: MediaFile[];
   total_bytes: number;
+}
+
+/** POST /blogs/{slug}/media/delete: result per requested id. */
+export interface MediaBulkDeleteBlocked {
+  id: string;
+  reason: "in_use" | "not_found";
+  used_in: MediaUsage[];
+}
+
+export interface MediaBulkDeleteResult {
+  deleted: string[];
+  blocked: MediaBulkDeleteBlocked[];
 }
 
 /** GET /blogs/{slug}/comments — moderazione trasversale nel dashboard:
@@ -551,6 +606,8 @@ export interface Page {
   permalink: string | null;
   /** Mirror di Blog.mentions_enabled (sempre true per le pagine di piattaforma). */
   mentions_enabled: boolean;
+  /** Single page only. */
+  image_metadata?: ImageMetadataMap;
 }
 
 export interface SocialLink {
@@ -858,6 +915,167 @@ export interface InstanceConfig {
   primary_blog_slug: string | null;
 }
 
+export type SmtpSecurity = "none" | "starttls" | "tls";
+export type SmtpTestError = "dns" | "connect" | "tls" | "auth" | "rejected" | "other";
+
+/** SMTP settings fields shared by the site and by blog/user settings. The password is never returned. */
+export interface SmtpSettingsView {
+  host: string | null;
+  port: number | null;
+  security: SmtpSecurity | null;
+  user: string | null;
+  from: string | null;
+  password_set: boolean;
+  can_save: boolean;
+  problem: "secrets_unreadable" | "invalid_data" | null;
+  updated_at: string | null;
+}
+
+/** `GET/PUT /admin/settings/smtp`, super admin only. */
+export interface AdminSmtpSettings extends SmtpSettingsView {
+  source: "web" | "env" | "none";
+  insecure: boolean;
+}
+
+/** `PUT` and test body. `password`: omitted keeps the saved one, `null` removes it. */
+export interface SmtpSettingsPayload {
+  host: string;
+  port: number;
+  security: SmtpSecurity;
+  user: string | null;
+  from: string;
+  password?: string | null;
+}
+
+/** `GET/PUT /blogs/{slug}/newsletter/smtp` and `/me/newsletter/smtp`. */
+export interface TenantSmtpSettings extends SmtpSettingsView {
+  configured: boolean;
+  /** Blogs only: settings saved by a previous owner exist and are ignored. */
+  stale: boolean;
+  /** False when the platform switch is off: only read and delete work. */
+  allowed: boolean;
+}
+
+export interface SmtpTestResult {
+  ok: boolean;
+  error: SmtpTestError | null;
+}
+
+export interface StorageWarning {
+  code: "public_read_unavailable" | "audit_publicly_readable";
+  bucket: string;
+}
+
+/** `GET/PUT /admin/settings/storage`, super admin only. The secret is never returned. */
+export interface AdminStorageSettings {
+  source: "web" | "env";
+  /** `localstorage`: only `public_url` and the bucket names are set. */
+  backend: "s3" | "localstorage";
+  endpoint_url: string | null;
+  region: string | null;
+  access_key_id: string | null;
+  public_url: string | null;
+  bucket_avatars: string | null;
+  bucket_content: string | null;
+  bucket_audit: string | null;
+  secret_set: boolean;
+  can_save: boolean;
+  /** False while the server does not use the saved storage yet. */
+  applied: boolean;
+  objects_present: boolean;
+  problem: "secrets_unreadable" | "invalid_data" | null;
+  updated_at: string | null;
+  warnings: StorageWarning[];
+}
+
+/** `PUT` and test body. An omitted secret keeps the saved one (same endpoint and key id only). */
+export interface StorageSettingsPayload {
+  endpoint_url: string | null;
+  region: string | null;
+  access_key_id: string;
+  public_url: string | null;
+  bucket_avatars: string;
+  bucket_content: string;
+  bucket_audit: string;
+  secret_access_key?: string;
+}
+
+export interface StorageTestResult {
+  ok: boolean;
+  error: "dns" | "bucket" | "write" | "read" | "delete" | "timeout" | null;
+  bucket: string | null;
+  warnings: StorageWarning[];
+}
+
+/** State of a saved settings record. Secrets are write-only: only `secret_set` is returned. */
+export interface SecretSettingsState {
+  source: "web" | "env" | "none";
+  secret_set: boolean;
+  problem: "secrets_unreadable" | "invalid_data" | null;
+  updated_at: string | null;
+}
+
+export interface SettingsSectionFlags {
+  can_save: boolean;
+  /** False while the module is disabled: saved values apply when it is enabled. */
+  module_enabled: boolean;
+}
+
+/** `GET/PUT /admin/settings/turnstile`, super admin only. */
+export interface AdminTurnstileSettings extends SecretSettingsState, SettingsSectionFlags {
+  site_key: string | null;
+}
+
+/** `PUT` body. An omitted secret keeps the saved one (same site key only). */
+export interface TurnstileSettingsPayload {
+  site_key: string;
+  secret_key?: string;
+}
+
+export type SsoProviderName = "google" | "microsoft" | "github" | "linkedin";
+
+export interface AdminSsoProvider extends SecretSettingsState {
+  provider: SsoProviderName;
+  client_id: string | null;
+}
+
+/** `GET /admin/settings/sso` and `PUT .../sso/{provider}`. */
+export interface AdminSsoSettings extends SettingsSectionFlags {
+  providers: AdminSsoProvider[];
+}
+
+/** `PUT` body. An omitted secret keeps the saved one (same client id only). */
+export interface SsoProviderPayload {
+  client_id: string;
+  client_secret?: string;
+}
+
+/** `GET/PUT /admin/settings/backup-s3`. */
+export interface AdminBackupSettings extends SecretSettingsState, SettingsSectionFlags {
+  bucket: string | null;
+  endpoint_url: string | null;
+  region: string | null;
+  access_key_id: string | null;
+  contains_personal_data: boolean;
+  notice: string;
+}
+
+/** `PUT` and test body. An omitted secret keeps the saved one (all other fields unchanged only). */
+export interface BackupSettingsPayload {
+  bucket: string;
+  endpoint_url: string | null;
+  region: string | null;
+  access_key_id: string;
+  secret_access_key?: string;
+}
+
+export interface BackupTestResult {
+  ok: boolean;
+  error: "dns" | "write" | "delete" | "timeout" | null;
+  contains_personal_data: boolean;
+  notice: string;
+}
+
 /** `GET/PATCH /admin/config` (B6, mockup 5f), solo super admin. */
 export interface PlatformConfig {
   default_locale: string;
@@ -974,12 +1192,8 @@ export interface FragmentCollectionEntry {
  * sezione dedicata in fondo al file): stessa forma degli equivalenti
  * per-blog, con l'attribuzione del blog di appartenenza per riga (`blog_slug`/
  * `blog_title`). Vista autore, mai filtrata dalla visibilità pubblica. */
-export interface MyMediaUsage {
-  post_id: string;
-  post_slug: string;
-  post_title: string;
-  permalink: string;
-}
+/** Same shape as `MediaUsage`, kept as an alias for the user-wide media list. */
+export type MyMediaUsage = MediaUsage;
 
 export interface MyMediaFile {
   id: string;
@@ -987,12 +1201,13 @@ export interface MyMediaFile {
   content_type: string;
   size_bytes: number;
   alt_text: string;
+  title: string;
   caption: string | null;
   categories: SensitivityCategory[];
   is_sensitive: boolean;
   uploader_username: string | null;
   created_at: string;
-  used_in: MyMediaUsage[];
+  used_in: MediaUsage[];
   blog_slug: string;
   blog_title: string;
 }
@@ -1077,12 +1292,15 @@ export type NewsletterSettingsUpdate = Partial<{
 /** Come NewsletterSettings, per il digest di piattaforma (blog_id=None):
  * nessun newsletter_auto_notify_enabled. */
 export interface AdminNewsletterSettings {
+  /** Blogs and users can save their own SMTP (platform; super admin only to change). */
+  custom_smtp_allowed: boolean;
   newsletter_sender_name: string | null;
   newsletter_banner_url: string | null;
   newsletter_banner_alt_text: string;
 }
 
 export type AdminNewsletterSettingsUpdate = Partial<{
+  custom_smtp_allowed: boolean;
   newsletter_sender_name: string | null;
   newsletter_banner_url: string | null;
   newsletter_banner_alt_text: string | null;
@@ -1221,7 +1439,8 @@ export interface GraphEdge {
 }
 
 export interface GraphData {
-  scope: "mine" | "platform";
+  /** `space`: la mappa pubblica di un solo Spazio (`GET /blogs/{slug}/graph`). */
+  scope: "mine" | "platform" | "space";
   nodes: GraphNode[];
   edges: GraphEdge[];
   truncated: boolean;

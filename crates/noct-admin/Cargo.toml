@@ -20,9 +20,11 @@ axum.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
+tokio.workspace = true
 uuid.workspace = true
 chrono.workspace = true
 regex.workspace = true
+reqwest.workspace = true
 tracing.workspace = true
 
 [build-dependencies]

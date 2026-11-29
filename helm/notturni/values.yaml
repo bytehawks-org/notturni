@@ -225,13 +225,17 @@ secrets:
   # (>= 32 random bytes), NOCT_REVALIDATE_SECRET. Optional keys: NOCT_SUPER_ADMIN_PASSWORD, NOCT_SMTP_USER,
   # NOCT_SMTP_PASSWORD, NOCT_S3_ACCESS_KEY_ID, NOCT_S3_SECRET_ACCESS_KEY, NOCT_GARAGE_RPC_SECRET,
   # NOCT_GARAGE_ADMIN_TOKEN, NOCT_BACKUP_S3_*, NOCT_SMTP_RELAY_USERNAME/_PASSWORD, NOCT_OAUTH_*,
-  # NOCT_TURNSTILE_SECRET_KEY, NOCT_CLOUDFLARE_API_TOKEN.
+  # NOCT_TURNSTILE_SECRET_KEY, NOCT_CLOUDFLARE_API_TOKEN, NOCT_SECRETS_KEY (required to save web settings;
+  # at least 32 characters; keep a copy outside the cluster), NOCT_SECRETS_SALT (optional, at least 16
+  # characters, needs NOCT_SECRETS_KEY; changing or removing it makes the values sealed with it unreadable).
   # Empty = the chart creates `<release>-secrets`: it generates the mandatory keys on first install and
   # keeps them on upgrade (`lookup`). With GitOps tools that only run `helm template` (no cluster lookup)
   # the values would change at every render: use existingSecret there.
   existingSecret: ""
   # Extra keys added to the chart-created Secret (ignored with existingSecret). Pass them with
   # `--set-file` or a values file kept out of git. Never commit real values.
+  # NOCT_SMTP_ALLOW_PRIVATE_HOSTS (development only, default false) can go here too: backend and worker both
+  # read this Secret, and the worker has no extraEnv.
   extra: {}
 
 # ---- workloads ---------------------------------------------------------------------------------

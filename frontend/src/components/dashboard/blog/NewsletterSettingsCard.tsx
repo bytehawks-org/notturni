@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
-import { FieldGroup, Input, Label } from "@/components/ui/Field";
+import { FieldHelp, FieldGroup, Input, Label } from "@/components/ui/Field";
 import { ApiClientError } from "@/lib/api";
 
 import { errorMessage } from "./shared";
@@ -136,7 +136,7 @@ export function NewsletterSettingsCard({
       </FieldGroup>
 
       <FieldGroup className="mb-0">
-        <Label htmlFor="newsletter-banner-alt" hint={t("bannerAltHint")}>
+        <Label htmlFor="newsletter-banner-alt">
           {t("bannerAltLabel")}
         </Label>
         <Input
@@ -145,11 +145,13 @@ export function NewsletterSettingsCard({
           maxLength={300}
           disabled={!bannerUrl}
           placeholder={t("bannerAltPlaceholder")}
+          aria-describedby="newsletter-banner-alt-help"
           onChange={(e) => {
             setBannerAlt(e.target.value);
             setSaved(false);
           }}
         />
+        <FieldHelp id="newsletter-banner-alt-help">{t("bannerAltHint")}</FieldHelp>
       </FieldGroup>
 
       {error && <Alert kind="error">{error}</Alert>}

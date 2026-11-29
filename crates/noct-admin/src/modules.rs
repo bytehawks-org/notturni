@@ -6,7 +6,7 @@
 //! la risposta distingue `enabled` (voluto) da `active` (in esecuzione in questa replica).
 
 use crate::handlers_impl::{Target, audit, path_uuid_free};
-use noct_core::{ApiError, AppState, ModuleInfo, RouteCtx};
+use noct_core::{ApiError, AppState, ModuleInfo, RouteCtx, require_step_up};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
 use std::collections::BTreeMap;
@@ -94,6 +94,10 @@ async fn set_module(ctx: RouteCtx, enable: bool) -> Result<Value, ApiError> {
                     users.join(", ")
                 )));
             }
+        }
+        // spegnere chi verifica il secondo fattore lo toglie da ogni accesso
+        if !enable && st.login_gates.is_second_factor_module(&info.name) {
+            require_step_up(&ctx).await?;
         }
         let admin = crate::handlers_impl::actor_id(&ctx)?;
         sqlx::query(

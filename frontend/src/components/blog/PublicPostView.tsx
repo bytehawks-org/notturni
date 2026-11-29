@@ -18,6 +18,7 @@ import { ReadBeacon } from "@/components/blog/ReadBeacon";
 import { ReportButton } from "@/components/blog/ReportDialog";
 import { CommentsSection } from "@/components/CommentsSection";
 import { FragmentReader } from "@/components/FragmentReader";
+import { LightboxMetadata } from "@/components/Lightbox";
 import { BlogHeader } from "@/components/shell/BlogHeader";
 import { TagPills } from "@/components/TagPills";
 import { formatDate, readingMinutes } from "@/lib/format";
@@ -192,7 +193,8 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
     return (
       <BlogPageShell config={config}>
         <JsonLd data={jsonLd} />
-        <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blogTitle} current="posts" hasPublications={publications.length > 0} actions={<BlogHeaderActions slug={blogSlug} />} />
+        <LightboxMetadata items={post.image_metadata} />
+        <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blogTitle} hasMap={blog?.public_map_enabled} current="posts" hasPublications={publications.length > 0} actions={<BlogHeaderActions slug={blogSlug} />} />
         <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 py-8 lg:px-10 lg:py-12">
           <div
             className={`grid gap-8 lg:gap-12 ${
@@ -284,7 +286,8 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
   return (
     <BlogPageShell config={config}>
       <JsonLd data={jsonLd} />
-      <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blogTitle} current={chapter ? "publications" : "posts"} hasPublications={publications.length > 0} actions={<BlogHeaderActions slug={blogSlug} />} />
+      <LightboxMetadata items={post.image_metadata} />
+      <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blogTitle} hasMap={blog?.public_map_enabled} current={chapter ? "publications" : "posts"} hasPublications={publications.length > 0} actions={<BlogHeaderActions slug={blogSlug} />} />
       {chapter && <ChapterProgress current={chapter.current} total={chapter.total} />}
       <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
         <div
@@ -342,6 +345,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
             {post.cover_image_url && (
               <SensitiveImage
                 src={post.cover_image_url}
+                alt={post.cover_image_alt_text || post.image_metadata?.[post.cover_image_url]?.alt_text}
                 sensitive={post.cover_image_is_sensitive}
                 priority
                 sizes="(min-width: 768px) 680px, 100vw"

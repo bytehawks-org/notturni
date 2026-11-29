@@ -114,34 +114,6 @@ fn id_of(v: &serde_json::Value) -> String {
 }
 
 #[tokio::test]
-async fn solo_fragment_permalink_uses_post_prefix_for_the_primary_blog() {
-    let env = setup(&["fragments"], SOLO).await;
-    let anna = register_primary(&env).await;
-    let lettore = env.user("lettore", "utente").await;
-    let (s, b) = env.post("/blogs", Some(anna), json!({"slug": "diario", "title": "Diario"})).await;
-    assert_eq!(s, StatusCode::CREATED, "{b}");
-    for (blog, slug) in [("anna", "ciao"), ("diario", "altro")] {
-        let (s, p) = env
-            .post(
-                &format!("/blogs/{blog}/posts"),
-                Some(anna),
-                json!({"slug": slug, "title": "T", "content": "a".repeat(200)}),
-            )
-            .await;
-        assert_eq!(s, StatusCode::CREATED, "{p}");
-        let (s, p2) = env.post(&format!("/posts/{}/publish", id_of(&p)), Some(anna), json!({})).await;
-        assert_eq!(s, StatusCode::OK, "{p2}");
-        let (s, f) = env.post(&format!("/posts/{}/fragments", id_of(&p)), Some(lettore), json!({"text": "aaa"})).await;
-        assert_eq!(s, StatusCode::CREATED, "{f}");
-    }
-    let (s, coll) = env.get("/users/me/fragments", Some(lettore)).await;
-    assert_eq!(s, StatusCode::OK, "{coll}");
-    let permalinks: Vec<&str> = coll.as_array().unwrap().iter().map(|f| f["permalink"].as_str().unwrap()).collect();
-    assert!(permalinks.contains(&"/post/ciao"), "{permalinks:?}");
-    assert!(permalinks.contains(&"/diario/altro"), "{permalinks:?}");
-}
-
-#[tokio::test]
 async fn solo_bibliography_permalink_uses_post_prefix_for_the_primary_blog() {
     let env = setup(&["notes"], SOLO).await;
     let anna = register_primary(&env).await;

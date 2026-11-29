@@ -1,17 +1,19 @@
 use crate::{
-    CoverImageUpdate, MediaFileUpdate, MediaLibraryOut, MediaUploaded,
+    CoverImageUpdate, MediaBulkDelete, MediaBulkDeleteOut, MediaFileUpdate, MediaLibraryOut, MediaUploaded,
     upload::{self, FAVICON_TYPES, MAX_FAVICON_BYTES, MAX_MEDIA_BYTES, MEDIA_TYPES, Upload},
+    usage::{self, Usage},
     variants::{self, PrepareError},
 };
 use axum::http::header::CONTENT_TYPE;
 use chrono::{DateTime, Utc};
+use noct_audit::Entry;
 use noct_core::{
     ApiError, AppState, BlogRef, RouteCtx, body_map, membership_role, parse_uuid, permalink::Permalinks, revalidate,
 };
 use noct_posts::rules::validate_categories;
 use serde_json::{Value, json};
 use sqlx::{FromRow, Postgres, QueryBuilder};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 fn blog(ctx: &RouteCtx) -> Result<&BlogRef, ApiError> {
@@ -145,9 +147,11 @@ pub async fn upload_media(ctx: RouteCtx) -> Result<MediaUploaded, ApiError> {
 struct MediaRow {
     id: Uuid,
     url: String,
+    object_key: Option<String>,
     content_type: String,
     size_bytes: i64,
     alt_text: String,
+    title: String,
     caption: Option<String>,
     categories: Vec<String>,
     is_sensitive: bool,
@@ -155,66 +159,64 @@ struct MediaRow {
     created_at: DateTime<Utc>,
 }
 
-const MEDIA_SELECT: &str = "SELECT m.id, m.url, m.content_type, m.size_bytes, m.alt_text, m.caption, m.categories, \
-    m.is_sensitive, u.username AS uploader_username, m.created_at \
+const MEDIA_SELECT: &str = "SELECT m.id, m.url, m.object_key, m.content_type, m.size_bytes, m.alt_text, m.title, \
+    m.caption, m.categories, m.is_sensitive, u.username AS uploader_username, m.created_at \
     FROM media_files m LEFT JOIN users u ON u.id = m.uploader_id";
 
-/// Post che usano ciascun URL, nel testo (`post_media`) o come copertina propria: un'immagine
-/// usata solo come copertina non deve risultare libera (e quindi cancellabile).
-async fn usages(st: &AppState, blog: &BlogRef, urls: &[String]) -> Result<HashMap<String, Vec<Value>>, ApiError> {
-    if urls.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let pl = Permalinks::load(st).await?;
-    let rows: Vec<(String, Uuid, String, String)> = sqlx::query_as(
-        "SELECT pm.url, p.id, p.slug, p.title FROM post_media pm JOIN posts p ON p.id = pm.post_id
-         WHERE p.blog_id = $1 AND pm.url = ANY($2)
-         UNION
-         SELECT p.cover_image_url, p.id, p.slug, p.title FROM posts p
-         WHERE p.blog_id = $1 AND p.cover_image_url = ANY($2)
-         ORDER BY 1, 4, 2",
+/// Blogs the user owns or collaborates on.
+async fn my_blogs(st: &AppState, user: Uuid) -> Result<HashSet<Uuid>, ApiError> {
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM blogs WHERE owner_id = $1
+         UNION SELECT blog_id FROM blog_memberships WHERE user_id = $1",
     )
-    .bind(blog.id)
-    .bind(urls)
+    .bind(user)
     .fetch_all(&st.db)
     .await?;
-    let mut out: HashMap<String, Vec<Value>> = HashMap::new();
-    for (url, id, slug, title) in rows {
-        out.entry(url).or_default().push(json!({
-            "post_id": id, "post_slug": slug, "post_title": title, "permalink": pl.of(&blog.slug, &slug),
-        }));
-    }
-    Ok(out)
+    Ok(ids.into_iter().collect())
 }
 
-async fn media_out(st: &AppState, blog: &BlogRef, rows: Vec<MediaRow>) -> Result<Vec<Value>, ApiError> {
-    let urls: Vec<String> = rows.iter().map(|r| r.url.clone()).collect();
-    let mut used = usages(st, blog, &urls).await?;
-    let cover: Option<String> =
-        sqlx::query_scalar("SELECT cover_image_url FROM blogs WHERE id = $1").bind(blog.id).fetch_one(&st.db).await?;
+/// API form of each row with all its references; the single source of `used_in` for every view.
+async fn with_usages(st: &AppState, viewer: Uuid, rows: &[MediaRow]) -> Result<Vec<(Value, Vec<Usage>)>, ApiError> {
+    let needles: Vec<String> = rows.iter().map(|r| usage::needle(&r.url, r.object_key.as_deref())).collect();
+    let found = usage::find(&mut *st.db.acquire().await?, &needles).await?;
+    let links = Permalinks::load(st).await?;
+    let visible = my_blogs(st, viewer).await?;
     Ok(rows
-        .into_iter()
-        .map(|r| {
-            let used_in = used.remove(&r.url).unwrap_or_default();
-            json!({
+        .iter()
+        .zip(found)
+        .map(|(r, used)| {
+            let used_in: Vec<Value> = used.iter().map(|u| u.to_json(&links, &visible)).collect();
+            let item = json!({
                 "id": r.id, "url": r.url, "content_type": r.content_type, "size_bytes": r.size_bytes,
-                "alt_text": r.alt_text, "caption": r.caption, "categories": r.categories,
+                "alt_text": r.alt_text, "title": r.title, "caption": r.caption, "categories": r.categories,
                 "is_sensitive": r.is_sensitive, "uploader_username": r.uploader_username,
                 "created_at": r.created_at, "used_in": used_in,
-                "used_as_blog_cover": cover.as_deref() == Some(r.url.as_str()),
-            })
+            });
+            (item, used)
         })
         .collect())
 }
 
-async fn library(st: &AppState, blog: &BlogRef) -> Result<MediaLibraryOut, ApiError> {
+async fn media_out(st: &AppState, blog: &BlogRef, viewer: Uuid, rows: Vec<MediaRow>) -> Result<Vec<Value>, ApiError> {
+    Ok(with_usages(st, viewer, &rows)
+        .await?
+        .into_iter()
+        .map(|(mut item, used)| {
+            let cover = used.iter().any(|u| u.kind == "blog_cover" && u.blog_id == Some(blog.id));
+            item["used_as_blog_cover"] = Value::Bool(cover);
+            item
+        })
+        .collect())
+}
+
+async fn library(st: &AppState, blog: &BlogRef, viewer: Uuid) -> Result<MediaLibraryOut, ApiError> {
     let rows: Vec<MediaRow> =
         sqlx::query_as(&format!("{MEDIA_SELECT} WHERE m.blog_id = $1 ORDER BY m.created_at DESC, m.id"))
             .bind(blog.id)
             .fetch_all(&st.db)
             .await?;
     let total_bytes = rows.iter().map(|r| r.size_bytes).sum();
-    Ok(MediaLibraryOut { items: Value::Array(media_out(st, blog, rows).await?), total_bytes })
+    Ok(MediaLibraryOut { items: Value::Array(media_out(st, blog, viewer, rows).await?), total_bytes })
 }
 
 pub async fn list_media(ctx: RouteCtx) -> Result<MediaLibraryOut, ApiError> {
@@ -224,7 +226,7 @@ pub async fn list_media(ctx: RouteCtx) -> Result<MediaLibraryOut, ApiError> {
     if b.owner_id != uid && membership_role(st, uid, b.id).await?.is_none() {
         return Err(ApiError::forbidden("Serve essere proprietario o collaboratore del blog."));
     }
-    library(st, b).await
+    library(st, b, uid).await
 }
 
 pub async fn sync_media(ctx: RouteCtx) -> Result<MediaLibraryOut, ApiError> {
@@ -247,25 +249,24 @@ pub async fn sync_media(ctx: RouteCtx) -> Result<MediaLibraryOut, ApiError> {
     .bind(b.id)
     .execute(&st.db)
     .await?;
-    library(st, b).await
+    library(st, b, user(&ctx)?).await
 }
 
-async fn media_in_blog(st: &AppState, blog: &BlogRef, id: Uuid) -> Result<(String, Option<String>), ApiError> {
-    sqlx::query_as::<_, (String, Option<String>)>(
-        "SELECT url, object_key FROM media_files WHERE id = $1 AND blog_id = $2",
-    )
-    .bind(id)
-    .bind(blog.id)
-    .fetch_optional(&st.db)
-    .await?
-    .ok_or_else(|| ApiError::not_found("Media non trovato."))
+async fn assert_in_blog(st: &AppState, blog: &BlogRef, id: Uuid) -> Result<(), ApiError> {
+    sqlx::query_scalar::<_, Uuid>("SELECT id FROM media_files WHERE id = $1 AND blog_id = $2")
+        .bind(id)
+        .bind(blog.id)
+        .fetch_optional(&st.db)
+        .await?
+        .map(|_| ())
+        .ok_or_else(|| ApiError::not_found("Media non trovato."))
 }
 
 pub async fn update_media(ctx: RouteCtx, body: MediaFileUpdate) -> Result<Value, ApiError> {
     let st = &ctx.state;
     let b = blog(&ctx)?;
     let id = parse_uuid(ctx.path.get("media_id").map(String::as_str).unwrap_or_default())?;
-    media_in_blog(st, b, id).await?;
+    assert_in_blog(st, b, id).await?;
     let categories = match &body.categories {
         Some(c) => Some(validate_categories(c).map_err(ApiError::bad_request)?),
         None => None,
@@ -274,6 +275,9 @@ pub async fn update_media(ctx: RouteCtx, body: MediaFileUpdate) -> Result<Value,
     let mut qb = QueryBuilder::<Postgres>::new("UPDATE media_files SET updated_at = now()");
     if let Some(v) = &body.alt_text {
         qb.push(", alt_text = ").push_bind(cut(v));
+    }
+    if let Some(v) = &body.title {
+        qb.push(", title = ").push_bind(v.trim().to_string());
     }
     if let Some(v) = &body.caption {
         qb.push(", caption = ").push_bind(Some(cut(v)).filter(|c| !c.is_empty()));
@@ -284,25 +288,69 @@ pub async fn update_media(ctx: RouteCtx, body: MediaFileUpdate) -> Result<Value,
     qb.push(" WHERE id = ").push_bind(id);
     qb.build().execute(&st.db).await?;
     let row: MediaRow = sqlx::query_as(&format!("{MEDIA_SELECT} WHERE m.id = $1")).bind(id).fetch_one(&st.db).await?;
-    media_out(st, b, vec![row]).await?.pop().ok_or_else(|| ApiError::not_found("Media non trovato."))
+    media_out(st, b, user(&ctx)?, vec![row]).await?.pop().ok_or_else(|| ApiError::not_found("Media non trovato."))
 }
 
-pub async fn delete_media(ctx: RouteCtx) -> Result<(), ApiError> {
+/// Outcome of a guarded delete for one requested id.
+enum Deletion {
+    Deleted,
+    NotFound,
+    InUse(Vec<Usage>),
+}
+
+/// Deletes the images of the blog that nothing references. Check, delete and audit entry share
+/// one transaction that blocks writes on the searched tables. The storage objects are removed
+/// after the commit. Residual risk: an editor that already holds the URL can still save it after
+/// the commit.
+async fn delete_unused(ctx: &RouteCtx, ids: &[Uuid]) -> Result<Vec<(Uuid, Deletion)>, ApiError> {
     let st = &ctx.state;
-    let b = blog(&ctx)?;
-    let id = parse_uuid(ctx.path.get("media_id").map(String::as_str).unwrap_or_default())?;
-    let (url, key) = media_in_blog(st, b, id).await?;
-    let cover: Option<String> =
-        sqlx::query_scalar("SELECT cover_image_url FROM blogs WHERE id = $1").bind(b.id).fetch_one(&st.db).await?;
-    if cover.as_deref() == Some(url.as_str()) {
-        return Err(ApiError::conflict("L'immagine è ancora la cover del blog: rimuovila prima da lì."));
+    let b = blog(ctx)?;
+    let uid = user(ctx)?;
+    let mut tx = st.db.begin().await?;
+    usage::lock_sources(&mut tx).await?;
+    let rows: Vec<(Uuid, String, Option<String>)> =
+        sqlx::query_as("SELECT id, url, object_key FROM media_files WHERE blog_id = $1 AND id = ANY($2) FOR UPDATE")
+            .bind(b.id)
+            .bind(ids)
+            .fetch_all(&mut *tx)
+            .await?;
+    let needles: Vec<String> = rows.iter().map(|(_, url, key)| usage::needle(url, key.as_deref())).collect();
+    let found = usage::find(&mut tx, &needles).await?;
+    let mut outcome: HashMap<Uuid, Deletion> = HashMap::new();
+    let mut deleted = Vec::new();
+    let mut keys = Vec::new();
+    for ((id, url, key), used) in rows.into_iter().zip(found) {
+        if used.is_empty() {
+            deleted.push(json!({"id": id, "url": url}));
+            keys.extend(key);
+            outcome.insert(id, Deletion::Deleted);
+        } else {
+            outcome.insert(id, Deletion::InUse(used));
+        }
     }
-    if !usages(st, b, std::slice::from_ref(&url)).await?.is_empty() {
-        return Err(ApiError::conflict("L'immagine è ancora usata in un post: rimuovila prima dal contenuto."));
+    if !deleted.is_empty() {
+        let gone: Vec<Uuid> =
+            outcome.iter().filter(|(_, d)| matches!(d, Deletion::Deleted)).map(|(id, _)| *id).collect();
+        sqlx::query("DELETE FROM media_files WHERE id = ANY($1)").bind(&gone).execute(&mut *tx).await?;
+        let actor = noct_audit::user_actor(&mut tx, uid).await.map_err(ApiError::internal)?;
+        noct_audit::record(
+            &mut tx,
+            Entry {
+                action: "media.deleted",
+                actor,
+                target: Some(("blog", b.id)),
+                blog_id: Some(b.id),
+                meta: &ctx.meta,
+                payload: json!({ "media": deleted }),
+            },
+        )
+        .await
+        .map_err(ApiError::internal)?;
     }
-    sqlx::query("DELETE FROM media_files WHERE id = $1").bind(id).execute(&st.db).await?;
-    if let Some(key) = key {
-        let bucket = &st.config.storage.bucket_content;
+    tx.commit().await?;
+
+    let bucket = &st.config.storage.bucket_content;
+    for key in keys {
         for k in std::iter::once(key.clone()).chain(variants::variant_keys(&key)) {
             if let Err(e) = st.services.storage.delete(bucket, &k).await {
                 // la riga è già andata: un oggetto orfano non deve far fallire la richiesta
@@ -310,7 +358,62 @@ pub async fn delete_media(ctx: RouteCtx) -> Result<(), ApiError> {
             }
         }
     }
-    Ok(())
+    Ok(ids.iter().map(|id| (*id, outcome.remove(id).unwrap_or(Deletion::NotFound))).collect())
+}
+
+/// 409 message for an image that is still referenced.
+fn in_use_error(blog: Uuid, used: &[Usage]) -> ApiError {
+    if used.iter().any(|u| u.kind == "blog_cover" && u.blog_id == Some(blog)) {
+        return ApiError::conflict("L'immagine è ancora la cover del blog: rimuovila prima da lì.");
+    }
+    if used.iter().any(|u| matches!(u.kind, "post" | "post_cover")) {
+        return ApiError::conflict("L'immagine è ancora usata in un post: rimuovila prima dal contenuto.");
+    }
+    let mut kinds: Vec<&str> = used.iter().map(|u| u.kind).collect();
+    kinds.dedup();
+    ApiError::conflict(format!("L'immagine è ancora usata ({}): rimuovila prima da lì.", kinds.join(", ")))
+}
+
+pub async fn delete_media(ctx: RouteCtx) -> Result<(), ApiError> {
+    let id = parse_uuid(ctx.path.get("media_id").map(String::as_str).unwrap_or_default())?;
+    match delete_unused(&ctx, &[id]).await?.pop() {
+        Some((_, Deletion::Deleted)) => Ok(()),
+        Some((_, Deletion::InUse(used))) => Err(in_use_error(blog(&ctx)?.id, &used)),
+        _ => Err(ApiError::not_found("Media non trovato.")),
+    }
+}
+
+/// Largest number of ids accepted by one bulk delete.
+const MAX_BULK_DELETE: usize = 100;
+
+pub async fn delete_unused_media(ctx: RouteCtx, body: MediaBulkDelete) -> Result<MediaBulkDeleteOut, ApiError> {
+    let mut seen = HashSet::new();
+    let mut ids = Vec::new();
+    for raw in &body.ids {
+        let id = parse_uuid(raw)?;
+        if seen.insert(id) {
+            ids.push(id);
+        }
+    }
+    if ids.is_empty() || ids.len() > MAX_BULK_DELETE {
+        return Err(ApiError::bad_request(format!("Indicare da 1 a {MAX_BULK_DELETE} immagini.")));
+    }
+    let outcomes = delete_unused(&ctx, &ids).await?;
+    let links = Permalinks::load(&ctx.state).await?;
+    let visible = my_blogs(&ctx.state, user(&ctx)?).await?;
+    let mut deleted = Vec::new();
+    let mut blocked = Vec::new();
+    for (id, outcome) in outcomes {
+        match outcome {
+            Deletion::Deleted => deleted.push(json!(id)),
+            Deletion::NotFound => blocked.push(json!({"id": id, "reason": "not_found", "used_in": []})),
+            Deletion::InUse(used) => {
+                let used_in: Vec<Value> = used.iter().map(|u| u.to_json(&links, &visible)).collect();
+                blocked.push(json!({"id": id, "reason": "in_use", "used_in": used_in}));
+            }
+        }
+    }
+    Ok(MediaBulkDeleteOut { deleted: Value::Array(deleted), blocked: Value::Array(blocked) })
 }
 
 // ---- copertina e favicon ----------------------------------------------------------------------------------
@@ -417,59 +520,47 @@ pub async fn delete_favicon(ctx: RouteCtx) -> Result<Value, ApiError> {
 }
 
 /// Libreria di tutti i blog dell'utente (proprietario o collaboratore, esclusi quelli in
-/// cancellazione), con il blog di appartenenza e i post che citano ogni immagine.
+/// cancellazione), con il blog di appartenenza e tutti i riferimenti a ogni immagine.
 pub async fn my_media(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let st = &ctx.state;
     let uid = user(&ctx)?;
-    const MINE: &str = "b.deleted_at IS NULL AND (b.owner_id = $1 OR EXISTS \
-        (SELECT 1 FROM blog_memberships mb WHERE mb.blog_id = b.id AND mb.user_id = $1))";
+    #[derive(FromRow)]
+    struct BlogOfMedia {
+        id: Uuid,
+        slug: String,
+        title: String,
+    }
+    let blogs: Vec<BlogOfMedia> = sqlx::query_as(
+        "SELECT b.id, b.slug, b.title FROM blogs b WHERE b.deleted_at IS NULL AND (b.owner_id = $1 OR EXISTS
+             (SELECT 1 FROM blog_memberships mb WHERE mb.blog_id = b.id AND mb.user_id = $1))",
+    )
+    .bind(uid)
+    .fetch_all(&st.db)
+    .await?;
+    let ids: Vec<Uuid> = blogs.iter().map(|b| b.id).collect();
     #[derive(FromRow)]
     struct Row {
         #[sqlx(flatten)]
         media: MediaRow,
-        blog_slug: String,
-        blog_title: String,
+        blog_id: Uuid,
     }
-    let rows: Vec<Row> = sqlx::query_as(&format!(
-        "SELECT m.id, m.url, m.content_type, m.size_bytes, m.alt_text, m.caption, m.categories, m.is_sensitive,
-                u.username AS uploader_username, m.created_at, b.slug AS blog_slug, b.title AS blog_title
-         FROM media_files m JOIN blogs b ON b.id = m.blog_id LEFT JOIN users u ON u.id = m.uploader_id
-         WHERE {MINE} ORDER BY m.created_at DESC, m.id"
-    ))
-    .bind(uid)
-    .fetch_all(&st.db)
-    .await?;
-    let urls: Vec<String> = rows.iter().map(|r| r.media.url.clone()).collect();
-    let usage: Vec<(String, Uuid, String, String, String)> = sqlx::query_as(&format!(
-        "SELECT pm.url, p.id, p.slug, p.title, b.slug FROM post_media pm JOIN posts p ON p.id = pm.post_id
-         JOIN blogs b ON b.id = p.blog_id WHERE {MINE} AND pm.url = ANY($2)
-         UNION
-         SELECT p.cover_image_url, p.id, p.slug, p.title, b.slug FROM posts p JOIN blogs b ON b.id = p.blog_id
-         WHERE {MINE} AND p.cover_image_url = ANY($2)
-         ORDER BY 1, 4, 2"
-    ))
-    .bind(uid)
-    .bind(&urls)
-    .fetch_all(&st.db)
-    .await?;
-    let pl = Permalinks::load(st).await?;
-    let mut used: HashMap<String, Vec<Value>> = HashMap::new();
-    for (url, id, slug, title, blog_slug) in usage {
-        used.entry(url).or_default().push(json!({
-            "post_id": id, "post_slug": slug, "post_title": title, "permalink": pl.of(&blog_slug, &slug),
-        }));
-    }
-    Ok(rows
+    let select = MEDIA_SELECT.replacen("SELECT ", "SELECT m.blog_id, ", 1);
+    let rows: Vec<Row> =
+        sqlx::query_as(&format!("{select} WHERE m.blog_id = ANY($1) ORDER BY m.created_at DESC, m.id"))
+            .bind(&ids)
+            .fetch_all(&st.db)
+            .await?;
+    let (media, owners): (Vec<MediaRow>, Vec<Uuid>) = rows.into_iter().map(|r| (r.media, r.blog_id)).unzip();
+    Ok(with_usages(st, uid, &media)
+        .await?
         .into_iter()
-        .map(|r| {
-            let m = r.media;
-            json!({
-                "id": m.id, "url": m.url, "content_type": m.content_type, "size_bytes": m.size_bytes,
-                "alt_text": m.alt_text, "caption": m.caption, "categories": m.categories,
-                "is_sensitive": m.is_sensitive, "uploader_username": m.uploader_username,
-                "created_at": m.created_at, "used_in": used.remove(&m.url).unwrap_or_default(),
-                "blog_slug": r.blog_slug, "blog_title": r.blog_title,
-            })
+        .zip(owners)
+        .map(|((mut item, _), owner)| {
+            if let Some(b) = blogs.iter().find(|b| b.id == owner) {
+                item["blog_slug"] = json!(b.slug);
+                item["blog_title"] = json!(b.title);
+            }
+            item
         })
         .collect())
 }

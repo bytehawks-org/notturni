@@ -12,6 +12,8 @@ columns = [
   { name = "content_type", type = "varchar(100)", default = "''" },
   { name = "size_bytes", type = "bigint", default = "0" },
   { name = "alt_text", type = "text", default = "''" },
+  # titolo breve scelto dall'autore (vuoto se assente); max 200 caratteri
+  { name = "title", type = "varchar(200)", default = "''" },
   { name = "caption", type = "text", null = true },
   # categorie di avviso scelte dall'autore
   { name = "categories", type = "text[]", default = "'{}'" },

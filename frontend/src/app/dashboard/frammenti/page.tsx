@@ -2,8 +2,10 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { useSiteFlags } from "@/components/SiteConfigProvider";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -44,6 +46,7 @@ export default function FragmentsPage() {
   const [error, setError] = useState<string | null>(null);
   const [groupMode, setGroupMode] = useState<GroupMode>("none");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const { isSolo } = useSiteFlags();
 
   const load = useCallback(() => {
     authFetch((token) => api.fragments.listMine(token))
@@ -51,7 +54,10 @@ export default function FragmentsPage() {
       .catch((err) => setError(err instanceof ApiClientError ? err.message : tc("unexpectedError")));
   }, [authFetch, tc]);
 
-  useEffect(load, [load]);
+  // solo: nessuna chiamata, la pagina non esiste (vedi sotto)
+  useEffect(() => {
+    if (!isSolo) load();
+  }, [isSolo, load]);
 
   async function handleRemove(id: string) {
     try {
@@ -88,6 +94,8 @@ export default function FragmentsPage() {
     [fragments]
   );
   const groups = useMemo(() => groupFragments(fragments ?? [], groupMode), [fragments, groupMode]);
+
+  if (isSolo) notFound();
 
   return (
     <div className="mx-auto max-w-2xl">

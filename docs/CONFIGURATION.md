@@ -44,8 +44,9 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 | `NOCT_JWT_SECRET` | core | — | **yes** | **Secret.** Signs JWTs, derived OTPs and signed links: at least 32 random bytes. The backend rejects short values or the placeholder. | `openssl rand -base64 48` |
 | `NOCT_JWT_ACCESS_TOKEN_TTL_MINUTES` | core | `15` | no | Lifetime of the access token. | `15` |
 | `NOCT_JWT_REFRESH_TOKEN_TTL_DAYS` | auth | `30` | no | Lifetime of the refresh token (session cookie). | `30` |
-| `NOCT_SECRETS_KEY` | auth_mfa | derived from `NOCT_JWT_SECRET` | recommended | **Secret.** Dedicated key that encrypts at rest the TOTP secrets **and the Git sync credentials (HTTPS tokens and SSH deploy keys)**. If empty, it is derived from the JWT secret: rotating the JWT secret would make the already stored values unreadable. Set it in production. | `openssl rand -base64 32` |
-| `NOCT_MFA_DISABLE_REQUIRES_CODE` | auth_mfa | `true` | no | Disabling MFA requires a valid code. `false` = the v1 behavior. | `true` |
+| `NOCT_SECRETS_KEY` | core (read by auth_mfa, git_sync) | derived from `NOCT_JWT_SECRET` | recommended; **required** to save web settings | **Secret.** Dedicated key that encrypts at rest the TOTP secrets, the Git sync credentials (HTTPS tokens and SSH deploy keys) and every secret saved from the web. If empty, the TOTP and Git values use a key derived from the JWT secret, and rotating the JWT secret would make them unreadable. At least 32 characters; the `.env.example` placeholder is refused for web settings. See [Web settings](#web-settings-precedence-secrets-and-operations). | `openssl rand -base64 32` |
+| `NOCT_SECRETS_SALT` | core (read by noct-admin, auth_mfa, git_sync) | — | no | **Secret.** Optional salt of the dedicated key: at least 16 characters, not the placeholder, and only together with `NOCT_SECRETS_KEY` (startup fails otherwise). The key is derived from it with HKDF-SHA256. Values sealed after it is set use the salted key; older values stay readable. Changing or removing it makes the salted values unreadable: keep a copy with the key. | `openssl rand -base64 24` |
+| `NOCT_MFA_DISABLE_REQUIRES_CODE` | auth_mfa | `true` | no | Disabling MFA requires a valid code. `false` = the v1 behavior, **except for `super_admin`**: that role always needs the code. | `true` |
 | `NOCT_SESSION_COOKIE_SECURE` | auth | `true` | no | `Secure` attribute of the refresh cookie. Use `false` only in development over http. | `false` |
 | `NOCT_SESSION_COOKIE_SAMESITE` | auth | `lax` | no | `SameSite` attribute of the cookie. | `lax` |
 | `NOCT_SESSION_COOKIE_DOMAIN` | auth | — | no | Set only if the frontend and the backend share a parent domain. | `.notturni.example.com` |
@@ -92,8 +93,8 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 
 | Variable | Scope | Default | Required | Description | Example |
 |---|---|---|---|---|---|
-| `NOCT_STORAGE_BACKEND` | core | `localstorage` | no | `s3` (Garage, AWS S3, R2…) or `localstorage` (filesystem, served by the backend on `/storage`, for `solo` installations). | `s3` |
-| `NOCT_S3_ENDPOINT_URL` | core | — | with `s3` | S3 API endpoint. Never hard-coded in the code. | `http://garage:3900` |
+| `NOCT_STORAGE_BACKEND` | core | `localstorage` | no | `s3` (Garage, AWS S3, R2…) or `localstorage` (filesystem, served by the backend on `/storage`, for `solo` installations). A saved web setting (`storage`, super admin) replaces the whole S3 group, including this variable. | `s3` |
+| `NOCT_S3_ENDPOINT_URL` | core | — | with `s3` | S3 API endpoint. Never hard-coded in the code. Web settings accept `https`, or `http` only for localhost or for this same origin (for example `http://garage:3900`). The same origin also allows `http` for a saved backup endpoint. | `http://garage:3900` |
 | `NOCT_S3_PUBLIC_URL` | core | — | with `s3` | Public URL of the objects (avatars, media), served by the `s3-public` proxy. On real AWS S3, it does not match the endpoint. | `https://media.example.com` |
 | `NOCT_S3_REGION` | core | — | no | Garage validates the region: it must match `s3_region` in `garage.toml`. | `garage` |
 | `NOCT_S3_ACCESS_KEY_ID` | core | — (AWS role) | no | With Garage: `GK` + 24 hex characters. If both this and the secret key are empty, the SDK default credential chain applies. | `GK0123456789abcdef01234567` |
@@ -114,7 +115,7 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 
 | Variable | Scope | Default | Required | Description | Example |
 |---|---|---|---|---|---|
-| `NOCT_BACKUP_S3_BUCKET` | backup | — (backup disabled) | no | Bucket of the **external** storage. Without it, only the Markdown copy of the posts remains. | `notturni-backup` |
+| `NOCT_BACKUP_S3_BUCKET` | backup | — (backup disabled) | no | Bucket of the **external** storage. Without it, only the Markdown copy of the posts remains. A saved web setting (`backup_s3`) replaces all the `NOCT_BACKUP_S3_*` variables. | `notturni-backup` |
 | `NOCT_BACKUP_S3_ENDPOINT_URL` | backup | — | no | External S3 endpoint. | `https://s3.example.com` |
 | `NOCT_BACKUP_S3_REGION` | backup | — | no | Region. | `eu-central-1` |
 | `NOCT_BACKUP_S3_ACCESS_KEY_ID` | backup | — | no | Access key. | `<key id>` |
@@ -125,18 +126,19 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 
 | Variable | Scope | Default | Required | Description | Example |
 |---|---|---|---|---|---|
-| `NOCT_SMTP_HOST` | core | — (emails not sent) | no | SMTP server for MFA, password reset and newsletters. Empty = no emails are sent: no MFA or reset codes, no newsletter; password recovery then uses `noct-ctl` (see [below](#password-recovery-without-smtp)). | `smtp.example.com` |
+| `NOCT_SMTP_HOST` | core | — (emails not sent) | no | SMTP server for MFA, password reset, newsletters and the digest. Empty = no emails are sent: no MFA or reset codes, no newsletter; password recovery then uses `noct-ctl` (see [below](#password-recovery-without-smtp)). A saved web setting (`smtp`) replaces the whole `NOCT_SMTP_*` group. | `smtp.example.com` |
 | `NOCT_SMTP_PORT` | core | `587` | no | SMTP port. | `587` |
 | `NOCT_SMTP_USER` | core | — | no | SMTP user. | `no-reply@example.com` |
 | `NOCT_SMTP_PASSWORD` | core | — | no | **Secret.** | `<password>` |
-| `NOCT_SMTP_USE_TLS` | core | `true` | no | TLS to the SMTP server. | `true` |
+| `NOCT_SMTP_USE_TLS` | core | `true` | no | `true`: implicit TLS on port 465, mandatory STARTTLS on other ports. `false`: plaintext. Before 2026-11-28, port 465 with `true` used STARTTLS and failed. Each send and each health check stops after 15 seconds. | `true` |
 | `NOCT_SMTP_FROM_EMAIL` | core | `no-reply@notturni.eu` | no | Sender address. | `no-reply@example.com` |
 | `NOCT_SMTP_RELAY_HOST` | smtp-relay | — (direct sending) | no | Smarthost of the containerized `smtp-relay` service. Empty = direct sending (requires SPF/DKIM/rDNS). | `smtp.example.com` |
 | `NOCT_SMTP_RELAY_USERNAME` | smtp-relay | — | no | Smarthost credentials (user). | `relay-user` |
 | `NOCT_SMTP_RELAY_PASSWORD` | smtp-relay | — | no | **Secret.** | `<password>` |
+| `NOCT_SMTP_ALLOW_PRIVATE_HOSTS` | newsletter | `false` | no | Allows the SMTP of blogs and users (tenant SMTP) to private networks and IP literals. Ports (25, 465, 587, 2525) and TLS stay mandatory. Global SMTP is not affected. **Disables the SSRF protection**: development and tests only. | `false` |
 | `NOCT_MODERATION_SERVICE_URL` | core | — (no classification) | no | Image moderation service. Empty, or the `image_moderation` module off, means uploads are never classified: see [Image moderation off](#image-moderation-off). | `http://moderation:8100` |
-| `NOCT_TURNSTILE_SITE_KEY` | core | — | no | Public site key of Cloudflare Turnstile (read by the frontend from `GET /api/v1/config`). | `0x4AAAA…` |
-| `NOCT_TURNSTILE_SECRET_KEY` | comments | — | no | **Secret.** Without keys, the mode «commenti aperti a tutti» (comments open to everyone) cannot be selected. | `0x4AAAA…` |
+| `NOCT_TURNSTILE_SITE_KEY` | core | — | no | Public site key of Cloudflare Turnstile (read by the frontend from `GET /api/v1/config`). A saved web setting (`turnstile`) replaces both Turnstile keys. | `0x4AAAA…` |
+| `NOCT_TURNSTILE_SECRET_KEY` | comments | — | no | **Secret.** Without keys, the mode «commenti aperti a tutti» (comments open to everyone) cannot be selected. Also settable from the web (write-only). | `0x4AAAA…` |
 | `NOCT_TURNSTILE_VERIFY_URL` | comments | Cloudflare endpoint | no | Changes only in tests. | — |
 
 ## External identity providers (auth_sso)
@@ -145,10 +147,10 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 |---|---|---|---|---|---|
 | `NOCT_OAUTH_REDIRECT_BASE_URL` | auth_sso | `http://localhost:8000` | no | Public origin of the backend. Base of the `redirect_uri` registered with the providers. | `https://api.example.com` |
 | `NOCT_FRONTEND_URL` | auth_sso | `http://localhost:3000` | no | Frontend origin, where the user returns after login. | `https://notturni.example.com` |
-| `NOCT_OAUTH_GOOGLE_CLIENT_ID / _CLIENT_SECRET` | auth_sso | empty | no | Enables Google when set (the secret is **secret**). | `<client id>` |
-| `NOCT_OAUTH_MICROSOFT_CLIENT_ID / _CLIENT_SECRET` | auth_sso | empty | no | Enables Microsoft. | `<client id>` |
-| `NOCT_OAUTH_GITHUB_CLIENT_ID / _CLIENT_SECRET` | auth_sso | empty | no | Enables GitHub. | `<client id>` |
-| `NOCT_OAUTH_LINKEDIN_CLIENT_ID / _CLIENT_SECRET` | auth_sso | empty | no | Enables LinkedIn. | `<client id>` |
+| `NOCT_OAUTH_GOOGLE_CLIENT_ID / _CLIENT_SECRET` | auth_sso | empty | no | Enables Google when set (the secret is **secret**). Settable per provider from the web (`sso_google`). | `<client id>` |
+| `NOCT_OAUTH_MICROSOFT_CLIENT_ID / _CLIENT_SECRET` | auth_sso | empty | no | Enables Microsoft. Web: `sso_microsoft`. | `<client id>` |
+| `NOCT_OAUTH_GITHUB_CLIENT_ID / _CLIENT_SECRET` | auth_sso | empty | no | Enables GitHub. Web: `sso_github`. | `<client id>` |
+| `NOCT_OAUTH_LINKEDIN_CLIENT_ID / _CLIENT_SECRET` | auth_sso | empty | no | Enables LinkedIn. Web: `sso_linkedin`. The redirect base URL and the frontend URL stay environment-only. | `<client id>` |
 | `NOCT_OAUTH_ENDPOINT_BASE` | auth_sso | empty | no | Tests and local trials only: each provider's endpoints become `<base>/<provider>/…`. | — |
 
 ## Other modules
@@ -251,11 +253,132 @@ The command sets the password, deletes every session, bumps the credentials time
 - `/admin/impostazioni` shows a read-only infrastructure block (mode, subdomains, modules, bus `memory|nats`, cache `memory|redis`, inline worker, local storage public URL). The GUI never changes infrastructure.
 - `/admin/setup` (a banner for the Super Admin in solo points to it) is a first-run wizard. It asks for mode, storage, cache, SMTP, subdomains, moderation and NATS, and only **prints** a `.env` snippet and a Helm `values.yaml`, with placeholders instead of secrets. Nothing is applied. The dismissal of the banner is stored per browser.
 
+## Web settings: precedence, secrets and operations
+
+The super admin can save some infrastructure settings from the web (`/admin/impostazioni` in the interface,
+`/api/v1/admin/settings/...` in the API). The environment stays the initial value and the fallback.
+
+### What can be set from the web
+
+| Section (`noct-ctl` name) | Replaces these variables as a group | Editor | Solo | Platform |
+|---|---|---|---|---|
+| `smtp` | `NOCT_SMTP_*` (global mail) | super admin | yes | yes |
+| `storage` (`S3` only) | `NOCT_STORAGE_BACKEND`, `NOCT_S3_*`, `NOCT_S3_BUCKET_*` | super admin | yes | yes |
+| `turnstile` | `NOCT_TURNSTILE_SITE_KEY`, `NOCT_TURNSTILE_SECRET_KEY` | super admin | yes | yes |
+| `sso_google`, `sso_microsoft`, `sso_github`, `sso_linkedin` | `NOCT_OAUTH_<PROVIDER>_CLIENT_ID`, `_CLIENT_SECRET` | super admin | yes | yes |
+| `backup_s3` | `NOCT_BACKUP_S3_*` | super admin | yes | yes |
+| Tenant SMTP of a blog or a user | none: new tables `newsletter_smtp_blog`, `newsletter_smtp_user` | blog owner, own user | yes | only if `custom_smtp_allowed` is on (default off) |
+
+Not web-configurable (environment only): `NOCT_LOCAL_STORAGE_*` (server filesystem path and URL), the Turnstile
+verify URL, `NOCT_OAUTH_REDIRECT_BASE_URL`, `NOCT_FRONTEND_URL`, the public URLs and every boot-critical variable.
+`NOCT_SECRETS_KEY` itself is never set from the web.
+
+### Precedence
+
+- **Global sections** (table above): a saved row replaces the whole environment group. No field is merged
+  with the environment, so a stored password is never sent to a host from another source. Deleting the row
+  (`DELETE` in the API, or `noct-ctl settings reset`) returns to the environment.
+- **Tenant SMTP** (campaigns and, in `solo`, confirmations): blog row, then the blog owner's user row, then the
+  global SMTP (web row, else `NOCT_SMTP_*`). The cascade moves only when a row is absent. A blog row whose author
+  is no longer the owner is ignored. A row that cannot be read (for example a password that cannot be
+  decrypted) fails the campaign or confirmation: there is no fallback.
+- **Account mail** (password reset, MFA, email change) and the digest always use the global SMTP. Subscriber
+  confirmations use the global SMTP on platform and the cascade on solo.
+- **Disabled modules**: the environment values of a disabled module (for example `auth_sso`, `comments`,
+  `backup`) are not read, and the GET shows `none`. A saved value applies when the module is enabled.
+
+### Secrets
+
+- Every save of a web setting requires `NOCT_SECRETS_KEY` (`409` otherwise, also for a section without
+  secrets). The key must have at least 32 characters and must not be the `.env.example` placeholder.
+  Generate it with `openssl rand -base64 32`.
+- The web settings use **only** `NOCT_SECRETS_KEY`. They never fall back to a key derived from `NOCT_JWT_SECRET`.
+- Secrets are sealed in the database (`instance_settings.secrets`, `password_sealed` in the tenant tables). The API
+  never returns them: it reports `password_set` or `secret_set`. Secrets never appear in logs or audit entries.
+- A secret is kept when a save omits it, but only while the identity of the record does not change (host, port,
+  user, endpoint, access key ID or client ID). Otherwise the save is refused. The environment secret is never copied
+  into the saved record.
+- **Changing or removing `NOCT_SECRETS_KEY` makes the saved secrets unreadable.** The affected sections report
+  `problem: secrets_unreadable`. There is no rotation command: put the key back, or delete the section and enter
+  the secrets again. Reset the section with `noct-ctl settings reset <section>`, which does not need the key.
+- **`NOCT_SECRETS_SALT`** (optional) is part of the key. Web settings and tenant SMTP secrets are sealed in the
+  `enc:v2:` format, bound to their section or scope, record id and destination fields: a secret opens only with the
+  row it was saved for. A row edited by hand shows `secrets_unreadable` (no fallback): save it again with its secret.
+  `enc:v1:` rows of these two stores are rejected.
+  - Adding the salt does not re-seal the saved values. An identical save writes nothing. To seal a value with the
+    salt, change it or delete the section and save it again.
+  - Changing or removing the salt with a salted `storage` row stops the API and the worker at startup (exit 1). Recover
+    with `noct-ctl settings reset storage`, then restore the salt to get the old values back. Other salted sections
+    (SMTP, backup, Turnstile, tenant SMTP) report `secrets_unreadable`. Values sealed before the salt keep working.
+  - TOTP secrets sealed with the salt cannot be read after a change: `/auth/mfa/verify` answers `500` and the log
+    says `segreto TOTP illeggibile`. Git credentials and TOTP values sealed with the JWT-derived key keep working.
+- Losing the key means losing the web secrets. Keep a copy **outside the database and the cluster**: a database dump
+  holds the sealed values, and a dump stored with the key is not protected.
+- TOTP secrets and Git sync credentials: values sealed before `NOCT_SECRETS_KEY` was set still open with the
+  derived key. Changing `NOCT_JWT_SECRET` breaks those values while `NOCT_SECRETS_KEY` is empty.
+
+### Apply, failures and boot
+
+- The API and the worker check the settings version every 5 seconds and rebuild the storage and the mailer. No
+  restart is needed. Replicas can apply a change at different moments, within about 5 seconds.
+- A failed reload keeps the previous state, sets `last_error` in `noct_module_state`, and retries the same version
+  after 30 seconds. A new version is tried at once.
+- **Storage** unusable at boot (saved row unreadable or invalid): the process stops, and the log names
+  `noct-ctl settings reset storage`. Reset it only after checking what the environment points to.
+- **SMTP** unusable at boot: the process starts without mail and logs an error. It never falls back to `NOCT_SMTP_*`.
+- **Other sections** (Turnstile, SSO, backup): a saved record that cannot be read disables that feature. It does not
+  block boot or reload, and there is no fallback to the environment.
+
+### Step-up for changes
+
+Saving or deleting the global SMTP, storage, backup and SSO settings requires a step-up (password, plus the MFA code
+when MFA is active), and so do the tests that carry settings. The admin UI asks for it in a dialog. The routes and
+error codes are in [docs/API.md](API.md#step-up-authentication). Gaps still open: Turnstile settings are not
+protected, module enable and disable (except `auth_mfa`) are not protected, and a `super_admin` without MFA can enrol
+a factor from a session.
+
+### Storage change guard
+
+`PUT` and `DELETE` on `storage` are refused (`409`) when the database refers to stored files, a bucket holds
+objects, or the buckets cannot be listed. The change is accepted then only when the backend stays S3, the three
+bucket names and the public URLs stay the same, and a marker written with each storage can be read with the other
+one (credential rotation, equivalent endpoint). The API details are in [docs/API.md](API.md#storage-settings-web).
+No object is copied and no stored URL is rewritten. Moving data to another storage is a manual operation.
+
+### Operations with `noct-ctl`
+
+Run them where `NOCT_DATABASE_URL` points to the instance:
+
+```bash
+podman compose exec backend noct-ctl settings show               # sections: date, secrets present; no values
+podman compose exec backend noct-ctl settings reset smtp         # back to NOCT_SMTP_*
+podman compose exec backend noct-ctl settings reset storage      # back to NOCT_STORAGE_BACKEND / NOCT_S3_*
+```
+
+- `show` lists every section, including the unsaved ones (they show the environment). It never prints values.
+- `reset <section>` accepts `smtp`, `storage`, `turnstile`, `sso_google`, `sso_microsoft`, `sso_github`,
+  `sso_linkedin` and `backup_s3`. It does not need `NOCT_SECRETS_KEY`, and it does not check the storage change
+  guard: use it with care on an instance that has files. It does not notify running processes; they read the new
+  version within about 5 seconds.
+- `reset` writes the audit action `platform.settings_reset`.
+
+### SMTP operations
+
+- **Port and TLS.** Global SMTP (web or environment): any port from 1 to 65535 in the web form; `NOCT_SMTP_USE_TLS=true`
+  uses implicit TLS on 465 and requires STARTTLS on any other port. Tenant SMTP: only ports 25, 465, 587 and 2525,
+  TLS or STARTTLS mandatory, domain name only (IDN as punycode, no trailing dot).
+- **Timeouts.** Each send and each health check stops after 15 seconds.
+- **SPF, DKIM and DMARC.** Notturni does not verify the `From` address of a tenant. The tenant must publish SPF,
+  DKIM and DMARC for its domain. For the global SMTP, the operator does the same for `NOCT_SMTP_FROM_EMAIL`.
+- **Tests.** `POST .../smtp/test` sends to the caller's own address. It is limited to 5 requests per hour per user.
+
 ## Hot configuration (not environment)
 
 Some values come from the environment only at the first installation. After that, they live in the database and can be changed without a restart:
 registration mode, default language, audit retention (`/admin/config`), and active modules (`/admin/modules`,
 Super Admin only). Changing the variable after the first installation has **no** effect on these.
+SMTP, object storage, Turnstile, SSO and the backup destination can be changed from the web as well; see
+[Web settings](#web-settings-precedence-secrets-and-operations).
 
 ## Minimal examples
 
@@ -278,10 +401,15 @@ truly external provider.
 
 ## Security and GDPR/NIS2
 
-- `NOCT_SECRETS_KEY`: keep it outside the cluster. It is the key for the TOTP secrets and the Git credentials (tokens and SSH keys). Losing it makes those values unreadable.
+- `NOCT_SECRETS_KEY`: keep a copy outside the cluster and outside the database dumps. It encrypts the TOTP secrets, the Git credentials (tokens and SSH keys) and the secrets saved from the web. Losing it, or changing it, makes those values unreadable. There is no rotation tool: see [Web settings](#web-settings-precedence-secrets-and-operations).
 - `NOCT_EXPERIMENTAL_FEATURES`: wiki and docs do not yet have the maturity of the rest of the platform. Enabling them is a deliberate choice of whoever installs the platform.
 - `NOCT_LINK_PREVIEW_ALLOW_PRIVATE` and `NOCT_GIT_SYNC_ALLOW_PRIVATE` are development switches: in production they must stay `false`.
 - Solo without SMTP: no email verification or reset codes exist; recovery is `noct-ctl user reset-password`, which is audited. Initial passwords of collaborators pass through the admin or the shell: treat them as secrets.
 - Solo without moderation: sensitive images are not filtered automatically (see [Image moderation off](#image-moderation-off)). Local storage and the database volume hold personal data: back them up and record the retention in the register of processing activities.
-- `NOCT_BACKUP_S3_*`: the backup contains personal data. The external provider must be recorded in the register of processing activities (preferably in the EU).
+- `NOCT_BACKUP_S3_*`: the backup contains personal data. The external provider must be recorded in the register of processing activities (preferably in the EU). The database dump includes the sealed web secrets and the tenant SMTP rows. Changing the backup destination from the web needs a step-up (password, and the MFA code when MFA is active; see [API.md](API.md#step-up-authentication)). A `super_admin` session without MFA can still enrol a factor, so a stolen session can still redirect the backup.
+- Web settings and new processors: a custom SMTP provider (global or tenant), an external S3 storage set from the web, and the Turnstile or SSO accounts are processors. Each needs a data processing agreement, an entry in the register of processing activities, and a privacy notice. Their transfers outside the EU must be assessed. The privacy texts (IT and EN) mention tenant SMTP in the newsletter section only when the fact `tenant_smtp` is true: in `platform` when the newsletter is on and the switch `custom_smtp_allowed` is on or a tenant row is saved; in `solo` only when a blog or user row is saved.
+- Personal data in the web settings: the tenant SMTP rows hold the SMTP user name, the `From` address, the host and the port (`newsletter_smtp_user`, `newsletter_smtp_blog`, which also records who configured the row). The GDPR export includes them without the password. Erasing a user deletes their row and the blog rows they configured, even when another editor of the blog relies on them: the blog then falls back to the global SMTP.
+- A tenant SMTP server sees the campaign mail and the subscriber addresses of the blog. On `solo`, the confirmation mail goes through it too, so it also sees the confirmation tokens.
+- Every change to a web setting is audited (`platform.*_settings_updated`, `_deleted`, `_tested`, `_refused`). The audit payload holds field names and never values.
+- The SSRF checks run on save and on test. The runtime mailer resolves the saved host again at each send; a name that resolves to a private address after the check is not blocked for global SMTP. Tenant SMTP pins the address for each job.
 - The refresh token travels in a cookie. Over https, keep `NOCT_SESSION_COOKIE_SECURE=true`.

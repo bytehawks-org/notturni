@@ -64,13 +64,23 @@
     "legal": "Privacy and cookies",
     "seo": "Identity and SEO",
     "collaborators": "Collaborators",
-    "setup": "Setup wizard"
+    "setup": "Setup wizard",
+    "sectionContent": "Content",
+    "sectionArchive": "Archive",
+    "sectionAccount": "Account",
+    "sectionModeration": "Moderation",
+    "sectionUsers": "Users",
+    "sectionSite": "Site",
+    "sectionSystem": "System",
+    "moreMenu": "More",
+    "closeMenu": "Close menu"
   },
   "BlogNav": {
     "posts": "Posts",
     "publications": "Publications",
     "bibliography": "Bibliography",
     "media": "Media",
+    "map": "Map",
     "links": "Links",
     "about": "About",
     "search": "Search"
@@ -161,6 +171,8 @@
     }
   },
   "Links": {
+    "domains": "{count, plural, one {# site} other {# sites}}",
+    "domainIndex": "Site index",
     "count": "{count, plural, one {# link} other {# links}}",
     "posts": "{count, plural, one {# post} other {# posts}}",
     "in": "in"
@@ -423,6 +435,8 @@
       "bibliographySub": "Public /bibliografia, /media and /link pages",
       "pages": "Static pages",
       "pagesSub": "About, contacts… under /pagina/{slug}",
+      "publicMap": "Public map",
+      "publicMapSub": "Readers see the connection map under /mappa",
       "publications": "Publications",
       "publicationsSub": "Group posts into chapters under /pub/{name}",
       "brainMap": "Brain map",
@@ -583,6 +597,147 @@
     "rejected": "Request rejected",
     "rejectTitle": "Reject the request of @{username}?"
   },
+  "TenantSmtp": {
+    "blogTitle": "Blog SMTP",
+    "personalTitle": "Personal SMTP for newsletters",
+    "blogNote": "For the newsletter email of this blog. Allowed ports: 25, 465, 587, 2525.",
+    "personalNote": "For the newsletters of your blogs without their own SMTP. Allowed ports: 25, 465, 587, 2525.",
+    "processorNotice": "The SMTP provider processes subscriber data on your behalf. Account email keeps using the site SMTP.",
+    "platformNotice": "Subscription confirmation email also uses the site SMTP.",
+    "disabled": "The platform administrator turned off custom SMTP. Email uses the site SMTP. You can only delete the saved settings.",
+    "stale": "There are settings saved by a previous owner. They are ignored. You can replace or delete them.",
+    "inUse": {
+      "blog": "In use: blog SMTP",
+      "personal": "In use: your personal SMTP",
+      "site": "In use: site SMTP"
+    },
+    "failing": {
+      "blog": "Sending fails: blog SMTP",
+      "personal": "Sending fails: your personal SMTP",
+      "site": "Sending fails: site SMTP"
+    },
+    "broken": {
+      "blog": "The blog SMTP cannot be used: sending fails and no other level is tried. Save it again or delete it.",
+      "personal": "Your personal SMTP cannot be used: sending fails and the site SMTP is not tried."
+    },
+    "openProfile": "Fix it in your profile",
+    "removeLabel": "Delete SMTP settings",
+    "removeTitle": "Delete the SMTP settings?",
+    "removeBody": "The saved settings are deleted, password included. Type {text} to confirm.",
+    "removed": "SMTP settings deleted",
+    "toggleLabel": "Allow blog and personal SMTP",
+    "toggleHint": "Authors and owners can use their own SMTP for newsletters. When off, all newsletters use the site SMTP; saved settings are kept and can be deleted."
+  },
+  "AdminSmtp": {
+    "title": "Outgoing email (SMTP)",
+    "note": "Used for account emails and newsletters of the site. Saved values replace all NOCT_SMTP_* variables and apply within a few seconds.",
+    "source": {
+      "web": "Saved from the web",
+      "env": "From environment",
+      "none": "Not configured"
+    },
+    "resetLabel": "Return to environment values",
+    "resetTitle": "Return to environment values?",
+    "resetBody": "The settings saved here are deleted, password included. Type {text} to confirm.",
+    "resetToast": "Saved SMTP settings removed"
+  },
+  "AdminStorage": {
+    "title": "File storage (S3)",
+    "note": "Global storage for avatars, media and the audit archive. Saved values replace the environment configuration and apply within a few seconds.",
+    "source": {
+      "web": "Saved from the web",
+      "env": "From environment"
+    },
+    "localBackend": "The environment uses the local filesystem. Saving here switches to S3: the change is refused if stored files exist.",
+    "publicRead": "The avatar and content buckets must allow public read access. The audit bucket must stay private.",
+    "noMigration": "Data migration is not supported: no file is copied.",
+    "objectsPresent": "Stored files already exist. Only changes that reach the same data with the same buckets and public URLs are accepted (for example a credential rotation).",
+    "notApplied": "The saved settings are not in use yet. Wait a few seconds and reload the page.",
+    "endpoint": "Endpoint URL",
+    "endpointHelp": "https only (http for localhost). At least one of endpoint URL and public URL is required.",
+    "publicUrl": "Public URL",
+    "publicUrlHelp": "Address from which browsers read the files. Empty: the endpoint is used.",
+    "region": "Region",
+    "accessKeyId": "Access key ID",
+    "secret": "Secret access key",
+    "secretSet": "A secret is set. Leave empty to keep it. Enter it again if you change the endpoint or the access key ID.",
+    "secretEnv": "A secret is set in the environment. It is not copied: enter it to save these settings.",
+    "secretUnset": "No secret is set.",
+    "bucketAvatars": "Avatar bucket",
+    "bucketContent": "Content bucket",
+    "bucketAudit": "Audit bucket (private)",
+    "save": "Save storage settings",
+    "saved": "Storage settings saved",
+    "saveTitle": "Save the storage settings?",
+    "saveBody": "The server will use this storage for all files. Missing buckets are created. No data is migrated. Type {text} to confirm.",
+    "test": "Test storage",
+    "testing": "Testing…",
+    "testHelp": "The test creates missing buckets, then writes, reads and deletes an object in each. It saves nothing.",
+    "testOk": "Storage test passed.",
+    "testErrors": {
+      "dns": "Test failed: the host name does not resolve.",
+      "bucket": "Test failed: the bucket cannot be accessed or created.",
+      "write": "Test failed: write failed.",
+      "read": "Test failed: read failed.",
+      "delete": "Test failed: delete failed.",
+      "timeout": "Test failed: timed out.",
+      "other": "Test failed."
+    },
+    "failedBucket": "Bucket: {bucket}",
+    "warnings": {
+      "public_read_unavailable": "The server could not read bucket {bucket} anonymously: check public read access.",
+      "audit_publicly_readable": "The audit bucket {bucket} is publicly readable: make it private."
+    },
+    "conflict": "Operation refused. Possible causes: the change would not reach the existing files (migration is not supported), the saved settings are not in use yet, they changed in the meantime, or NOCT_SECRETS_KEY is missing.",
+    "noKey": "Saving is not possible: the server has no usable NOCT_SECRETS_KEY.",
+    "problems": {
+      "secrets_unreadable": "The saved secret cannot be read (for example after a key change). If you can neither save nor delete, use noct-ctl settings reset storage.",
+      "invalid_data": "The saved settings cannot be read. If you can neither save nor delete, use noct-ctl settings reset storage."
+    },
+    "resetLabel": "Return to environment storage",
+    "resetTitle": "Return to environment storage?",
+    "resetBody": "The settings saved here are deleted, secret included. No data is migrated. Type {text} to confirm.",
+    "resetToast": "Saved storage settings removed"
+  },
+  "SmtpSettings": {
+    "host": "Host",
+    "port": "Port",
+    "security": "Security",
+    "securityOptions": {
+      "none": "None",
+      "starttls": "STARTTLS",
+      "tls": "TLS"
+    },
+    "insecure": "Without encryption, credentials and messages travel in clear text. Switching to None requires the password again.",
+    "user": "User",
+    "userHelp": "Leave empty for no authentication.",
+    "from": "Sender (From)",
+    "fromHelp": "Address, optionally as Name <address>.",
+    "password": "Password",
+    "passwordSet": "A password is set. Leave empty to keep it. Enter it again if you change host, port or user.",
+    "passwordEnv": "A password is set in the environment. It is not copied: enter it to save these settings.",
+    "passwordUnset": "No password is set.",
+    "clearPassword": "Remove the password",
+    "save": "Save SMTP settings",
+    "saved": "SMTP settings saved",
+    "test": "Send test email",
+    "testHelp": "The test message goes to your account email. It uses the values in the form and saves nothing.",
+    "testing": "Sending…",
+    "testOk": "Test email sent.",
+    "testErrors": {
+      "dns": "Test failed: the host name does not resolve or is not allowed.",
+      "connect": "Test failed: cannot connect to the server.",
+      "tls": "Test failed: TLS error.",
+      "auth": "Test failed: authentication refused.",
+      "rejected": "Test failed: the server rejected the message.",
+      "other": "Test failed."
+    },
+    "noKey": "Saving is not possible: the server has no usable NOCT_SECRETS_KEY.",
+    "problems": {
+      "secrets_unreadable": "The saved password cannot be read (for example after a key change). Enter it again and save, or delete the settings.",
+      "invalid_data": "The saved settings cannot be read. Save them again or delete them."
+    }
+  },
   "PlatformSettings": {
     "title": "Platform settings",
     "subtitle": "Super admin only · every change is written to the audit register",
@@ -621,7 +776,7 @@
     "footerMarkdownPlaceholder": "Free Markdown…",
     "anonComments": "Anonymous comments (platform-wide allow)",
     "infra": "Infrastructure",
-    "infraNote": "Infrastructure is set through NOCT_* environment variables or Helm values, never from this page. It is shown read-only here. The setup wizard generates the values to use.",
+    "infraNote": "Infrastructure is set through NOCT_* environment variables or Helm values and is shown read-only here. The exception is SMTP, which you can change in the section above. The setup wizard generates the values to use.",
     "reg": {
       "open": "Open",
       "invite": "Invite",
@@ -893,6 +1048,8 @@
     "replyPlaceholder": "Write a reply…"
   },
   "BibliographyPage": {
+    "filterLabel": "Filter by type",
+    "sortLabel": "Sort order",
     "title": "Bibliography",
     "subtitle": "{notes, plural, one {# note} other {# notes}} across {posts, plural, one {# post} other {# posts}}, deduplicated. Each entry links back to the posts that quote it.",
     "all": "All · {count}",
@@ -901,6 +1058,8 @@
     "empty": "No notes yet."
   },
   "MediaPage": {
+    "viewLabel": "View",
+    "revealImage": "Show sensitive image",
     "title": "Media",
     "subtitle": "{count, plural, one {# image cited} other {# images cited}} across published posts. Every image carries its alt text; flagged images stay blurred until you choose to reveal them.",
     "grid": "Grid",
@@ -1602,13 +1761,26 @@
       }
     }
   },
-  "MediaTab": {
+  "MediaManager": {
     "summary": "{count, plural, one {# file} other {# files}} · {size}",
     "storedNote": "Images uploaded from the editor or here, stored on the instance storage (S3-compatible or local).",
     "sync": "Import from posts",
     "synced": "Images from posts imported",
     "upload": "Upload",
     "uploaded": "Image uploaded",
+    "uploadTo": "Upload to",
+    "search": "Search",
+    "searchPlaceholder": "Title, alt text or file name",
+    "sortLabel": "Sort",
+    "sort": {
+      "date-desc": "Newest first",
+      "date-asc": "Oldest first",
+      "size-desc": "Largest first",
+      "size-asc": "Smallest first"
+    },
+    "blogFilter": "Blog",
+    "allBlogs": "All blogs",
+    "filterLabel": "Filter media",
     "filter": {
       "all": "All",
       "unused": "Unused",
@@ -1617,14 +1789,29 @@
     },
     "emptyTitle": "No images",
     "emptyBody": "Upload an image or import the ones already cited in posts.",
+    "noMatch": "No image matches the current search and filters.",
+    "gridLabel": "Media files",
     "badge": {
       "noAlt": "No alt",
       "unused": "Unused",
+      "locked": "In use",
       "sensitive": "Sensitive"
     },
     "missingAlt": "Alt text missing",
-    "in": "in",
     "notUsed": "Not used in any post",
+    "lockedReason": "In use: remove the references first",
+    "selectedCount": "{count, plural, one {# selected} other {# selected}}",
+    "selectUnused": "Select unused",
+    "clearSelection": "Clear selection",
+    "deleteSelected": "Delete selected ({count})",
+    "selectItem": "Select {name}",
+    "bulkConfirm": "Delete {count, plural, one {# unused file} other {# unused files}}? This cannot be undone.",
+    "bulkResult": "{deleted} deleted, {blocked} not deleted.",
+    "blockedInUse": "in use",
+    "blockedNotFound": "not found",
+    "detail": "File details",
+    "title": "Title",
+    "titlePlaceholder": "Optional, shown in the library",
     "alt": "Alt text",
     "required": "required",
     "caption": "Caption",
@@ -1637,12 +1824,37 @@
     "clean": "clean",
     "neverLeaves": "the image never leaves the server",
     "usedIn": "Used in",
-    "uploadedOn": "Uploaded {date}",
+    "uploadedLabel": "Uploaded",
+    "sizeLabel": "Size",
+    "blogLabel": "Blog",
     "saved": "Details saved",
     "copyUrl": "Copy URL",
+    "copyMarkdown": "Copy Markdown",
     "urlCopied": "URL copied",
+    "markdownCopied": "Markdown copied",
+    "copyFailed": "Copy failed",
     "deleted": "Image deleted",
-    "deleteBlocked": "Used in a post: remove it from the content first"
+    "deleteBlocked": "In use: remove it from the content first",
+    "deleteConfirm": "Delete this image? This cannot be undone.",
+    "usage": {
+      "post": "Post",
+      "post_cover": "Post cover",
+      "revision": "Revision",
+      "blog_cover": "Blog cover",
+      "blog": "Blog",
+      "blog_config": "Blog settings",
+      "page": "Page",
+      "publication": "Publication",
+      "note": "Note",
+      "comment": "Comment",
+      "sandbox": "Sandbox",
+      "newsletter": "Newsletter",
+      "branding": "Branding",
+      "legal": "Legal document",
+      "site_text": "Site text",
+      "avatar": "Avatar",
+      "profile": "Profile"
+    }
   },
   "NotesTab": {
     "search": "Search notes…",
@@ -2031,6 +2243,19 @@
     "saved": "Texts saved",
     "saveN": "{count, plural, =0 {No changes} one {Save 1 change} other {Save # changes}}"
   },
+  "PublicMapPage": {
+    "title": "Connection map",
+    "subtitle": "{nodes} items · {edges} connections",
+    "graphLabel": "Connection graph: {nodes} nodes and {edges} connections.",
+    "empty": "Nothing to map yet.",
+    "open": "Open",
+    "types": {
+      "blog": "Space",
+      "post": "Post",
+      "tag": "Tag",
+      "category": "Category"
+    }
+  },
   "GraphPage": {
     "title": "Connection map",
     "intro": "Your content as a network: posts, spaces, tags, categories and the links between posts. Click a node to see what connects it to the rest.",
@@ -2263,7 +2488,7 @@
   "AdminSetup": {
     "title": "Setup wizard",
     "subtitle": "Answer a few questions and copy the generated configuration.",
-    "notice": "This page only generates text. Nothing changes until you edit your deployment (.env or Helm values) and restart the services.",
+    "notice": "This page only generates text. Nothing changes until you edit your deployment (.env or Helm values) and restart the services. SMTP and S3 storage can also be set later from the web, in Platform settings (requires NOCT_SECRETS_KEY).",
     "questions": "Questions",
     "mode": "Deployment mode",
     "storage": "Storage",
@@ -2308,5 +2533,83 @@
     "invalid": "Invalid data: {message}",
     "inviteHelp": "To give the account access to a blog: Dashboard > blog > Collaborators, then invite it by username.",
     "superAdminOnly": "Only a Super Admin can create accounts."
+  },
+  "AdminIntegrations": {
+    "source": {
+      "web": "Saved from the web",
+      "env": "From environment",
+      "none": "Not configured"
+    },
+    "saved": "Settings saved",
+    "reset": "Return to environment",
+    "resetTitle": "Return to environment values?",
+    "resetBody": "The settings saved here are deleted, secret included. The environment values apply again, if any. Type {text} to confirm.",
+    "resetToast": "Saved settings removed",
+    "secretSet": "A secret is set. Leave empty to keep it. Enter it again if you change {identity}.",
+    "secretEnv": "A secret is set in the environment. It is not copied: enter it to save these settings.",
+    "secretUnset": "No secret is set.",
+    "noKey": "Saving is not possible: the server has no usable NOCT_SECRETS_KEY.",
+    "moduleDisabled": "The {module} module is disabled: its environment values are not read. Saved values apply when it is enabled.",
+    "problems": {
+      "secrets_unreadable": "The saved secret cannot be read, so the feature is off. Save it again, return to the environment, or use noct-ctl settings reset {section}.",
+      "invalid_data": "The saved settings cannot be read, so the feature is off. Save them again, return to the environment, or use noct-ctl settings reset {section}."
+    },
+    "turnstile": {
+      "saveLabel": "Save Turnstile keys",
+      "title": "Turnstile (anti-spam)",
+      "note": "Cloudflare Turnstile keys for the comment forms. Saved values replace the environment configuration.",
+      "siteKey": "Site key",
+      "secret": "Secret key",
+      "identity": "the site key"
+    },
+    "sso": {
+      "saveLabel": "Save {provider} credentials",
+      "title": "Single sign-on (SSO)",
+      "note": "OAuth credentials of each provider. Saved values replace the environment configuration of that provider.",
+      "privacy": "Privacy: these providers may process data outside the EU/EEA. Check the legal basis of the transfer and describe it in the privacy policy before you enable a provider.",
+      "redirect": "Register this redirect URL at the provider. Replace the first part with the public origin of the backend (NOCT_OAUTH_REDIRECT_BASE_URL):",
+      "clientId": "Client ID",
+      "secret": "Client secret",
+      "identity": "the client ID"
+    },
+    "backup": {
+      "title": "Backup destination (S3)",
+      "note": "S3 storage that receives the database dumps. Saved values replace the environment configuration.",
+      "bucket": "Backup bucket",
+      "bucketHelp": "It must differ from the application buckets.",
+      "endpoint": "Backup endpoint URL",
+      "endpointHelp": "Optional. https only (http for localhost).",
+      "region": "Backup region",
+      "accessKeyId": "Backup access key ID",
+      "secret": "Backup secret access key",
+      "identity": "any other field",
+      "saveLabel": "Save backup destination",
+      "saveTitle": "Save the backup destination?",
+      "saveBody": "Database dumps contain all the personal data of the instance and will be sent to this destination. Type {text} to confirm.",
+      "test": "Test destination",
+      "testing": "Testing…",
+      "testHelp": "The test writes and deletes a random object. It creates no bucket and saves nothing.",
+      "testOk": "Destination test passed.",
+      "testErrors": {
+        "dns": "Test failed: the host name does not resolve.",
+        "write": "Test failed: write failed.",
+        "delete": "Test failed: delete failed.",
+        "timeout": "Test failed: timed out.",
+        "other": "Test failed."
+      }
+    }
+  },
+  "StepUp": {
+    "title": "Confirm your identity",
+    "body": "This action is sensitive. Enter your current password to continue.",
+    "password": "Current password",
+    "code": "Verification code",
+    "codeSent": "We sent a code to your email address. Enter it to continue.",
+    "codeTotp": "Enter the code from your authenticator app. A code works only once: wait for a new one if you just used it.",
+    "resend": "Send a new code",
+    "failed": "Wrong password or code.",
+    "noPassword": "Your account has no password (SSO sign-in only). Set one with the “forgot password” procedure.",
+    "factorUnavailable": "Your account uses two-factor authentication, but it cannot be verified: the auth_mfa module is disabled.",
+    "rateLimited": "Too many attempts. Wait a few minutes and try again."
   }
 }

@@ -16,6 +16,7 @@ vi.mock("@/components/shell/DashboardShell", () => ({
   ),
 }));
 vi.mock("@/components/ThemeToggle", () => ({ ThemeToggle: () => null }));
+vi.mock("@/components/admin/StepUpDialog", () => ({ StepUpDialogHost: () => <div data-testid="step-up-host" /> }));
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({ user: { platform_role: "super_admin", username: "foo" }, loading: false, logout: vi.fn() }),
 }));
@@ -49,5 +50,12 @@ describe("admin nav", () => {
     h.mode = "platform";
     renderWithIntl(<AdminLayout>x</AdminLayout>);
     await waitFor(() => expect(screen.getByRole("link", { name: "Site texts" })).toHaveAttribute("href", "/admin/testi"));
+  });
+});
+
+describe("admin step-up", () => {
+  it("mounts the confirmation dialog host", () => {
+    renderWithIntl(<AdminLayout>x</AdminLayout>);
+    expect(screen.getByTestId("step-up-host")).toBeInTheDocument();
   });
 });

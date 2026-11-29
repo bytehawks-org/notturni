@@ -42,7 +42,7 @@ Copre i dati trattati dal Servizio. Non copre i siti raggiungibili tramite link 
 {{/if}}
 {{#if newsletter}}
 
-**Newsletter.** Se ti iscrivi a una newsletter trattiamo il tuo indirizzo email, la lingua, lo stato dell'iscrizione e, come prova del consenso, data, indirizzo IP e user agent della conferma. L'iscrizione richiede una email di conferma (doppio consenso) e ogni messaggio contiene un link per disiscriverti e per cancellare i tuoi dati senza accedere. Base giuridica: consenso (art. 6.1.a), revocabile in ogni momento.
+**Newsletter.** Se ti iscrivi a una newsletter trattiamo il tuo indirizzo email, la lingua, lo stato dell'iscrizione e, come prova del consenso, data, indirizzo IP e user agent della conferma. L'iscrizione richiede una email di conferma (doppio consenso) e ogni messaggio contiene un link per disiscriverti e per cancellare i tuoi dati senza accedere. Base giuridica: consenso (art. 6.1.a), revocabile in ogni momento.{{#if tenant_smtp}} Gli indirizzi degli iscritti e i messaggi della newsletter possono essere trattati anche dal fornitore di posta elettronica scelto dall'autore del blog.{{/if}}
 {{/if}}
 {{#if comments}}
 

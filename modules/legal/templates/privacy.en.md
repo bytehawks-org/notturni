@@ -42,7 +42,7 @@ It covers the data processed by the Service. It does not cover the sites reached
 {{/if}}
 {{#if newsletter}}
 
-**Newsletter.** If you subscribe to a newsletter we process your email address, language, subscription status and, as proof of consent, the date, IP address and user agent of the confirmation. Subscribing requires a confirmation email (double opt-in) and every message contains a link to unsubscribe and to delete your data without signing in. Legal basis: consent (Art. 6(1)(a)), which you can withdraw at any time.
+**Newsletter.** If you subscribe to a newsletter we process your email address, language, subscription status and, as proof of consent, the date, IP address and user agent of the confirmation. Subscribing requires a confirmation email (double opt-in) and every message contains a link to unsubscribe and to delete your data without signing in. Legal basis: consent (Art. 6(1)(a)), which you can withdraw at any time.{{#if tenant_smtp}} Subscriber email addresses and newsletter messages may also be processed by the email provider chosen by the author of the blog.{{/if}}
 {{/if}}
 {{#if comments}}
 

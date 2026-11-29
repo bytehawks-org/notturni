@@ -7,6 +7,16 @@ use noct_posts::{VISIBLE_SQL, permalink::Permalinks};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+/// In modalità `solo` i frammenti non esistono: ogni handler del modulo risponde 404 prima di
+/// toccare il DB. I dati già salvati restano in `post_fragments` (export/cancellazione GDPR
+/// nel modulo restano attivi).
+fn solo_gate(ctx: &RouteCtx) -> Result<(), ApiError> {
+    if ctx.state.is_solo() {
+        return Err(ApiError::not_found("Frammenti non disponibili in modalità solo."));
+    }
+    Ok(())
+}
+
 fn user_id(ctx: &RouteCtx) -> Result<Uuid, ApiError> {
     ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))
 }
@@ -27,6 +37,7 @@ fn out(f: &FragmentRow) -> Value {
 }
 
 pub async fn create_fragment(ctx: RouteCtx, body: FragmentCreate) -> Result<Value, ApiError> {
+    solo_gate(&ctx)?;
     let st = &ctx.state;
     let user = user_id(&ctx)?;
     let post_id = parse_uuid(ctx.path.get("post_id").map(String::as_str).unwrap_or_default())?;
@@ -83,6 +94,7 @@ fn text_hash(text: &str) -> String {
 }
 
 pub async fn list_post_fragments(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
+    solo_gate(&ctx)?;
     let user = user_id(&ctx)?;
     let post_id = parse_uuid(ctx.path.get("post_id").map(String::as_str).unwrap_or_default())?;
     let rows: Vec<FragmentRow> = sqlx::query_as(&format!(
@@ -99,6 +111,7 @@ pub async fn list_post_fragments(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> 
 type CollectionRow = (Uuid, String, bool, DateTime<Utc>, String, String, String, String);
 
 pub async fn list_my_fragments(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
+    solo_gate(&ctx)?;
     let user = user_id(&ctx)?;
     let rows: Vec<CollectionRow> = sqlx::query_as(
         "SELECT f.id, f.text, f.is_public, f.created_at, p.title, p.author_display_name, b.slug, p.slug
@@ -134,6 +147,7 @@ async fn own_fragment(ctx: &RouteCtx) -> Result<FragmentRow, ApiError> {
 }
 
 pub async fn update_fragment(ctx: RouteCtx, body: FragmentUpdate) -> Result<Value, ApiError> {
+    solo_gate(&ctx)?;
     let f = own_fragment(&ctx).await?;
     let row: FragmentRow = sqlx::query_as(&format!(
         "UPDATE post_fragments SET is_public = $1, updated_at = now() WHERE id = $2 RETURNING {COLS}"
@@ -146,6 +160,7 @@ pub async fn update_fragment(ctx: RouteCtx, body: FragmentUpdate) -> Result<Valu
 }
 
 pub async fn delete_fragment(ctx: RouteCtx) -> Result<(), ApiError> {
+    solo_gate(&ctx)?;
     let f = own_fragment(&ctx).await?;
     sqlx::query("DELETE FROM post_fragments WHERE id = $1").bind(f.id).execute(&ctx.state.db).await?;
     Ok(())

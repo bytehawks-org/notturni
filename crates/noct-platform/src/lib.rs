@@ -1,10 +1,12 @@
 //! Impostazioni di piattaforma. Questo crate espone la lettura (con creazione lazy
 //! della riga di default); le rotte di amministrazione arrivano con la fase operazioni.
+//! Le impostazioni salvate dal web stanno in [`settings`].
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
 mod handlers_impl;
 pub mod rules;
+pub mod settings;
 
 pub mod handlers {
     //! Handler delle rotte `custom` di api.toml.

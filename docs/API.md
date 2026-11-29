@@ -107,6 +107,8 @@ check is applied by the "forgotten password" flow below.
 If `NOCT_DEPLOYMENT_MODE=solo` (single-owner installation, e.g. a personal blog;
 see `.env.example`), the **first** registered user automatically becomes
 `super_admin` (no manual intervention on the DB). Every later registration returns `409`.
+If the `NOCT_SUPER_ADMIN_*` variables are set, the backend creates that account at first
+startup, so registration is closed from the start.
 With `NOCT_DEPLOYMENT_MODE=platform` (default), the behavior is the multi-user one
 described above, with no limits.
 
@@ -264,7 +266,14 @@ Without `code` it returns `202 {"code_required": true, "method": "totp"|"email"}
 received by email; a TOTP code already used does not count) it returns `204`, disables the MFA and deletes the
 stored TOTP secret. `400` for a wrong or expired code. With
 `NOCT_MFA_DISABLE_REQUIRES_CODE=false` the v1 behavior returns (`204`
-immediately, no code). TOTP secrets are encrypted at rest (`NOCT_SECRETS_KEY`).
+immediately, no code), except for a `super_admin`, who always needs the code. TOTP secrets are encrypted at rest
+(`NOCT_SECRETS_KEY`, optional `NOCT_SECRETS_SALT`).
+
+For a `super_admin` with MFA active, the MFA setup and confirm routes (`/auth/mfa/totp/setup`, `/totp/confirm`,
+`/email/setup`, `/email/confirm`) need a [step-up](#step-up-authentication) token (`X-Noct-Step-Up`). The first
+enrolment and the other roles need none. A `super_admin` without MFA can still enrol a factor with the session alone.
+`POST /auth/mfa/disable` for a `super_admin` with a stored method needs the code; if the stored method is missing,
+it answers `403` `step_up_factor_unavailable`.
 
 ### SSO (Google, Microsoft, GitHub, LinkedIn)
 
@@ -437,6 +446,8 @@ must not allow tracing back to it (see "User profile and follow" below).
 **`PATCH /api/v1/blogs/{slug}`** — requires a session, owner only
 (`403` otherwise). Updatable fields: `title`, `subtitle` / `description`
 (`""` clears, absent leaves unchanged; `400` if over 64 / 256 characters),
+`public_map_enabled` (boolean, default `false`): publishes the Space's link map at
+`GET /blogs/{slug}/graph` and on the page `/{blog}/mappa` (see "Map of links"),
 `visibility` (`public` | `members` | `private`), `comments_mode`
 (`everyone` | `members` | `closed`: default who can comment, see the Comments
 section. `everyone` requires `NOCT_TURNSTILE_SITE_KEY`/`_SECRET_KEY`
@@ -667,6 +678,10 @@ cited in the body of the **published** posts, grouped by identical URL:
 ]
 ```
 
+Each entry also carries the library `title` and `caption` of the image (`caption` is
+`null` if empty). `alt_text` is the alt written in the content, or the library alt when
+the content has none.
+
 `categories` is the subset of `suggestive`/`nudity`/`explicit`/`other`
 chosen by the author for that image (see "Content warning" in the
 Post section). It is empty if not flagged, *or* if flagged (by automoderation alone, or by the modal without a specific
@@ -861,7 +876,7 @@ Posts of every other blog keep `/<blog-slug>/<post-slug>`. The `permalink` field
 | `/<primary-slug>/<post-slug>` | `308` to `/post/<post-slug>` |
 | `/<primary-slug>/<sub-page>` and `/<primary-slug>/feed.xml`, `/<primary-slug>/atom.xml` | `308` to the same path without `/<primary-slug>` (for example `/<primary-slug>/pagina/x` to `/pagina/x`). The query string is kept. |
 | `/pagina/<slug>`, `/pub/<name>` | Primary blog page or publication, served at the root (the URL does not change) |
-| `/bibliografia`, `/media`, `/link`, `/search` | Primary blog page, served at the root (the URL does not change) |
+| `/bibliografia`, `/media`, `/link`, `/search`, `/mappa` | Primary blog page, served at the root (the URL does not change). `/mappa` answers `404` while `public_map_enabled` is off |
 | `/feed.xml`, `/atom.xml` | Feed of the primary blog |
 
 The sub-pages listed in the last two rows are root paths. `proxy.ts` rewrites them to the
@@ -887,7 +902,7 @@ subdomain addresses are off (`NOCT_SUBDOMAINS_ENABLED=false`).
 **Robots and sitemaps.** When the primary blog opts out of search or AI crawling, its
 `Disallow` lines list its root routes one by one: the home (`/$`, `/?`), `/post/`, `/pagina/`,
 `/pub/`, and the exact pages `/pub`, `/bibliografia`, `/link`, `/media`, `/search`, `/feed.xml`,
-`/atom.xml`. The `$` and `?` suffixes keep other Spaces with a similar slug, such as `/media-lab`,
+`/atom.xml`, and `/mappa` (when the primary blog opts out). The `$` and `?` suffixes keep other Spaces with a similar slug, such as `/media-lab`,
 unblocked. It never emits `Disallow: /`, which would close the whole site. Sitemaps (global and per-Space) list the primary blog's
 `/pagina/...` and `/pub/...` entries at their root paths, for example `/pagina/<slug>`.
 Known limits: the global sitemap still lists `/` when the primary blog disallows search, and
@@ -896,6 +911,8 @@ the `Disallow` rules of other Spaces and of single posts are plain prefixes.
 **Known limit.** Other modules (notes, fragments, publications, comments, newsletter, pages,
 `noct-media`) still build `/{blog}/{post}` links by hand. Those links reach the post only
 through the `308` redirect. See the postponed requests in [ROADMAP.md](../ROADMAP.md#8-postponed-requests).
+
+**Features off in `solo`.** Fragments are unavailable: every fragment route (`POST /posts/{id}/fragments`, `GET /posts/{id}/fragments`, `GET /users/me/fragments`, `PATCH` and `DELETE /fragments/{id}`) answers `404` ("Frammenti non disponibili in modalità solo."). Saved fragments are not deleted: the GDPR export (`/users/me/export-data`) and account erasure still include them. The report buttons are hidden in the UI for logged-in users; the report API (`POST /blogs/{slug}/report`, `POST /posts/{post_id}/report`) is unchanged. The link map (`/graph`, `/blogs/{slug}/graph`) and the public map are available in `solo`.
 
 **Slug rules for `POST /api/v1/blogs` in `solo`.** The slug must match the usual format
 (lowercase letters, digits and hyphens, at most 63 characters) and must not equal a
@@ -1478,8 +1495,8 @@ has excluded from search engines (blog or post).
   site pages, Spaces, posts). And **`GET /api/v1/blogs/{slug}/sitemap`** → `{slug,
   entries[]}`.
 - In `solo`, both sitemaps (global and per-Space) use the primary-blog addresses: the
-  primary blog is listed as `/` and its posts as `/post/<slug>`. Other Spaces and their
-  posts keep `/<slug>` and `/<slug>/<post>`. The redirect URLs are not listed. See
+  primary blog is listed as `/` and its posts as `/post/<slug>`; `/mappa` is listed when its
+  public map is enabled. Other Spaces and their posts keep `/<slug>` and `/<slug>/<post>`. The redirect URLs are not listed. See
   [Solo mode](#solo-mode-primary-blog-and-personal-site-routes).
 
 ## Privacy policy and cookie policy (`legal` module)
@@ -1680,11 +1697,19 @@ meant as a legal safety barrier. It is only an automatic aid for the author.
 `media_files` and also returns `media_id`.
 
 **`GET /api/v1/blogs/{slug}/media`**: owner and collaborators (`403` otherwise).
-Returns `{items: [{id, url, content_type, size_bytes, alt_text, caption,
-categories, is_sensitive, uploader_username, created_at, used_in: [{post_id,
-post_slug, post_title, permalink}], used_as_blog_cover}], total_bytes}`, newest
-first. `used_in` covers both images cited in the content (`post_media`) and images
-used as a post cover (`Post.cover_image_url`). Earlier versions tracked only the
+Returns `{items: [{id, url, title, alt_text, caption, content_type, size_bytes,
+categories, is_sensitive, uploader_username, created_at, used_in: [{kind, title,
+link, post_id, post_slug, post_title, permalink}], used_as_blog_cover}],
+total_bytes}`, newest first. `title` is the library title (max 200 characters, may be
+empty); the UI shows it, with the alt text as fallback.
+
+`used_in` lists every reference to the image, in any Space, with its `kind` (`post`,
+`post_cover`, `revision`, `blog_cover`, `blog`, `blog_config`, `page`, `publication`,
+`note`, `comment`, `sandbox`, `newsletter`, `branding`, `legal`, `site_text`, `avatar`,
+`profile`). `link` is the address of the referencing item. Every field except `kind`
+can be `null` (non-post kinds have `null` `post_*`; references in Spaces the viewer
+does not belong to have only `kind`). The UI must handle `null`. Covers and content
+images are both covered (`post_media` and `Post.cover_image_url`). Earlier versions tracked only the
 first kind. As a result, an image used only as a cover was reported as "used by
 nobody" and could be deleted while it was still the live cover of the post. This is
 fixed. `used_as_blog_cover` is `true` if the image is the current blog cover
@@ -1696,14 +1721,28 @@ library the images cited in posts that do not have a row yet (blogs created befo
 the library existed): `size_bytes=0`, no uploader. Idempotent. Returns the same as
 `GET`.
 
-**`PATCH /api/v1/blogs/{slug}/media/{media_id}`**: `{alt_text?, caption?,
-categories?}`. Categories must be among `SENSITIVITY_CATEGORIES`. Otherwise
+**`PATCH /api/v1/blogs/{slug}/media/{media_id}`**: `{title?, alt_text?, caption?,
+categories?}`. `title` is trimmed and at most 200 characters (longer is `400`). Categories must be among `SENSITIVITY_CATEGORIES`. Otherwise
 `400`. Posts already written keep their alt text and warning in their own Markdown.
 They are not rewritten. The library values are the default for future uses.
 
-**`DELETE /api/v1/blogs/{slug}/media/{media_id}`**: `204`. Returns `409` if the image
-is still cited in a post (content or cover), or if it is the current blog cover. It
-removes the row and, if it was uploaded through the library, the object in storage.
+**`DELETE /api/v1/blogs/{slug}/media/{media_id}`**: `204`. Returns `409` if any
+reference exists (see `used_in` above): a post, page or revision, a comment, a
+newsletter campaign, a legal or branding text, a profile, or the current blog cover.
+A reference in any Space blocks deletion. `404` if the image does not exist in this
+Space. Requires write access. It removes the row and, if it was uploaded through the
+library, the object in storage. Audit event `media.deleted`.
+
+**`POST /api/v1/blogs/{slug}/media/delete`**: write access. Body `{ids}` (1 to 100 ids).
+Deletes the unused images and reports the others, without failing the whole request:
+`200` with `{deleted: [id], blocked: [{id, reason, used_in}]}`, where `reason` is
+`in_use` (`used_in` lists the references) or `not_found`. Uses the same rules as the
+single delete. Audit event `media.deleted` for the images removed.
+
+**Locking.** The delete takes share locks on every searched table, with a 5 second
+`lock_timeout`. Writes to those tables wait for it. A timeout returns a server error
+(not `409`). The reference check reads URLs as substrings, so an external URL that
+contains an image URL blocks its deletion, and percent-encoded URLs are not found.
 
 ## Link preview
 
@@ -1768,6 +1807,8 @@ Who can comment is governed by `comments_mode` (`everyone` | `members` | `closed
 **`POST /api/v1/blogs/{slug}/report`** / **`POST /api/v1/posts/{post_id}/report`** — requires a session. `{reason: spam | abuse | illegal | other, note?}` (note max 500 characters). Reports a publicly visible blog or post to the platform moderators: `201` with `{id, target_type, target_id, reason, note, status, created_at}`. One report per reader and target (a second request returns the first one, `201`); `400` if the user reports their own content; `404` for non-public content; `429` above 10 reports per hour per user. Open reports appear in the admin panel (`GET /api/v1/admin/blogs/{id}/reports`) and are closed by admin actions.
 
 ## Fragments
+
+Not available in `solo`: all fragment routes answer `404` (see "Features off in `solo`" above).
 
 A portion of text that a reader highlights (with the mouse) on a published post is saved in a unified personal collection. It is not tied to the post author, who does not need to do anything to enable it. It always requires a session: a fragment belongs to the user who saved it. Visibility is set at **user** level (`is_public`, chosen when saving and editable later), not at blog level: public = visible to other registered users of the platform, never to anonymous visitors; private (default) = visible only to the user who saved it. The text is saved as it is (not an offset in the post). The frontend searches for it again in the rendered text at each read to highlight it again (`lib/highlight-fragments.ts`), tolerating small whitespace differences but not a post that was rewritten in the meantime. In that case the fragment stays saved but is no longer highlighted on the page. Selecting again (even partly) a fragment that is already highlighted offers to remove it (`DELETE`) instead of saving a new one. This is handled entirely in the frontend (`Range.intersectsNode` on the existing `<mark>` elements), with no dedicated endpoint beyond the `DELETE`/`PATCH` described below.
 
@@ -2081,6 +2122,16 @@ stay in the frontend translation files; only the overrides are stored here.
 
 ## Map of links (`graph` module)
 
+**`GET /api/v1/blogs/{slug}/graph`** (public, no login, rate limit 120 per minute per IP)
+→ `GraphOut` with `scope = "space"`. It shows one Space only. It returns `404` when
+`public_map_enabled` is off, when the module is off, or when the reader cannot view the
+Space. A `members` Space needs a login, and a private or paused Space is readable only
+by those who can view it. Only published, visible posts are included. Drafts, hidden and
+scheduled posts are never included, not even for the owner. Links to other Spaces, also
+public ones, are dropped. Optional `limit` (1 to 800, default 300). It sends no HTTP cache
+headers, and disabling the setting takes effect at once. The page `/{blog}/mappa` (solo
+primary: `/mappa`) renders this response. It has no search and no list view.
+
 **`GET /api/v1/graph`** (user) → `{scope, nodes, edges, truncated}`. The graph is computed by Postgres at request time (no own
 table, no graph database: see ROADMAP).
 - **Nodes**: `blog` (Space), `post`, `tag`, `category`, with `id` (`post:{uuid}`, `blog:{slug}`, `tag:{name}`, `cat:{uuid}`),
@@ -2215,7 +2266,229 @@ answers, `pending = enabled != active`; `error` explains why a change was not ap
 **`POST /api/v1/admin/modules/{name}/enable`** / **`.../disable`** — returns the module as above.
 `404` for an unknown module, `400` for a core module (always active), for an activation whose
 dependency is missing, and for a deactivation of a module required by another active module.
-Idempotent. `NOCT_MODULES` is only used to seed the first installation.
+Idempotent. `NOCT_MODULES` is only used to seed the first installation. Disabling `auth_mfa` needs
+[step-up](#step-up-authentication).
+
+### Step-up authentication
+
+Sensitive operations need, besides a `super_admin` session, a short-lived token that proves the identity
+again.
+
+**`POST /api/v1/admin/step-up`** — `super_admin`. Body `{"password": "...", "code": "..."}`: the current
+password is always required; `code` (TOTP or emailed) only when the account has MFA. Responses:
+
+- `200` `{"step_up_token": "...", "expires_in": 300}`;
+- `202` `{"code_required": true, "method": "totp"|"email"}` when MFA is active and `code` is missing or empty;
+  with `email` the code is also sent. Repeat the request with `password` and `code`;
+- `400` `code = "step_up_failed"`: wrong password or code (same answer for both). A TOTP code works only once,
+  including the one used to log in;
+- `403` `code = "step_up_no_password"`: SSO-only account. Set a password with the "forgotten password" flow;
+- `403` `code = "step_up_factor_unavailable"`: the account has MFA but module `auth_mfa` is disabled.
+  The factor is never skipped: enable the module again;
+- `429`: more than 10 attempts per user or 20 per IP in 5 minutes (also while the cache is unreachable).
+
+Send the token in the `X-Noct-Step-Up` header. It is valid for 5 minutes, can be reused, belongs to the user
+who asked for it, and stops working after a password change or if MFA is enabled after it was issued.
+Without a valid token the protected routes answer `403` `{"detail": "...", "code": "step_up_required"}`.
+
+Protected routes:
+
+- `PUT` and `DELETE` of `/admin/settings/smtp`, `/storage`, `/backup-s3` and `/sso/{provider}`;
+- `POST .../smtp/test`, `.../storage/test` and `.../backup-s3/test` when the body carries settings (with `{}`
+  no token is needed);
+- `PATCH /admin/users/{user_id}` when it grants or removes `super_admin`, promotes a user to
+  `amministratore`, or activates or deactivates a Super Admin;
+- `POST /admin/blogs/{blog_id}/action` with `deactivate_owner` when the owner is a Super Admin;
+- `PATCH /admin/config`;
+- `POST /auth/mfa/totp/setup`, `/totp/confirm`, `/email/setup` and `/email/confirm`, for a `super_admin` whose
+  MFA is already active. The first enrolment and the other roles need no token;
+- `POST /admin/modules/{name}/disable` for the module that verifies the second factor (`auth_mfa`).
+
+`GET`, Turnstile and tenant SMTP routes are not protected.
+
+For a `super_admin`, `POST /auth/mfa/disable` always requires the MFA code:
+`NOCT_MFA_DISABLE_REQUIRES_CODE=false` is ignored. If the account is marked as using MFA but has no stored
+method, the answer is `403` `step_up_factor_unavailable`.
+
+Audit actions: `admin.step_up_succeeded` (`second_factor`), `admin.step_up_failed` (`reason`: `password`,
+`second_factor`, `no_password`, `factor_unavailable`, `rate_limited`), `admin.step_up_code_required`.
+Passwords, codes and tokens are never recorded.
+
+Known limits:
+
+- The token is a bearer token: anyone holding it can use it for 5 minutes. Logout does not revoke it.
+- A `super_admin` without MFA can enrol a factor with the session alone, which then blocks the owner's step-up.
+  An active factor can be replaced only with a step-up, so the first enrolment stays open by design.
+- Refused MFA confirm calls still count against the per-account MFA attempt limit: a stolen session can exhaust it
+  for 5 minutes.
+- Email factor: if the step-up token expires between `email/setup` and `email/confirm`, the new step-up sends a code
+  that invalidates the setup code. Run the setup again.
+- Email codes use the global SMTP. With an unreadable saved SMTP row, `step-up` answers `202` `code_required` but no
+  mail leaves: an email-MFA admin recovers with `noct-ctl settings reset smtp`.
+- Not protected: module enable and disable (except `auth_mfa`), demotion and deactivation of an `amministratore`,
+  admin password reset, and Turnstile settings (decided).
+- The per-IP limit (20 per 5 minutes) was not verified on a live stack.
+- The browser dialog was not verified on a running stack.
+
+### SMTP settings (web)
+
+`super_admin` only (`403` otherwise), in `solo` and `platform`. The settings saved here replace the
+whole `NOCT_SMTP_*` group (no per-field merge) and are applied by API and worker within a few seconds.
+The password is write-only and never returned.
+
+**`GET /api/v1/admin/settings/smtp`** returns:
+
+```json
+{"source": "web", "host": "smtp.example.com", "port": 587, "security": "starttls", "user": "mailer",
+ "from": "no-reply@example.com", "password_set": true, "insecure": false, "can_save": true,
+ "problem": null, "updated_at": "2026-01-01T10:00:00Z"}
+```
+
+`source` is `web` (saved row), `env` or `none` (`host`, `port`, `security`, `user`, `from` and
+`updated_at` are `null` when there is nothing to show). `security` is `none`, `starttls` or `tls`;
+`insecure` warns that it is `none`. `can_save` is `false` without a usable `NOCT_SECRETS_KEY`.
+`problem` is `null`, `secrets_unreadable` (saved password unreadable, for example after a key change)
+or `invalid_data` (saved row unreadable): save again or delete.
+
+**`PUT /api/v1/admin/settings/smtp`** replaces the settings and returns the object above.
+Body: `host` (domain name or IP address, without brackets), `port` (1-65535), `security`, `from`
+(address, optionally `Name <address>`), `user` (optional, `null` or `""` = no authentication) and
+`password`:
+
+- a non-empty string sets it (it requires `user`);
+- `null` removes it;
+- omitted keeps the saved one, only if `host`, `port` and `user` are unchanged and `security` does not
+  change from encrypted to `none`. Otherwise, with a `user`, the request is refused. The
+  `NOCT_SMTP_PASSWORD` value is never copied into the saved settings.
+
+Errors: `400` invalid value, missing password, or a host that is or resolves to a link-local address
+(private addresses are allowed); `409` no usable `NOCT_SECRETS_KEY` (required even without a
+password); `422` wrong JSON types; `429` more than 30 requests in 5 minutes.
+
+**`DELETE /api/v1/admin/settings/smtp`** returns `204`, also when nothing was saved, and reverts to
+the environment.
+
+**`POST /api/v1/admin/settings/smtp/test`** sends a test message to the email address of the caller.
+With `{}` it uses the saved settings, or the environment ones; otherwise the body is the same as for
+`PUT` (same password rule) and nothing is saved. Response `200`:
+`{"ok": true, "error": null}` or `{"ok": false, "error": "dns|connect|tls|auth|rejected|other"}`; the
+SMTP server text is never returned. Errors: `400` as for `PUT`; `409` no SMTP configured or saved
+settings unusable; `429` more than 5 requests per hour per user.
+
+Audit actions: `platform.smtp_settings_updated` (names of the changed fields, secrets only as
+`changed`), `platform.smtp_settings_deleted`, `platform.smtp_settings_tested` (`source`, `ok`, `error`).
+
+### Storage settings (web)
+
+`super_admin` only (`403` otherwise), in `solo` and `platform`. The settings saved here describe an
+S3-compatible storage and replace the whole `NOCT_STORAGE_BACKEND` / `NOCT_S3_*` / `NOCT_S3_BUCKET_*`
+group; API and worker apply them within a few seconds. No object is ever copied and no stored URL is
+rewritten. The secret access key is write-only.
+
+**`GET /api/v1/admin/settings/storage`** returns:
+
+```json
+{"source": "web", "backend": "s3", "endpoint_url": "https://s3.example.com", "region": "eu-example-1",
+ "access_key_id": "foo", "public_url": "https://files.example.com", "bucket_avatars": "avatars",
+ "bucket_content": "content", "bucket_audit": "audit", "secret_set": true, "can_save": true,
+ "applied": true, "objects_present": false, "problem": null, "updated_at": "2026-01-01T10:00:00Z",
+ "warnings": []}
+```
+
+`source` is `web` or `env`; `backend` is `s3` or `localstorage` (then only `public_url` and the bucket
+names are set). `applied` is `false` while the process does not use the saved storage yet; `PUT` and
+`DELETE` answer `409` in that state. `objects_present` is `true` if the database refers to a stored file,
+a bucket holds an object, or the buckets cannot be listed. `problem` is `null`, `secrets_unreadable` or
+`invalid_data`; such a row can only be removed with `noct-ctl settings reset storage` unless the running
+storage already matches the environment.
+
+**`PUT /api/v1/admin/settings/storage`** replaces the settings, and returns the object above.
+
+- `access_key_id`, `bucket_avatars`, `bucket_content`, `bucket_audit`: required. Bucket names follow the
+  S3 rules; the audit bucket must differ from the other two.
+- `secret_access_key`: a non-empty string sets it; omit it to keep the saved one, only if `endpoint_url`
+  and `access_key_id` are unchanged. The environment secret is never copied, and the ambient AWS role is
+  never used.
+- `endpoint_url`, `public_url`, `region`: optional, but one of the two URLs is required. URLs must be
+  `https` (`http` only for localhost; for `endpoint_url` also the origin of `NOCT_S3_ENDPOINT_URL`, for example
+  `http://garage:3900`), without credentials, query or fragment, and must not resolve to a
+  link-local or metadata address. The effective public URL (`public_url`, else the endpoint) can be
+  `http` only with the same origin as `NOCT_S3_PUBLIC_URL`, because of the frontend Content-Security-Policy.
+
+Before saving, missing buckets are created and a random object is written, read and deleted in each.
+`warnings` can then contain `{"code": "public_read_unavailable", "bucket": "..."}` (anonymous read of a
+public bucket failed from the server) or `audit_publicly_readable`; they do not block the save.
+
+**Change guard.** While `objects_present` is true, `PUT` and `DELETE` are accepted only if both sides are
+S3, the three bucket names and public URLs are unchanged, and a random marker written with each storage
+is read with the other one in every bucket (credential rotation, equivalent endpoint). Otherwise the
+answer is `409` with one of `backend_changed`, `buckets_changed`, `public_url_changed`, `different_data`
+in the message. The current credentials must therefore still work during a rotation.
+
+Errors: `400` invalid value, missing secret, unresolvable endpoint or failed probe (step and bucket);
+`409` guard refusal, settings not applied yet, concurrent change, or no usable `NOCT_SECRETS_KEY`;
+`422` wrong JSON types; `429` more than 20 requests in 5 minutes.
+
+**`DELETE /api/v1/admin/settings/storage`** returns `204`, also when nothing was saved, and reverts to
+the environment, subject to the change guard.
+
+**`POST /api/v1/admin/settings/storage/test`** runs the probe (it creates missing buckets) with `{}`
+(saved or environment settings) or with a `PUT` body; nothing is saved and the change guard is not
+evaluated. Response `200`:
+`{"ok": false, "error": "dns|bucket|write|read|delete|timeout", "bucket": "content", "warnings": []}`
+(`error` and `bucket` are `null` on success). Storage server text is never returned. Limit: 20 per hour
+per user.
+
+Audit actions: `platform.storage_settings_updated` (changed field names, `objects_present`),
+`platform.storage_settings_deleted`, `platform.storage_settings_refused` (`operation`, `reason`),
+`platform.storage_settings_tested` (`source`, `ok`, `error`).
+
+### Turnstile, SSO and backup destination settings (web)
+
+`super_admin` only (`403` otherwise). Each section is one saved record that replaces the matching
+environment group as a whole; `DELETE` returns `204`, also when nothing was saved, and reverts to the
+environment. API and worker apply changes within a few seconds, with no module change needed. Secrets are
+write-only: a non-empty string sets one; omit the field to keep the saved one, which is accepted only while
+the identity below is unchanged. Environment secrets are never copied.
+
+| Section | Routes | Body | Secret kept only if unchanged | Replaces |
+| --- | --- | --- | --- | --- |
+| Turnstile | `GET`/`PUT`/`DELETE /api/v1/admin/settings/turnstile` | `site_key`, `secret_key` | `site_key` | `NOCT_TURNSTILE_SITE_KEY`, `NOCT_TURNSTILE_SECRET_KEY` |
+| SSO | `GET /api/v1/admin/settings/sso`, `PUT`/`DELETE .../sso/{provider}` | `client_id`, `client_secret` | `client_id` | `NOCT_OAUTH_<PROVIDER>_CLIENT_ID`/`_SECRET` |
+| Backup | `GET`/`PUT`/`DELETE /api/v1/admin/settings/backup-s3` | `bucket`, `endpoint_url`, `region`, `access_key_id`, `secret_access_key` | all the other fields | `NOCT_BACKUP_S3_*` |
+
+`{provider}` is `google`, `microsoft`, `github` or `linkedin` (`404` otherwise). The Turnstile verify URL
+and the OAuth redirect base URL stay environment-only.
+
+Responses carry `source` (`web`, `env`, `none`), `secret_set`, `problem` (`null`, `secrets_unreadable`,
+`invalid_data`), `updated_at`, `can_save` and `module_enabled`. While the module (`comments`, `auth_sso`,
+`backup`) is disabled its environment values are not read; saved values apply when it is enabled. `GET` and
+`PUT` on SSO return `{"providers": [{"provider": "google", "source": "web", "client_id": "foo", ...}],
+"can_save": true, "module_enabled": true}`. A saved provider appears in `sso_providers` of `GET /config`
+(subject to the platform's allowed list).
+
+A saved record that cannot be read disables its feature, with no fallback to the environment. Save it
+again, `DELETE` it, or run `noct-ctl settings reset turnstile|sso_<provider>|backup_s3`.
+
+**Backup destination.** Database dumps contain all the personal data of the instance, so every `GET` and
+test response includes `contains_personal_data: true` and a `notice`. `bucket`, `access_key_id` and the
+secret are required (the ambient AWS role is never used for saved settings). `endpoint_url` and `region`
+are optional; the URL must be `https` (`http` only for localhost or the origin of `NOCT_S3_ENDPOINT_URL`), without
+credentials, query or fragment, and must not resolve to a link-local or metadata address. `bucket` must differ from the application
+buckets (`400`), and `PUT /admin/settings/storage` refuses a bucket name equal to the backup bucket.
+Saving does not probe the destination, and no re-authentication is requested.
+
+**`POST /api/v1/admin/settings/backup-s3/test`** writes and deletes a random object, without creating the
+bucket, with `{}` (saved or environment destination) or with a `PUT` body; nothing is saved. Response
+`200`: `{"ok": false, "error": "dns|write|delete|timeout", "contains_personal_data": true, "notice": "..."}`.
+Storage server text is never returned. Limit: 10 per hour per user.
+
+Errors: `400` invalid value or missing secret; `409` no usable `NOCT_SECRETS_KEY`, concurrent change, or
+(test) no usable destination; `422` wrong JSON types; `429` more than 20 `PUT`/`DELETE` in 5 minutes.
+
+Audit actions: `platform.turnstile_settings_updated`/`_deleted`, `platform.sso_settings_updated`/`_deleted`,
+`platform.backup_settings_updated` (with `destination`: endpoint, region, bucket),
+`platform.backup_settings_deleted`, `platform.backup_settings_tested`. Secrets appear only as `changed`.
 
 ### GDPR requests (B6, mockup 5f)
 
@@ -2262,6 +2535,8 @@ is available from the shell without SMTP: `noct-ctl user create` (see BACKEND.md
 **`PATCH /api/v1/admin/users/{user_id}`** — `{platform_role?, is_active?}`.
 - Assigning or removing the `amministratore`/`super_admin` roles (both as
   starting and ending value) requires being `super_admin`: an `amministratore` can only manage `utente`/`moderatore` (`403` otherwise).
+- Granting or removing `super_admin`, and activating or deactivating a Super Admin, need
+  [step-up](#step-up-authentication) (`403` `step_up_required`).
 - You cannot deactivate your own account (`400`) — this prevents locking out the last remaining Super Admin.
 - A deactivated user (`is_active=false`) can no longer log in.
 
@@ -2533,6 +2808,53 @@ above), and `GET`/`PATCH /admin/newsletter/settings` — same
 tri-state scheme as above but without `newsletter_auto_notify_enabled` (not
 applicable to a digest not tied to the publication of a single blog),
 source `platform_config` instead of `Blog`.
+
+### Own SMTP for a blog or a user
+
+Two sets of routes with the same shapes: `/api/v1/blogs/{slug}/newsletter/smtp` (blog owner only:
+co-authors and platform administrators who do not own the blog get `403`) and
+`/api/v1/me/newsletter/smtp` (the signed-in user, own settings only). Session token required. Sending of
+campaigns does not use these settings yet.
+
+On a `platform` installation they need the `custom_smtp_allowed` switch (off by default): without it
+`PUT` and the test answer `403`, while `GET` and `DELETE` keep working. In `solo` mode they are always
+allowed. The switch is a field of `GET`/`PATCH /api/v1/admin/newsletter/settings`; only a `super_admin`
+can send it (`403` for the whole request otherwise).
+
+**`GET`** returns (`Cache-Control: no-store`; the password is never returned):
+
+```json
+{"configured": true, "stale": false, "allowed": true, "host": "smtp.example.com", "port": 587,
+ "security": "starttls", "user": "mailer", "from": "no-reply@example.com", "password_set": true,
+ "can_save": true, "problem": null, "updated_at": "2026-01-01T10:00:00Z"}
+```
+
+Without settings `configured` is `false` and `host`, `port`, `security`, `user`, `from` and `updated_at`
+are `null`. `stale: true` (blogs only) means that settings saved by a previous owner exist: they are
+ignored, none of their values is returned, and the owner can only replace or delete them. `can_save` is
+`false` when `allowed` is `false` or there is no usable `NOCT_SECRETS_KEY`. `problem` is `null`,
+`secrets_unreadable` or `invalid_data` (host and the other values are `null`): save again or delete.
+
+**`PUT`** replaces the settings and returns the object above. Body: `host` (public domain name), `port`
+(25, 465, 587 or 2525), `security` (`starttls` or `tls`), `from` (address, optionally `Name <address>`),
+`user` (optional) and `password`: a non-empty string sets it (it requires `user`), `null` removes it,
+omitted keeps the saved one only if `host`, `port` and `user` are unchanged. A password saved by a
+previous blog owner is never reused. Errors: `400` invalid value, missing password, or a host that is an
+IP address, does not resolve or is not public; `403` not the owner or not allowed; `409` no usable
+`NOCT_SECRETS_KEY`; `422` wrong JSON types; `429` more than 30 requests in 5 minutes.
+
+**`DELETE`** returns `204`, also when nothing was saved.
+
+**`POST .../test`** sends a test message to the account email address of the caller, never elsewhere.
+`{}` uses the saved settings; otherwise the body is the same as for `PUT` and nothing is saved. Response
+`200`: `{"ok": true, "error": null}` or `{"ok": false, "error": "dns|connect|tls|auth|rejected|other"}`
+(`dns` also for a host that is not public). Errors: `400` and `403` as for `PUT`; `409` nothing saved
+(or only stale settings) or saved settings unusable; `429` more than 3 test sends per hour per user,
+counted across blogs and profile.
+
+Audit actions: `newsletter.smtp_blog_updated`, `_deleted`, `_tested` and the same for
+`newsletter.smtp_user_*` (field names only, the password only as `changed`),
+`newsletter.custom_smtp_allowed_changed`.
 
 ## CORS
 

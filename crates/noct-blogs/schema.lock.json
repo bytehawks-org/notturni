@@ -417,6 +417,14 @@
           "renamed_from": null
         },
         {
+          "name": "public_map_enabled",
+          "type": "boolean",
+          "null": false,
+          "default": "false",
+          "references": null,
+          "renamed_from": null
+        },
+        {
           "name": "search_indexing_enabled",
           "type": "boolean",
           "null": false,

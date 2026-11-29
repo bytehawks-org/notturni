@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { StepUpDialogHost } from "@/components/admin/StepUpDialog";
 import { DashboardShell, type NavItem } from "@/components/shell/DashboardShell";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/Button";
@@ -49,35 +50,36 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
+  // Sezioni: vedi DashboardShell (il titolo di gruppo compare solo se c'è una voce visibile).
   const items: NavItem[] = [
-    ...(isAdmin ? [{ href: "/admin/pagine", label: t("pages"), icon: "▤", mobile: true } as NavItem] : []),
-    ...(isAdmin && deploymentMode !== "solo"
-      ? [{ href: "/admin/utenti", label: t("users"), icon: "◯", mobile: true } as NavItem]
-      : []),
-    ...(user.platform_role === "super_admin" && deploymentMode === "solo"
-      ? [{ href: "/admin/utenti/nuovo", label: t("collaborators"), icon: "◯", mobile: true } as NavItem]
-      : []),
-    ...(isAdmin ? [{ href: "/admin/seo", label: t("seo"), icon: "◈", mobile: false } as NavItem] : []),
-    ...(isAdmin ? [{ href: "/admin/legale", label: t("legal"), icon: "§", mobile: false } as NavItem] : []),
-    ...(isAdmin && deploymentMode !== "solo"
-      ? [{ href: "/admin/testi", label: t("texts"), icon: "¶", mobile: false } as NavItem]
-      : []),
-    ...(isAdmin ? [{ href: "/admin/blog", label: t("allBlogs"), icon: "✎", mobile: true } as NavItem] : []),
-    ...(isAdmin ? [{ href: "/admin/moderazione", label: t("moderation"), icon: "◔", mobile: true } as NavItem] : []),
-    ...(isAdmin ? [{ href: "/admin/newsletter", label: t("newsletter"), icon: "✉", mobile: true } as NavItem] : []),
+    ...(isAdmin ? [{ href: "/admin/pagine", label: t("pages"), icon: "▤", mobile: true, section: t("sectionContent") } as NavItem] : []),
+    ...(isAdmin ? [{ href: "/admin/blog", label: t("allBlogs"), icon: "✎", mobile: true, section: t("sectionContent") } as NavItem] : []),
+    ...(isAdmin ? [{ href: "/admin/moderazione", label: t("moderation"), icon: "◔", mobile: true, section: t("sectionModeration") } as NavItem] : []),
     ...(isModerator
-      ? [{ href: "/admin/moderazione-commenti", label: t("commentModeration"), icon: "◔", mobile: true } as NavItem]
+      ? [{ href: "/admin/moderazione-commenti", label: t("comments"), icon: "◔", mobile: true, section: t("sectionModeration") } as NavItem]
       : []),
-    ...(isAdmin ? [{ href: "/admin/registro", label: t("register"), icon: "≡", mobile: true } as NavItem] : []),
-    ...(isAdmin ? [{ href: "/admin/gdpr", label: t("gdprRequests"), icon: "⚖", mobile: false } as NavItem] : []),
-    ...(user.platform_role === "super_admin"
-      ? [{ href: "/admin/git-sync", label: t("gitSync"), icon: "⑂", mobile: false } as NavItem]
-      : []),
-    ...(user.platform_role === "super_admin"
-      ? [{ href: "/admin/impostazioni", label: t("platformSettings"), icon: "⚙", mobile: false } as NavItem]
+    ...(isAdmin && deploymentMode !== "solo"
+      ? [{ href: "/admin/utenti", label: t("users"), icon: "◯", mobile: true, section: t("sectionUsers") } as NavItem]
       : []),
     ...(user.platform_role === "super_admin" && deploymentMode === "solo"
-      ? [{ href: "/admin/setup", label: t("setup"), icon: "✦", mobile: false } as NavItem]
+      ? [{ href: "/admin/utenti/nuovo", label: t("collaborators"), icon: "◯", mobile: true, section: t("sectionUsers") } as NavItem]
+      : []),
+    ...(isAdmin ? [{ href: "/admin/seo", label: t("seo"), icon: "◈", mobile: false, section: t("sectionSite") } as NavItem] : []),
+    ...(isAdmin && deploymentMode !== "solo"
+      ? [{ href: "/admin/testi", label: t("texts"), icon: "¶", mobile: false, section: t("sectionSite") } as NavItem]
+      : []),
+    ...(isAdmin ? [{ href: "/admin/legale", label: t("legal"), icon: "§", mobile: false, section: t("sectionSite") } as NavItem] : []),
+    ...(isAdmin ? [{ href: "/admin/newsletter", label: t("newsletter"), icon: "✉", mobile: true, section: t("sectionSite") } as NavItem] : []),
+    ...(user.platform_role === "super_admin"
+      ? [{ href: "/admin/impostazioni", label: t("platformSettings"), icon: "⚙", mobile: false, section: t("sectionSystem") } as NavItem]
+      : []),
+    ...(user.platform_role === "super_admin"
+      ? [{ href: "/admin/git-sync", label: t("gitSync"), icon: "⑂", mobile: false, section: t("sectionSystem") } as NavItem]
+      : []),
+    ...(isAdmin ? [{ href: "/admin/registro", label: t("register"), icon: "≡", mobile: true, section: t("sectionSystem") } as NavItem] : []),
+    ...(isAdmin ? [{ href: "/admin/gdpr", label: t("gdprRequests"), icon: "⚖", mobile: false, section: t("sectionSystem") } as NavItem] : []),
+    ...(user.platform_role === "super_admin" && deploymentMode === "solo"
+      ? [{ href: "/admin/setup", label: t("setup"), icon: "✦", mobile: false, section: t("sectionSystem") } as NavItem]
       : []),
   ];
 
@@ -141,6 +143,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       >
         {children}
       </DashboardShell>
+      <StepUpDialogHost />
     </div>
   );
 }

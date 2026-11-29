@@ -11,9 +11,12 @@ workspace = true
 
 [dependencies]
 noct-core.workspace = true
+noct-audit.workspace = true
 async-trait.workspace = true
 noct-blogs.workspace = true
 noct-posts.workspace = true
+noct-mail.workspace = true
+noct-security.workspace = true
 axum.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -25,6 +28,7 @@ hmac.workspace = true
 sha2.workspace = true
 hex.workspace = true
 tracing.workspace = true
+tokio.workspace = true
 
 [build-dependencies]
 noct-codegen.workspace = true

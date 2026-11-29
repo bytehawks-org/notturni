@@ -7,6 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { setUiLocale } from "@/i18n/actions";
 
 import { ApiClientError, api, readCsrfCookie } from "./api";
+import { resetStepUp } from "./step-up";
 import type { CurrentUser, LoginResponse } from "./types";
 import { isMfaRequired } from "./types";
 
@@ -45,6 +46,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       void setUiLocale(user.ui_locale).then(() => router.refresh());
     }
   }, [user?.ui_locale, locale, router]);
+
+  // The step-up token belongs to one user: drop it when the user changes.
+  useEffect(() => resetStepUp, [user?.id]);
 
   useEffect(() => {
     // Senza cookie CSRF (impostato e rimosso insieme alla sessione) il refresh
@@ -92,6 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // la sessione locale va comunque ripulita anche se la revoca remota fallisce
     }
+    resetStepUp();
     setUser(null);
     setAccessToken(null);
   }, []);

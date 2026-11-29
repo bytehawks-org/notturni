@@ -137,11 +137,15 @@ fn render(scope: Scope, mentions: bool, pl: &Permalinks, p: &PageRow) -> Value {
     })
 }
 
-/// Loads the permalink context and the mentions flag once per response.
+/// Single page: permalink, mentions flag and the library metadata of the images it shows. The
+/// caller has already checked that the reader can see the page. Lists do not carry the metadata.
 async fn render_one(ctx: &RouteCtx, scope: Scope<'_>, p: &PageRow) -> Result<Value, ApiError> {
     let mentions = mentions_enabled(&ctx.state.db, scope).await?;
     let pl = Permalinks::load(&ctx.state).await?;
-    Ok(render(scope, mentions, &pl, p))
+    let images = noct_core::media_meta::for_content(&ctx.state.db, scope.blog_id(), &p.content, None).await?;
+    let mut page = render(scope, mentions, &pl, p);
+    page["image_metadata"] = json!(images);
+    Ok(page)
 }
 
 async fn render_all(ctx: &RouteCtx, scope: Scope<'_>, rows: &[PageRow]) -> Result<Vec<Value>, ApiError> {

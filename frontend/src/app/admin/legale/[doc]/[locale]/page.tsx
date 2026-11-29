@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
-import { FieldGroup, Input, Label, TextArea } from "@/components/ui/Field";
+import { FieldHelp, FieldGroup, Input, Label, TextArea } from "@/components/ui/Field";
 import { SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { ApiClientError, api } from "@/lib/api";
@@ -164,7 +164,7 @@ export default function LegalDocEditorPage() {
             <Input id="lg-title" maxLength={255} value={title} onChange={(e) => setTitle(e.target.value)} />
           </FieldGroup>
           <FieldGroup>
-            <Label htmlFor="lg-content" hint={t("sourceHint", { tag: "{{…}}" })}>
+            <Label htmlFor="lg-content">
               {t("source")}
             </Label>
             <TextArea
@@ -174,7 +174,9 @@ export default function LegalDocEditorPage() {
               className="font-mono text-[13px] leading-relaxed"
               value={content}
               onChange={(e) => setContent(e.target.value)}
+              aria-describedby="lg-content-help"
             />
+            <FieldHelp id="lg-content-help">{t("sourceHint", { tag: "{{…}}" })}</FieldHelp>
           </FieldGroup>
           <div className="flex flex-wrap items-center gap-3">
             {data.has_template ? (

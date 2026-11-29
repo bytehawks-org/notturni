@@ -7,11 +7,12 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { LanguagePicker } from "@/components/LanguagePicker";
 import { useSiteFlags } from "@/components/SiteConfigProvider";
+import { PersonalSmtpCard } from "@/components/newsletter/TenantSmtp";
 import { UiLanguagePicker } from "@/components/shell/UiLanguagePicker";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Toggle } from "@/components/ui/Controls";
-import { FieldGroup, Input, Label, TextArea } from "@/components/ui/Field";
+import { FieldGroup, FieldHelp, Input, Label, TextArea } from "@/components/ui/Field";
 import { VerificationBadge } from "@/components/ui/VerificationBadge";
 import { ApiClientError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -594,16 +595,7 @@ export default function ProfilePage() {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <FieldGroup className="mb-0">
-                    <Label
-                      htmlFor="username"
-                      hint={
-                        usernameCooldownActive
-                          ? t("usernameCooldownHint", { date: usernameCooldownDateLabel })
-                          : t("usernameHint")
-                      }
-                    >
-                      {t("style.username")}
-                    </Label>
+                    <Label htmlFor="username">{t("style.username")}</Label>
                     <Input
                       id="username"
                       required
@@ -612,7 +604,13 @@ export default function ProfilePage() {
                       value={username}
                       disabled={usernameCooldownActive}
                       onChange={(e) => setUsername(e.target.value.toLowerCase())}
+                      aria-describedby="username-help"
                     />
+                    <FieldHelp id="username-help">
+                      {usernameCooldownActive
+                        ? t("usernameCooldownHint", { date: usernameCooldownDateLabel })
+                        : t("usernameHint")}
+                    </FieldHelp>
                   </FieldGroup>
                   <FieldGroup className="mb-0">
                     <Label htmlFor="display-name">{t("displayName")}</Label>
@@ -895,6 +893,8 @@ export default function ProfilePage() {
 
             {emailChangeMessage && <Alert kind="success">{emailChangeMessage}</Alert>}
             {emailChangeError && <Alert kind="error">{emailChangeError}</Alert>}
+
+            <PersonalSmtpCard />
           </section>
 
           <section id="verifica" className="flex scroll-mt-6 flex-col gap-6">

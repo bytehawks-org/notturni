@@ -11,10 +11,16 @@ use std::{
 pub struct AppState {
     pub db: PgPool,
     pub config: Arc<Config>,
+    /// La configurazione del solo ambiente, senza le impostazioni salvate dal web: ciò a cui si torna
+    /// cancellandole. [`AppState::config`] è quella effettiva.
+    pub env_config: Arc<Config>,
     pub services: Services,
     pub limiter: RateLimiter,
     /// Configurazione risolta di ogni modulo attivo: modulo → chiave → valore.
     pub module_config: Arc<BTreeMap<String, BTreeMap<String, ConfigValue>>>,
+    /// La configurazione dei moduli del solo ambiente, senza le impostazioni salvate dal web (come
+    /// [`AppState::env_config`]).
+    pub env_module_config: Arc<BTreeMap<String, BTreeMap<String, ConfigValue>>>,
     /// Estensioni di blog e post dei moduli attivi.
     pub extensions: Extensions,
     /// Gate del login dei moduli attivi (sfida MFA...).
@@ -41,12 +47,16 @@ impl AppState {
         module_config: BTreeMap<String, BTreeMap<String, ConfigValue>>,
     ) -> Self {
         let limiter = RateLimiter::new(services.cache.clone());
+        let config = Arc::new(config);
+        let module_config = Arc::new(module_config);
         Self {
             db,
-            config: Arc::new(config),
+            env_config: config.clone(),
+            config,
             services,
             limiter,
-            module_config: Arc::new(module_config),
+            env_module_config: module_config.clone(),
+            module_config,
             extensions: Extensions::default(),
             login_gates: LoginGates::default(),
             personal_data: PersonalDataProviders::default(),
@@ -55,6 +65,20 @@ impl AppState {
             modules_changed: Arc::new(tokio::sync::Notify::new()),
             modules: Arc::new(BTreeSet::new()),
         }
+    }
+
+    /// La configurazione dell'ambiente, quando quella passata a [`new`](Self::new) ha già le
+    /// impostazioni salvate dal web.
+    pub fn with_env_config(mut self, env_config: Config) -> Self {
+        self.env_config = Arc::new(env_config);
+        self
+    }
+
+    /// La configurazione dei moduli dell'ambiente, quando quella passata a [`new`](Self::new) ha già le
+    /// impostazioni salvate dal web.
+    pub fn with_env_module_config(mut self, env: BTreeMap<String, BTreeMap<String, ConfigValue>>) -> Self {
+        self.env_module_config = Arc::new(env);
+        self
     }
 
     pub fn with_login_gates(mut self, gates: LoginGates) -> Self {

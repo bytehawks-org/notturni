@@ -65,14 +65,59 @@ newsletter_banner_alt_text = "string"
 
 # Come sopra, per il digest di piattaforma: nessun invio automatico
 [type.AdminNewsletterSettingsUpdate]
+# solo super_admin: blog e utenti di una piattaforma possono usare un SMTP proprio
+custom_smtp_allowed = "bool?"
 newsletter_sender_name = { type = "string", max = 120, nullable = true, optional = true }
 newsletter_banner_url = { type = "string", max = 2048, nullable = true, optional = true }
 newsletter_banner_alt_text = { type = "string", max = 300, nullable = true, optional = true }
 
 [type.AdminNewsletterSettingsOut]
+custom_smtp_allowed = "bool"
 newsletter_sender_name = { type = "string", nullable = true }
 newsletter_banner_url = { type = "string", nullable = true }
 newsletter_banner_alt_text = "string"
+
+# ---- SMTP proprio ----
+
+# `password`: assente = invariata (solo con stessi host, porta e utente), `null` = nessuna.
+[type.NewsletterSmtpIn]
+host = "string"
+port = "int"
+# starttls | tls
+security = "string"
+user = "string?"
+from = "string"
+password = { type = "json", optional = true }
+
+# Corpo vuoto = impostazioni salvate; altrimenti tutti i campi di NewsletterSmtpIn.
+[type.NewsletterSmtpTestIn]
+host = "string?"
+port = "int?"
+security = "string?"
+user = "string?"
+from = "string?"
+password = { type = "json", optional = true }
+
+[type.NewsletterSmtpOut]
+configured = "bool"
+# solo per un blog: esistono impostazioni del proprietario precedente, ignorate
+stale = "bool"
+allowed = "bool"
+host = { type = "string", nullable = true }
+port = { type = "int", nullable = true }
+security = { type = "string", nullable = true }
+user = { type = "string", nullable = true }
+from = { type = "string", nullable = true }
+password_set = "bool"
+can_save = "bool"
+# secrets_unreadable | invalid_data
+problem = { type = "string", nullable = true }
+updated_at = { type = "timestamp", nullable = true }
+
+[type.NewsletterSmtpTestOut]
+ok = "bool"
+# dns | connect | tls | auth | rejected | other (mai il testo del server)
+error = { type = "string", nullable = true }
 
 # ---- pubbliche ----
 
@@ -207,6 +252,106 @@ scope = { blog = "slug" }
 request = "NewsletterSettingsUpdate"
 response = "NewsletterSettingsOut"
 summary = "Aggiorna le impostazioni (campo assente = invariato, `null` = azzera)"
+
+# ---- SMTP proprio: rotte ----
+
+[[route]]
+id = "get_blog_smtp"
+method = "GET"
+path = "/blogs/{slug}/newsletter/smtp"
+auth = "blog_write"
+kind = "custom"
+raw = true
+handler = "get_blog_smtp"
+scope = { blog = "slug" }
+response = "NewsletterSmtpOut"
+summary = "SMTP proprio del blog (solo il proprietario); la password non viene mai restituita"
+
+[[route]]
+id = "put_blog_smtp"
+method = "PUT"
+path = "/blogs/{slug}/newsletter/smtp"
+auth = "blog_write"
+kind = "custom"
+raw = true
+handler = "put_blog_smtp"
+scope = { blog = "slug" }
+request = "NewsletterSmtpIn"
+response = "NewsletterSmtpOut"
+rate_limit = { key = "user", max = 30, window = "5m" }
+summary = "Salva l'SMTP proprio del blog (solo il proprietario) (in audit)"
+
+[[route]]
+id = "delete_blog_smtp"
+method = "DELETE"
+path = "/blogs/{slug}/newsletter/smtp"
+auth = "blog_write"
+kind = "custom"
+raw = true
+handler = "delete_blog_smtp"
+scope = { blog = "slug" }
+status = 204
+summary = "Cancella l'SMTP proprio del blog (solo il proprietario) (in audit)"
+
+[[route]]
+id = "test_blog_smtp"
+method = "POST"
+path = "/blogs/{slug}/newsletter/smtp/test"
+auth = "blog_write"
+kind = "custom"
+raw = true
+handler = "test_blog_smtp"
+scope = { blog = "slug" }
+request = "NewsletterSmtpTestIn"
+response = "NewsletterSmtpTestOut"
+summary = "Email di prova all'indirizzo di chi la chiede, con l'SMTP del blog (solo il proprietario) salvato o inviato (3 l'ora per utente)"
+
+[[route]]
+id = "get_my_smtp"
+method = "GET"
+path = "/me/newsletter/smtp"
+auth = "user"
+kind = "custom"
+raw = true
+handler = "get_my_smtp"
+response = "NewsletterSmtpOut"
+summary = "SMTP proprio dell'utente (solo lui); la password non viene mai restituita"
+
+[[route]]
+id = "put_my_smtp"
+method = "PUT"
+path = "/me/newsletter/smtp"
+auth = "user"
+kind = "custom"
+raw = true
+handler = "put_my_smtp"
+request = "NewsletterSmtpIn"
+response = "NewsletterSmtpOut"
+rate_limit = { key = "user", max = 30, window = "5m" }
+summary = "Salva l'SMTP proprio dell'utente (solo lui) (in audit)"
+
+[[route]]
+id = "delete_my_smtp"
+method = "DELETE"
+path = "/me/newsletter/smtp"
+auth = "user"
+kind = "custom"
+raw = true
+handler = "delete_my_smtp"
+status = 204
+summary = "Cancella l'SMTP proprio dell'utente (solo lui) (in audit)"
+
+[[route]]
+id = "test_my_smtp"
+method = "POST"
+path = "/me/newsletter/smtp/test"
+auth = "user"
+kind = "custom"
+raw = true
+handler = "test_my_smtp"
+request = "NewsletterSmtpTestIn"
+response = "NewsletterSmtpTestOut"
+summary = "Email di prova all'indirizzo di chi la chiede, con l'SMTP dell'utente (solo lui) salvato o inviato (3 l'ora per utente)"
 
 # ---- digest di piattaforma ----
 

@@ -1,6 +1,6 @@
 [module]
 name = "auth_mfa"
-version = "0.2.1"
+version = "0.2.2"
 kind = "optional"
 default_enabled = true
 requires = ["users", "audit", "auth"]
@@ -16,7 +16,8 @@ backoff = ["10s", "1m", "5m"]
 # Chiave per cifrare a riposo i segreti TOTP (qualsiasi stringa lunga e casuale, es. `openssl rand -base64 32`).
 # Senza, si deriva dal segreto JWT: ruotarlo renderebbe illeggibili i segreti già salvati.
 secrets_key = { type = "string", env = "NOCT_SECRETS_KEY", optional = true, secret = true }
-# Per disattivare l'MFA serve un codice valido (TOTP o email). `false` = comportamento della v1.
+# Per disattivare l'MFA serve un codice valido (TOTP o email). `false` = comportamento della v1
+# (ignorato per i Super Admin: per loro il codice serve sempre).
 disable_requires_code = { type = "bool", env = "NOCT_MFA_DISABLE_REQUIRES_CODE", default = true }
 
 [lifecycle]

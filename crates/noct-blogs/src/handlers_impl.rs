@@ -270,6 +270,9 @@ pub async fn update_blog(ctx: RouteCtx, body: BlogUpdate) -> Result<Value, ApiEr
     if let Some(v) = body.is_paused {
         qb.push(", is_paused = ").push_bind(v);
     }
+    if let Some(v) = body.public_map_enabled {
+        qb.push(", public_map_enabled = ").push_bind(v);
+    }
     if let Some(v) = extra_locales {
         qb.push(", extra_locales = ").push_bind(v);
     }

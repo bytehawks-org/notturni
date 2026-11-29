@@ -7,7 +7,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Toggle } from "@/components/ui/Controls";
-import { FieldGroup, Input, Label, TextArea } from "@/components/ui/Field";
+import { FieldGroup, FieldHelp, Input, Label, TextArea } from "@/components/ui/Field";
 import { SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { ApiClientError, api } from "@/lib/api";
@@ -203,10 +203,11 @@ export default function AdminSeoPage() {
         <CardTitle>{t("identityTitle")}</CardTitle>
         <div className="mt-4 flex flex-col gap-6">
           <FieldGroup className="mb-0">
-            <Label htmlFor="seo-site-name" hint={t("siteNameHint")}>
+            <Label htmlFor="seo-site-name">
               {t("siteName")}
             </Label>
-            <Input id="seo-site-name" maxLength={100} placeholder={DEFAULT_SITE_NAME} value={siteName} onChange={(e) => setSiteName(e.target.value)} />
+            <Input id="seo-site-name" maxLength={100} placeholder={DEFAULT_SITE_NAME} value={siteName} onChange={(e) => setSiteName(e.target.value)} aria-describedby="seo-site-name-help" />
+            <FieldHelp id="seo-site-name-help">{t("siteNameHint")}</FieldHelp>
           </FieldGroup>
           <ImageSlot
             title={t("iconTitle")}
@@ -226,13 +227,14 @@ export default function AdminSeoPage() {
             onRemove={() => void image("social", (tk) => api.seo.deleteSocial(tk), t("socialRemoved"))}
           />
           <FieldGroup className="mb-0">
-            <Label htmlFor="seo-color" hint={t("themeColorHint")}>
+            <Label htmlFor="seo-color">
               {t("themeColor")}
             </Label>
             <div className="flex items-center gap-3">
               <Input id="seo-color" className="max-w-[160px]" placeholder="#3d6b5c" maxLength={7} value={color} onChange={(e) => setColor(e.target.value)} />
               {/^#[0-9a-fA-F]{6}$/.test(color) && <span aria-hidden="true" className="h-8 w-8 rounded-md border border-border" style={{ background: color }} />}
             </div>
+            <FieldHelp id="seo-color-help">{t("themeColorHint")}</FieldHelp>
           </FieldGroup>
         </div>
       </Card>
@@ -284,10 +286,11 @@ export default function AdminSeoPage() {
           <TextArea id="seo-desc" rows={3} maxLength={400} className="min-h-0" value={current.description} onChange={(e) => setCurrent({ description: e.target.value })} />
         </FieldGroup>
         <FieldGroup>
-          <Label htmlFor="seo-keywords" hint={t("keywordsHint")}>
+          <Label htmlFor="seo-keywords">
             {t("keywords")}
           </Label>
-          <Input id="seo-keywords" maxLength={300} value={current.keywords} onChange={(e) => setCurrent({ keywords: e.target.value })} />
+          <Input id="seo-keywords" maxLength={300} value={current.keywords} onChange={(e) => setCurrent({ keywords: e.target.value })} aria-describedby="seo-keywords-help" />
+          <FieldHelp id="seo-keywords-help">{t("keywordsHint")}</FieldHelp>
         </FieldGroup>
         <div className="rounded-lg border border-border bg-background px-4 py-3" aria-label={t("snippet")}>
           <p className="text-[12px] text-muted">{host}</p>
@@ -304,28 +307,32 @@ export default function AdminSeoPage() {
         </div>
         <div className="mt-4 grid gap-x-4 sm:grid-cols-2">
           <FieldGroup>
-            <Label htmlFor="seo-google" hint={t("verificationHint")}>
+            <Label htmlFor="seo-google">
               Google Search Console
             </Label>
-            <Input id="seo-google" autoComplete="off" value={google} onChange={(e) => setGoogle(e.target.value)} />
+            <Input id="seo-google" autoComplete="off" value={google} onChange={(e) => setGoogle(e.target.value)} aria-describedby="seo-google-help" />
+            <FieldHelp id="seo-google-help">{t("verificationHint")}</FieldHelp>
           </FieldGroup>
           <FieldGroup>
-            <Label htmlFor="seo-bing" hint={t("verificationHint")}>
+            <Label htmlFor="seo-bing">
               Bing Webmaster
             </Label>
-            <Input id="seo-bing" autoComplete="off" value={bing} onChange={(e) => setBing(e.target.value)} />
+            <Input id="seo-bing" autoComplete="off" value={bing} onChange={(e) => setBing(e.target.value)} aria-describedby="seo-bing-help" />
+            <FieldHelp id="seo-bing-help">{t("verificationHint")}</FieldHelp>
           </FieldGroup>
           <FieldGroup>
-            <Label htmlFor="seo-yandex" hint={t("verificationHint")}>
+            <Label htmlFor="seo-yandex">
               Yandex Webmaster
             </Label>
-            <Input id="seo-yandex" autoComplete="off" value={yandex} onChange={(e) => setYandex(e.target.value)} />
+            <Input id="seo-yandex" autoComplete="off" value={yandex} onChange={(e) => setYandex(e.target.value)} aria-describedby="seo-yandex-help" />
+            <FieldHelp id="seo-yandex-help">{t("verificationHint")}</FieldHelp>
           </FieldGroup>
           <FieldGroup>
-            <Label htmlFor="seo-twitter" hint={t("twitterHint")}>
+            <Label htmlFor="seo-twitter">
               {t("twitter")}
             </Label>
-            <Input id="seo-twitter" placeholder="@notturni" maxLength={50} value={twitter} onChange={(e) => setTwitter(e.target.value)} />
+            <Input id="seo-twitter" placeholder="@notturni" maxLength={50} value={twitter} onChange={(e) => setTwitter(e.target.value)} aria-describedby="seo-twitter-help" />
+            <FieldHelp id="seo-twitter-help">{t("twitterHint")}</FieldHelp>
           </FieldGroup>
         </div>
         <div>

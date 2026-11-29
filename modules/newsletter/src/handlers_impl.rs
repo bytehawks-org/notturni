@@ -2,7 +2,7 @@
 
 use crate::{
     AdminNewsletterSettingsUpdate, CONFIRM_TTL_HOURS, CampaignCreate, CampaignUpdate, NewsletterSettingsUpdate,
-    StatusOut, SubscribeRequest, TokenRequest, UnsubscribeRequest, list_key, tokens,
+    StatusOut, SubscribeRequest, TokenRequest, UnsubscribeRequest, list_key, smtp_settings, tokens,
 };
 use chrono::{DateTime, Utc};
 use noct_core::{
@@ -186,11 +186,22 @@ pub async fn update_blog_settings(ctx: RouteCtx, body: NewsletterSettingsUpdate)
     Ok(settings_json(&s, true))
 }
 
+async fn admin_settings_json(st: &AppState, s: &Settings) -> Result<Value, ApiError> {
+    let mut v = settings_json(s, false);
+    v["custom_smtp_allowed"] = json!(smtp_settings::stored_toggle(&mut *st.db.acquire().await?).await?);
+    Ok(v)
+}
+
 pub async fn get_admin_settings(ctx: RouteCtx) -> Result<Value, ApiError> {
-    Ok(settings_json(&load_settings(&ctx.state.db, None).await?, false))
+    admin_settings_json(&ctx.state, &load_settings(&ctx.state.db, None).await?).await
 }
 
 pub async fn update_admin_settings(ctx: RouteCtx, body: AdminNewsletterSettingsUpdate) -> Result<Value, ApiError> {
+    // l'interruttore dell'SMTP proprio è riservato al super admin: si controlla prima di scrivere altro
+    let super_admin = ctx.actor.as_ref().is_some_and(|a| a.platform_role == "super_admin");
+    if body.custom_smtp_allowed.is_some() && !super_admin {
+        return Err(ApiError::forbidden("Solo il super admin può cambiare `custom_smtp_allowed`."));
+    }
     let raw = body_map(&ctx.body);
     let s = patch_settings(
         &ctx.state,
@@ -201,7 +212,10 @@ pub async fn update_admin_settings(ctx: RouteCtx, body: AdminNewsletterSettingsU
         &tri(&raw, "newsletter_banner_alt_text", &body.newsletter_banner_alt_text),
     )
     .await?;
-    Ok(settings_json(&s, false))
+    if let Some(allowed) = body.custom_smtp_allowed {
+        smtp_settings::set_toggle(&ctx, allowed).await?;
+    }
+    admin_settings_json(&ctx.state, &s).await
 }
 
 // ---- pubbliche ----------------------------------------------------------------------------------------------------
