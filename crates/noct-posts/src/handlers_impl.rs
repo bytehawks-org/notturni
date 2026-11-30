@@ -11,7 +11,7 @@ use noct_core::{
 };
 use serde_json::{Value, json};
 use sqlx::{PgConnection, Postgres, QueryBuilder};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use uuid::Uuid;
 
 /// Lunghezza massima di `q` nella ricerca, in caratteri Unicode (non in byte).
@@ -736,6 +736,7 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
     let blog = scoped_blog(&ctx)?;
     #[derive(sqlx::FromRow)]
     struct MediaRow {
+        post_id: Uuid,
         title: String,
         slug: String,
         locale: String,
@@ -746,7 +747,7 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
         url: String,
     }
     let rows: Vec<MediaRow> = sqlx::query_as(&format!(
-        "SELECT p.title, p.slug, p.locale, p.published_at, m.alt_text, m.categories, m.is_sensitive, m.url
+        "SELECT p.id AS post_id, p.title, p.slug, p.locale, p.published_at, m.alt_text, m.categories, m.is_sensitive, m.url
          FROM posts p JOIN post_media m ON m.post_id = p.id
          WHERE p.blog_id = $1 AND {VISIBLE_SQL}
          ORDER BY p.published_at DESC NULLS LAST, p.id, m.position"
@@ -757,9 +758,27 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
     let links = crate::permalink::Permalinks::load(&ctx.state).await?;
     let urls: Vec<String> = rows.iter().map(|r| r.url.clone()).collect();
     let library = noct_core::media_meta::for_urls(&ctx.state.db, Some(blog.id), &urls).await?;
+    let own_tags = noct_core::media_meta::tags_for_urls(&ctx.state.db, Some(blog.id), &urls).await?;
+    // only the posts returned above: a hidden post must never contribute a tag
+    let post_ids: Vec<Uuid> = rows.iter().map(|r| r.post_id).collect();
+    let tag_rows: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT pt.post_id, t.name::text FROM post_tags pt JOIN tags t ON t.id = pt.tag_id
+         WHERE pt.post_id = ANY($1)",
+    )
+    .bind(&post_ids)
+    .fetch_all(&ctx.state.db)
+    .await?;
+    let mut tags_of: HashMap<Uuid, Vec<String>> = HashMap::new();
+    for (post, tag) in tag_rows {
+        tags_of.entry(post).or_default().push(tag);
+    }
+    let mut inherited: HashMap<String, BTreeSet<String>> = HashMap::new();
     let mut order: Vec<String> = Vec::new();
     let mut entries: HashMap<String, MediaBibliographyEntry> = HashMap::new();
     for r in rows {
+        if let Some(tags) = tags_of.get(&r.post_id) {
+            inherited.entry(r.url.clone()).or_default().extend(tags.iter().cloned());
+        }
         let cite = json!({
             "post_title": r.title, "post_slug": r.slug, "permalink": links.of(&blog.slug, &r.slug),
             "locale": r.locale, "used_at": r.published_at,
@@ -774,6 +793,8 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
                 alt_text: r.alt_text.clone(),
                 categories: r.categories.clone(),
                 is_sensitive: r.is_sensitive,
+                tags: own_tags.get(&r.url).cloned().unwrap_or_default(),
+                inherited_tags: Vec::new(),
                 citations: json!([]),
             }
         });
@@ -782,6 +803,10 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
         if let Some(list) = entry.citations.as_array_mut() {
             list.push(cite);
         }
+    }
+    for (url, entry) in &mut entries {
+        let tags = inherited.remove(url).unwrap_or_default();
+        entry.inherited_tags = tags.into_iter().filter(|t| !entry.tags.contains(t)).collect();
     }
     // the alt written in the content wins; the library value is only a fallback
     for (url, entry) in &mut entries {

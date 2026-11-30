@@ -4,12 +4,14 @@ import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
+import { ArchiveControls, ArchivePager, useArchiveView } from "@/components/archive/ArchiveControls";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { FilterChip, Pill } from "@/components/ui/Pill";
 import { EmptyState, SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
+import { ARCHIVE_PAGE_SIZE, filterArchive, listArchiveYears, paginateArchive } from "@/lib/archive";
 import { useAuth } from "@/lib/auth-context";
 import { formatDate } from "@/lib/format";
 import type { BlogNote, NoteKind } from "@/lib/types";
@@ -27,10 +29,11 @@ export function NotesTab({ blogSlug, canWrite }: { blogSlug: string; canWrite: b
   const t = useTranslations("NotesTab");
   const tb = useTranslations("Bibliography");
   const tc = useTranslations("Common");
+  const ta = useTranslations("DashboardArchive");
   const locale = useLocale();
   const notify = useToast();
   const [notes, setNotes] = useState<BlogNote[] | null>(null);
-  const [q, setQ] = useState("");
+  const view = useArchiveView();
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<BlogNote | null>(null);
   const [content, setContent] = useState("");
@@ -48,6 +51,12 @@ export function NotesTab({ blogSlug, canWrite }: { blogSlug: string; canWrite: b
       .catch((err) => setError(errorMessage(err)));
   }, [authFetch, blogSlug]);
   useEffect(load, [load]);
+
+  /** A chip change returns to page 1. */
+  function changeFilter(next: Filter) {
+    setFilter(next);
+    view.setPage(1);
+  }
 
   function open(n: BlogNote | null) {
     setSelected(n);
@@ -107,9 +116,18 @@ export function NotesTab({ blogSlug, canWrite }: { blogSlug: string; canWrite: b
   const all = notes ?? [];
   const unusedCount = all.filter((n) => n.used_in.length === 0).length;
   const dupCount = all.filter((n) => n.possible_duplicates.length > 0).length;
-  const visible = all
-    .filter((n) => (filter === "unused" ? n.used_in.length === 0 : filter === "duplicates" ? n.possible_duplicates.length > 0 : true))
-    .filter((n) => !q.trim() || n.content.toLowerCase().includes(q.trim().toLowerCase()));
+  // Chip filter, then search and period (created_at), then the page.
+  const matched = filterArchive(
+    all.filter((n) => (filter === "unused" ? n.used_in.length === 0 : filter === "duplicates" ? n.possible_duplicates.length > 0 : true)),
+    {
+      text: (n) => [n.content, n.title, n.author, n.source, n.url, n.isbn, n.doi],
+      dates: (n) => [n.created_at],
+    },
+    view,
+  );
+  const years = listArchiveYears(all, (n) => [n.created_at]);
+  const pageData = paginateArchive(matched, view.page, ARCHIVE_PAGE_SIZE);
+  const visible = pageData.items;
   const byId = new Map(all.map((n) => [n.id, n]));
   const panelOpen = creating || selected !== null;
 
@@ -117,12 +135,19 @@ export function NotesTab({ blogSlug, canWrite }: { blogSlug: string; canWrite: b
     <div className={`grid gap-6 ${panelOpen ? "xl:grid-cols-[minmax(0,1fr)_360px]" : ""}`}>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={t("search")}
-            className="w-full max-w-xs rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
-          />
+          <div className="w-full max-w-3xl">
+            <ArchiveControls
+              idPrefix="notes"
+              q={view.q}
+              year={view.year}
+              month={view.month}
+              years={years}
+              onQChange={view.setQ}
+              onYearChange={view.setYear}
+              onMonthChange={view.setMonth}
+              placeholder={t("search")}
+            />
+          </div>
           <div className="flex items-center gap-2">
             <Button size="sm" variant="secondary" onClick={exportBib} disabled={all.length === 0}>
               {t("exportBibtex")}
@@ -140,13 +165,13 @@ export function NotesTab({ blogSlug, canWrite }: { blogSlug: string; canWrite: b
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <FilterChip active={filter === "all"} onClick={() => setFilter("all")}>
+          <FilterChip active={filter === "all"} onClick={() => changeFilter("all")}>
             {t("filter.all")} · {all.length}
           </FilterChip>
-          <FilterChip active={filter === "unused"} onClick={() => setFilter("unused")}>
+          <FilterChip active={filter === "unused"} onClick={() => changeFilter("unused")}>
             {t("filter.unused")} · {unusedCount}
           </FilterChip>
-          <FilterChip active={filter === "duplicates"} onClick={() => setFilter("duplicates")}>
+          <FilterChip active={filter === "duplicates"} onClick={() => changeFilter("duplicates")}>
             {t("filter.duplicates")} · {dupCount}
           </FilterChip>
         </div>
@@ -177,7 +202,8 @@ export function NotesTab({ blogSlug, canWrite }: { blogSlug: string; canWrite: b
           </form>
         )}
         {notes === null && !error && <SkeletonRows rows={5} />}
-        {notes !== null && visible.length === 0 && <EmptyState glyph="❞" title={t("emptyTitle")} body={t("emptyBody")} />}
+        {notes !== null && all.length === 0 && <EmptyState glyph="❞" title={t("emptyTitle")} body={t("emptyBody")} />}
+        {notes !== null && all.length > 0 && matched.length === 0 && <p className="text-sm text-muted">{ta("noMatch")}</p>}
         {visible.length > 0 && (
           <div className="overflow-x-auto rounded-xl border border-border bg-surface">
             <table className="w-full text-left text-sm">
@@ -207,6 +233,7 @@ export function NotesTab({ blogSlug, canWrite }: { blogSlug: string; canWrite: b
             </table>
           </div>
         )}
+        <ArchivePager page={pageData.page} pageCount={pageData.pageCount} onPageChange={view.setPage} />
       </div>
 
       {panelOpen && (

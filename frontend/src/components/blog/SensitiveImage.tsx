@@ -21,6 +21,7 @@ export function SensitiveImage({
   expandLabel = "Ingrandisci",
   priority = false,
   sizes = "(min-width: 768px) 1184px, 100vw",
+  objectPosition,
 }: {
   src: string;
   alt?: string;
@@ -33,7 +34,11 @@ export function SensitiveImage({
   priority?: boolean;
   /** Larghezza di rendering per il browser, che sceglie la variante dal `srcset`. */
   sizes?: string;
+  /** Valore CSS `object-position` dell'immagine (es. punto focale della copertina). */
+  objectPosition?: string;
 }) {
+  // Stile solo quando serve, così le immagini senza posizione restano invariate.
+  const style = objectPosition ? { objectPosition } : undefined;
   if (!sensitive) {
     return (
       <div className={`relative ${className}`}>
@@ -51,6 +56,7 @@ export function SensitiveImage({
           sizes={sizes}
           priority={priority}
           className="object-cover"
+          style={style}
         />
       </div>
     );
@@ -58,7 +64,7 @@ export function SensitiveImage({
   return (
     <label className={`sensitive-image-wrapper ${className}`}>
       <input type="checkbox" className="sensitive-image-toggle" aria-label={revealLabel} />
-      <FillImage src={src} alt={alt} sizes={sizes} priority={priority} className="object-cover" />
+      <FillImage src={src} alt={alt} sizes={sizes} priority={priority} className="object-cover" style={style} />
       <span className="sensitive-image-overlay">{sensitiveLabel}</span>
       <button type="button" className="lightbox-expand-btn" data-lightbox-src={src} data-lightbox-alt={alt} aria-label={expandLabel}>
         <ExpandIcon />

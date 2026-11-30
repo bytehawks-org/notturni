@@ -1,6 +1,6 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { type ManagerMedia } from "@/components/media/media-view";
 import { type ManagerBlog, MediaManager, type MediaManagerProps } from "@/components/media/MediaManager";
@@ -79,7 +79,8 @@ describe("MediaManager: filters and search", () => {
   it("applies the no-alt filter chip", async () => {
     setup({ items: [media("a", { alt_text: "" }), media("b")] });
     await userEvent.click(screen.getByRole("button", { name: "No alt" }));
-    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    // Row selection checkboxes only, found by their accessible name.
+    expect(screen.getAllByRole("checkbox", { name: /^Select / })).toHaveLength(1);
     expect(screen.queryByAltText("alt-b")).toBeNull();
   });
 });
@@ -130,5 +131,45 @@ describe("MediaManager: bulk delete", () => {
     setup({ onBulkDelete });
     expect(screen.queryByRole("button", { name: /Delete selected/ })).toBeNull();
     expect(onBulkDelete).not.toHaveBeenCalled();
+  });
+});
+
+describe("MediaManager: image editor", () => {
+  // jsdom has no modal dialog: minimal stubs.
+  const proto = HTMLDialogElement.prototype;
+  const original = { showModal: proto.showModal, close: proto.close };
+  beforeAll(() => {
+    proto.showModal = function (this: HTMLDialogElement) {
+      this.open = true;
+    };
+    proto.close = function (this: HTMLDialogElement) {
+      this.open = false;
+    };
+  });
+  afterAll(() => Object.assign(proto, original));
+  const edit = () => screen.queryByRole("button", { name: "Edit image" });
+
+  it.each([
+    ["a GIF", { content_type: "image/gif" }],
+    ["an imported row without a stored file", { content_type: "", size_bytes: 0 }],
+  ])("is hidden for %s", async (_, over) => {
+    setup({ items: [media("a", over)], onEdit: vi.fn() });
+    await userEvent.click(screen.getByAltText("alt-a"));
+    expect(edit()).toBeNull();
+  });
+
+  it("is hidden in a blog the viewer cannot write", async () => {
+    setup({ blogs: [{ slug: "foo", title: "Foo", writable: false }], onEdit: vi.fn() });
+    await userEvent.click(screen.getByAltText("alt-a"));
+    expect(edit()).toBeNull();
+  });
+
+  it("opens the editor, and Escape closes only the editor", async () => {
+    setup({ onEdit: vi.fn() });
+    await userEvent.click(screen.getByAltText("alt-a"));
+    await userEvent.click(edit()!);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("complementary", { name: "File details" })).toBeInTheDocument();
   });
 });

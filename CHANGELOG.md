@@ -25,12 +25,33 @@ For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md)
 - Environment variables: `NOCT_DIRECTORY_URL` (default `https://directory.notturni.eu`; empty disables the copy and the registration), `NOCT_DIRECTORY_REGISTER` (default `false`), `NOCT_DIRECTORY_DESCRIPTION`, `NOCT_DIRECTORY_LANGUAGES`, `NOCT_DIRECTORY_AUTHORITY_KEY` (optional key pin), `NOCT_DIRECTORY_MAX_PER_DOMAIN` (default 5).
 - Helm values `federation.directory.{url,register,description,languages,authorityKey,maxPerDomain}` (platform mode; defaults change nothing), and `federation.dnsServer`, `federation.limits.{maxLinks,maxPlatformLinks,maxSoloLinks,maxJoins}`, `federation.maxFanout`, each written only when set. The k8s `configmap.yaml` lists the directory and federation keys as comments.
 - Migration `federation` `0008_directory_replica` (copy, sync state and registration state tables); migrations `directory` `0001` and `0002` (entries, snapshots, block trigger).
+- Blog cover format (`panoramic`, `standard` or `tall`) and vertical focus (0 to 100), set in the blog settings under the cover. The public home uses the format ratio and the focus as `object-position`. `PATCH /api/v1/blogs/{slug}/cover-image` accepts `format` and `focus_y`; `BlogOut` returns `cover_image_format` and `cover_image_focus_y`. Migration `blogs` `0006_schema_update` (two additive columns). API: [docs/API.md](docs/API.md#blog).
+- Helm value `ingress.aliases`: alias host names answer with a permanent (301) redirect to `ingress.host`, and join the cert-manager certificate. Traefik only. The setup wizard collects the aliases. See [docs/HELM.md](docs/HELM.md#ingress-and-tls).
+- Lightbox: with more than one image, a strip of thumbnails below the image jumps to any image. The counter moves to the top.
+- Map page: the three selectors are boxes next to their labels (one stacked box on phones). The whole-platform selector is hidden in `solo`.
+- Image editor: "Edit image" in the media library and "Edit cover image" in the blog settings rotate, flip and crop a PNG, JPEG or WebP image (no crop, free, 1:1, 4:3, 16:9, 21:9). The result is saved as a copy; the original is unchanged. The cover action also sets the copy as the cover. Route `POST /api/v1/blogs/{slug}/media/{media_id}/edit` ([docs/API.md](docs/API.md#blog-media-library)).
+- Upload option `keep_original` (multipart field, default `false`): a "keep original" checkbox in the media library, the image picker and the blog cover settings. Post cover and newsletter uploads keep the default.
+- Frontend dependency `react-image-crop` 11.1.2 (ISC).
+- Image tags: up to 5 own tags per library image (`tags` in `PATCH /blogs/{slug}/media/{media_id}`), and `inherited_tags` from the posts that use the image. Shown in the media library, on the public media page (as search links), in `media.json` of the blog export, and in the media bibliography. Migration `noct-media` 0003 (additive).
+- Citation dates: `used_at` on the bibliography, link and media citations, the personal views included.
+- Search, filters and pagination on the public `/bibliografia`, `/link` and `/media` pages, and on the dashboard bibliography, links, fragments and media lists: text search (case and accent insensitive, all words must match), year and month filters, 20 items per page (24 for media). The filters run in the browser on the full list; the API is unchanged.
+- Upload option `keep_metadata` (multipart field, default `false`) for the user avatar, the blog favicon and the portal share image: private metadata is removed unless it is `true`.
 
 ### Changed
 - `NOCT_DNS_SERVER` also applies to the federation TXT lookups.
+- Image uploads: limit 25 MiB (was 10 MiB) and 60 megapixels (was 40). A long side over 2500 px is stored resized, in the same format, unless `keep_original=true`. Without that option, EXIF (including GPS), XMP, IPTC and comments are also removed from JPEG, PNG and WebP files that need no resize, without re-encoding them (only the orientation tag is kept; GIF is unchanged). Animated WebP and APNG are stored unchanged and get no variants. The moderation service receives the largest WebP variant for stored files over 4 MiB.
 - Outbound requests (link preview, Git sync, tenant SMTP, federation) block more special-purpose address ranges (`192.88.99.0/24`, `100::/64`, `2001:2::/48`, `3fff::/20`, `5f00::/16`).
+- Admin sidebar: the link to the dashboard moves to the top; the footer keeps the theme and sign-out only.
+- Follow button: no follower count in `solo`.
+- Cover `PATCH`: `categories` is optional. A body without it returned `422` before. Changing only `format` or `focus_y` keeps the content warning. Upload and delete reset the focus to `50`; the format is kept.
 
 ### Known limits
+- Image tags and archives: checked by unit, API and frontend tests only, with no browser check at 360 px and no check on a running stack. The blog export lists only images used in post content, so tags of unused or cover-only images are not exported. GIFs and images uploaded before the metadata rule keep their metadata.
+- Public archive lists have no server-side pagination: the API returns the full list.
+- Image editor and upload options: checked by unit and API tests and frontend tests only. No browser check at phone width, no drag or keyboard crop check, and no check on a running stack.
+- Edit copies and resized uploads are re-encoded and can be smaller or larger than the source. A resized 16-bit or palette PNG can grow (palette becomes RGB). The ICC profile is lost on WebP.
+- The cover layout, the alias redirects, the lightbox strip and the map toggles were checked by unit tests, rendering and `helm lint`/`helm_chart.rs` only. Not checked in a browser at phone width, and not on a running cluster.
+- The settings preview of the cover reuses the public reveal labels. Keyboard focus on the focus slider saves once per key press.
 - The fix that makes a newly accepted link searchable at once, and the TXT record name shown for a host with a port, are not verified on running stacks.
 - A blocked peer keeps its link active until the link is removed. Switching sharing off does not purge cached results, which expire after at most 60 minutes.
 - After a key compromise, search can stop for up to about 5 minutes.

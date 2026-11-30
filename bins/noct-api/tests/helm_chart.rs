@@ -399,3 +399,100 @@ fn chart_lints_for_every_values_set() {
         assert!(out.status.success(), "helm lint {values}: {}", String::from_utf8_lossy(&out.stdout));
     }
 }
+
+// ---- alias host names (ingress.aliases) -------------------------------------------------------------------------
+
+#[test]
+fn aliases_absent_render_no_redirect() {
+    need_helm!();
+    let out = render("solo-values.yaml", &[]).unwrap_or_else(|e| panic!("helm template: {e}"));
+    let d = docs(&out);
+    assert!(!d.iter().any(|x| x.name.contains("alias-redirect")), "nessun redirect senza alias");
+    assert!(names(&d, "IngressRoute").is_empty(), "nessuna IngressRoute senza alias in solo");
+}
+
+#[test]
+fn aliases_redirect_to_canonical_host_over_tls() {
+    need_helm!();
+    let out = render("solo-values.yaml", &["ingress.aliases={www.example.com,shop.example.org}"])
+        .unwrap_or_else(|e| panic!("helm template: {e}"));
+    let d = docs(&out);
+    let mw = find(&d, "Middleware", "-alias-redirect").expect("Middleware di redirect");
+    assert!(mw.text.contains("permanent: true"), "{}", mw.text);
+    assert!(mw.text.contains("^https?://[^/]+(.*)"), "{}", mw.text);
+    assert!(mw.text.contains("https://example.com${1}"), "{}", mw.text);
+
+    let tls = find(&d, "IngressRoute", "-alias-redirect-tls").expect("route TLS degli alias");
+    assert!(tls.text.contains("websecure") && tls.text.contains("secretName"), "{}", tls.text);
+    assert!(tls.text.contains("Host(`www.example.com`) || Host(`shop.example.org`)"), "{}", tls.text);
+    assert!(tls.text.contains("priority: 100"), "{}", tls.text);
+    assert!(tls.text.contains("-alias-redirect"), "middleware collegato alla route");
+
+    let http = find(&d, "IngressRoute", "-alias-redirect-http").expect("route HTTP degli alias");
+    assert!(http.text.contains("- web") && !http.text.contains("secretName"), "{}", http.text);
+}
+
+#[test]
+fn aliases_without_tls_route_only_on_web() {
+    need_helm!();
+    let out = render("solo-values.yaml", &["ingress.aliases={www.example.com}", "ingress.tls.enabled=false"])
+        .unwrap_or_else(|e| panic!("helm template: {e}"));
+    let d = docs(&out);
+    assert!(find(&d, "IngressRoute", "-alias-redirect-tls").is_none(), "nessuna route TLS senza TLS");
+    let http = find(&d, "IngressRoute", "-alias-redirect-http").expect("route HTTP degli alias");
+    assert!(http.text.contains("- web"), "{}", http.text);
+    assert!(out.contains("http://example.com${1}"), "redirect verso http senza TLS");
+}
+
+#[test]
+fn aliases_render_without_security_headers() {
+    need_helm!();
+    let out =
+        render("solo-values.yaml", &["ingress.aliases={www.example.com}", "ingress.traefik.securityHeaders=false"])
+            .unwrap_or_else(|e| panic!("helm template: {e}"));
+    let d = docs(&out);
+    assert!(find(&d, "Middleware", "-alias-redirect").is_some(), "il redirect non dipende da securityHeaders");
+}
+
+#[test]
+fn aliases_certificate_skips_names_covered_by_wildcard() {
+    need_helm!();
+    let out = render("platform-values.yaml", &["ingress.aliases={www.example.com,a.b.example.com,shop.example.org}"])
+        .unwrap_or_else(|e| panic!("helm template: {e}"));
+    let d = docs(&out);
+    let cert = find(&d, "Certificate", "-tls").expect("Certificate");
+    assert!(cert.text.contains("*.example.com"), "wildcard presente");
+    assert!(cert.text.contains("a.b.example.com") && cert.text.contains("shop.example.org"), "{}", cert.text);
+    assert!(!cert.text.contains("www.example.com"), "www coperto da *.example.com: {}", cert.text);
+}
+
+#[test]
+fn aliases_certificate_adds_names_without_wildcard() {
+    need_helm!();
+    let out =
+        render("solo-values.yaml", &["ingress.aliases={www.example.com}", "ingress.tls.certManager.enabled=true"])
+            .unwrap_or_else(|e| panic!("helm template: {e}"));
+    let d = docs(&out);
+    let cert = find(&d, "Certificate", "-tls").expect("Certificate");
+    assert!(cert.text.contains("www.example.com"), "{}", cert.text);
+    assert!(!cert.text.contains("*."), "nessun wildcard in solo");
+}
+
+#[test]
+fn invalid_alias_combinations_fail_to_render() {
+    need_helm!();
+    let cases: [(&str, &str, &[&str], &str); 3] = [
+        ("alias equals host", "solo-values.yaml", &["ingress.aliases={example.com}"], "must not repeat ingress.host"),
+        ("alias equals s3 host", "platform-values.yaml", &["ingress.aliases={s3.example.com}"], "s3 host"),
+        (
+            "alias with nginx",
+            "solo-values.yaml",
+            &["ingress.aliases={www.example.com}", "ingress.className=nginx"],
+            "ingress.className",
+        ),
+    ];
+    for (label, values, sets, expected) in cases {
+        let err = render(values, sets).expect_err(label);
+        assert!(err.contains(expected), "{label}: messaggio inatteso: {err}");
+    }
+}

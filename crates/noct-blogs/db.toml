@@ -61,6 +61,10 @@ columns = [
   { name = "cover_image_is_sensitive", type = "boolean", default = "false" },
   { name = "cover_image_categories", type = "text[]", default = "'{}'" },
   { name = "cover_image_alt_text", type = "varchar(300)", default = "''" },
+  # formato della copertina (panoramic|standard|tall) e punto focale verticale in percentuale (0 = alto, 100 = basso)
+  { name = "cover_image_format", type = "varchar(16)", default = "'panoramic'" },
+  # `integer` e non `smallint`: noct-ctl non supporta smallint; l'intervallo 0..100 è validato dal handler
+  { name = "cover_image_focus_y", type = "integer", default = "50" },
   # chiave nel bucket pubblico degli avatar; l'URL si risolve a runtime
   { name = "favicon_object_key", type = "varchar(255)", null = true },
 ]

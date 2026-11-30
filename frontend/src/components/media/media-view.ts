@@ -15,9 +15,41 @@ export interface ManagerMedia {
   uploader_username: string | null;
   created_at: string;
   used_in: MediaUsage[];
+  /** Own tags of the file (at most MAX_MEDIA_TAGS). */
+  tags?: string[];
+  /** Tags of the posts that use the file, read-only in the manager. */
+  inherited_tags?: string[];
   /** Blog that owns the file: the scope of every action on it. */
   blog_slug: string;
   blog_title: string | null;
+}
+
+/** Maximum number of own tags per image. Keep in sync with the API limit. */
+export const MAX_MEDIA_TAGS = 5;
+const MAX_MEDIA_TAG_LENGTH = 30;
+
+/**
+ * Same rule as the API (`normalize_tag` in noct-posts): lower case, no leading `#`, spaces and `_`
+ * become hyphens, only `a-z0-9` with single hyphens, at most 30 characters. Invalid values become null.
+ */
+export function normalizeMediaTag(raw: string): string | null {
+  const tag = raw.trim().replace(/^#+/, "").toLowerCase().replace(/_/g, " ").split(/\s+/).filter(Boolean).join("-");
+  return tag.length <= MAX_MEDIA_TAG_LENGTH && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(tag) ? tag : null;
+}
+
+/**
+ * Adds a tag typed by the user. Returns the same array when the value is empty, too long,
+ * already present or the limit is reached, so callers can compare references.
+ */
+export function addMediaTag(tags: readonly string[], raw: string): string[] {
+  const tag = normalizeMediaTag(raw);
+  if (tag === null || tags.includes(tag) || tags.length >= MAX_MEDIA_TAGS) return tags as string[];
+  return [...tags, tag];
+}
+
+/** True when both lists hold the same tags in the same order. */
+export function sameTags(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((tag, i) => tag === b[i]);
 }
 
 export type MediaFilter = "all" | "unused" | "no-alt" | "sensitive";

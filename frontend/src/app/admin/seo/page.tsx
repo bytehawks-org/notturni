@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
+import { KeepMetadataCheckbox } from "@/components/ui/KeepMetadataCheckbox";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
@@ -35,17 +36,21 @@ function ImageSlot({
   onUpload,
   onRemove,
   wide,
+  metadataOption,
 }: {
   title: string;
   hint: string;
   previews: { label: string; url: string }[];
   busy: boolean;
-  onUpload: (file: File) => void;
+  onUpload: (file: File, keepMetadata: boolean) => void;
   onRemove: () => void;
   wide?: boolean;
+  /** Offer to keep the metadata: only for an image stored as uploaded. */
+  metadataOption?: boolean;
 }) {
   const t = useTranslations("AdminSeo");
   const input = useRef<HTMLInputElement>(null);
+  const [keepMetadata, setKeepMetadata] = useState(false);
   return (
     <div className="flex flex-col gap-3">
       <div>
@@ -82,10 +87,11 @@ function ImageSlot({
           onChange={(e) => {
             const f = e.target.files?.[0];
             e.target.value = "";
-            if (f) onUpload(f);
+            if (f) onUpload(f, keepMetadata);
           }}
         />
       </div>
+      {metadataOption && <KeepMetadataCheckbox checked={keepMetadata} onChange={setKeepMetadata} disabled={busy} />}
     </div>
   );
 }
@@ -223,7 +229,8 @@ export default function AdminSeoPage() {
             previews={data.branding.social_image_url ? [{ label: "1200×630", url: data.branding.social_image_url }] : []}
             busy={busy === "social"}
             wide
-            onUpload={(f) => void image("social", (tk) => api.seo.uploadSocial(tk, f), t("socialSaved"))}
+            metadataOption
+            onUpload={(f, keep) => void image("social", (tk) => api.seo.uploadSocial(tk, f, keep), t("socialSaved"))}
             onRemove={() => void image("social", (tk) => api.seo.deleteSocial(tk), t("socialRemoved"))}
           />
           <FieldGroup className="mb-0">

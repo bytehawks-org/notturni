@@ -306,3 +306,19 @@ async fn sitemaps_list_only_indexable_content_with_translations_as_alternates() 
     assert_eq!(env.get("/blogs/diario/sitemap", None).await.0, StatusCode::NOT_FOUND, "nemmeno quella dello Spazio");
     env.teardown().await;
 }
+
+#[tokio::test]
+async fn share_image_metadata_is_removed_unless_requested() {
+    let env = setup(&["branding"], &[]).await;
+    let root = env.user("root", "super_admin").await;
+    let mut jpeg = Cursor::new(Vec::new());
+    DynamicImage::new_rgb8(800, 420).write_to(&mut jpeg, ImageFormat::Jpeg).unwrap();
+    let (dirty, clean) = jpeg_with_exif(&jpeg.into_inner());
+    for (keep, expected) in [(None, &clean), (Some("true"), &dirty)] {
+        let (s, out) = upload_jpeg(&env, "/admin/branding/social", root, &dirty, keep).await;
+        assert_eq!(s, StatusCode::CREATED, "{keep:?}: {out}");
+        let url = out["branding"]["social_image_url"].as_str().unwrap();
+        assert_eq!(&std::fs::read(on_disk(&env, url)).unwrap(), expected, "{keep:?}");
+    }
+    env.teardown().await;
+}

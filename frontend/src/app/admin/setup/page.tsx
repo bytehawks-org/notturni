@@ -13,6 +13,7 @@ import {
   DIRECTORY_DESCRIPTION_MAX,
   generateEnv,
   generateValues,
+  parseAliases,
   PLATFORM_DEFAULTS,
   SOLO_DEFAULTS,
   type SetupAnswers,
@@ -47,6 +48,7 @@ export default function SetupWizardPage() {
   const t = useTranslations("AdminSetup");
   const [answers, setAnswers] = useState<SetupAnswers>(isSolo() ? SOLO_DEFAULTS : PLATFORM_DEFAULTS);
   const set = <K extends keyof SetupAnswers>(key: K, value: SetupAnswers[K]) => setAnswers((a) => ({ ...a, [key]: value }));
+  const aliasInput = parseAliases(answers.aliases, answers);
 
   if (user && user.platform_role !== "super_admin") return <Alert kind="error">{t("superAdminOnly")}</Alert>;
 
@@ -70,6 +72,20 @@ export default function SetupWizardPage() {
               onChange={(e) => set("host", e.target.value)}
               className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
             />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <SectionLabel>{t("aliases")}</SectionLabel>
+            <input
+              type="text"
+              value={answers.aliases}
+              placeholder="www.example.com"
+              onChange={(e) => set("aliases", e.target.value)}
+              className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+            />
+            <span className="text-[13px] text-muted">{t("aliasesHint")}</span>
+            {aliasInput.rejected.length > 0 && (
+              <span className="text-[13px] text-danger">{t("aliasesRejected", { names: aliasInput.rejected.join(", ") })}</span>
+            )}
           </label>
           {answers.smtp === "relay" && (
             <label className="flex flex-col gap-1.5">

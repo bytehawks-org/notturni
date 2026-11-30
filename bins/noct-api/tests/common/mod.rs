@@ -240,3 +240,30 @@ pub fn set_cookie_header(headers: &axum::http::HeaderMap, name: &str) -> Option<
         .find(|c| c.starts_with(&format!("{name}=")))
         .map(str::to_string)
 }
+
+/// Minimal JPEG structure with a synthetic private EXIF segment: `(dirty, clean)`.
+pub fn jpeg_with_exif(jpeg: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    let exif = b"\xFF\xE1\x00\x1aExif\0\0II*\0\x08\0\0\0GPS-SECRET";
+    ([&jpeg[..2], exif, &jpeg[2..]].concat(), jpeg.to_vec())
+}
+
+/// Multipart upload of a JPEG `file`, with an optional `keep_metadata` text field.
+pub async fn upload_jpeg(env: &Env, path: &str, who: Uuid, data: &[u8], keep: Option<&str>) -> (StatusCode, Value) {
+    let mut body = b"--XB\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.jpg\"\r\n".to_vec();
+    body.extend_from_slice(b"Content-Type: image/jpeg\r\n\r\n");
+    body.extend_from_slice(data);
+    if let Some(keep) = keep {
+        let field = format!("\r\n--XB\r\nContent-Disposition: form-data; name=\"keep_metadata\"\r\n\r\n{keep}");
+        body.extend_from_slice(field.as_bytes());
+    }
+    body.extend_from_slice(b"\r\n--XB--\r\n");
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri(format!("/api/v1{path}"))
+        .header(header::CONTENT_TYPE, "multipart/form-data; boundary=XB")
+        .header(header::AUTHORIZATION, format!("Bearer {}", env.access_token(who)))
+        .body(Body::from(body))
+        .unwrap();
+    let (s, _, j) = env.send(req).await;
+    (s, j)
+}

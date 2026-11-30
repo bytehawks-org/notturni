@@ -7,12 +7,24 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle, SectionLabel } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Toggle } from "@/components/ui/Controls";
+import { SegmentedControl, Toggle } from "@/components/ui/Controls";
 import { FieldGroup, FieldHelp, Input, Label, TextArea } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
 import { CoverImageUpload } from "@/components/editor/CoverImageUpload";
 import { FaviconUpload } from "@/components/dashboard/blog/FaviconUpload";
 import { FederationSharing } from "@/components/dashboard/blog/FederationSharing";
+import { FillImage } from "@/components/FillImage";
+import { SensitiveImage } from "@/components/blog/SensitiveImage";
+import { ImageEditor } from "@/components/media/ImageEditor";
+import { isEditable } from "@/components/media/image-edit-geometry";
+import {
+  COVER_IMAGE_FORMATS,
+  coverFrameClass,
+  coverObjectPosition,
+  normalizeCoverFocusY,
+  normalizeCoverFormat,
+  type CoverImageFormat,
+} from "@/lib/cover-image";
 import { usePrimaryBlogSlug } from "@/lib/primary-blog-client";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -21,7 +33,16 @@ import { languageName } from "@/lib/languages";
 import { blogAddress, isPrimaryBlog, siteHost, siteUrl, subdomainsEnabled } from "@/lib/site";
 import { useExperimentalFeatures } from "@/lib/experimental";
 import { effectiveDisplayMode } from "@/lib/space-mode";
-import type { Blog, BlogMember, BlogVisibility, Category, CommentsMode, SpaceDisplayMode } from "@/lib/types";
+import type {
+  Blog,
+  BlogMember,
+  BlogVisibility,
+  Category,
+  CommentsMode,
+  MediaEditPayload,
+  MediaFile,
+  SpaceDisplayMode,
+} from "@/lib/types";
 
 import { errorMessage } from "./shared";
 
@@ -45,6 +66,8 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
   const [title, setTitle] = useState(blog.title);
   const [subtitle, setSubtitle] = useState(blog.subtitle ?? "");
   const [description, setDescription] = useState(blog.description ?? "");
+  // "Keep original" for the cover upload only, default off.
+  const [coverKeepOriginal, setCoverKeepOriginal] = useState(false);
   const [visibility, setVisibility] = useState<BlogVisibility>(blog.visibility);
   const experimental = useExperimentalFeatures();
   const [displayMode, setDisplayMode] = useState<SpaceDisplayMode>(effectiveDisplayMode(blog));
@@ -57,8 +80,15 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
   const [defaultAuthorName, setDefaultAuthorName] = useState(blog.default_author_display_name ?? "");
   const [extraLocales, setExtraLocales] = useState<string[]>(blog.extra_locales ?? []);
   const [profileLanguages, setProfileLanguages] = useState<string[]>([]);
+  const [coverFormat, setCoverFormat] = useState<CoverImageFormat>(normalizeCoverFormat(blog.cover_image_format));
+  const [coverFocusY, setCoverFocusY] = useState(normalizeCoverFocusY(blog.cover_image_focus_y));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const tBlogPage = useTranslations("BlogPage");
+  // Library row of the current cover, needed by the image editor.
+  const [coverMedia, setCoverMedia] = useState<MediaFile | null>(null);
+  const [editingCover, setEditingCover] = useState(false);
+  const editableCover = coverMedia && coverMedia.url === blog.cover_image_url && isEditable(coverMedia) ? coverMedia : null;
 
   const [members, setMembers] = useState<BlogMember[]>([]);
   const [transferTo, setTransferTo] = useState("");
@@ -79,6 +109,35 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
     }
   }, [user, canEdit, authFetch, blog.slug]);
 
+  useEffect(() => {
+    const url = blog.cover_image_url;
+    if (!canEdit || !url) return;
+    let active = true;
+    async function findCover() {
+      const library = await authFetch((token) => api.blogs.mediaLibrary(token, blog.slug));
+      if (active) setCoverMedia(library.items.find((m) => m.url === url) ?? null);
+    }
+    // Without the library the editor is not offered; the other cover settings still work.
+    findCover().catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [canEdit, authFetch, blog.slug, blog.cover_image_url]);
+
+  /** Saves an edited copy as the cover, then reloads the blog. */
+  async function saveCoverEdit(mediaId: string, payload: MediaEditPayload) {
+    await authFetch((token) => api.blogs.editMedia(token, blog.slug, mediaId, payload));
+    notify(t("coverEdited"));
+    // The copy exists now: a failed reload must not keep the editor open, or a retry makes a second copy.
+    try {
+      const updated = await authFetch((token) => api.blogs.get(blog.slug, token));
+      setCoverFocusY(normalizeCoverFocusY(updated.cover_image_focus_y));
+      onUpdated(updated);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
   const run = useCallback(
     async (key: string, fn: () => Promise<Blog | void>, done?: string) => {
       setBusy(key);
@@ -95,6 +154,26 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
     },
     [notify, onUpdated]
   );
+
+  /** Invia solo le chiavi passate (formato e/o focus): il resto della copertina non cambia. */
+  function saveCoverLayout(layout: { format?: CoverImageFormat; focus_y?: number }) {
+    setError(null);
+    authFetch((tk) => api.blogs.updateCoverImageLayout(tk, blog.slug, layout))
+      .then(onUpdated)
+      .catch((err) => setError(errorMessage(err)));
+  }
+
+  function chooseCoverFormat(format: CoverImageFormat) {
+    if (!canEdit || format === coverFormat) return;
+    setCoverFormat(format);
+    saveCoverLayout({ format });
+  }
+
+  /** Il focus si salva al rilascio del cursore o dei tasti, non a ogni passo dello slider. */
+  function commitCoverFocus() {
+    if (!canEdit || coverFocusY === normalizeCoverFocusY(blog.cover_image_focus_y)) return;
+    saveCoverLayout({ focus_y: coverFocusY });
+  }
 
   async function handleSave() {
     setSaving(true);
@@ -217,6 +296,22 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
           <div className="grid gap-4 sm:grid-cols-2">
             <FieldGroup className="mb-0">
               <Label htmlFor="blog-cover">{t("coverImage")}</Label>
+              <label className="mb-2 flex min-h-11 items-start gap-2 text-sm text-foreground">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={coverKeepOriginal}
+                  onChange={(e) => setCoverKeepOriginal(e.target.checked)}
+                  disabled={!canEdit}
+                  aria-describedby="blog-cover-keep-original-help"
+                />
+                <span>
+                  {t("coverKeepOriginal")}
+                  <span id="blog-cover-keep-original-help" className="block text-xs text-muted">
+                    {t("coverKeepOriginalHelp")} {t("uploadLimit")}
+                  </span>
+                </span>
+              </label>
               <div id="blog-cover" aria-describedby="blog-cover-help" className="max-w-xs">
                 <CoverImageUpload
                   value={blog.cover_image_url}
@@ -236,7 +331,7 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
                     }
                   }}
                   onUpload={(file) =>
-                    authFetch((tk) => api.blogs.uploadCoverImage(tk, blog.slug, file)).then((updated) => {
+                    authFetch((tk) => api.blogs.uploadCoverImage(tk, blog.slug, file, { keepOriginal: coverKeepOriginal })).then((updated) => {
                       onUpdated(updated);
                       return { url: updated.cover_image_url ?? "", is_sensitive: updated.cover_image_is_sensitive };
                     })
@@ -244,13 +339,27 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
                 />
               </div>
               <FieldHelp id="blog-cover-help">{t("coverImageHint")}</FieldHelp>
+              {canEdit && editableCover && (
+                <Button type="button" size="sm" variant="secondary" className="min-h-11 self-start" onClick={() => setEditingCover(true)}>
+                  {t("coverEdit")}
+                </Button>
+              )}
+              {editingCover && editableCover && (
+                <ImageEditor
+                  src={editableCover.url}
+                  alt={blog.cover_image_alt_text || editableCover.alt_text}
+                  useAsCover
+                  onSave={(payload) => saveCoverEdit(editableCover.id, payload)}
+                  onClose={() => setEditingCover(false)}
+                />
+              )}
             </FieldGroup>
             <FieldGroup className="mb-0">
               <Label htmlFor="blog-favicon">{t("favicon")}</Label>
               <FaviconUpload
                 value={blog.favicon_url}
-                onUpload={(file) =>
-                  authFetch((tk) => api.blogs.uploadFavicon(tk, blog.slug, file)).then((updated) => {
+                onUpload={(file, keepMetadata) =>
+                  authFetch((tk) => api.blogs.uploadFavicon(tk, blog.slug, file, keepMetadata)).then((updated) => {
                     onUpdated(updated);
                     return updated.favicon_url;
                   })
@@ -258,6 +367,69 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
                 onRemove={() => authFetch((tk) => api.blogs.deleteFavicon(tk, blog.slug)).then(onUpdated)}
               />
               <FieldHelp id="blog-favicon-help">{t("faviconHint")}</FieldHelp>
+            </FieldGroup>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-4">
+              <FieldGroup className="mb-0">
+                <span id="blog-cover-format-label" className="text-sm font-medium text-foreground">
+                  {t("coverFormat")}
+                </span>
+                <SegmentedControl
+                  value={coverFormat}
+                  onChange={chooseCoverFormat}
+                  options={COVER_IMAGE_FORMATS.map((f) => ({ value: f, label: t(`coverFormat${f[0].toUpperCase()}${f.slice(1)}`) }))}
+                />
+              </FieldGroup>
+              <FieldGroup className="mb-0">
+                <Label htmlFor="blog-cover-focus">{t("coverFocus")}</Label>
+                <input
+                  id="blog-cover-focus"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={coverFocusY}
+                  disabled={!canEdit}
+                  aria-describedby="blog-cover-focus-help"
+                  onChange={(e) => setCoverFocusY(normalizeCoverFocusY(Number(e.target.value)))}
+                  onPointerUp={commitCoverFocus}
+                  onKeyUp={commitCoverFocus}
+                  className="w-full accent-primary"
+                />
+                <FieldHelp id="blog-cover-focus-help">{t("coverFocusHint")}</FieldHelp>
+              </FieldGroup>
+            </div>
+            <FieldGroup className="mb-0">
+              <span className="text-sm font-medium text-foreground">{t("coverPreview")}</span>
+              <div className={`relative w-full overflow-hidden rounded-xl border border-border bg-surface ${coverFrameClass(coverFormat)}`}>
+                {blog.cover_image_url ? (
+                  blog.cover_image_is_sensitive ? (
+                    <SensitiveImage
+                      src={blog.cover_image_url}
+                      sensitive
+                      className="block h-full w-full"
+                      objectPosition={coverObjectPosition(coverFocusY)}
+                      revealLabel={tBlogPage("revealCover")}
+                      sensitiveLabel={tBlogPage("sensitiveCover")}
+                      expandLabel={tBlogPage("expandImage")}
+                      sizes="(min-width: 640px) 480px, 100vw"
+                    />
+                  ) : (
+                    <FillImage
+                      src={blog.cover_image_url}
+                      alt=""
+                      sizes="(min-width: 640px) 480px, 100vw"
+                      className="object-cover"
+                      style={{ objectPosition: coverObjectPosition(coverFocusY) }}
+                    />
+                  )
+                ) : (
+                  <span className="absolute inset-0 flex items-center justify-center p-4 text-center text-[13px] text-muted">
+                    {t("coverPreviewEmpty")}
+                  </span>
+                )}
+              </div>
             </FieldGroup>
           </div>
         </section>

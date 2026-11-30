@@ -9,8 +9,10 @@ import { BlogStateNotice, blogIsOffline } from "@/components/blog/BlogStateNotic
 import { BlogHeaderActions } from "@/components/blog/PostHeaderActions";
 import { PublicIndexHeader } from "@/components/blog/PublicIndexHeader";
 import { PublicEmptyState } from "@/components/blog/PublicIndexParts";
+import { ArchivePager, ArchiveSearchForm, archiveControlLabels } from "@/components/blog/ArchiveControls";
 import { BlogHeader } from "@/components/shell/BlogHeader";
 import { currentBlogLinks } from "@/lib/blog-links";
+import { ARCHIVE_PAGE_SIZE, archiveHref, filterArchive, listArchiveYears, paginateArchive, parseArchiveQuery, type ArchiveParams } from "@/lib/archive";
 import { formatDate } from "@/lib/format";
 import { getBlogLinksBibliography, getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPublications } from "@/lib/server-api";
 import { spaceHref } from "@/lib/site";
@@ -46,15 +48,17 @@ function hostOf(url: string): string {
 
 /** /{blog}/link (mockup 2c/3a): tutti gli URL citati nei post pubblicati,
  * raggruppati per sito e ordinati per numero di link. */
-export default async function BlogLinksBibliographyPage({ params }: { params: Promise<PageParams> }) {
-  const { blogSlug } = await params;
-  const [blog, entries, config, t, tl, tb, locale, links] = await Promise.all([
+export default async function BlogLinksBibliographyPage({ params, searchParams }: { params: Promise<PageParams>; searchParams: Promise<ArchiveParams> }) {
+  const [{ blogSlug }, sp] = await Promise.all([params, searchParams]);
+  const query = parseArchiveQuery(sp);
+  const [blog, allEntries, config, t, tl, tb, tf, locale, links] = await Promise.all([
     getPublicBlog(blogSlug),
     getBlogLinksBibliography(blogSlug),
     getPublicBlogConfig(blogSlug),
     getTranslations("LinksPage"),
     getTranslations("Links"),
     getTranslations("Bibliography"),
+    getTranslations("ArchiveControls"),
     getLocale(),
     currentBlogLinks(blogSlug),
   ]);
@@ -68,22 +72,45 @@ export default async function BlogLinksBibliographyPage({ params }: { params: Pr
       </BlogPageShell>
     );
   }
-  if (!entries) notFound();
+  if (!allEntries) notFound();
+  const entries = filterArchive(
+    allEntries,
+    {
+      text: (e) => [e.url, e.link_text, ...e.citations.map((c) => c.post_title)],
+      dates: (e) => e.citations.map((c) => c.used_at),
+    },
+    query,
+  );
+  const years = listArchiveYears(allEntries, (e) => e.citations.map((c) => c.used_at));
+  const filterActive = query.q !== "" || query.year !== null || query.month !== null;
+  const { form: formLabels, pager } = archiveControlLabels(tf);
+  const basePath = `${links.basePath}/link`;
 
+  // Groups are built on the whole filtered list (for the header stats), then the
+  // entries are paginated in group order and regrouped for the page.
   const groups = new Map<string, LinkBibliographyEntry[]>();
   for (const entry of entries) {
     const host = hostOf(entry.url);
     groups.set(host, [...(groups.get(host) ?? []), entry]);
   }
-  const sortedGroups = [...groups.entries()]
-    .sort((a, b) => b[1].length - a[1].length)
-    .map(([host, items], i) => ({
-      host,
-      items,
-      id: `site-${i + 1}`,
-      citationCount: items.reduce((sum, item) => sum + item.citations.length, 0),
-      postCount: new Set(items.flatMap((item) => item.citations.map((c) => c.permalink))).size,
-    }));
+  const orderedGroups = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+  const pageData = paginateArchive(
+    orderedGroups.flatMap(([, items]) => items),
+    query.page,
+    ARCHIVE_PAGE_SIZE,
+  );
+  const pageGroupMap = new Map<string, LinkBibliographyEntry[]>();
+  for (const entry of pageData.items) {
+    const host = hostOf(entry.url);
+    pageGroupMap.set(host, [...(pageGroupMap.get(host) ?? []), entry]);
+  }
+  const sortedGroups = [...pageGroupMap.entries()].map(([host, items], i) => ({
+    host,
+    items,
+    id: `site-${i + 1}`,
+    citationCount: items.reduce((sum, item) => sum + item.citations.length, 0),
+    postCount: new Set(items.flatMap((item) => item.citations.map((c) => c.permalink))).size,
+  }));
 
   return (
     <BlogPageShell config={config}>
@@ -92,10 +119,19 @@ export default async function BlogLinksBibliographyPage({ params }: { params: Pr
         <PublicIndexHeader
           title={t("title")}
           description={t("subtitle")}
-          stats={entries.length > 0 && `${tl("count", { count: entries.length })} · ${tl("domains", { count: sortedGroups.length })}`}
+          stats={entries.length > 0 && `${tl("count", { count: entries.length })} · ${tl("domains", { count: orderedGroups.length })}`}
+        />
+        <ArchiveSearchForm
+          action={basePath}
+          query={query}
+          years={years}
+          locale={locale}
+          hidden={{}}
+          resetHref={archiveHref(basePath, sp, { q: "", year: "", month: "", page: "" })}
+          labels={formLabels}
         />
         {entries.length === 0 ? (
-          <PublicEmptyState>{t("empty")}</PublicEmptyState>
+          <PublicEmptyState>{filterActive ? tf("emptyFiltered") : t("empty")}</PublicEmptyState>
         ) : (
           <div className="mt-6 flex flex-col gap-6 border-t border-border pt-6 lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:items-start lg:gap-10">
             <nav aria-label={tl("domainIndex")} className="min-w-0 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto lg:p-1">
@@ -164,6 +200,15 @@ export default async function BlogLinksBibliographyPage({ params }: { params: Pr
               ))}
             </div>
           </div>
+        )}
+        {entries.length > 0 && (
+          <ArchivePager
+            page={pageData.page}
+            pageCount={pageData.pageCount}
+            prevHref={archiveHref(basePath, sp, { page: pageData.page - 1 })}
+            nextHref={archiveHref(basePath, sp, { page: pageData.page + 1 })}
+            labels={pager(pageData.page, pageData.pageCount)}
+          />
         )}
       </main>
     </BlogPageShell>

@@ -223,9 +223,9 @@ pub async fn put_seo_admin(ctx: RouteCtx, body: SeoSettingsIn) -> Result<Value, 
 
 async fn read_image(ctx: &RouteCtx) -> Result<Upload, ApiError> {
     let ct = ctx.headers.get(axum::http::header::CONTENT_TYPE).and_then(|v| v.to_str().ok());
-    let up = upload::read_file(ct, ctx.body.clone()).await?;
+    let (up, keep_metadata) = upload::read_identity_file(ct, ctx.body.clone()).await?;
     upload::check_image(&up, FAVICON_TYPES, MAX_IMAGE_BYTES, "PNG, JPEG o WEBP", "2 MiB")?;
-    Ok(up)
+    Ok(up.cleaned(keep_metadata))
 }
 
 async fn delete_objects(st: &AppState, keys: Vec<String>) {

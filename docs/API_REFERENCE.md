@@ -133,16 +133,17 @@ Blog images: upload for the editor with media library, blog cover and favicon, s
 
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
-| POST | `/blogs/{slug}/media` | write on the Space | Image to embed in the Markdown (PNG, JPEG, WEBP, GIF; max 10 MiB) | 201; upload |
+| POST | `/blogs/{slug}/media` | write on the Space | Image to embed in the Markdown (PNG, JPEG, WEBP, GIF; max 25 MiB; metadata removed and resized to 2500 px on the long side unless `keep_original=true`) | 201; upload |
 | GET | `/blogs/{slug}/media` | user | Blog media library (owner and collaborators) |  |
 | POST | `/blogs/{slug}/media/sync` | write on the Space | Imports into the library the images cited in posts that do not yet have a row |  |
-| PATCH | `/blogs/{slug}/media/{media_id}` | write on the Space | Title, alt text, caption and content warning |  |
+| PATCH | `/blogs/{slug}/media/{media_id}` | write on the Space | Title, alt text, caption, tags and content warning |  |
+| POST | `/blogs/{slug}/media/{media_id}/edit` | write on the Space | Modified copy of an image (rotation, flip, crop); the original is unchanged. `use_as_cover` is owner only | 201 |
 | DELETE | `/blogs/{slug}/media/{media_id}` | write on the Space | Deletes an image that no reference uses (any Space, post, page, revision, comment, newsletter, legal or profile text; 409 otherwise) | 204 |
 | POST | `/blogs/{slug}/media/delete` | write on the Space | Bulk delete of unused images (`{ids}`, 1 to 100); returns `deleted` and `blocked` (`in_use` or `not_found`) |  |
 | POST | `/blogs/{slug}/cover-image` | user | Blog cover (owner only) | 201; upload |
-| PATCH | `/blogs/{slug}/cover-image` | user | Content warning and alt text of the already uploaded cover |  |
+| PATCH | `/blogs/{slug}/cover-image` | user | Content warning, alt text, format and vertical focus of the already uploaded cover |  |
 | DELETE | `/blogs/{slug}/cover-image` | user | Removes the cover (the object in storage remains) |  |
-| POST | `/blogs/{slug}/favicon` | user | Blog favicon (PNG, JPEG, WEBP; max 512 KiB; no moderation) | 201; upload |
+| POST | `/blogs/{slug}/favicon` | user | Blog favicon (PNG, JPEG, WEBP; max 512 KiB; no moderation; metadata removed unless `keep_metadata=true`) | 201; upload |
 | DELETE | `/blogs/{slug}/favicon` | user | Removes the favicon and deletes the object from storage |  |
 | GET | `/users/me/media` | user | Media libraries of all my blogs (owner or collaborator), with the blog each belongs to |  |
 
@@ -195,7 +196,7 @@ User profile: public and private personal details, avatar, social links, three-s
 | GET | `/users/me` | user | Private profile of the owner (with the email) |  |
 | PATCH | `/users/me` | user | Updates the profile; absent fields stay unchanged, "" clears text fields. In solo, a non-empty `interests` list is rejected (400) | |
 | GET | `/users/{username}` | public | Public profile, by username or by verified personal domain |  |
-| POST | `/users/me/avatar` | user | Avatar (PNG, JPEG, WEBP; max 2 MiB) | rate limit 20/10 min per user; upload |
+| POST | `/users/me/avatar` | user | Avatar (PNG, JPEG, WEBP; max 2 MiB; metadata removed unless `keep_metadata=true`) | rate limit 20/10 min per user; upload |
 | DELETE | `/users/me/avatar` | user | Removes the avatar | 204 |
 | POST | `/users/me/social-links` | user | Adds a social link (max 5) | 201 |
 | DELETE | `/users/me/social-links/{link_id}` | user | Removes a social link | 204 |
@@ -239,7 +240,7 @@ Portal identity and SEO: icon and favicon (from a single image), share image, ti
 | PUT | `/admin/seo` | role: super admin, administrator | Sets the site name, texts per language, search engine verifications, additional meta tags and indexing block (replaces the whole set; absent fields are cleared) |  |
 | POST | `/admin/branding/icon` | role: super admin, administrator | Portal icon and favicon from a single square image (PNG, JPEG, WEBP; max 2 MiB; at least 128 px): 16, 32, 48, 180, 192 and 512 px versions are derived, as far as the source size allows | 201; upload |
 | DELETE | `/admin/branding/icon` | role: super admin, administrator | Removes the portal icon (defaults are restored) and deletes the files from storage |  |
-| POST | `/admin/branding/social` | role: super admin, administrator | Image for share previews (PNG, JPEG, WEBP; max 2 MiB; at least 600 px wide; recommended 1200×630) | 201; upload |
+| POST | `/admin/branding/social` | role: super admin, administrator | Image for share previews (PNG, JPEG, WEBP; max 2 MiB; at least 600 px wide; recommended 1200×630; metadata removed unless `keep_metadata=true`) | 201; upload |
 | DELETE | `/admin/branding/social` | role: super admin, administrator | Removes the share image and deletes the file from storage |  |
 
 ## comments  (optional)

@@ -60,6 +60,10 @@ cover_image_url = { type = "string", nullable = true }
 cover_image_is_sensitive = "bool"
 cover_image_categories = "string[]"
 cover_image_alt_text = "string"
+# panoramic | standard | tall
+cover_image_format = "string"
+# punto focale verticale, 0..100 (50 = centro)
+cover_image_focus_y = "int"
 # URL pubblico, risolto da `favicon_object_key`
 favicon_url = { type = "string", nullable = true }
 # solo per il proprietario: per chiunque altro è null (un blog con alias non deve

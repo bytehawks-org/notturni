@@ -101,7 +101,7 @@ handler = "upload_branding_social"
 upload = 4194304
 response = "SeoAdminOut"
 status = 201
-summary = "Immagine per le anteprime nelle condivisioni (PNG, JPEG, WEBP; max 2 MiB; almeno 600 px di larghezza; consigliata 1200×630)"
+summary = "Immagine per le anteprime nelle condivisioni (PNG, JPEG, WEBP; max 2 MiB; almeno 600 px di larghezza; consigliata 1200×630; metadati rimossi salvo keep_metadata=true)"
 
 [[route]]
 id = "delete_branding_social"

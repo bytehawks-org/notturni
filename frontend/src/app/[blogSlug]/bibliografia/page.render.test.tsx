@@ -2,7 +2,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("next-intl/server", () => ({ getTranslations: () => Promise.resolve((key: string) => key) }));
+vi.mock("next-intl/server", () => ({
+  getTranslations: () => Promise.resolve((key: string) => key),
+  getLocale: () => Promise.resolve("it"),
+}));
 vi.mock("@/components/blog/BlogPageShell", () => ({ BlogPageShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock("@/components/blog/PostHeaderActions", () => ({ BlogHeaderActions: () => null }));
 vi.mock("@/components/shell/BlogHeader", () => ({ BlogHeader: () => null }));
@@ -68,6 +71,37 @@ describe("bibliografia page hierarchy", () => {
   it("shows the empty state when the filter matches nothing", async () => {
     const html = await render([entry("Prima nota")], { kind: "web" });
     expect(html).toContain("empty");
+    expect(html).not.toContain("<ol");
+  });
+});
+
+describe("bibliografia page search and pagination", () => {
+  const many = Array.from({ length: 25 }, (_, i) => ({ ...entry(`Nota numero ${i + 1}`), title: `Titolo ${i + 1}` }));
+
+  it("keeps the numbering across pages", async () => {
+    const html = await render(many, { q: "", year: "", month: "", page: "2" } as never);
+    expect(html).toContain("21");
+    expect(html).toContain("25");
+    expect(html).not.toContain("Titolo 1<");
+    expect(html).toContain("pageStatus");
+  });
+
+  it("shows the search and filter form with the kind kept as hidden field", async () => {
+    const html = await render([entry("Prima nota")], { kind: "book" });
+    expect(html).toContain('method="get"');
+    expect(html).toContain('name="q"');
+    expect(html).toContain('name="kind" value="book"');
+  });
+
+  it("filters by search text", async () => {
+    const html = await render([{ ...entry("Testo sul mare"), title: "Mare" }, { ...entry("Altro"), title: "Monti" }], { q: "mare" } as never);
+    expect(html).toContain("Mare");
+    expect(html).not.toContain("Monti");
+  });
+
+  it("uses the filtered empty message when a search matches nothing", async () => {
+    const html = await render([entry("Prima nota")], { q: "inesistente" } as never);
+    expect(html).toContain("emptyFiltered");
     expect(html).not.toContain("<ol");
   });
 });

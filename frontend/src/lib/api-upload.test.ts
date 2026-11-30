@@ -167,3 +167,48 @@ describe("uploadMediaMany", () => {
     expect(api.blogs.uploadMedia).not.toHaveBeenCalled();
   });
 });
+
+describe("api.blogs.uploadMedia keep_original field", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** Stubs fetch with a successful JSON response and returns the sent FormData. */
+  function captureForm(call: () => Promise<unknown>): Promise<FormData> {
+    const fetchMock = vi.fn<typeof fetch>(
+      async () =>
+        new Response(JSON.stringify(okMedia("https://cdn.example.com/x.jpg")), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    return call().then(() => {
+      const init = fetchMock.mock.calls[0][1] as RequestInit;
+      return init.body as FormData;
+    });
+  }
+
+  it("sends keep_original=true only when keepOriginal is true", async () => {
+    const [file] = makeFiles(1);
+    const form = await captureForm(() => api.blogs.uploadMedia("tok", "blog", file, { keepOriginal: true }));
+    expect(form.get("keep_original")).toBe("true");
+    expect(form.get("file")).toBeInstanceOf(File);
+  });
+
+  it("omits keep_original by default and when keepOriginal is false", async () => {
+    const [file] = makeFiles(1);
+    const withoutOptions = await captureForm(() => api.blogs.uploadMedia("tok", "blog", file));
+    expect(withoutOptions.has("keep_original")).toBe(false);
+    const explicitFalse = await captureForm(() => api.blogs.uploadMedia("tok", "blog", file, { keepOriginal: false }));
+    expect(explicitFalse.has("keep_original")).toBe(false);
+  });
+
+  it("uploadMediaMany forwards keepOriginal to every file", async () => {
+    const spy = vi.spyOn(api.blogs, "uploadMedia").mockImplementation(async (_t, _s, file) => okMedia(file.name));
+    const files = makeFiles(2);
+    await uploadMediaMany("tok", "blog", files, { keepOriginal: true });
+    expect(spy).toHaveBeenNthCalledWith(1, "tok", "blog", files[0], { keepOriginal: true });
+    expect(spy).toHaveBeenNthCalledWith(2, "tok", "blog", files[1], { keepOriginal: true });
+  });
+});

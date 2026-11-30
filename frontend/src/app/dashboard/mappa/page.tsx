@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
+import { useSiteFlags } from "@/components/SiteConfigProvider";
 import { KnowledgeGraph, NODE_COLOR } from "@/components/graph/KnowledgeGraph";
 import { Alert } from "@/components/ui/Alert";
 import { Toggle } from "@/components/ui/Controls";
@@ -31,6 +32,9 @@ export default function GraphPage() {
   const tc = useTranslations("Common");
   const locale = useLocale();
   const isAdmin = !!user && PLATFORM_ADMIN_ROLES.includes(user.platform_role);
+  // In solo lo scope resta personale: il toggle "whole platform" non viene mostrato.
+  const { isSolo } = useSiteFlags();
+  const showPlatformToggle = isAdmin && !isSolo;
 
   const [scope, setScope] = useState<"mine" | "platform">("mine");
   const [drafts, setDrafts] = useState(false);
@@ -158,15 +162,16 @@ export default function GraphPage() {
         />
         {matches && <span className="text-xs text-muted">{t("matches", { count: matches.size })}</span>}
       </div>
-      <div className="flex flex-wrap gap-x-6 gap-y-2 rounded-xl border border-border bg-surface px-4 py-3">
-        <div className="min-w-[220px] flex-1">
+      {/* Mobile: un solo riquadro con filetti tra le voci. sm+: un riquadro per voce, su una riga. */}
+      <div className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface sm:flex-row sm:gap-3 sm:overflow-visible sm:divide-y-0 sm:border-0 sm:bg-transparent">
+        <div className="px-4 py-3 sm:min-w-[220px] sm:flex-1 sm:rounded-xl sm:border sm:border-border sm:bg-surface">
           <Toggle checked={drafts} onChange={setDrafts} label={t("drafts")} disabled={scope === "platform"} />
         </div>
-        <div className="min-w-[220px] flex-1">
+        <div className="px-4 py-3 sm:min-w-[220px] sm:flex-1 sm:rounded-xl sm:border sm:border-border sm:bg-surface">
           <Toggle checked={onlyConnected} onChange={setOnlyConnected} label={t("onlyConnected")} />
         </div>
-        {isAdmin && (
-          <div className="min-w-[220px] flex-1">
+        {showPlatformToggle && (
+          <div className="px-4 py-3 sm:min-w-[220px] sm:flex-1 sm:rounded-xl sm:border sm:border-border sm:bg-surface">
             <Toggle checked={scope === "platform"} onChange={(v) => setScope(v ? "platform" : "mine")} label={t("wholePlatform")} />
           </div>
         )}

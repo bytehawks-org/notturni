@@ -113,6 +113,7 @@ Defaults are in [`values.yaml`](values.yaml); the schema in [`values.schema.json
 | `ingress.tls.enabled`, `.secretName` | `true`, `<release>-tls` | TLS and its Secret |
 | `ingress.tls.certManager.enabled`, `.issuerRef`, `.createIssuer.*` | `false` | cert-manager Certificate; `createIssuer` makes a Cloudflare DNS-01 Issuer |
 | `ingress.traefik.securityHeaders` | `true` | HSTS, nosniff, frame options Middleware |
+| `ingress.aliases` | `[]` | Alias hosts with a permanent (301) redirect to `ingress.host`; Traefik only; added to the cert-manager certificate. See [docs/HELM.md](../../docs/HELM.md#ingress-and-tls) |
 | `subdomains.enabled` | `false` | Per-blog subdomains; needs `mode=platform` and a wildcard certificate |
 | `storage.type` | `local` | `local` (PVC served at `/storage`) or `s3` |
 | `storage.local.publicUrl`, `.basePath` | empty, `/data/storage` | Empty URL = `<scheme>://<ingress.host>/storage` |
@@ -139,7 +140,7 @@ Defaults are in [`values.yaml`](values.yaml); the schema in [`values.schema.json
 | `persistence.nats.*`, `persistence.garage.*` | 2Gi; 1Gi meta, 10Gi data | Platform options |
 | `postgres.external.host`, `.port`, `postgres.user`, `.database` | empty, `5432`, `admin`, `notturni` | External PostgreSQL skips the bundled one; password key `NOCT_POSTGRES_PASSWORD` |
 | `secrets.existingSecret`, `secrets.extra` | empty, `{}` | See Secrets |
-| `backend.*`, `frontend.*`, `worker.*` | 1 replica | `replicaCount`, `resources`, `nodeSelector`, `tolerations`, `affinity`, `extraEnv` (the worker has `replicaCount` and `resources` only) |
+| `backend.*`, `frontend.*`, `worker.*` | 1 replica | `replicaCount`, `resources`, `nodeSelector`, `tolerations`, `affinity`, `extraEnv` (the worker has `replicaCount` and `resources` only). Image uploads and edits use up to about 1 GiB each (2 at a time per backend process): plan about 2 GiB of backend memory headroom ([details](../../docs/HELM.md)) |
 | `networkPolicy.enabled`, `.ingressControllerNamespace` | `false`, `kube-system` | Default-deny ingress; needs a CNI that enforces it |
 | `image.*` | pinned tags | Backend and frontend default to `appVersion`; `image.imagePullSecrets`, `image.pullPolicy` |
 

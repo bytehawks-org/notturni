@@ -29,13 +29,46 @@ const image = (url: string, alt_text: string, sensitive = false) => ({
   alt_text,
   categories: sensitive ? ["other"] : [],
   is_sensitive: false,
+  tags: [],
+  inherited_tags: [],
   citations: [citation],
 });
 
-const render = async (entries: unknown[], view?: string) => {
+const render = async (entries: unknown[], view?: string, extra: Record<string, string> = {}) => {
   vi.mocked(getBlogMediaBibliography).mockResolvedValue(entries as never);
-  return renderToStaticMarkup(await MediaPage({ params: Promise.resolve({ blogSlug: "diario" }), searchParams: Promise.resolve({ view }) }));
+  return renderToStaticMarkup(await MediaPage({ params: Promise.resolve({ blogSlug: "diario" }), searchParams: Promise.resolve({ view, ...extra }) }));
 };
+
+describe("media page search, tags and pagination", () => {
+  const tagged = (url: string, alt_text: string, tags: string[], inherited_tags: string[] = []) => ({ ...image(url, alt_text), tags, inherited_tags });
+
+  it("shows own and inherited tags as search links", async () => {
+    const html = await render([tagged("https://example.com/a.webp", "Faro", ["mare"], ["estate"])]);
+    expect(html).toContain("#mare");
+    expect(html).toContain("#estate");
+    expect(html).toContain("q=mare");
+  });
+
+  it("filters images by search text over tags and alt text", async () => {
+    const html = await render([tagged("https://example.com/a.webp", "Faro", ["mare"]), tagged("https://example.com/b.webp", "Bosco", ["monti"])], undefined, { q: "mare" });
+    expect(html).toContain("Faro");
+    expect(html).not.toContain("Bosco");
+  });
+
+  it("uses the filtered empty message when nothing matches", async () => {
+    const html = await render([image("https://example.com/a.webp", "Faro")], undefined, { q: "zzz" });
+    expect(html).toContain("emptyFiltered");
+    expect(html).not.toContain("<img");
+  });
+
+  it("paginates images in pages of 24", async () => {
+    const many = Array.from({ length: 30 }, (_, i) => image(`https://example.com/i${i + 1}.webp`, `Immagine ${i + 1}`));
+    const page2 = await render(many, undefined, { page: "2" });
+    expect(page2).toContain("Immagine 25");
+    expect(page2).not.toContain("Immagine 1<");
+    expect(page2).toContain("pageStatus");
+  });
+});
 
 describe("media page render", () => {
   it("renders a grid tile per image with its citing post", async () => {

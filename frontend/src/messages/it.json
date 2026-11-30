@@ -1,4 +1,8 @@
 {
+  "KeepMetadata": {
+    "label": "Mantieni metadati",
+    "help": "Senza questa opzione i metadati dell’immagine, compresa la posizione GPS, vengono rimossi."
+  },
   "Common": {
     "retry": "Riprova",
     "dismiss": "Chiudi",
@@ -369,12 +373,22 @@
     "policyOffSub": "I commenti esistenti restano visibili."
   },
   "Settings": {
+    "coverEdit": "Modifica copertina",
+    "coverEdited": "Copertina aggiornata",
     "title": "Titolo",
     "slugHint": "min 4 caratteri · nomi riservati bloccati",
     "subtitle": "Sottotitolo",
     "description": "Descrizione breve",
     "coverImage": "Immagine di copertina",
     "coverImageHint": "Facoltativa, mostrata come banner sulla home pubblica dello spazio.",
+    "coverFormat": "Formato della copertina",
+    "coverFormatPanoramic": "Panoramico",
+    "coverFormatStandard": "Standard",
+    "coverFormatTall": "Alto",
+    "coverFocus": "Punto focale verticale",
+    "coverFocusHint": "Parte dell'immagine da mantenere visibile quando viene ritagliata.",
+    "coverPreview": "Anteprima",
+    "coverPreviewEmpty": "Carica una copertina per vedere l'anteprima.",
     "favicon": "Favicon",
     "faviconHint": "Facoltativa, icona dedicata mostrata nella scheda del browser sulle pagine pubbliche dello spazio.",
     "defaultAuthor": "Nome autore predefinito su questo spazio",
@@ -474,7 +488,10 @@
       "wikiSub": "Albero di pagine, breadcrumb e pagine che rimandano a quella corrente.",
       "docs": "Documentazione",
       "docsSub": "Indice laterale, sommario della pagina a destra e pagina precedente/successiva."
-    }
+    },
+    "coverKeepOriginal": "Conserva originale",
+    "coverKeepOriginalHelp": "Senza questa opzione i metadati (anche la posizione GPS) vengono rimossi e le immagini con lato lungo oltre 2500 px ridimensionate. Conservando l’originale il file resta com’è.",
+    "uploadLimit": "Massimo 25 MiB per immagine."
   },
   "Admin": {
     "openQueues": "Code aperte",
@@ -1308,7 +1325,10 @@
     "loadFailed": "Caricamento della libreria non riuscito.",
     "loading": "Caricamento…",
     "empty": "Nessuna immagine qui per ora.",
-    "cancel": "Annulla"
+    "cancel": "Annulla",
+    "keepOriginal": "Conserva originale",
+    "keepOriginalHelp": "Senza questa opzione i metadati (anche la posizione GPS) vengono rimossi e le immagini con lato lungo oltre 2500 px ridimensionate. Conservando l’originale il file resta com’è.",
+    "uploadLimit": "Massimo 25 MiB per immagine."
   },
   "Gallery": {
     "label": "Galleria di immagini",
@@ -1328,7 +1348,9 @@
     "prev": "Immagine precedente",
     "next": "Immagine successiva",
     "close": "Chiudi",
-    "counter": "{current} / {total}"
+    "counter": "{current} / {total}",
+    "thumbnails": "Miniature delle immagini",
+    "thumbnail": "Immagine {current} di {total}"
   },
   "Editor": {
     "status": "Stato",
@@ -1784,7 +1806,39 @@
       }
     }
   },
+  "ImageEditor": {
+    "title": "Modifica immagine",
+    "copyNote": "Il salvataggio crea una nuova copia nella libreria. L'originale non cambia.",
+    "coverNote": "Il salvataggio crea una nuova copia e la imposta come copertina. L'originale non cambia.",
+    "loadError": "Impossibile caricare l'immagine.",
+    "transform": "Ruota e rifletti",
+    "rotateLeft": "Ruota a sinistra",
+    "rotateRight": "Ruota a destra",
+    "flipHorizontal": "Rifletti in orizzontale",
+    "flipVertical": "Rifletti in verticale",
+    "crop": "Ritaglio",
+    "none": "Nessun ritaglio",
+    "free": "Libero",
+    "keyboardHelp": "Da tastiera: seleziona l'area di ritaglio o una maniglia, poi usa le frecce.",
+    "save": "Salva copia",
+    "saving": "Salvataggio…"
+  },
+  "DashboardArchive": {
+    "search": "Cerca",
+    "searchPlaceholder": "Testo da cercare…",
+    "year": "Anno",
+    "allYears": "Tutti gli anni",
+    "month": "Mese",
+    "allMonths": "Tutti i mesi",
+    "pagination": "Paginazione",
+    "previous": "‹ Precedente",
+    "next": "Successiva ›",
+    "pageOf": "Pagina {page} di {pages}",
+    "noMatch": "Nessun risultato per la ricerca e i filtri attivi."
+  },
   "MediaManager": {
+    "editImage": "Modifica immagine",
+    "edited": "Copia modificata salvata",
     "summary": "{count, plural, one {# file} other {# file}} · {size}",
     "storedNote": "Immagini caricate dall'editor o da qui, archiviate sullo storage dell'istanza (S3-compatible o locale).",
     "sync": "Importa dai post",
@@ -1814,6 +1868,13 @@
     "emptyBody": "Carica un'immagine o importa quelle già citate nei post.",
     "noMatch": "Nessuna immagine corrisponde alla ricerca e ai filtri.",
     "gridLabel": "File media",
+    "tags": "Tag",
+    "tagsHint": "Facoltativi, fino a {max}: lettere senza accenti, cifre e trattini, massimo 30 caratteri. Invio o virgola per aggiungere.",
+    "tagsPlaceholder": "Aggiungi un tag…",
+    "tagsLimit": "Limite di {max} tag raggiunto",
+    "tagsList": "Tag dell'immagine",
+    "removeTag": "Rimuovi il tag {tag}",
+    "inheritedTags": "Tag dei post che la usano (sola lettura)",
     "badge": {
       "noAlt": "Senza alt",
       "unused": "Non usata",
@@ -1877,7 +1938,10 @@
       "site_text": "Testo del sito",
       "avatar": "Avatar",
       "profile": "Profilo"
-    }
+    },
+    "keepOriginal": "Conserva originale",
+    "keepOriginalHelp": "Senza questa opzione i metadati (anche la posizione GPS) vengono rimossi e le immagini con lato lungo oltre 2500 px ridimensionate. Conservando l’originale il file resta com’è.",
+    "uploadLimit": "Massimo 25 MiB per immagine."
   },
   "NotesTab": {
     "search": "Cerca nelle note…",
@@ -2517,6 +2581,9 @@
     "storage": "Storage",
     "host": "Host pubblico (ingress.host)",
     "relayHost": "Host SMTP upstream (opzionale)",
+    "aliases": "Alias del dominio (opzionale)",
+    "aliasesHint": "Separati da virgola, spazio o a capo. Ogni alias reindirizza in modo permanente all'host pubblico (solo Helm, Traefik).",
+    "aliasesRejected": "Ignorati (nome non valido, host pubblico o host S3): {names}",
     "storageLocal": "Filesystem locale",
     "cache": "Cache",
     "cacheNone": "Nessuna (in memoria)",
@@ -2954,5 +3021,21 @@
       "owner_changed": "Il proprietario è cambiato. Riattiva la condivisione per confermare.",
       "not_enabled": "La condivisione è disattivata."
     }
+  },
+  "ArchiveControls": {
+    "searchLabel": "Cerca",
+    "searchPlaceholder": "Parole chiave",
+    "yearLabel": "Anno",
+    "yearAll": "Tutti gli anni",
+    "monthLabel": "Mese",
+    "monthAll": "Tutti i mesi",
+    "submit": "Filtra",
+    "reset": "Azzera filtri",
+    "previous": "Precedente",
+    "next": "Successiva",
+    "pageStatus": "Pagina {page} di {total}",
+    "pagerLabel": "Paginazione",
+    "emptyFiltered": "Nessun risultato per i filtri attivi.",
+    "filtersLabel": "Ricerca e filtri"
   }
 }

@@ -100,7 +100,9 @@ describe("Lightbox gallery", () => {
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     expect(document.activeElement).toBe(screen.getByLabelText("Close"));
     fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(screen.getByLabelText("Next image"));
+    // the thumbnail strip comes after the arrows: its last button is the last focusable element
+    const thumbs = dialog.querySelectorAll('[role="group"] button');
+    expect(document.activeElement).toBe(thumbs[thumbs.length - 1]);
     fireEvent.keyDown(document, { key: "Tab" });
     expect(document.activeElement).toBe(screen.getByLabelText("Close"));
     fireEvent.keyDown(document, { key: "Escape" });
@@ -160,5 +162,44 @@ describe("Lightbox single images (no regression)", () => {
     expect(dialogImg().getAttribute("src")).toBe("/cover.jpg");
     fireEvent.click(screen.getByLabelText("Close"));
     expect(document.activeElement).toBe(btn);
+  });
+});
+
+describe("Lightbox thumbnail strip", () => {
+  const html = gallery("g1", [tile("g1", 0), tile("g1", 1), tile("g1", 2)]);
+
+  it("is not rendered for a single image", () => {
+    setup('<img src="/a.jpg" alt="a" data-lightbox="1" tabindex="0">');
+    fireEvent.click(document.querySelector("img")!);
+    expect(screen.queryByRole("group", { name: "Image thumbnails" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Image \d+ of \d+$/ })).toBeNull();
+  });
+
+  it("renders one button per item and marks the current one", () => {
+    setup(html);
+    fireEvent.click(document.querySelectorAll("img")[0]);
+    expect(screen.getByRole("group", { name: "Image thumbnails" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^Image \d+ of 3$/ })).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "Image 1 of 3" }).getAttribute("aria-current")).toBe("true");
+    expect(screen.getByRole("button", { name: "Image 2 of 3" }).getAttribute("aria-current")).toBeNull();
+  });
+
+  it("selects the clicked image without closing the dialog", () => {
+    setup(html);
+    fireEvent.click(document.querySelectorAll("img")[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Image 3 of 3" }));
+    expect(screen.getByText("3 / 3")).toBeTruthy();
+    expect(dialogImg().getAttribute("src")).toBe("/g1-2.jpg");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("ignores a horizontal swipe that starts on the strip", () => {
+    setup(html);
+    fireEvent.click(document.querySelectorAll("img")[0]);
+    const thumb = screen.getByRole("button", { name: "Image 2 of 3" });
+    fireEvent.touchStart(thumb, { touches: [{ clientX: 200 }] });
+    fireEvent.touchEnd(thumb, { changedTouches: [{ clientX: 100 }] });
+    expect(screen.getByText("1 / 3")).toBeTruthy();
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 });

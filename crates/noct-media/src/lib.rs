@@ -2,7 +2,9 @@
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
+pub mod edit;
 mod handlers_impl;
+pub mod metadata;
 pub mod upload;
 mod usage;
 pub mod variants;

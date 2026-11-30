@@ -178,6 +178,19 @@ async fn blog_export_is_a_zip_of_open_formats_for_the_owner_only() {
     .await
     .unwrap();
 
+    sqlx::query(
+        "INSERT INTO post_media (post_id, position, url, alt_text) VALUES ($1::uuid, 0, 'https://example.com/i.png', 'i')",
+    )
+    .bind(&post)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO media_files (blog_id, url, tags) VALUES ($1, 'https://example.com/i.png', '{faro}')")
+        .bind(blog)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+
     // solo il proprietario
     assert_eq!(download(&env, "/blogs/diario/export", None).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(download(&env, "/blogs/diario/export", Some(bruno)).await.0, StatusCode::FORBIDDEN);
@@ -217,6 +230,8 @@ async fn blog_export_is_a_zip_of_open_formats_for_the_owner_only() {
     assert_eq!(comments[0]["content"], "bel pezzo");
     let links: Value = serde_json::from_str(&read("links.json")).unwrap();
     assert_eq!(links[0]["url"], "https://example.com/a");
+    let media: Value = serde_json::from_str(&read("media.json")).unwrap();
+    assert_eq!(media[0]["tags"], json!(["faro"]));
     let cats: Value = serde_json::from_str(&read("categories.json")).unwrap();
     assert_eq!(cats[0]["name"], "Viaggi");
     let page = read("pages/it-chi-sono.md");

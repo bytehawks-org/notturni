@@ -101,6 +101,14 @@
           "renamed_from": null
         },
         {
+          "name": "tags",
+          "type": "text[]",
+          "null": false,
+          "default": "'{}'",
+          "references": null,
+          "renamed_from": null
+        },
+        {
           "name": "is_sensitive",
           "type": "boolean",
           "null": false,

@@ -4,15 +4,18 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { useSiteFlags } from "@/components/SiteConfigProvider";
 import { Button } from "@/components/ui/Button";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 
 /** "Segui · N" nell'header del blog (mockup 1a/3f). Il conteggio viene
  * dall'elenco pubblico dei follower (`GET /blogs/{slug}/followers`); lo stato
- * "già seguito" si deduce dalla presenza del proprio username in quell'elenco. */
+ * "già seguito" si deduce dalla presenza del proprio username in quell'elenco.
+ * In solo il conteggio non viene mostrato, ma la richiesta resta per lo stato. */
 export function FollowBlogButton({ slug }: { slug: string }) {
   const { user, loading, authFetch } = useAuth();
+  const { isSolo } = useSiteFlags();
   const t = useTranslations("BlogPage");
   const [followers, setFollowers] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -26,7 +29,8 @@ export function FollowBlogButton({ slug }: { slug: string }) {
 
   const isFollowing = !!user && !!followers?.includes(user.username);
   const count = followers?.length ?? null;
-  const label = `${isFollowing ? t("following") : t("follow")}${count !== null ? ` · ${count}` : ""}`;
+  const showCount = !isSolo && count !== null;
+  const label = `${isFollowing ? t("following") : t("follow")}${showCount ? ` · ${count}` : ""}`;
 
   async function toggle() {
     if (!user) return;

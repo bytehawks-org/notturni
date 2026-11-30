@@ -9,6 +9,7 @@ import { LanguagePicker } from "@/components/LanguagePicker";
 import { useSiteFlags } from "@/components/SiteConfigProvider";
 import { PersonalSmtpCard } from "@/components/newsletter/TenantSmtp";
 import { UiLanguagePicker } from "@/components/shell/UiLanguagePicker";
+import { KeepMetadataCheckbox } from "@/components/ui/KeepMetadataCheckbox";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Toggle } from "@/components/ui/Controls";
@@ -79,6 +80,7 @@ export default function ProfilePage() {
 
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [keepAvatarMetadata, setKeepAvatarMetadata] = useState(false);
 
   const [followStats, setFollowStats] = useState<FollowStats | null>(null);
 
@@ -234,7 +236,7 @@ export default function ProfilePage() {
     setAvatarError(null);
     setUploadingAvatar(true);
     try {
-      await authFetch((token) => api.users.uploadAvatar(token, file));
+      await authFetch((token) => api.users.uploadAvatar(token, file, keepAvatarMetadata));
       loadProfile();
     } catch (err) {
       setAvatarError(errorMessage(err));
@@ -581,6 +583,7 @@ export default function ProfilePage() {
                       onChange={handleAvatarChange}
                     />
                   </label>
+                  <KeepMetadataCheckbox checked={keepAvatarMetadata} onChange={setKeepAvatarMetadata} disabled={uploadingAvatar} />
                   {profile?.avatar_url && (
                     <button
                       type="button"
