@@ -131,7 +131,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
   const rail = (
     <div className="flex flex-col gap-6 text-[13px]">
       {/* L'elenco completo delle note è già a piè di corpo (renderFootnotes): qui solo il rimando */}
-      {post.notes.length > 0 && (
+      {(post.notes?.length ?? 0) > 0 && (
         <Link href={`${basePath}/bibliografia`} className="text-primary no-underline hover:underline">
           {tPost("blogBibliography")}
         </Link>
@@ -265,7 +265,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
               {mode === "docs" && (
                 <PrevNext prev={prev} next={next} hrefFor={hrefFor} prevLabel={tSpace("previous")} nextLabel={tSpace("next")} />
               )}
-              <CommentsSection postId={post.id} mode={post.effective_comments_mode} />
+              {post.effective_comments_mode && <CommentsSection postId={post.id} mode={post.effective_comments_mode} />}
               <ReadBeacon postId={post.id} />
             </article>
 
@@ -389,7 +389,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
               <ChapterNav prev={chapter.prev} next={chapter.next} index={{ title: publication.title, href: `${basePath}/pub/${publication.name}` }} resolvePermalink={links.fromPermalink} />
             )}
 
-            <CommentsSection postId={post.id} mode={post.effective_comments_mode} />
+            {post.effective_comments_mode && <CommentsSection postId={post.id} mode={post.effective_comments_mode} />}
             <ReadBeacon postId={post.id} />
 
             <p className="mt-10 text-[13px] leading-relaxed text-muted">{t("privacyNote")}</p>

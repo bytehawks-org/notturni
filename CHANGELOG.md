@@ -9,6 +9,11 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-11-30 (unreleased)
+
+### Fixed
+- Post cards, the public post page and the dashboard post editor no longer fail when the optional modules that add post fields (notes, comments, taxonomy, publications) are disabled. The comments section is hidden when `comments` is off.
+
 ## 2026-11-29 (0.2.2)
 
 ### Added
