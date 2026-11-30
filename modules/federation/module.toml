@@ -1,0 +1,31 @@
+[module]
+name = "federation"
+version = "0.2.2"
+kind = "optional"
+default_enabled = false
+requires = ["users", "blogs", "posts", "audit", "platform", "events"]
+description = "Federation between Notturni installations: sealed Ed25519 instance key and public instance document. Needs NOCT_SECRETS_KEY."
+
+[config]
+# Development and tests only: allows private addresses, plain http and `host:port` peers
+allow_private = { type = "bool", env = "NOCT_FEDERATION_ALLOW_PRIVATE", default = false }
+# Most peers asked by one federated search (0-25)
+max_fanout = { type = "int", env = "NOCT_FEDERATION_MAX_FANOUT", default = 25 }
+
+# Fetches decisions and remote revocations, expires pending requests and retries revocation notices
+[jobs.reconcile]
+subject = "federation.links.reconcile"
+schedule = "5m"
+max_deliver = 3
+backoff = ["30s", "2m"]
+
+# Erases the private part of retiring keys whose overlap has ended
+[jobs.keys_maintenance]
+subject = "federation.keys.maintenance"
+schedule = "1d"
+max_deliver = 3
+backoff = ["1m", "10m"]
+
+[lifecycle]
+startup = true
+admin_sections = true

@@ -15,7 +15,7 @@ import { PLATFORM_ADMIN_ROLES, PLATFORM_MODERATION_ROLES } from "@/lib/types";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const { user, loading, logout } = useAuth();
+  const { user, loading, logout, authFetch } = useAuth();
   const t = useTranslations("Nav");
   const tc = useTranslations("Common");
   const [deploymentMode, setDeploymentMode] = useState<"solo" | "platform" | null>(null);
@@ -34,6 +34,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }, []);
 
   const isAdmin = !!user && PLATFORM_ADMIN_ROLES.includes(user.platform_role);
+  const isSuperAdmin = user?.platform_role === "super_admin";
+  const [federationEnabled, setFederationEnabled] = useState(false);
+
+  // The list of active modules is part of the super admin configuration only.
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    authFetch((token) => api.admin.getConfig(token))
+      .then((config) => setFederationEnabled(config.infrastructure.modules.includes("federation")))
+      .catch(() => setFederationEnabled(false));
+  }, [isSuperAdmin, authFetch]);
   const isModerator = !!user && PLATFORM_MODERATION_ROLES.includes(user.platform_role);
 
   useEffect(() => {
@@ -75,6 +85,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       : []),
     ...(user.platform_role === "super_admin"
       ? [{ href: "/admin/git-sync", label: t("gitSync"), icon: "⑂", mobile: false, section: t("sectionSystem") } as NavItem]
+      : []),
+    ...(isSuperAdmin && federationEnabled
+      ? [{ href: "/admin/federazione", label: t("federation"), icon: "⇄", mobile: false, section: t("sectionSystem") } as NavItem]
       : []),
     ...(isAdmin ? [{ href: "/admin/registro", label: t("register"), icon: "≡", mobile: true, section: t("sectionSystem") } as NavItem] : []),
     ...(isAdmin ? [{ href: "/admin/gdpr", label: t("gdprRequests"), icon: "⚖", mobile: false, section: t("sectionSystem") } as NavItem] : []),

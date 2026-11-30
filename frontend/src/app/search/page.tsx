@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 
 import { FeedPostCard } from "@/components/FeedPostCard";
 import { SiteHeader } from "@/components/SiteHeader";
+import { FederatedResults } from "@/components/search/FederatedResults";
 import { SearchForm } from "@/components/search/SearchForm";
 import { SearchPager } from "@/components/search/SearchPager";
 import { SiteFooter } from "@/components/shell/SiteFooter";
@@ -10,6 +11,7 @@ import { SEARCH_PAGE_SIZE, parseSearchPage, searchPageHref } from "@/lib/search-
 import { normalizeQuery } from "@/lib/search";
 import { searchPosts } from "@/lib/server-api";
 import { fetchSearchResultsPage } from "@/lib/search-results";
+import { isSolo } from "@/lib/site";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("SearchPage");
@@ -83,6 +85,8 @@ export default async function SearchPage({
             }}
           />
         )}
+        {/* Loaded by the browser after the local results. The key drops the state of an older query. */}
+        {query && !isSolo() && <FederatedResults key={query} query={query} />}
       </main>
       <SiteFooter />
     </>

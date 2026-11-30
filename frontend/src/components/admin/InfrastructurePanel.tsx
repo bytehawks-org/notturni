@@ -16,6 +16,8 @@ function show(v: unknown): string {
 /** Read-only summary of the active infrastructure (never editable from the GUI). */
 export function InfrastructurePanel({ infrastructure }: { infrastructure: PlatformInfrastructure }) {
   const t = useTranslations("PlatformSettings");
+  // Modules without a label show their identifier.
+  const moduleName = (id: string) => (t.has(`moduleNames.${id}`) ? t(`moduleNames.${id}`) : id);
   return (
     <Card className="flex flex-col gap-3">
       <CardTitle>{t("infra")}</CardTitle>
@@ -26,7 +28,7 @@ export function InfrastructurePanel({ infrastructure }: { infrastructure: Platfo
             <dt className="font-mono text-xs text-muted" title={k}>
               {t.has(`infraKeys.${k}`) ? t(`infraKeys.${k}`) : k}
             </dt>
-            <dd className="break-all text-right text-foreground">{show(v)}</dd>
+            <dd className="break-all text-right text-foreground">{show(k === "modules" && Array.isArray(v) ? v.map((m) => moduleName(String(m))) : v)}</dd>
           </div>
         ))}
       </dl>

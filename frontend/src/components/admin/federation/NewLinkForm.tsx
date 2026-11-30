@@ -1,0 +1,80 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { type FormEvent, useState } from "react";
+
+import { Button } from "@/components/ui/Button";
+import { Card, CardTitle } from "@/components/ui/Card";
+import { SegmentedControl } from "@/components/ui/Controls";
+import { FieldGroup, Input, Label, TextArea } from "@/components/ui/Field";
+import type { FederationInstanceKind, FederationMode } from "@/lib/types";
+
+const MAX_MESSAGE = 500;
+
+export function NewLinkForm({
+  kind,
+  busy,
+  onSubmit,
+}: {
+  kind: FederationInstanceKind;
+  busy: boolean;
+  /** Resolves `true` when the request is saved: the form is then cleared. */
+  onSubmit: (payload: { fqdn: string; mode: FederationMode; message?: string }) => Promise<boolean>;
+}) {
+  const t = useTranslations("AdminFederation.create");
+  const tm = useTranslations("AdminFederation.mode");
+  const solo = kind === "solo";
+  const [fqdn, setFqdn] = useState("");
+  const [chosen, setChosen] = useState<FederationMode>("one_way");
+  const [message, setMessage] = useState("");
+  // A solo instance can only ask for one way.
+  const mode: FederationMode = solo ? "one_way" : chosen;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const text = message.trim();
+    if (await onSubmit({ fqdn: fqdn.trim(), mode, ...(text ? { message: text } : {}) })) {
+      setFqdn("");
+      setMessage("");
+    }
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <Card>
+        <CardTitle>{solo ? t("joinTitle") : t("title")}</CardTitle>
+        <div className="mt-4">
+          <FieldGroup>
+            <Label htmlFor="fed-fqdn">{t("fqdn")}</Label>
+            <Input id="fed-fqdn" required maxLength={253} placeholder="example.com" value={fqdn} onChange={(e) => setFqdn(e.target.value)} />
+          </FieldGroup>
+          {!solo && (
+            <FieldGroup className="gap-1.5">
+              <span className="text-xs font-semibold uppercase tracking-[.04em] text-muted">{t("mode")}</span>
+              <SegmentedControl<FederationMode>
+                value={chosen}
+                options={[
+                  { value: "one_way", label: tm("one_way") },
+                  { value: "two_way", label: tm("two_way") },
+                ]}
+                onChange={setChosen}
+              />
+            </FieldGroup>
+          )}
+          <p className="mb-4 text-[13px] text-muted">
+            {solo ? t("joinHelp") : mode === "one_way" ? t("oneWayHelp") : t("twoWayHelp")}
+          </p>
+          <FieldGroup>
+            <Label htmlFor="fed-message" hint={`${message.length} / ${MAX_MESSAGE}`}>
+              {t("message")}
+            </Label>
+            <TextArea id="fed-message" rows={3} maxLength={MAX_MESSAGE} value={message} onChange={(e) => setMessage(e.target.value)} />
+          </FieldGroup>
+          <Button type="submit" disabled={busy || !fqdn.trim()}>
+            {solo ? t("joinSubmit") : t("submit")}
+          </Button>
+        </div>
+      </Card>
+    </form>
+  );
+}

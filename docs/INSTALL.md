@@ -92,6 +92,13 @@ curl -s https://example.com/api/v1/health/ready
 Then sign in at `https://example.com` with `superadmin` and the password printed by `gen-env.sh`
 (**sign-in is by email**: `POST /api/v1/auth/login` with `{"email": …}`).
 
+### 1.5 Federation (optional)
+
+Federation is off by default. To use it, enable the `federation` module in `/admin/modules`, keep `NOCT_SECRETS_KEY` set, and
+publish the DNS `TXT` record of the instance key at `_notturni-federation.<NOCT_INSTANCE_FQDN>`. The reverse proxy must forward
+the `Host` header unchanged, and its access logs record the search text. Steps, variables and limits:
+[CONFIGURATION.md](CONFIGURATION.md#federation).
+
 ---
 
 ## 2. Podman and Docker Compose

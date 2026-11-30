@@ -1551,3 +1551,122 @@ export interface SpaceSitemap {
   slug: string;
   entries: SitemapEntry[];
 }
+
+// ---- Federation (module `federation`, super admin) ---------------------------------------------------------------
+
+/** `peer_fqdn`, `message` and block names come from remote instances: render them as plain text only. */
+export type FederationMode = "one_way" | "two_way";
+export type FederationInstanceKind = "solo" | "platform";
+export type FederationLinkState =
+  | "pending_out"
+  | "pending_in"
+  | "active"
+  | "rejected"
+  | "cancelled"
+  | "expired"
+  | "revoked";
+
+export type FederationKeyState = "pending" | "active" | "retiring" | "compromised";
+
+export interface FederationKey {
+  kid: string;
+  state: FederationKeyState;
+  dns_name: string;
+  txt_value: string;
+  created_at: string;
+  /** Retiring keys: the day the private key is erased and the TXT can be removed. */
+  not_after: string | null;
+  /** False when the stored private key does not open with the current `NOCT_SECRETS_KEY`. */
+  usable: boolean;
+}
+
+export interface FederationSettings {
+  kind: FederationInstanceKind;
+  accept_solo_joins: boolean;
+  limits: {
+    max_links: number;
+    max_platform_links: number;
+    max_solo_links: number;
+    max_joins: number;
+  };
+}
+
+export interface FederationLink {
+  id: string;
+  peer_fqdn: string;
+  direction: "outbound" | "inbound";
+  requested_mode: FederationMode;
+  mode: FederationMode | null;
+  peer_kind: FederationInstanceKind;
+  state: FederationLinkState;
+  /** This instance answers the searches of the peer. */
+  share_out: boolean;
+  /** This instance queries the peer. */
+  share_in: boolean;
+  /** Active and allowed with the current instance kinds. */
+  effective: boolean;
+  /** This instance asked for two way and got one way. */
+  downgraded: boolean;
+  /** Outbound: the peer received the request. */
+  delivered: boolean;
+  message: string | null;
+  created_at: string;
+  expires_at: string;
+  decided_at: string | null;
+  /** Reported by the configured resolver (AD flag). Not a validation by Notturni; null when unknown. */
+  dnssec: boolean | null;
+}
+
+export interface FederationBlock {
+  fqdn: string;
+  blocked_at: string | null;
+}
+
+export interface FederationNotice {
+  id: string;
+  sender_fqdn: string;
+  blocked_fqdn: string;
+  state: "proposed" | "confirmed" | "dismissed";
+  created_at: string;
+  decided_at: string | null;
+}
+
+/** One result of `GET /api/v1/federation/search`. Every string comes from a remote instance: render it as plain
+ * text only, and check the scheme of `url` before linking it. */
+export interface FederationSearchItem {
+  /** Name of the instance that sent the item. */
+  source: string;
+  id: string;
+  space: { id: string; slug: string; title: string; kind: string };
+  title: string;
+  excerpt: string;
+  author_display_name: string;
+  locale: string;
+  published_at: string;
+  url: string;
+}
+
+export interface FederationSearchPage {
+  items: FederationSearchItem[];
+  next_cursor: string | null;
+  /** Instances that failed or were skipped. */
+  partial: string[];
+}
+
+export type FederationSharingReason =
+  | "deleted"
+  | "suspended"
+  | "paused"
+  | "not_public"
+  | "search_indexing_off"
+  | "experimental_kind"
+  | "owner_changed"
+  | "not_enabled";
+
+export interface FederationSpaceSharing {
+  /** Choice of the current owner. */
+  shared: boolean;
+  /** Federated searches can return the public posts of the space now. */
+  effective: boolean;
+  reason: FederationSharingReason | null;
+}

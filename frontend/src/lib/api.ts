@@ -19,6 +19,14 @@ import type {
   CreatedUser,
   ApiToken,
   ApiTokenCreated,
+  FederationBlock,
+  FederationKey,
+  FederationLink,
+  FederationMode,
+  FederationNotice,
+  FederationSearchPage,
+  FederationSpaceSharing,
+  FederationSettings,
   AuditChannel,
   AuditLogEntry,
   BibliographyEntry,
@@ -130,6 +138,8 @@ interface RequestOptions {
   withCredentials?: boolean;
   /** Annulla la richiesta (es. al cambio della query nel suggeritore di ricerca). */
   signal?: AbortSignal;
+  /** HTTP cache mode of `fetch`. */
+  cache?: RequestCache;
   /** The route may require step-up: send the token and, if the API asks, confirm and retry once. */
   stepUp?: boolean;
 }
@@ -191,6 +201,7 @@ async function send<T>(path: string, options: RequestOptions, stepUp?: string | 
     body,
     credentials: options.withCredentials ? "include" : "same-origin",
     signal: options.signal,
+    cache: options.cache,
   });
 
   if (res.status === 204) {
@@ -1003,6 +1014,71 @@ export const api = {
     /** Post dei blog/utenti seguiti (mockup 1c "Seguiti"): richiede sessione. */
     following: (token: string, limit = 20) =>
       request<Post[]>(`/api/v1/feed/posts?following=true&limit=${limit}`, { token }),
+  },
+
+  /** Module `federation`. The routes answer 404 while the module is disabled. The administration routes
+   * are for the super admin only. */
+  federation: {
+    /** Public hub search of a platform (404 on solo). Never cached; results are untrusted remote data. */
+    search: (q: string, options: { cursor?: string; signal?: AbortSignal } = {}) =>
+      request<FederationSearchPage>(withQuery("/api/v1/federation/search", { q, cursor: options.cursor }), {
+        cache: "no-store",
+        signal: options.signal,
+      }),
+    /** Sharing of one space, owner only. */
+    spaceSharing: (token: string, slug: string) =>
+      request<FederationSpaceSharing>(`/api/v1/blogs/${encodeURIComponent(slug)}/federation`, { token }),
+    updateSpaceSharing: (token: string, slug: string, shared: boolean) =>
+      request<FederationSpaceSharing>(`/api/v1/blogs/${encodeURIComponent(slug)}/federation`, {
+        method: "PUT",
+        token,
+        body: { shared },
+      }),
+    keys: (token: string) => request<FederationKey[]>("/api/v1/admin/federation/keys", { token }),
+    /** Creates a pending key. Publish its TXT, then call `activateKey`. */
+    rotateKey: (token: string) =>
+      request<FederationKey>("/api/v1/admin/federation/keys/rotate", { method: "POST", token, stepUp: true }),
+    /** Checks the DNS of the pending key and makes it active. Rate limited to 10 per minute per user. */
+    activateKey: (token: string) =>
+      request<FederationKey[]>("/api/v1/admin/federation/keys/activate", { method: "POST", token, stepUp: true }),
+    /** Irreversible: erases the private key at once. Compromising the active key also discards a pending key. */
+    compromiseKey: (token: string, kid: string) =>
+      request<FederationKey[]>("/api/v1/admin/federation/keys/compromise", { method: "POST", token, body: { kid }, stepUp: true }),
+    settings: (token: string) => request<FederationSettings>("/api/v1/admin/federation/settings", { token }),
+    updateSettings: (token: string, payload: { accept_solo_joins: boolean }) =>
+      request<FederationSettings>("/api/v1/admin/federation/settings", { method: "PATCH", token, body: payload, stepUp: true }),
+    links: (token: string) => request<FederationLink[]>("/api/v1/admin/federation/links", { token }),
+    createLink: (token: string, payload: { fqdn: string; mode: FederationMode; message?: string }) =>
+      request<FederationLink>("/api/v1/admin/federation/links", { method: "POST", token, body: payload, stepUp: true }),
+    acceptLink: (token: string, id: string, mode: FederationMode) =>
+      request<FederationLink>(`/api/v1/admin/federation/links/${encodeURIComponent(id)}/accept`, {
+        method: "POST",
+        token,
+        body: { mode },
+        stepUp: true,
+      }),
+    rejectLink: (token: string, id: string) =>
+      request<FederationLink>(`/api/v1/admin/federation/links/${encodeURIComponent(id)}/reject`, { method: "POST", token }),
+    /** Revokes an active link or cancels an own request. */
+    revokeLink: (token: string, id: string) =>
+      request<FederationLink>(`/api/v1/admin/federation/links/${encodeURIComponent(id)}/revoke`, { method: "POST", token }),
+    /** Irreversible. */
+    deleteLink: (token: string, id: string) =>
+      request<void>(`/api/v1/admin/federation/links/${encodeURIComponent(id)}`, { method: "DELETE", token, stepUp: true }),
+    blocks: (token: string) => request<FederationBlock[]>("/api/v1/admin/federation/blocks", { token }),
+    block: (token: string, fqdn: string) =>
+      request<FederationBlock>("/api/v1/admin/federation/blocks", { method: "POST", token, body: { fqdn }, stepUp: true }),
+    unblock: (token: string, fqdn: string) =>
+      request<void>(`/api/v1/admin/federation/blocks/${encodeURIComponent(fqdn)}`, { method: "DELETE", token, stepUp: true }),
+    notices: (token: string) => request<FederationNotice[]>("/api/v1/admin/federation/notices", { token }),
+    confirmNotice: (token: string, id: string) =>
+      request<FederationNotice>(`/api/v1/admin/federation/notices/${encodeURIComponent(id)}/confirm`, {
+        method: "POST",
+        token,
+        stepUp: true,
+      }),
+    dismissNotice: (token: string, id: string) =>
+      request<FederationNotice>(`/api/v1/admin/federation/notices/${encodeURIComponent(id)}/dismiss`, { method: "POST", token }),
   },
 
   admin: {

@@ -293,6 +293,44 @@ Discovery: portal feed, trends, global search, Space directory, following blogs 
 | GET | `/blogs/{slug}/mentionable-users` | write on the Space | Suggestions for @mentions: owner, collaborators and followers (`q`, `limit` max 25) |  |
 | POST | `/posts/{post_id}/read` | public | Counts a read (aggregated per day, no reader data) | 204 |
 
+## federation  (optional)
+
+Federation between instances (see [API.md](API.md#federation-between-instances-federation-module)). Routes marked *signed* are
+called by other instances and must carry the HTTP Signature of the caller (`Signature-Input`, `Signature`, and `Content-Digest`
+when there is a body) and the `notturni-federation-version` header. They are listed as `public` because no user session applies.
+All `/admin/federation` routes need the `super_admin` role. Routes marked *step-up* need the `X-Noct-Step-Up` header.
+
+| Verb | Path | Access | Description | Notes |
+|---|---|---|---|---|
+| GET | `/federation/search` | public | Platform only: public posts of linked instances (`q` 1-200, `cursor`); not stored, `no-store` | 200; 20/1 min per ip; 404 on solo |
+| GET | `/federation/search/posts` | public, signed | Signed: search the public posts of shared spaces (`q` 1-200, `limit` max 20, `offset` max 1000; 403 link_inactive) | 120/1 min per ip |
+| GET | `/federation/spaces` | public, signed | Signed: spaces shared with linked instances (`limit` max 50, `offset`; 403 link_inactive) | 60/1 min per ip |
+| GET | `/blogs/{slug}/federation` | user | Federation sharing of a space (owner only) | Alias `/spaces/{slug}/federation` |
+| PUT | `/blogs/{slug}/federation` | user | Share a space with federated instances or stop (owner only; 409 space_not_shareable) | 30/1 min per user |
+| GET | `/federation/instance` | public | Public instance document: identity, protocol versions and public keys (409 without NOCT_SECRETS_KEY) | 60/1 min per ip |
+| GET | `/admin/federation/keys` | role: super admin | Instance keys with their state and the DNS TXT record to publish; no private material | 409 without the secrets key |
+| POST | `/admin/federation/keys/rotate` | role: super admin | Create a pending instance key and return its TXT record (step-up; 409 rotation_pending) | 201; step-up |
+| POST | `/admin/federation/keys/activate` | role: super admin | Activate the pending key now if its TXT record is visible (step-up; 409 txt_not_visible) | 10/1 min per user; step-up |
+| POST | `/admin/federation/keys/compromise` | role: super admin | Revoke a key at once and erase its private part; an active key gets a replacement (step-up, irreversible) | step-up |
+| POST | `/federation/links` | public, signed | Signed: a remote instance requests a link | 202; 10/1 min per ip |
+| GET | `/federation/links/{id}` | public, signed | Signed: state of a link with the calling instance (403 link_inactive for unknown ids) | 120/1 min per ip |
+| POST | `/federation/links/{id}/revoke` | public, signed | Signed: the calling instance revokes or cancels a link | 30/1 min per ip |
+| POST | `/federation/notices/block` | public, signed | Signed: a linked instance reports a block; stored as a proposal | 202; 30/1 min per ip |
+| GET | `/admin/federation/settings` | role: super admin | Federation settings and link limits | |
+| PATCH | `/admin/federation/settings` | role: super admin | Change the federation settings (step-up) | step-up |
+| GET | `/admin/federation/links` | role: super admin | Federation links | |
+| POST | `/admin/federation/links` | role: super admin | Request a link with another instance (step-up) | 201; step-up |
+| POST | `/admin/federation/links/{id}/accept` | role: super admin | Accept a received request with the given mode (step-up) | step-up |
+| POST | `/admin/federation/links/{id}/reject` | role: super admin | Reject a received request | |
+| POST | `/admin/federation/links/{id}/revoke` | role: super admin | Revoke an active link or cancel an own request | |
+| DELETE | `/admin/federation/links/{id}` | role: super admin | Revoke and delete a link (step-up, irreversible) | 204; step-up |
+| GET | `/admin/federation/blocks` | role: super admin | Blocked instances | |
+| POST | `/admin/federation/blocks` | role: super admin | Block an instance and tell the linked peers (step-up) | 201; step-up |
+| DELETE | `/admin/federation/blocks/{fqdn}` | role: super admin | Remove a block (step-up) | 204; step-up |
+| GET | `/admin/federation/notices` | role: super admin | Block notices received from linked instances | |
+| POST | `/admin/federation/notices/{id}/confirm` | role: super admin | Apply a block notice (step-up) | step-up |
+| POST | `/admin/federation/notices/{id}/dismiss` | role: super admin | Dismiss a block notice | |
+
 ## fragments  (optional)
 
 Fragments: portions of text highlighted and saved by readers on a published post, as a personal collection. Not available in `solo`: every route below answers `404`.

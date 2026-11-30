@@ -13,6 +13,9 @@ vi.mock("@/components/shell/SiteFooter", () => ({ SiteFooter: () => null }));
 vi.mock("@/components/FeedPostCard", () => ({
   FeedPostCard: ({ post }: { post: { id: string } }) => <article>{post.id}</article>,
 }));
+vi.mock("@/components/search/FederatedResults", () => ({
+  FederatedResults: ({ query }: { query: string }) => <aside>federated:{query}</aside>,
+}));
 vi.mock("@/lib/server-api", () => {
   class SearchRateLimitedError extends Error {}
   return { searchPosts: vi.fn(), SearchRateLimitedError };
@@ -93,6 +96,24 @@ describe("portal search page", () => {
     vi.mocked(searchPosts).mockRejectedValue(new SearchRateLimitedError());
     const html = await render({ q: "pippo" });
     expect(html).toContain("rateLimited");
+  });
+
+  it("adds the federated section below the local results on a platform", async () => {
+    vi.mocked(searchPosts).mockResolvedValue(posts(1) as never);
+    const html = await render({ q: "pippo" });
+    expect(html.indexOf("federated:pippo")).toBeGreaterThan(html.indexOf("<article>p0"));
+  });
+
+  it("has no federated section on a solo instance", async () => {
+    vi.stubEnv("NOCT_DEPLOYMENT_MODE", "solo");
+    const html = await render({ q: "pippo" });
+    expect(html).not.toContain("federated:");
+    vi.unstubAllEnvs();
+  });
+
+  it("has no federated section with an empty query", async () => {
+    const html = await render({ q: "  " });
+    expect(html).not.toContain("federated:");
   });
 
   it("does not query when there is no search term", async () => {

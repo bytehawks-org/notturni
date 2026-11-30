@@ -30,6 +30,7 @@
     "no": "No"
   },
   "Nav": {
+    "federation": "Federazione",
     "overview": "Panoramica",
     "myBlogs": "I miei spazi",
     "posts": "Post",
@@ -739,6 +740,9 @@
     }
   },
   "PlatformSettings": {
+    "moduleNames": {
+      "federation": "Federazione"
+    },
     "title": "Impostazioni piattaforma",
     "subtitle": "Solo super admin · ogni modifica finisce nel registro",
     "save": "Salva",
@@ -2611,5 +2615,203 @@
     "noPassword": "L'account non ha una password (accesso solo tramite SSO). Impostane una con la procedura «password dimenticata».",
     "factorUnavailable": "L'account usa l'autenticazione a due fattori, ma non è verificabile: il modulo auth_mfa è disattivato.",
     "rateLimited": "Troppi tentativi. Attendi qualche minuto e riprova."
+  },
+  "AdminFederation": {
+    "title": "Federazione",
+    "intro": "Collega questa installazione ad altre installazioni Notturni. I blocchi valgono solo per questa istanza.",
+    "superAdminOnly": "Solo un super admin può gestire la federazione.",
+    "disabled": "Il modulo federazione non è attivo su questa installazione.",
+    "keys": {
+      "title": "Chiavi dell'istanza",
+      "publish": "Pubblica questo record TXT nel DNS del tuo dominio. Le altre istanze non possono verificare questa finché il record non è pubblicato.",
+      "name": "Nome del record DNS",
+      "value": "Valore TXT",
+      "state": "Stato",
+      "states": {
+        "active": "Attiva",
+        "pending": "In attesa",
+        "retiring": "In dismissione",
+        "compromised": "Compromessa"
+      },
+      "copyName": "Copia il nome del record",
+      "copyValue": "Copia il valore TXT",
+      "copyFailed": "Copia non riuscita: seleziona il testo e copialo a mano.",
+      "noSecretsKey": "Le chiavi di federazione non sono disponibili. Il server richiede una NOCT_SECRETS_KEY valida: impostala e riavvia.",
+      "empty": "Nessuna chiave.",
+      "rotate": "Avvia rotazione",
+      "activate": "Verifica DNS e attiva",
+      "rotated": "Rotazione della chiave avviata. Pubblica il record TXT, poi verifica il DNS e attiva.",
+      "activated": "Chiave attivata. Le altre istanze possono verificarla ora.",
+      "unusable": "Questa chiave non è utilizzabile: la sua chiave privata non si apre con la NOCT_SECRETS_KEY attuale. Ruotala per sostituirla, oppure compromettila per una sostituzione immediata.",
+      "pendingHint": "Pubblica questo record TXT, attendi che sia visibile nel DNS, poi verifica il DNS e attiva.",
+      "retiringUntil": "Ancora considerata valida. Rimuovi il suo record TXT dopo il {date}.",
+      "compromisedNote": "Questa chiave viene cancellata e non viene mai pubblicata. Rimuovi dal DNS ogni record TXT che la riguarda.",
+      "compromise": {
+        "button": "Comprometti",
+        "title": "Compromettere la chiave {kid}?",
+        "body": "L'operazione non si può annullare. La chiave privata viene cancellata subito. Le altre istanze non possono verificare la nuova chiave finché il suo record TXT non è visibile per loro, e accettano la chiave vecchia fino alla verifica successiva (fino a 1 ora). Una chiave in attesa viene scartata quando la chiave attiva è compromessa.",
+        "confirm": "Compromette la chiave",
+        "stepsTitle": "Sostituisci la chiave compromessa",
+        "step1": "Rimuovi dal DNS il record TXT della chiave compromessa.",
+        "step2": "Pubblica subito il record TXT qui sotto.",
+        "step3": "Avvisa le istanze collegate.",
+        "noReplacement": "Nessuna chiave è attiva o in attesa. Avvia una rotazione."
+      }
+    },
+    "settings": {
+      "title": "Impostazioni",
+      "soloJoins": "Accetta le adesioni delle installazioni solo",
+      "soloNote": "Questa è un'installazione solo: aderisce a piattaforme e non accetta richieste.",
+      "limits": "Limiti (sola lettura)",
+      "maxLinks": "Collegamenti aperti, totale",
+      "maxPlatformLinks": "Collegamenti con piattaforme",
+      "maxSoloLinks": "Collegamenti con installazioni solo",
+      "maxJoins": "Piattaforme a cui aderire",
+      "saved": "Impostazioni salvate."
+    },
+    "create": {
+      "title": "Nuova richiesta di collegamento",
+      "joinTitle": "Aderisci a una piattaforma",
+      "fqdn": "Dominio dell'istanza (FQDN)",
+      "mode": "Modalità",
+      "message": "Messaggio (facoltativo)",
+      "submit": "Invia richiesta",
+      "joinSubmit": "Invia richiesta di adesione",
+      "oneWayHelp": "A senso unico: l'altra istanza può cercare nei contenuti di questa.",
+      "twoWayHelp": "Bidirezionale: ogni istanza può cercare nei contenuti dell'altra.",
+      "joinHelp": "La piattaforma può cercare nei tuoi contenuti. L'adesione è solo a senso unico.",
+      "sent": "Richiesta salvata."
+    },
+    "links": {
+      "pendingIn": "Richieste ricevute",
+      "outgoing": "Richieste inviate",
+      "active": "Collegamenti attivi",
+      "closed": "Collegamenti chiusi",
+      "empty": "Nessuno.",
+      "requested": "Modalità richiesta: {mode}",
+      "granted": "Modalità concessa: {mode}",
+      "kindLabel": "Tipo: {kind}",
+      "created": "Creato: {date}",
+      "expires": "Scade: {date}",
+      "decided": "Deciso: {date}",
+      "message": "Messaggio della richiesta",
+      "downgraded": "Ridotto a senso unico",
+      "undelivered": "Non ancora consegnata",
+      "ineffective": "Non effettivo con i tipi di istanza attuali: nulla viene condiviso.",
+      "accept": "Accetta",
+      "acceptTwoWay": "Accetta bidirezionale",
+      "acceptOneWay": "Accetta solo a senso unico",
+      "reject": "Rifiuta",
+      "revoke": "Revoca",
+      "cancel": "Annulla richiesta",
+      "delete": "Elimina",
+      "dnssec": "DNSSEC: segnalato dal resolver"
+    },
+    "sharing": {
+      "both": "Ogni istanza può cercare nei contenuti dell'altra.",
+      "out": "L'altra istanza può cercare nei contenuti di questa istanza.",
+      "in": "Questa istanza può cercare nei contenuti dell'altra istanza.",
+      "none": "Nulla viene condiviso.",
+      "ifAccepted": "Se accettata: {text}"
+    },
+    "mode": {
+      "one_way": "A senso unico",
+      "two_way": "Bidirezionale"
+    },
+    "kind": {
+      "solo": "Solo",
+      "platform": "Piattaforma"
+    },
+    "state": {
+      "pending_out": "In attesa dell'altra istanza",
+      "pending_in": "In attesa della tua decisione",
+      "active": "Attivo",
+      "rejected": "Rifiutato",
+      "cancelled": "Annullato",
+      "expired": "Scaduto",
+      "revoked": "Revocato"
+    },
+    "confirm": {
+      "revokeTitle": "Revocare il collegamento con {fqdn}?",
+      "revokeBody": "La condivisione si interrompe. Un collegamento chiuso non si riapre. Digita il dominio per confermare.",
+      "cancelTitle": "Annullare la richiesta a {fqdn}?",
+      "cancelBody": "La richiesta viene ritirata. Digita il dominio per confermare.",
+      "deleteTitle": "Eliminare il collegamento con {fqdn}?",
+      "deleteBody": "Il collegamento termina e il record viene cancellato. L'operazione è irreversibile. Digita il dominio per confermare."
+    },
+    "blocks": {
+      "title": "Istanze bloccate",
+      "note": "Il blocco chiude il collegamento aperto e invia un avviso alle istanze collegate.",
+      "fqdn": "Dominio da bloccare",
+      "submit": "Blocca",
+      "unblock": "Sblocca",
+      "since": "Bloccata: {date}",
+      "empty": "Nessuna istanza bloccata."
+    },
+    "notices": {
+      "title": "Avvisi di blocco",
+      "note": "Un'istanza collegata segnala un blocco. È solo una proposta: decidi tu.",
+      "proposal": "Segnalato da {sender}",
+      "blocked": "Istanza bloccata: {fqdn}",
+      "confirm": "Blocca anche qui",
+      "dismiss": "Ignora avviso",
+      "empty": "Nessun avviso.",
+      "state": {
+        "proposed": "Da decidere",
+        "confirmed": "Confermato",
+        "dismissed": "Ignorato"
+      }
+    },
+    "errors": {
+      "peer_invalid": "Dominio dell'istanza non valido.",
+      "peer_blocked": "L'istanza è bloccata.",
+      "peer_throttled": "Troppe verifiche. Riprova più tardi.",
+      "peer_unverified": "Non è stato possibile verificare l'istanza. Controlla il dominio e il suo record DNS.",
+      "peer_refused": "L'istanza ha rifiutato la richiesta ({reason}).",
+      "link_limit": "Limite dei collegamenti raggiunto.",
+      "link_exists": "Esiste già un collegamento aperto con questa istanza.",
+      "link_state": "Azione non consentita nello stato attuale del collegamento.",
+      "kind_not_allowed": "Questo tipo di collegamento non è consentito.",
+      "solo_joins_closed": "Le adesioni delle installazioni solo sono disattivate.",
+      "notice_decided": "L'avviso è già stato deciso.",
+      "step_up_required": "È richiesta la conferma dell'identità. Nulla è stato modificato.",
+      "rate_limited": "Troppi tentativi. Riprova tra un minuto.",
+      "rotation_pending": "Una rotazione della chiave è già in attesa. Verifica il DNS e attivala, oppure comprometti la chiave attiva.",
+      "too_many_keys": "Troppe chiavi attive (massimo 8). Attendi la scadenza delle chiavi in dismissione, oppure compromettene una.",
+      "no_pending_key": "Nessuna chiave in attesa. Avvia prima una rotazione.",
+      "txt_not_visible": "Il record TXT non è ancora visibile. Pubblicalo, attendi la propagazione DNS, poi riprova.",
+      "key_unusable": "La chiave in attesa non è utilizzabile: la sua chiave privata non si apre con la NOCT_SECRETS_KEY attuale. Avvia una nuova rotazione.",
+      "key_already_compromised": "Questa chiave è già compromessa.",
+      "dns_unavailable": "DNS non disponibile. Riprova più tardi."
+    }
+  },
+  "FederatedSearch": {
+    "title": "Da altre istanze",
+    "hint": "Il testo della ricerca viene inviato anche alle istanze collegate.",
+    "partial": "Alcune istanze non hanno risposto: {instances}",
+    "source": "Fonte: {source}",
+    "by": "di {author}",
+    "loadMore": "Carica altri",
+    "loading": "Caricamento…",
+    "loadError": "Impossibile caricare altri risultati."
+  },
+  "FederationSharing": {
+    "title": "Federazione",
+    "toggle": "Condividi con le istanze collegate",
+    "note": "Vengono condivisi solo i post pubblici. Dopo la disattivazione, i risultati di ricerca possono restare visibili su altre istanze fino a 60 minuti.",
+    "effective": "Attiva: le istanze collegate possono trovare i post pubblici di questo spazio.",
+    "inactive": "Non condiviso.",
+    "notShareable": "Questo spazio non può essere condiviso ora.",
+    "error": "Impossibile leggere o modificare lo stato della condivisione.",
+    "reasons": {
+      "deleted": "Lo spazio è cancellato.",
+      "suspended": "Lo spazio è sospeso.",
+      "paused": "Lo spazio è in pausa.",
+      "not_public": "Lo spazio non è pubblico.",
+      "search_indexing_off": "L'indicizzazione sui motori di ricerca è disattivata per questo spazio o per il portale.",
+      "experimental_kind": "Questo tipo di spazio è sperimentale e non è abilitato su questa istanza.",
+      "owner_changed": "Il proprietario è cambiato. Riattiva la condivisione per confermare.",
+      "not_enabled": "La condivisione è disattivata."
+    }
   }
 }

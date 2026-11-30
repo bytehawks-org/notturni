@@ -105,8 +105,12 @@ Architecture constraints:
 
 Planned, not implemented in this phase:
 
-- Federation with other instances and clones. AT Protocol (Bluesky) comes first, then
-  ActivityPub (Mastodon). The two stacks are incompatible and need separate implementations.
+- Federation with other instances and clones, beyond the search between instances. Search
+  between instances is implemented in a limited form (`federation` module, optional): a
+  platform or a solo instance finds the public posts of linked instances and links to the
+  originals. Remote content is not copied or proxied. A directory of instances is not built.
+  AT Protocol (Bluesky) comes first, then ActivityPub (Mastodon). The two stacks are
+  incompatible and need separate implementations.
 - Counters for likes, quotes, and shares.
 - Custom domains for a blog.
 

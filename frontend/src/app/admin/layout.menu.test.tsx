@@ -5,7 +5,14 @@ import AdminLayout from "@/app/admin/layout";
 import type { NavItem } from "@/components/shell/DashboardShell";
 import { renderWithIntl } from "@/test/render";
 
-const h = vi.hoisted(() => ({ mode: "solo" as "solo" | "platform", role: "super_admin", nav: [] as NavItem[] }));
+const h = vi.hoisted(() => ({
+  mode: "solo" as "solo" | "platform",
+  role: "super_admin",
+  nav: [] as NavItem[],
+  modules: [] as string[],
+  getConfig: vi.fn(),
+  authFetch: (fn: (token: string) => unknown) => Promise.resolve(fn("tok")),
+}));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/admin" }));
 vi.mock("@/components/shell/DashboardShell", () => ({
@@ -16,9 +23,11 @@ vi.mock("@/components/shell/DashboardShell", () => ({
 }));
 vi.mock("@/components/ThemeToggle", () => ({ ThemeToggle: () => null }));
 vi.mock("@/lib/auth-context", () => ({
-  useAuth: () => ({ user: { platform_role: h.role, username: "foo" }, loading: false, logout: vi.fn() }),
+  useAuth: () => ({ user: { platform_role: h.role, username: "foo" }, loading: false, logout: vi.fn(), authFetch: h.authFetch }),
 }));
-vi.mock("@/lib/api", () => ({ api: { config: { get: () => Promise.resolve({ deployment_mode: h.mode }) } } }));
+vi.mock("@/lib/api", () => ({
+  api: { config: { get: () => Promise.resolve({ deployment_mode: h.mode }) }, admin: { getConfig: h.getConfig } },
+}));
 
 const hrefs = () => h.nav.map((i) => i.href);
 
@@ -32,6 +41,8 @@ beforeEach(() => {
   h.nav = [];
   h.role = "super_admin";
   h.mode = "solo";
+  h.modules = [];
+  h.getConfig.mockReset().mockImplementation(() => Promise.resolve({ infrastructure: { modules: h.modules } }));
 });
 
 describe("admin menu sections and visibility", () => {
@@ -81,5 +92,32 @@ describe("admin menu sections and visibility", () => {
     await settle("/admin/utenti");
     expect(hrefs()).not.toContain("/admin/setup");
     expect(hrefs()).not.toContain("/admin/utenti/nuovo");
+  });
+});
+
+describe("federation menu entry", () => {
+  it.each(["solo", "platform"] as const)("super_admin with the module enabled, %s", async (mode) => {
+    h.mode = mode;
+    h.modules = ["federation"];
+    renderWithIntl(<AdminLayout>x</AdminLayout>);
+    await settle("/admin/federazione");
+    expect(h.nav.find((i) => i.href === "/admin/federazione")).toMatchObject({ label: "Federation", section: "System" });
+  });
+
+  it("is hidden when the module is disabled", async () => {
+    h.modules = ["pages"];
+    renderWithIntl(<AdminLayout>x</AdminLayout>);
+    await settle("/admin/setup");
+    expect(h.getConfig).toHaveBeenCalled();
+    expect(hrefs()).not.toContain("/admin/federazione");
+  });
+
+  it.each(["amministratore", "moderatore"])("is hidden for %s, without reading the configuration", async (role) => {
+    h.role = role;
+    h.modules = ["federation"];
+    renderWithIntl(<AdminLayout>x</AdminLayout>);
+    await settle("/admin/moderazione-commenti");
+    expect(h.getConfig).not.toHaveBeenCalled();
+    expect(hrefs()).not.toContain("/admin/federazione");
   });
 });

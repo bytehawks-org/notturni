@@ -21,6 +21,12 @@ position = { type = "int", min = 0, max = 1000, optional = true }
 word = "string"
 greeting = "string"
 
+[type.RequestEcho]
+method = "string"
+path = "string"
+query = { type = "string", nullable = true }
+slug = "string"
+
 [[route]]
 id = "list_notes"
 method = "GET"
@@ -103,3 +109,14 @@ auth = "platform_role:super_admin,amministratore"
 kind = "custom"
 handler = "admin_ping"
 status = 204
+
+# returns the request line that the handler sees: method, original path and raw query
+[[route]]
+id = "echo_request"
+method = "GET"
+path = "/blogs/{slug}/sandbox/request"
+auth = "public"
+kind = "custom"
+handler = "echo_request"
+scope = { blog = "slug" }
+response = "RequestEcho"
