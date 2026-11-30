@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { NewsletterCampaignModal } from "@/components/dashboard/blog/NewsletterCampaignModal";
 import { NewsletterSettingsCard } from "@/components/dashboard/blog/NewsletterSettingsCard";
 import { errorMessage } from "@/components/dashboard/blog/shared";
-import { CustomSmtpToggle } from "@/components/newsletter/TenantSmtp";
+import { CustomSmtpToggle, PlaintextSmtpToggle } from "@/components/newsletter/TenantSmtp";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
@@ -109,6 +109,19 @@ export default function AdminNewsletterPage() {
             allowed={settings.custom_smtp_allowed}
             onChange={async (custom_smtp_allowed) => {
               setSettings(await authFetch((token) => api.newsletter.updateAdminSettings(token, { custom_smtp_allowed })));
+            }}
+          />
+        </div>
+      )}
+
+      {settings && (
+        <div className="mb-6 empty:hidden">
+          <PlaintextSmtpToggle
+            allowed={settings.custom_smtp_plaintext_allowed}
+            onChange={async (custom_smtp_plaintext_allowed) => {
+              setSettings(
+                await authFetch((token) => api.newsletter.updateAdminSettings(token, { custom_smtp_plaintext_allowed }))
+              );
             }}
           />
         </div>

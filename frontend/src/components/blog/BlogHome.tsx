@@ -1,5 +1,5 @@
 import type { Metadata, ResolvingMetadata } from "next";
-import { withSiteOpenGraph } from "@/lib/metadata";
+import { spaceIcons, spaceTitleOf, withSiteOpenGraph } from "@/lib/metadata";
 import { getTranslations } from "next-intl/server";
 import Image from "next/image";
 import Link from "next/link";
@@ -35,7 +35,8 @@ export async function blogHomeMetadata(
   const description = blog.description ?? blog.subtitle ?? undefined;
   const url = root ? "/" : `/${blogSlug}`;
   return {
-    title: blog.title,
+    title: await spaceTitleOf({ title: blog.title, subtitle: blog.subtitle }),
+    icons: spaceIcons(blog.favicon_url),
     description,
     alternates: {
       canonical: url,

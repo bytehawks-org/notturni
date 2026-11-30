@@ -485,6 +485,22 @@
     "operational": "operational"
   },
   "AdminBlogs": {
+    "create": {
+      "title": "Create a space for a user",
+      "slug": "Address (slug)",
+      "slugHint": "Short and reserved names are allowed. Site pages and infrastructure names are not.",
+      "name": "Space title",
+      "owner": "Owner (email or username)",
+      "visibility": "Visibility",
+      "kind": "Type",
+      "kinds": {
+        "blog": "Blog",
+        "wiki": "Wiki",
+        "docs": "Documentation"
+      },
+      "submit": "Create space",
+      "done": "Space “{slug}” assigned to @{owner}."
+    },
     "reportsTitle": "{count} reports · space “{slug}”",
     "close": "Close",
     "blogMeta": "@{owner} · created {date} · {count} posts",
@@ -625,6 +641,9 @@
     "removeTitle": "Delete the SMTP settings?",
     "removeBody": "The saved settings are deleted, password included. Type {text} to confirm.",
     "removed": "SMTP settings deleted",
+    "plaintextRefused": "The saved SMTP uses no encryption and the platform no longer allows it: sending fails. Save it with STARTTLS or TLS, or delete it.",
+    "plaintextLabel": "Allow SMTP without encryption",
+    "plaintextHint": "Blogs and users can use their own SMTP without encryption: credentials, subscriber addresses and messages travel in clear text. When off, plaintext sends stop.",
     "toggleLabel": "Allow blog and personal SMTP",
     "toggleHint": "Authors and owners can use their own SMTP for newsletters. When off, all newsletters use the site SMTP; saved settings are kept and can be deleted."
   },

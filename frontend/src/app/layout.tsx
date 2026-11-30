@@ -17,6 +17,8 @@ import { ThemeProvider } from "@/lib/theme-context";
 import "./fonts.css";
 import "./globals.css";
 
+const DEFAULT_ICON = "/notturni-default-favicon.png";
+
 const DEFAULT_DESCRIPTION =
   "Piattaforma opensource di microblogging e newsletter, multilingua ed EU-centrica.";
 
@@ -43,7 +45,11 @@ export async function generateMetadata(): Promise<Metadata> {
     keywords: seo?.keywords || undefined,
     applicationName: siteName,
     manifest: "/manifest.webmanifest",
-    icons: seo && seo.icons.length > 0 ? { icon: seo.icons, apple: seo.apple_touch_icon ?? undefined } : undefined,
+    // Senza icone da /admin/seo resta il PNG predefinito (public/). Le pagine dello Spazio lo sostituiscono.
+    icons:
+      seo && seo.icons.length > 0
+        ? { icon: seo.icons, apple: seo.apple_touch_icon ?? undefined }
+        : { icon: DEFAULT_ICON },
     robots: seo?.noindex ? { index: false, follow: false } : undefined,
     verification: {
       google: seo?.google_verification || undefined,

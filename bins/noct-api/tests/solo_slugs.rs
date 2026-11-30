@@ -5,8 +5,9 @@ mod common;
 
 use axum::http::StatusCode;
 use common::*;
-use noct_blogs::rules::SOLO_ROUTE_COLLISIONS;
+use noct_blogs::rules::{INFRASTRUCTURE_SLUGS, SOLO_ROUTE_COLLISIONS};
 use serde_json::json;
+use std::collections::BTreeSet;
 use std::path::Path;
 
 fn new_blog(slug: &str) -> serde_json::Value {
@@ -64,6 +65,17 @@ async fn platform_keeps_its_slug_rules() {
     assert_eq!(s, StatusCode::BAD_REQUEST, "{b}");
     assert!(detail(&b).contains("almeno 4"), "{b}");
     env.teardown().await;
+}
+
+/// The proxy must skip the subdomain rewrite for the infrastructure names only: an administrator can assign
+/// every other reserved name (`blog`, `journal`), which must then resolve on its subdomain.
+#[test]
+fn proxy_reserved_subdomains_equal_the_infrastructure_slugs() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../frontend/src/proxy.ts");
+    let source = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let list = source.split("const RESERVED_SUBDOMAINS = new Set([").nth(1).and_then(|s| s.split("])").next());
+    let found: BTreeSet<&str> = list.expect("RESERVED_SUBDOMAINS").split('"').skip(1).step_by(2).collect();
+    assert_eq!(found, INFRASTRUCTURE_SLUGS.iter().copied().collect());
 }
 
 /// Ogni cartella di primo livello di `frontend/src/app` che corrisponde a una rotta statica

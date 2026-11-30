@@ -67,12 +67,15 @@ newsletter_banner_alt_text = "string"
 [type.AdminNewsletterSettingsUpdate]
 # solo super_admin: blog e utenti di una piattaforma possono usare un SMTP proprio
 custom_smtp_allowed = "bool?"
+# solo super_admin: blog e utenti possono usare un SMTP senza cifratura
+custom_smtp_plaintext_allowed = "bool?"
 newsletter_sender_name = { type = "string", max = 120, nullable = true, optional = true }
 newsletter_banner_url = { type = "string", max = 2048, nullable = true, optional = true }
 newsletter_banner_alt_text = { type = "string", max = 300, nullable = true, optional = true }
 
 [type.AdminNewsletterSettingsOut]
 custom_smtp_allowed = "bool"
+custom_smtp_plaintext_allowed = "bool"
 newsletter_sender_name = { type = "string", nullable = true }
 newsletter_banner_url = { type = "string", nullable = true }
 newsletter_banner_alt_text = "string"
@@ -83,7 +86,7 @@ newsletter_banner_alt_text = "string"
 [type.NewsletterSmtpIn]
 host = "string"
 port = "int"
-# starttls | tls
+# starttls | tls | none (`none` solo se il super admin lo consente)
 security = "string"
 user = "string?"
 from = "string"
@@ -103,6 +106,8 @@ configured = "bool"
 # solo per un blog: esistono impostazioni del proprietario precedente, ignorate
 stale = "bool"
 allowed = "bool"
+# `security = none` è consentito
+plaintext_allowed = "bool"
 host = { type = "string", nullable = true }
 port = { type = "int", nullable = true }
 security = { type = "string", nullable = true }

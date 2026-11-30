@@ -52,6 +52,18 @@ reports_open = "int"
 is_suspended = "bool"
 note = { type = "string", max = 5000, optional = true }
 
+# Creazione per conto di un utente: ammette nomi brevi o riservati (mai quelli di infrastruttura e le rotte del sito)
+[type.AdminBlogCreate]
+slug = { type = "string", max = 63 }
+title = { type = "string", max = 255, non_blank = true, message = "Il titolo del blog non può essere vuoto (max 255 caratteri)." }
+# email o username di un utente attivo
+owner = { type = "string", max = 320 }
+# blog | wiki | docs (assente = blog) e public | members | private (assente = public): li controlla l'handler,
+# perché gli enum appartengono a `noct-blogs`
+kind = { type = "string", optional = true }
+visibility = { type = "string", optional = true }
+default_locale = "string?"
+
 [type.AdminPostOut]
 id = "uuid"
 title = "string"
@@ -199,6 +211,18 @@ kind = "custom"
 handler = "list_blogs"
 response = "AdminBlogOut[]"
 summary = "Tutti i blog con contatori; filtri `q`, `visibility`, `state` (active|suspended|paused|deleted|reported)"
+
+[[route]]
+id = "create_blog_for_user"
+method = "POST"
+path = "/admin/blogs"
+auth = "platform_role:super_admin,amministratore"
+kind = "custom"
+handler = "create_blog_for_user"
+request = "AdminBlogCreate"
+response = "AdminBlogOut"
+status = 201
+summary = "Crea uno Spazio e lo assegna a un utente attivo, anche con nome breve o riservato (solo modalità platform; in audit)"
 
 [[route]]
 id = "update_blog"

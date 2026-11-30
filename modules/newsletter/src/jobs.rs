@@ -4,14 +4,14 @@ use crate::{
     content,
     handlers_impl::{SUBJECT_CAMPAIGN, Settings, load_settings},
     list_key,
-    mailer::{ResolveError, resolve_mailer},
+    mailer::{ResolveError, Resolved, plaintext_still_allowed, resolve_mailer},
     tokens,
 };
 use chrono::{DateTime, Utc};
 use noct_core::{
     AppState,
     bus::{HandlerError, Kind, Message, outbox},
-    mail::{Email, MailError, Mailer},
+    mail::{Email, MailError},
     markdown::render_safe_html,
 };
 use noct_posts::permalink::Permalinks;
@@ -235,7 +235,7 @@ async fn process(st: &AppState, id: Uuid, delivered: u32) -> Result<(), HandlerE
     let settings = load_settings(&st.db, blog).await.map_err(retry)?;
     let rendered = render_safe_html(&content.markdown);
     let key = list_key(blog);
-    let failed = deliver(st, mailer.mailer.as_ref(), id, &key, &label, &content, &rendered, &settings).await?;
+    let failed = deliver(st, &mailer, id, &key, &label, &content, &rendered, &settings).await?;
     let sent: i64 = sqlx::query_scalar("SELECT count(*) FROM newsletter_deliveries WHERE campaign_id = $1")
         .bind(id)
         .fetch_one(&st.db)
@@ -259,7 +259,7 @@ async fn process(st: &AppState, id: Uuid, delivered: u32) -> Result<(), HandlerE
 #[allow(clippy::too_many_arguments)] // funzione interna con un solo chiamante
 async fn deliver(
     st: &AppState,
-    mailer: &dyn Mailer,
+    mailer: &Resolved,
     campaign: Uuid,
     list: &str,
     label: &str,
@@ -303,7 +303,13 @@ async fn deliver(
             let text = format!("{}{}", content.text, content::text_footer(label, confirmed_at, &link));
             let email = Email::alternative(email, content.subject.clone(), text, html)
                 .with_from_name(settings.sender_name.clone().unwrap_or_else(|| label.to_string()));
-            match mailer.send(&email).await {
+            // l'interruttore può spegnersi a campagna in corso: nessun altro messaggio parte in chiaro
+            if mailer.plaintext && !plaintext_still_allowed(st).await.map_err(retry)? {
+                tracing::error!(campaign = %campaign, "SMTP in chiaro non più consentito: campagna interrotta");
+                finish(&st.db, campaign, "failed").await.map_err(retry)?;
+                return Err(HandlerError::Permanent("SMTP in chiaro non più consentito".into()));
+            }
+            match mailer.mailer.send(&email).await {
                 Ok(()) => {
                     // se il worker si ferma qui, alla ripresa questo iscritto non riceve una seconda copia
                     sqlx::query("INSERT INTO newsletter_deliveries (campaign_id, subscriber_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")

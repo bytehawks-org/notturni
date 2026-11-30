@@ -19,6 +19,11 @@ const hasSaved = (view: TenantSmtpSettings) => view.configured || view.stale;
 
 export type SmtpLevel = "blog" | "personal" | "site";
 
+/** Saved settings without encryption while the platform does not allow it: sending fails. */
+const refusedPlaintext = (view: TenantSmtpSettings) => view.security === "none" && !view.plaintext_allowed;
+
+const isBroken = (view: TenantSmtpSettings) => view.problem !== null || refusedPlaintext(view);
+
 /** Level used to send blog mail (backend cascade). A saved but broken level does not fall back: the send
  * fails. `null` when the personal settings are needed but not known. */
 export function smtpLevelInUse(
@@ -26,9 +31,9 @@ export function smtpLevelInUse(
   personal: TenantSmtpSettings | null
 ): { level: SmtpLevel; broken: boolean } | null {
   if (!blog.allowed) return { level: "site", broken: false };
-  if (blog.configured) return { level: "blog", broken: blog.problem !== null };
+  if (blog.configured) return { level: "blog", broken: isBroken(blog) };
   if (!personal) return null;
-  if (personal.configured) return { level: "personal", broken: personal.problem !== null };
+  if (personal.configured) return { level: "personal", broken: isBroken(personal) };
   return { level: "site", broken: false };
 }
 
@@ -73,6 +78,7 @@ function TenantSmtpCard({ blogSlug }: { blogSlug?: string }) {
     <div className="flex flex-col gap-3">
       {!view.allowed && <Alert>{t("disabled")}</Alert>}
       {view.stale && <Alert>{t("stale")}</Alert>}
+      {refusedPlaintext(view) && <Alert kind="error">{t("plaintextRefused")}</Alert>}
       {inUse?.broken && (
         <Alert kind="error">
           {t(`broken.${inUse.level === "blog" ? "blog" : "personal"}`)}{" "}
@@ -100,7 +106,7 @@ function TenantSmtpCard({ blogSlug }: { blogSlug?: string }) {
           )
         }
         canRemove={hasSaved}
-        securityOptions={["starttls", "tls"]}
+        securityOptions={view.plaintext_allowed ? ["none", "starttls", "tls"] : ["starttls", "tls"]}
         allowed={view.allowed}
         removeText={{
           label: t("removeLabel"),
@@ -123,16 +129,32 @@ export function PersonalSmtpCard() {
   return <TenantSmtpCard />;
 }
 
+interface SwitchProps {
+  allowed: boolean;
+  onChange: (allowed: boolean) => Promise<void>;
+}
+
 /** Platform switch for blog and personal SMTP: platform installations, super admin only. */
-export function CustomSmtpToggle({ allowed, onChange }: { allowed: boolean; onChange: (allowed: boolean) => Promise<void> }) {
-  const { user } = useAuth();
+export function CustomSmtpToggle(props: SwitchProps) {
   const { isSolo } = useSiteFlags();
   const t = useTranslations("TenantSmtp");
+  if (isSolo) return null;
+  return <SuperAdminSwitch {...props} label={t("toggleLabel")} hint={t("toggleHint")} />;
+}
+
+/** Allows blog and personal SMTP without encryption: every installation, super admin only. */
+export function PlaintextSmtpToggle(props: SwitchProps) {
+  const t = useTranslations("TenantSmtp");
+  return <SuperAdminSwitch {...props} label={t("plaintextLabel")} hint={t("plaintextHint")} />;
+}
+
+function SuperAdminSwitch({ allowed, onChange, label, hint }: SwitchProps & { label: string; hint: string }) {
+  const { user } = useAuth();
   const tc = useTranslations("Common");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (isSolo || user?.platform_role !== "super_admin") return null;
+  if (user?.platform_role !== "super_admin") return null;
 
   async function change(value: boolean) {
     setBusy(true);
@@ -148,8 +170,8 @@ export function CustomSmtpToggle({ allowed, onChange }: { allowed: boolean; onCh
 
   return (
     <Card className="flex flex-col gap-2">
-      <Toggle checked={allowed} disabled={busy} onChange={change} label={t("toggleLabel")} />
-      <p className="text-[13px] leading-relaxed text-muted">{t("toggleHint")}</p>
+      <Toggle checked={allowed} disabled={busy} onChange={change} label={label} />
+      <p className="text-[13px] leading-relaxed text-muted">{hint}</p>
       {error && <Alert kind="error">{error}</Alert>}
     </Card>
   );

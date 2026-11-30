@@ -26,7 +26,7 @@ pub enum MailError {
     InvalidAddress(String),
     #[error("messaggio non valido: {0}")]
     Build(String),
-    #[error("indirizzo di connessione fissato: richiede STARTTLS o TLS")]
+    #[error("indirizzo di connessione fissato: richiede STARTTLS, TLS o il consenso esplicito al testo in chiaro")]
     InsecurePinnedAddress,
     /// `detail` può contenere testo del server: va nei log, mai mostrato a un utente.
     #[error("invio fallito: {detail}")]
@@ -180,7 +180,7 @@ pub struct SmtpConfig {
     pub password: Option<String>,
     pub security: SmtpSecurity,
     /// Indirizzo già validato dal chiamante: la connessione va lì senza risolvere `host`, che resta il nome
-    /// su cui si verifica il certificato. Richiede TLS.
+    /// su cui si verifica il certificato. Richiede TLS, salvo [`SmtpMailer::new_allowing_plaintext`].
     pub connect_addr: Option<IpAddr>,
     pub from: String,
 }
@@ -204,10 +204,16 @@ pub struct SmtpMailer {
 
 impl SmtpMailer {
     pub fn new(cfg: &SmtpConfig) -> Result<Self, MailError> {
-        let from: Mailbox = cfg.from.parse().map_err(|_| MailError::InvalidAddress(cfg.from.clone()))?;
         if cfg.connect_addr.is_some() && cfg.security == SmtpSecurity::None {
             return Err(MailError::InsecurePinnedAddress);
         }
+        Self::new_allowing_plaintext(cfg)
+    }
+
+    /// Come [`SmtpMailer::new`], ma accetta anche un indirizzo fissato con [`SmtpSecurity::None`]:
+    /// credenziali e messaggi viaggiano in chiaro. Solo per chi ha un consenso esplicito a farlo.
+    pub fn new_allowing_plaintext(cfg: &SmtpConfig) -> Result<Self, MailError> {
+        let from: Mailbox = cfg.from.parse().map_err(|_| MailError::InvalidAddress(cfg.from.clone()))?;
         let server = cfg.connect_addr.map_or_else(|| cfg.host.clone(), |ip| ip.to_string());
         let tls = || TlsParameters::new(cfg.host.clone()).map_err(transport_error);
         let tls = match cfg.security {
@@ -405,6 +411,21 @@ mod tests {
     fn pinned_address_requires_tls() {
         let cfg = SmtpConfig { connect_addr: Some("127.0.0.1".parse().unwrap()), ..config(25, SmtpSecurity::None) };
         assert!(matches!(SmtpMailer::new(&cfg), Err(MailError::InsecurePinnedAddress)));
+    }
+
+    #[tokio::test]
+    async fn the_opt_in_sends_in_clear_text_to_the_pinned_address() {
+        let (port, server) = fake_smtp().await;
+        // il nome non risolve: la consegna riesce solo passando dall'indirizzo fissato
+        let cfg = SmtpConfig {
+            host: "smtp.example.invalid".into(),
+            connect_addr: Some("127.0.0.1".parse().unwrap()),
+            ..config(port, SmtpSecurity::None)
+        };
+        let mailer = SmtpMailer::new_allowing_plaintext(&cfg).unwrap();
+        mailer.send(&Email::text("lettore@example.com", "s", "b")).await.unwrap();
+        drop(mailer);
+        assert!(server.await.unwrap().contains("RCPT TO:<lettore@example.com>"));
     }
 
     #[tokio::test]

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+
+import { spaceTitleOf } from "@/lib/metadata";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -23,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
   const [blog, pub, primary] = await Promise.all([getPublicBlog(blogSlug), getPublicPublication(blogSlug, name), getPrimaryBlogSlug()]);
   if (!blog || !pub) return {};
   return {
-    title: `${pub.title} — ${blog.title}`,
+    title: await spaceTitleOf({ page: pub.title, title: blog.title, subtitle: blog.subtitle }),
     description: pub.description ?? undefined,
     alternates: { canonical: spaceHref(blogSlug, `/pub/${name}`, primary) },
   };
