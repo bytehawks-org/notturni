@@ -330,6 +330,12 @@ All `/admin/federation` routes need the `super_admin` role. Routes marked *step-
 | GET | `/admin/federation/notices` | role: super admin | Block notices received from linked instances | |
 | POST | `/admin/federation/notices/{id}/confirm` | role: super admin | Apply a block notice (step-up) | step-up |
 | POST | `/admin/federation/notices/{id}/dismiss` | role: super admin | Dismiss a block notice | |
+| GET | `/federation/directory/snapshot` | public | Platform only: stored copy of the directory snapshot (`authority`, `stale`) | 60/1 min per ip; 404 on solo |
+| GET | `/admin/federation/directory` | role: super admin | Platform only: directory configuration, registration state, copy status and entries | 404 on solo |
+| POST | `/federation/authority/registrations` | public, signed | Directory authority (module `directory`): a platform registers or updates its entry | 10/1 min per ip |
+| DELETE | `/federation/authority/registrations/self` | public, signed | Directory authority: the calling platform removes its entry | 204; 10/1 min per ip |
+| GET | `/federation/authority/snapshot` | public | Directory authority: latest signed snapshot | 60/1 min per ip; 503 before the first |
+| POST | `/admin/federation/directory/takeover` | role: super admin | Directory module: become the authority from the stored copy | 200; step-up; 5/1 min per user |
 
 ## fragments  (optional)
 

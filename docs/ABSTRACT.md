@@ -108,7 +108,9 @@ Planned, not implemented in this phase:
 - Federation with other instances and clones, beyond the search between instances. Search
   between instances is implemented in a limited form (`federation` module, optional): a
   platform or a solo instance finds the public posts of linked instances and links to the
-  originals. Remote content is not copied or proxied. A directory of instances is not built.
+  originals. Remote content is not copied or proxied. A directory of platform instances is
+  implemented in limited form (`directory` module, optional, not verified on live stacks); solo
+  instances are not listed in it.
   AT Protocol (Bluesky) comes first, then ActivityPub (Mastodon). The two stacks are
   incompatible and need separate implementations.
 - Counters for likes, quotes, and shares.

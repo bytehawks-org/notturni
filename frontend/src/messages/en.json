@@ -2516,7 +2516,11 @@
     "superAdminOnly": "Only a Super Admin can open the setup wizard.",
     "bannerText": "First run? The setup wizard generates the .env and Helm values for your install.",
     "bannerOpen": "Open the wizard",
-    "bannerDismiss": "Dismiss"
+    "bannerDismiss": "Dismiss",
+    "directoryRegister": "List this platform in the public directory",
+    "directoryDescription": "Directory description (optional, up to 300 characters)",
+    "directoryLanguages": "Directory languages (optional, comma separated, up to 10)",
+    "directoryHint": "Off by default. When on, the platform sends its registration to the directory; nothing is sent in solo mode."
   },
   "AdminUserCreate": {
     "title": "New collaborator account",
@@ -2762,6 +2766,120 @@
         "dismissed": "Dismissed"
       }
     },
+    "directory": {
+      "title": "Directory",
+      "intro": "The public directory lists platforms that opted in. This instance keeps a verified copy of it and can list itself.",
+      "config": {
+        "title": "Configuration",
+        "url": "Directory URL: {url}",
+        "urlEmpty": "disabled (no URL set)",
+        "urlInvalid": "invalid URL: use https://host (http and host:port need NOCT_FEDERATION_ALLOW_PRIVATE)",
+        "urlLocal": "invalid: the URL points to this instance",
+        "registerOn": "Registration: on (NOCT_DIRECTORY_REGISTER)",
+        "registerOff": "Registration: off",
+        "pinned": "Authority key: pinned (NOCT_DIRECTORY_AUTHORITY_KEY)",
+        "notPinned": "Authority key: not pinned",
+        "isAuthority": "This instance is the directory authority (module directory active). The copy is no longer updated."
+      },
+      "registration": {
+        "title": "Registration",
+        "disabled": "Not listed. Registration is off.",
+        "pending": "Registration with {authority} is pending: the first attempt has not completed.",
+        "registered": "Listed at {authority} since {date}.",
+        "failed": "The last registration attempt failed: {error}. It is retried automatically.",
+        "lastAttempt": "Last attempt: {date}",
+        "removalsTitle": "Pending removals",
+        "removalsNote": "Old directory entries that still have to be removed. Retried every 15 minutes until the authority accepts.",
+        "removalRow": "{authority}: {error}"
+      },
+      "copy": {
+        "title": "Copy of the directory",
+        "disabled": "No copy: the directory URL is empty.",
+        "none": "No copy yet. It is fetched in the background.",
+        "summary": "Authority: {authority}. Sequence {seq}, {entries} entries.",
+        "age": "Generated {age} ago.",
+        "stale": "This copy has expired. Its entries may be out of date.",
+        "syncError": "The last update failed: {error}. The stored copy is kept.",
+        "next": "Next update: {date}",
+        "source": {
+          "authority": "The entries below come from this instance, as authority.",
+          "replica": "The entries below come from the copy."
+        }
+      },
+      "takeover": {
+        "title": "Take over the directory",
+        "off": "To become the directory authority, do these steps in order. 1. Keep a copy: leave module directory off until a copy from the current authority is stored. 2. Enable module directory and restart. 3. Take over here.",
+        "noCopy": "No copy from another authority is stored yet, so there is nothing to take over.",
+        "note": "Manual only. No other node follows this change automatically.",
+        "action": "Take over as authority",
+        "confirmTitle": "Take over as directory authority?",
+        "confirmBody": "This instance signs a new directory snapshot with the entries of the copy. Other nodes do not follow it by themselves: each must set NOCT_DIRECTORY_URL to this instance and restart.",
+        "confirmStale": "The copy has expired ({age} old). Its entries may be out of date.",
+        "confirmLabel": "Take over",
+        "done": "Done: snapshot {seq} is signed by this instance. The previous authority was {previous} (sequence {previousSeq}).",
+        "counts": "Imported {imported} entries. Skipped {blocked} blocked and {limit} over the domain limit.",
+        "replicaExpired": "The copy used was expired ({age} old).",
+        "instruction": "Next: on every other node set NOCT_DIRECTORY_URL to this instance's URL and restart it."
+      },
+      "entries": {
+        "title": "Entries",
+        "empty": "The directory has no entries.",
+        "search": "Search by host, name or description",
+        "filter": {
+          "all": "All",
+          "active": "Active",
+          "unreachable": "Unreachable"
+        },
+        "count": "Showing {shown} of {total}",
+        "noMatch": "No entry matches the search.",
+        "showMore": "Show more",
+        "status": {
+          "active": "active",
+          "unreachable": "unreachable"
+        },
+        "languages": "Languages: {languages}",
+        "verified": "Last verified: {date}",
+        "visit": "Open site",
+        "self": "This instance",
+        "linked": "Already linked",
+        "request": "Request link",
+        "requestHint": "Request link fills in the form below. Nothing is sent until you submit it."
+      },
+      "age": {
+        "minutes": "{count} min",
+        "hours": "{count} h",
+        "days": "{count} d"
+      },
+      "codes": {
+        "http": "HTTP {status}",
+        "unknown": "error {code}",
+        "authority_blocked": "the authority is blocked on this instance",
+        "authority_unverified": "the authority could not be verified",
+        "authority_not_platform": "the authority is not a platform",
+        "unknown_key": "the signing key is not published in DNS",
+        "key_pin_mismatch": "the authority key does not match NOCT_DIRECTORY_AUTHORITY_KEY; updates are refused",
+        "throttled": "too many requests, retried later",
+        "unavailable": "the service is unavailable",
+        "url_invalid": "the URL is invalid",
+        "url_is_local": "the URL points to this instance",
+        "unreachable": "the directory cannot be reached",
+        "too_large": "the response is too large",
+        "malformed": "the response is malformed",
+        "invalid": "the response is invalid",
+        "bad_signature": "the signature does not verify",
+        "authority_mismatch": "the response comes from another authority than the configured one",
+        "expired": "the snapshot has expired",
+        "rollback": "the snapshot is older than the stored copy; refused",
+        "seq_conflict": "same sequence number with other content; refused",
+        "local_key": "the key of this instance cannot be used",
+        "config_invalid": "the configuration is invalid; nothing was sent",
+        "invalid_request": "the directory refused the request",
+        "domain_limit": "the domain already has the maximum number of entries",
+        "directory_full": "the directory is full",
+        "kind_not_allowed": "this kind of instance cannot be listed",
+        "directory_inactive": "the directory is not active on the directory server"
+      }
+    },
     "errors": {
       "peer_invalid": "Invalid instance domain.",
       "peer_blocked": "The instance is blocked.",
@@ -2782,7 +2900,11 @@
       "txt_not_visible": "The TXT record is not visible yet. Publish it, wait for DNS propagation, then retry.",
       "key_unusable": "The pending key cannot be used: its private key does not open with the current NOCT_SECRETS_KEY. Start a new rotation.",
       "key_already_compromised": "This key is already compromised.",
-      "dns_unavailable": "DNS is unavailable. Retry later."
+      "dns_unavailable": "DNS is unavailable. Retry later.",
+      "directory_inactive": "The directory is not active on this instance.",
+      "directory_no_replica": "No verified copy of the directory is stored. Keep a copy first.",
+      "directory_replica_invalid": "The stored copy of the directory is not valid. Wait for a new copy.",
+      "already_taken_over": "This instance already is the directory authority."
     }
   },
   "FederatedSearch": {

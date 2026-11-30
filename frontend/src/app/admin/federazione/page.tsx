@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
 import { BlocksSection, NoticesSection } from "@/components/admin/federation/BlocksSection";
+import { DirectoryCard } from "@/components/admin/federation/DirectoryCard";
 import { useFederationError } from "@/components/admin/federation/errors";
 import { KeysCard } from "@/components/admin/federation/KeysCard";
 import { LinksSection } from "@/components/admin/federation/LinksSection";
@@ -44,6 +45,8 @@ function FederationAdmin() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<{ action: "revoke" | "delete"; link: FederationLink } | null>(null);
+  // Set by the directory: pre-fills the link form. `nonce` remounts the form, so a repeated click works too.
+  const [prefill, setPrefill] = useState<{ fqdn: string; nonce: number } | null>(null);
 
   const load = useCallback(
     () =>
@@ -127,9 +130,17 @@ function FederationAdmin() {
                   void run((token) => api.federation.updateSettings(token, { accept_solo_joins: accept }), t("settings.saved"))
                 }
               />
+              {data.settings.kind === "platform" && (
+                <DirectoryCard
+                  links={data.links}
+                  onRequestLink={(fqdn) => setPrefill({ fqdn, nonce: (prefill?.nonce ?? 0) + 1 })}
+                />
+              )}
               <NewLinkForm
+                key={prefill?.nonce ?? 0}
                 kind={data.settings.kind}
                 busy={busy}
+                prefillFqdn={prefill?.fqdn}
                 onSubmit={(payload) => run((token) => api.federation.createLink(token, payload), t("create.sent"))}
               />
               <LinksSection

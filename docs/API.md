@@ -3011,6 +3011,50 @@ already shown. Offsets stop at 1000.
 application does not log the text. The cache key holds only a SHA-256 hash of it. A reverse proxy with access logs, or
 PostgreSQL parameter logging if enabled, records the query string, so the search text can appear there on both sides.
 
+### Directory of instances
+
+Module `directory` (authority, platform only, requires `federation`) and the copy kept by every platform with `federation`.
+Operator setup and the takeover procedure: [CONFIGURATION.md](CONFIGURATION.md#directory-of-instances-directory-module).
+
+**Authority routes** (module `directory`, all below `/api/v1`):
+
+| Method and path | Auth | Request and answer | Limits and errors |
+|---|---|---|---|
+| `POST /federation/authority/registrations` | public, signed | Body `{description?, languages?}` (description at most 300 characters, at most 10 language tags). Answer `{fqdn, status}`, status `active` or `unreachable` | 10/1 min per IP. `kind_not_allowed`, `federation_invalid`, `federation_forbidden` (blocked), `domain_limit` and `directory_full` (409), and the federation signature codes |
+| `DELETE /federation/authority/registrations/self` | public, signed | 204, idempotent | 10/1 min per IP |
+| `GET /federation/authority/snapshot` | public | `{snapshot, signature, kid}`: the exact signed JSON text of the latest snapshot | 60/1 min per IP. 503 `directory_unavailable` before the first snapshot |
+| `POST /admin/federation/directory/takeover` | super admin, step-up | No body. Answer `{seq, previous_authority, previous_seq, imported, skipped_blocked, skipped_domain_limit, replica_age_seconds, replica_expired}` | 5/1 min per user. 404 when the module is off or in `solo` (`directory_inactive`). 403 `step_up_required`. 409 `directory_no_replica`, `directory_replica_invalid`, `already_taken_over` |
+
+A registration updates the entry of an already listed instance and is never refused by a cap. Snapshots are published by the job
+`directory.snapshot` (every 5 min): a new one when the entries changed or the latest is older than 1 h. Entries are re-verified by
+`directory.housekeeping` (every 5 min, 20 entries per run).
+
+**Snapshot format** (`v` 1; the Rust definition is `modules/federation/src/directory_format.rs`):
+
+- Body fields: `v`, `authority`, `seq` (at least 1, increases with each snapshot), `generated_at`, `expires_at` (7 days after
+  generation), `previous_authority` (nullable), `previous_sha256` (nullable; SHA-256 of the previous snapshot text), `entries`.
+- Entry fields: `fqdn`, `kind` (`platform`), `name`, `description`, `languages`, `protocol_versions`, `keys` (`kid`, `pub`,
+  `not_after`), `dnssec`, `software_version`, `status` (`active` or `unreachable`), `last_verified_at`.
+- Caps: 2000 entries, 2 MiB body, name 120 characters, description 300, 10 languages, 16 protocol versions, 16 keys. A full
+  snapshot is cut at 2 MiB (the newest registrations are left out, a warning is logged).
+- Unknown fields are ignored.
+
+**Copy routes** (module `federation`, platform only):
+
+| Method and path | Auth | Answer | Limits and errors |
+|---|---|---|---|
+| `GET /federation/directory/snapshot` | public | 200 `{snapshot, signature, kid, authority, stale}`, the stored copy | 60/1 min per IP. 404 `directory_inactive` (solo), 404 `directory_disabled` (empty URL, or this instance is the authority), 503 `directory_unavailable` |
+| `GET /admin/federation/directory` | super admin, no step-up | `config` (URL, `url_error`, register flag, description, languages, pinned key, `is_authority`), `registration` (`status`: `disabled`, `pending`, `registered`, `failed`; `last_error`), `pending_removals`, `replica` (authority, `seq`, times, `age_seconds`, `stale`, `entries`), `sync`, `entries_source` (`authority` or `replica`), `entries` (up to 2000, no pagination) | 404 `directory_inactive` (solo). Blocked instances are not listed |
+
+Registration `last_error` values: `authority_blocked`, `authority_unverified`, `throttled`, `unavailable`, `invalid_request`,
+`local_key`, `unreachable`, `config_invalid`, `http_<status>`, or the `code` returned by the authority. Copy `last_error` values:
+`authority_blocked`, `authority_unverified`, `authority_not_platform`, `unknown_key`, `key_pin_mismatch`, `throttled`,
+`unavailable`, `url_invalid`, `unreachable`, `http_status`, `too_large`, `malformed`, `invalid`, `bad_signature`,
+`authority_mismatch`, `expired`, `rollback`, `seq_conflict`.
+
+**Takeover.** Needs a stored copy that still parses (`directory_no_replica`, `directory_replica_invalid`). The new authority
+signs with `seq` equal to the higher of the copy's sequence and its own, plus one, so the sequence continues.
+
 ## CORS
 
 The backend accepts browser calls from the origins in `NOCT_CORS_ORIGINS`

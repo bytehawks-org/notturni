@@ -20,6 +20,24 @@ data:
   NOCT_DEPLOYMENT_MODE: "platform"
   NOCT_SUBDOMAINS_ENABLED: "true"
 
+  # Directory (module federation, platform only). Unset keys keep the module defaults: a verified copy from
+  # https://directory.notturni.eu and no registration. An empty NOCT_DIRECTORY_URL disables the copy and the
+  # registration. Uncomment to change; see docs/CONFIGURATION.md.
+  # NOCT_DIRECTORY_URL: "https://directory.notturni.eu"
+  # NOCT_DIRECTORY_REGISTER: "false"
+  # NOCT_DIRECTORY_DESCRIPTION: ""
+  # NOCT_DIRECTORY_LANGUAGES: ""
+  # NOCT_DIRECTORY_AUTHORITY_KEY: ""
+  # NOCT_DIRECTORY_MAX_PER_DOMAIN: "5"
+  # Federation (module federation). Unset = module defaults. DNS server: ip or ip:port, unset = system resolver.
+  # NOCT_DNS_SERVER: ""
+  # Link and join caps: MAX_JOINS applies in solo too; the others are platform only. Fan-out: 0-25.
+  # NOCT_FEDERATION_MAX_LINKS: "10"
+  # NOCT_FEDERATION_MAX_PLATFORM_LINKS: "5"
+  # NOCT_FEDERATION_MAX_SOLO_LINKS: "5"
+  # NOCT_FEDERATION_MAX_JOINS: "5"
+  # NOCT_FEDERATION_MAX_FANOUT: "25"
+
   # Funzioni SPERIMENTALI, spente di default (opt-in): elenco separato da virgole di `wiki` e/o `docs`.
   # Abilitano la creazione di Spazi di quel tipo e la relativa modalità di visualizzazione; i blog non
   # ne dipendono. Disattivarle in seguito non cancella né nasconde gli Spazi già creati, impedisce solo di

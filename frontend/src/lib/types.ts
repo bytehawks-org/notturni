@@ -1670,3 +1670,91 @@ export interface FederationSpaceSharing {
   effective: boolean;
   reason: FederationSharingReason | null;
 }
+
+// ---- Directory (module `directory` and the copy kept by module `federation`; super admin, platform only) ----------
+
+/** Registration state of this platform. `failed` can still carry `registered_at` of an earlier success. */
+export type DirectoryRegistrationStatus = "disabled" | "pending" | "registered" | "failed";
+
+/** Codes from the directory APIs. Shown through `AdminFederation.directory.codes`; unknown codes show as they are. */
+export type DirectoryErrorCode = string;
+
+export interface AdminDirectoryConfig {
+  /** Empty = copy and registration disabled. */
+  url: string;
+  url_error: "url_invalid" | "url_is_local" | null;
+  register: boolean;
+  description: string;
+  languages: string[];
+  authority_key: string | null;
+  /** True when module `directory` is active on this platform. */
+  is_authority: boolean;
+}
+
+export interface AdminDirectoryRegistration {
+  status: DirectoryRegistrationStatus;
+  authority: string | null;
+  registered_at: string | null;
+  last_attempt_at: string | null;
+  last_error: DirectoryErrorCode | null;
+}
+
+export interface AdminDirectoryRemoval {
+  authority: string;
+  last_attempt_at: string | null;
+  last_error: DirectoryErrorCode | null;
+}
+
+/** The stored copy of a directory snapshot. `age_seconds` counts from `generated_at`. */
+export interface AdminDirectoryReplica {
+  authority: string;
+  seq: number;
+  generated_at: string;
+  expires_at: string;
+  fetched_at: string;
+  age_seconds: number;
+  stale: boolean;
+  entries: number;
+}
+
+export interface AdminDirectorySync {
+  last_attempt_at: string | null;
+  next_attempt_at: string | null;
+  last_error: DirectoryErrorCode | null;
+}
+
+/** A directory entry. Every string comes from a remote instance: render it as plain text only. */
+export interface DirectoryEntry {
+  fqdn: string;
+  kind: "platform";
+  name: string;
+  description: string;
+  languages: string[];
+  protocol_versions: string[];
+  keys: { kid: string; pub: string; not_after: string | null }[];
+  dnssec: boolean | null;
+  software_version: string;
+  status: "active" | "unreachable";
+  last_verified_at: string | null;
+}
+
+export interface AdminDirectory {
+  config: AdminDirectoryConfig;
+  registration: AdminDirectoryRegistration;
+  pending_removals: AdminDirectoryRemoval[];
+  replica: AdminDirectoryReplica | null;
+  sync: AdminDirectorySync | null;
+  entries_source: "authority" | "replica" | null;
+  entries: DirectoryEntry[];
+}
+
+export interface DirectoryTakeover {
+  seq: number;
+  previous_authority: string;
+  previous_seq: number;
+  imported: number;
+  skipped_blocked: number;
+  skipped_domain_limit: number;
+  replica_age_seconds: number;
+  replica_expired: boolean;
+}

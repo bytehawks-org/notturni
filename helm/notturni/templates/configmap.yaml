@@ -105,6 +105,51 @@ data:
   NOCT_SMTP_FROM_EMAIL: {{ .Values.smtp.fromEmail | quote }}
   {{- end }}
 
+  # federation (module federation): each variable is written only when its value is set in values
+  {{- $fed := .Values.federation }}
+  {{- with $fed.dnsServer }}
+  NOCT_DNS_SERVER: {{ . | quote }}
+  {{- end }}
+  {{- $lim := $fed.limits | default dict }}
+  {{- if hasKey $lim "maxJoins" }}
+  NOCT_FEDERATION_MAX_JOINS: {{ $lim.maxJoins | quote }}
+  {{- end }}
+  {{- if eq .Values.mode "platform" }}
+  {{- if hasKey $lim "maxLinks" }}
+  NOCT_FEDERATION_MAX_LINKS: {{ $lim.maxLinks | quote }}
+  {{- end }}
+  {{- if hasKey $lim "maxPlatformLinks" }}
+  NOCT_FEDERATION_MAX_PLATFORM_LINKS: {{ $lim.maxPlatformLinks | quote }}
+  {{- end }}
+  {{- if hasKey $lim "maxSoloLinks" }}
+  NOCT_FEDERATION_MAX_SOLO_LINKS: {{ $lim.maxSoloLinks | quote }}
+  {{- end }}
+  {{- if hasKey $fed "maxFanout" }}
+  NOCT_FEDERATION_MAX_FANOUT: {{ $fed.maxFanout | quote }}
+  {{- end }}
+  {{- end }}
+  {{- if eq .Values.mode "platform" }}
+  # federation directory (module federation, read by backend and worker). Absent values keep the module
+  # defaults; NOCT_DIRECTORY_URL is written only when values set it (an empty string disables it).
+  {{- $dir := .Values.federation.directory }}
+  {{- if hasKey $dir "url" }}
+  NOCT_DIRECTORY_URL: {{ $dir.url | quote }}
+  {{- end }}
+  NOCT_DIRECTORY_REGISTER: {{ $dir.register | quote }}
+  {{- with $dir.description }}
+  NOCT_DIRECTORY_DESCRIPTION: {{ . | quote }}
+  {{- end }}
+  {{- with $dir.languages }}
+  NOCT_DIRECTORY_LANGUAGES: {{ . | quote }}
+  {{- end }}
+  {{- with $dir.authorityKey }}
+  NOCT_DIRECTORY_AUTHORITY_KEY: {{ . | quote }}
+  {{- end }}
+  {{- if $dir.maxPerDomain }}
+  NOCT_DIRECTORY_MAX_PER_DOMAIN: {{ $dir.maxPerDomain | quote }}
+  {{- end }}
+  {{- end }}
+
   # first Super Admin (password in the Secret)
   {{- if .Values.admin.email }}
   NOCT_SUPER_ADMIN_USERNAME: {{ .Values.admin.username | quote }}

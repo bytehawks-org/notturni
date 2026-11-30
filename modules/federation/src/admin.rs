@@ -19,12 +19,6 @@ use serde_json::json;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-async fn by(ctx: &RouteCtx) -> Result<By, ApiError> {
-    let user = ctx.actor.as_ref().ok_or_else(|| ApiError::unauthorized("Not authenticated"))?.user_id;
-    let actor = noct_audit::user_actor(&mut *ctx.state.db.acquire().await?, user).await.map_err(ApiError::internal)?;
-    Ok(By { actor, meta: ctx.meta.clone() })
-}
-
 fn path_id(ctx: &RouteCtx, what: &str) -> Result<Uuid, ApiError> {
     ctx.path.get("id").and_then(|v| Uuid::parse_str(v).ok()).ok_or_else(|| ApiError::not_found(what.to_string()))
 }
@@ -84,7 +78,7 @@ pub async fn update_federation_settings(
     body: AdminFederationSettingsIn,
 ) -> Result<AdminFederationSettings, ApiError> {
     require_step_up(&ctx).await?;
-    let by = by(&ctx).await?;
+    let by = By::admin(&ctx).await?;
     let new = body.accept_solo_joins;
     let mut tx = store::begin(&ctx.state.db).await?;
     let old = store::save_accept_solo_joins(&ctx.state, &mut tx, new).await?;
@@ -100,14 +94,14 @@ pub async fn update_federation_settings(
 
 pub async fn rotate_federation_key(ctx: RouteCtx) -> Result<AdminFederationKey, ApiError> {
     require_step_up(&ctx).await?;
-    let kid = keys::rotate(&ctx.state, &by(&ctx).await?).await?;
+    let kid = keys::rotate(&ctx.state, &By::admin(&ctx).await?).await?;
     let all = key_list(&ctx.state).await?;
     all.into_iter().find(|k| k.kid == kid).ok_or_else(|| ApiError::conflict("La rotazione è cambiata, riprova."))
 }
 
 pub async fn activate_federation_key(ctx: RouteCtx) -> Result<Vec<AdminFederationKey>, ApiError> {
     require_step_up(&ctx).await?;
-    keys::activate(&ctx.state, &by(&ctx).await?).await?;
+    keys::activate(&ctx.state, &By::admin(&ctx).await?).await?;
     key_list(&ctx.state).await
 }
 
@@ -116,7 +110,7 @@ pub async fn compromise_federation_key(
     body: AdminFederationCompromiseIn,
 ) -> Result<Vec<AdminFederationKey>, ApiError> {
     require_step_up(&ctx).await?;
-    keys::compromise(&ctx.state, &by(&ctx).await?, &body.kid).await?;
+    keys::compromise(&ctx.state, &By::admin(&ctx).await?, &body.kid).await?;
     key_list(&ctx.state).await
 }
 
@@ -184,7 +178,7 @@ pub async fn create_federation_link(
 ) -> Result<AdminFederationLink, ApiError> {
     require_step_up(&ctx).await?;
     let st = &ctx.state;
-    let by = by(&ctx).await?;
+    let by = By::admin(&ctx).await?;
     let mode = mode(&body.mode)?;
     let message = clean_message(body.message.as_deref())
         .map_err(|()| ApiError::bad_request("Il messaggio supera i 500 caratteri."))?;
@@ -261,7 +255,7 @@ pub async fn accept_federation_link(
 ) -> Result<AdminFederationLink, ApiError> {
     require_step_up(&ctx).await?;
     let st = &ctx.state;
-    let by = by(&ctx).await?;
+    let by = By::admin(&ctx).await?;
     let id = path_id(&ctx, "Collegamento non trovato.")?;
     let granted = mode(&body.mode)?;
     let mut tx = store::begin(&st.db).await?;
@@ -292,7 +286,7 @@ pub async fn accept_federation_link(
 
 /// Applies a local event; the result says if the peer must be told.
 async fn local_event(ctx: &RouteCtx, event: Event) -> Result<(Uuid, String, bool), ApiError> {
-    let by = by(ctx).await?;
+    let by = By::admin(ctx).await?;
     let id = path_id(ctx, "Collegamento non trovato.")?;
     let mut tx = store::begin(&ctx.state.db).await?;
     store::expire_pending(&mut tx).await?;
@@ -317,7 +311,7 @@ pub async fn revoke_federation_link(ctx: RouteCtx) -> Result<AdminFederationLink
 
 pub async fn delete_federation_link(ctx: RouteCtx) -> Result<(), ApiError> {
     require_step_up(&ctx).await?;
-    let by = by(&ctx).await?;
+    let by = By::admin(&ctx).await?;
     let id = path_id(&ctx, "Collegamento non trovato.")?;
     let mut tx = store::begin(&ctx.state.db).await?;
     let row = store::find(&mut tx, id).await?.ok_or_else(link_not_found)?;
@@ -384,7 +378,7 @@ pub async fn create_federation_block(
 ) -> Result<AdminFederationBlock, ApiError> {
     require_step_up(&ctx).await?;
     let st = &ctx.state;
-    let by = by(&ctx).await?;
+    let by = By::admin(&ctx).await?;
     let fqdn = peers::remote_name(st, &body.fqdn).map_err(peer_error)?;
     let mut tx = store::begin(&st.db).await?;
     let new = block(&mut tx, &by, &fqdn).await?;
@@ -404,7 +398,7 @@ pub async fn create_federation_block(
 
 pub async fn delete_federation_block(ctx: RouteCtx) -> Result<(), ApiError> {
     require_step_up(&ctx).await?;
-    let by = by(&ctx).await?;
+    let by = By::admin(&ctx).await?;
     let missing = || ApiError::not_found("Blocco non trovato.");
     let fqdn = ctx.path.get("fqdn").ok_or_else(missing)?.to_ascii_lowercase();
     let mut tx = store::begin(&ctx.state.db).await?;
@@ -436,7 +430,7 @@ pub async fn list_federation_notices(ctx: RouteCtx) -> Result<Vec<AdminFederatio
 /// Confirms (`apply`) or dismisses a proposal. A repeated decision changes nothing.
 async fn decide_notice(ctx: &RouteCtx, apply: bool) -> Result<AdminFederationNotice, ApiError> {
     let st = &ctx.state;
-    let by = by(ctx).await?;
+    let by = By::admin(ctx).await?;
     let missing = || ApiError::not_found("Avviso non trovato.");
     let id = path_id(ctx, "Avviso non trovato.")?;
     let query = format!("{NOTICE} WHERE id = $1");

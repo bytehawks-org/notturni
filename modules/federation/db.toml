@@ -127,3 +127,47 @@ columns = [
   { name = "owner_id", type = "uuid" },
   { name = "updated_by", type = "uuid", null = true, ref = "users.id", on_delete = "set_null" },
 ]
+
+# Verified copy of the directory snapshot: a single row with id 1, with the exact signed bytes.
+[[table]]
+name = "federation_directory_replica"
+columns = [
+  { name = "id", type = "integer", pk = true, default = "1" },
+  { name = "authority", type = "varchar(260)" },
+  { name = "seq", type = "bigint" },
+  # the exact signed text
+  { name = "body", type = "text" },
+  { name = "signature", type = "varchar(86)" },
+  { name = "kid", type = "varchar(16)" },
+  { name = "generated_at", type = "timestamptz" },
+  { name = "expires_at", type = "timestamptz" },
+  # last successful fetch
+  { name = "fetched_at", type = "timestamptz", default = "now()" },
+]
+
+# Attempts to update the copy: a single row with id 1.
+[[table]]
+name = "federation_directory_sync"
+columns = [
+  { name = "id", type = "integer", pk = true, default = "1" },
+  { name = "last_attempt_at", type = "timestamptz" },
+  { name = "next_attempt_at", type = "timestamptz" },
+  # short reason code of the last attempt; null = success
+  { name = "last_error", type = "varchar(64)", null = true },
+]
+
+# Directory authorities that hold, or can hold, an entry of this instance. A row of another authority
+# than the configured one waits for the removal of that entry.
+[[table]]
+name = "federation_directory_registrations"
+timestamps = true
+columns = [
+  { name = "authority", type = "varchar(260)", pk = true },
+  # a request was sent: the authority can hold an entry
+  { name = "maybe_listed", type = "boolean", default = "false" },
+  # last accepted registration
+  { name = "registered_at", type = "timestamptz", null = true },
+  { name = "last_attempt_at", type = "timestamptz", null = true },
+  { name = "next_attempt_at", type = "timestamptz", default = "now()" },
+  { name = "last_error", type = "varchar(64)", null = true },
+]

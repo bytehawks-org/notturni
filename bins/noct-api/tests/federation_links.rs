@@ -432,8 +432,8 @@ async fn every_signed_route_rejects_unsigned_requests() {
     let manifest = manifests.iter().find(|m| m.module.module.name == "federation").unwrap();
     let mut checked = 0;
     for route in &manifest.api.routes {
-        // the instance document and the public search of a platform are not signed
-        let public = ["/federation/instance", "/federation/search"];
+        // the instance document, the public search and the directory copy of a platform are not signed
+        let public = ["/federation/instance", "/federation/search", "/federation/directory/snapshot"];
         if !route.path.starts_with("/federation/") || public.contains(&route.path.as_str()) {
             continue;
         }
@@ -792,7 +792,7 @@ async fn admin_routes_ask_for_the_role_and_for_a_step_up() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 18);
+    assert_eq!(checked, 19);
     assert_eq!(a.count("SELECT count(*) FROM federation_links").await, 0);
 
     // the same setting through the platform settings

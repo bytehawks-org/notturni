@@ -63,6 +63,7 @@ noct-auth-mfa = { path = "modules/auth_mfa" }
 noct-auth-sso = { path = "modules/auth_sso" }
 noct-sandbox = { path = "modules/sandbox" }
 noct-federation = { path = "modules/federation" }
+noct-directory = { path = "modules/directory" }
 noct-bundle = { path = "crates/noct-bundle" }
 noct-storage = { path = "crates/noct-storage" }
 noct-cache = { path = "crates/noct-cache" }
@@ -86,6 +87,8 @@ hex = "0.4"
 chacha20poly1305 = "0.10"
 flate2 = "1"
 url = "2"
+# Public Suffix List (compiled in): registrable domain of a host name
+psl = "2"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 percent-encoding = "2"
 uuid = { version = "1", features = ["v4", "serde"] }

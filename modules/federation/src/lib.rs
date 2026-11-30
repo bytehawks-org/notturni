@@ -8,6 +8,10 @@ mod admin;
 pub mod admin_sections;
 mod aggregate;
 pub mod client;
+mod directory_admin;
+pub mod directory_client;
+pub mod directory_format;
+pub mod directory_replica;
 pub mod fqdn;
 mod handlers_impl;
 mod hub;
@@ -28,6 +32,7 @@ pub mod handlers {
     //! Handlers of the `custom` routes in api.toml.
     pub use crate::admin::*;
     pub use crate::aggregate::federated_search;
+    pub use crate::directory_admin::{admin_directory, replica_snapshot};
     pub use crate::handlers_impl::*;
     pub use crate::search::{search_shared_posts, shared_space_list};
     pub use crate::signed::*;

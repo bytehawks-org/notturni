@@ -97,7 +97,9 @@ Then sign in at `https://example.com` with `superadmin` and the password printed
 Federation is off by default. To use it, enable the `federation` module in `/admin/modules`, keep `NOCT_SECRETS_KEY` set, and
 publish the DNS `TXT` record of the instance key at `_notturni-federation.<NOCT_INSTANCE_FQDN>`. The reverse proxy must forward
 the `Host` header unchanged, and its access logs record the search text. Steps, variables and limits:
-[CONFIGURATION.md](CONFIGURATION.md#federation).
+[CONFIGURATION.md](CONFIGURATION.md#federation). The optional `directory` module (a directory of platform instances) is also
+off by default; it is covered in [CONFIGURATION.md](CONFIGURATION.md#directory-of-instances-directory-module), with the
+owner actions for the official directory.
 
 ---
 

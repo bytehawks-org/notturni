@@ -30,6 +30,7 @@ tower.workspace = true
 [dev-dependencies]
 async-trait.workspace = true
 noct-federation.workspace = true
+noct-directory.workspace = true
 base64.workspace = true
 noct-bundle = { workspace = true, features = ["sandbox"] }
 noct-manifest.workspace = true
