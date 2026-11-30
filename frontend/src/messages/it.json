@@ -486,6 +486,22 @@
     "operational": "operativi"
   },
   "AdminBlogs": {
+    "create": {
+      "title": "Crea uno spazio per un utente",
+      "slug": "Indirizzo (slug)",
+      "slugHint": "Sono ammessi nomi brevi e riservati. Non lo sono le pagine del sito e i nomi di infrastruttura.",
+      "name": "Titolo dello spazio",
+      "owner": "Proprietario (email o username)",
+      "visibility": "Visibilità",
+      "kind": "Tipo",
+      "kinds": {
+        "blog": "Blog",
+        "wiki": "Wiki",
+        "docs": "Documentazione"
+      },
+      "submit": "Crea spazio",
+      "done": "Spazio “{slug}” assegnato a @{owner}."
+    },
     "reportsTitle": "{count} segnalazioni · spazio “{slug}”",
     "close": "Chiudi",
     "blogMeta": "@{owner} · creato {date} · {count} post",
@@ -626,6 +642,9 @@
     "removeTitle": "Cancellare le impostazioni SMTP?",
     "removeBody": "Le impostazioni salvate vengono cancellate, password inclusa. Digita {text} per confermare.",
     "removed": "Impostazioni SMTP cancellate",
+    "plaintextRefused": "L'SMTP salvato non usa cifratura e la piattaforma non lo consente più: l'invio fallisce. Salvalo con STARTTLS o TLS, oppure cancellalo.",
+    "plaintextLabel": "Consenti SMTP senza cifratura",
+    "plaintextHint": "Blog e utenti possono usare un proprio SMTP senza cifratura: credenziali, indirizzi degli iscritti e messaggi viaggiano in chiaro. Se disattivi, gli invii in chiaro si fermano.",
     "toggleLabel": "Consenti SMTP del blog e personale",
     "toggleHint": "Autori e proprietari possono usare un proprio SMTP per le newsletter. Se disattivi, tutte le newsletter usano l'SMTP del sito; le impostazioni salvate restano e si possono cancellare."
   },

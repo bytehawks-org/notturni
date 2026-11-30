@@ -6,9 +6,10 @@ use chrono::{Duration, Utc};
 use noct_audit::{Entry, user_actor};
 use noct_core::{
     Actor, ApiError, AppState, BlogRef, Entity, ExtCtx, Op, RouteCtx, body_map, can_view_blog, load_blog, map_db_error,
-    parse_uuid, revalidate,
+    parse_uuid, revalidate, security::validate::normalize_email,
 };
-use serde_json::{Value, json};
+use noct_platform::PlatformConfig;
+use serde_json::{Map, Value, json};
 use sqlx::{PgConnection, Postgres, QueryBuilder};
 use uuid::Uuid;
 
@@ -100,6 +101,58 @@ pub async fn create_blog(ctx: RouteCtx, body: BlogCreate) -> Result<Value, ApiEr
     } else {
         rules::validate_slug(&body.slug, &platform.reserved_blog_names).map_err(ApiError::bad_request)?;
     }
+    let fields = body_map(&ctx.body);
+    let id = insert_space(&ctx, &body, &platform, Creation::SelfService { fields }).await?;
+    view::render_one(st, id, Some(actor.user_id)).await
+}
+
+/// Creates a space for another user with the administrator slug rules ([`rules::validate_slug_admin`]).
+/// `owner` is the email or the username of an active account. Platform mode only. Returns the new space ID.
+///
+/// The caller must restrict the route to platform administrators: this function does not check the role.
+pub async fn create_space_as_admin(ctx: &RouteCtx, body: BlogCreate, owner: &str) -> Result<Uuid, ApiError> {
+    let st = &ctx.state;
+    if st.is_solo() {
+        return Err(ApiError::bad_request(
+            "La creazione di spazi per altri utenti non è disponibile in modalità solo.",
+        ));
+    }
+    rules::validate_slug_admin(&body.slug).map_err(ApiError::bad_request)?;
+    let owner = owner.trim();
+    // a username cannot contain `@`, so the two lookups never overlap
+    let (column, value) =
+        if owner.contains('@') { ("email", normalize_email(owner)) } else { ("username", owner.to_string()) };
+    let found: Option<(Uuid, String)> =
+        sqlx::query_as(&format!("SELECT id, username FROM users WHERE {column} = $1 AND is_active"))
+            .bind(value)
+            .fetch_optional(&st.db)
+            .await?;
+    let (id, username) = found.ok_or_else(|| ApiError::not_found("Utente non trovato."))?;
+    let platform = noct_platform::get(&st.db).await?;
+    insert_space(ctx, &body, &platform, Creation::ByAdmin { owner: id, username }).await
+}
+
+/// Who creates the space, and for whom. The slug is validated by the caller.
+enum Creation {
+    /// The actor creates an own space. `fields` are the request fields for the module extensions.
+    SelfService { fields: Map<String, Value> },
+    /// A platform administrator creates a space for `owner`. Module settings keep their defaults.
+    ByAdmin { owner: Uuid, username: String },
+}
+
+/// Common part of the creation: text rules, per-user limit under a row lock, insert, extensions and audit.
+async fn insert_space(
+    ctx: &RouteCtx,
+    body: &BlogCreate,
+    platform: &PlatformConfig,
+    creation: Creation,
+) -> Result<Uuid, ApiError> {
+    let actor = actor(ctx)?;
+    let st = &ctx.state;
+    let (owner, owner_name, fields) = match creation {
+        Creation::SelfService { fields } => (actor.user_id, None, fields),
+        Creation::ByAdmin { owner, username } => (owner, Some(username), Map::new()),
+    };
     let locale = body.default_locale.clone().unwrap_or_else(|| "it".into());
     rules::validate_locale(&locale).map_err(ApiError::bad_request)?;
     let subtitle = body.subtitle.clone().filter(|s| !s.is_empty());
@@ -113,9 +166,20 @@ pub async fn create_blog(ctx: RouteCtx, body: BlogCreate) -> Result<Value, ApiEr
 
     let mut tx = st.db.begin().await?;
     // serializza le creazioni dello stesso utente: il conteggio e l'inserimento non devono avere corse
-    sqlx::query("SELECT id FROM users WHERE id = $1 FOR UPDATE").bind(actor.user_id).execute(&mut *tx).await?;
-    if count_owned(&mut tx, actor.user_id, st.is_solo()).await? >= i64::from(platform.max_blogs_per_user) {
-        return Err(ApiError::bad_request(limit_message(platform.max_blogs_per_user)));
+    let active: Option<bool> = sqlx::query_scalar("SELECT is_active FROM users WHERE id = $1 FOR UPDATE")
+        .bind(owner)
+        .fetch_optional(&mut *tx)
+        .await?;
+    // the account can be disabled between the lookup and the lock
+    if owner_name.is_some() && active != Some(true) {
+        return Err(ApiError::not_found("Utente non trovato."));
+    }
+    if count_owned(&mut tx, owner, st.is_solo()).await? >= i64::from(platform.max_blogs_per_user) {
+        let message = limit_message(platform.max_blogs_per_user);
+        return Err(ApiError::bad_request(match &owner_name {
+            Some(name) => format!("@{name}: {message}"),
+            None => message,
+        }));
     }
     let visibility = body.visibility.clone().unwrap_or_else(|| "public".into());
     let kind = body.kind.as_deref().unwrap_or("blog");
@@ -131,7 +195,7 @@ pub async fn create_blog(ctx: RouteCtx, body: BlogCreate) -> Result<Value, ApiEr
     .bind(&body.title)
     .bind(&subtitle)
     .bind(&description)
-    .bind(actor.user_id)
+    .bind(owner)
     .bind(&visibility)
     .bind(&locale)
     .bind(body.default_author_display_name.clone().filter(|s| !s.is_empty()))
@@ -144,7 +208,7 @@ pub async fn create_blog(ctx: RouteCtx, body: BlogCreate) -> Result<Value, ApiEr
     let blog_ref = BlogRef {
         id,
         slug: body.slug.clone(),
-        owner_id: actor.user_id,
+        owner_id: owner,
         visibility,
         is_suspended: false,
         is_paused: false,
@@ -155,12 +219,19 @@ pub async fn create_blog(ctx: RouteCtx, body: BlogCreate) -> Result<Value, ApiEr
             &mut tx,
             Entity::Blog,
             &ExtCtx { state: st, op: Op::Create, entity_id: id, source_id: None, blog: &blog_ref, actor: &actor },
-            &body_map(&ctx.body),
+            &fields,
         )
         .await?;
-    audit(&mut tx, &ctx, actor.user_id, "blog.created", ("blog", id), id, json!({ "slug": body.slug })).await?;
+    let (action, payload) = match &owner_name {
+        Some(name) => ("blog.admin_created", json!({ "slug": body.slug, "owner": name, "owner_id": owner })),
+        None => ("blog.created", json!({ "slug": body.slug })),
+    };
+    audit(&mut tx, ctx, actor.user_id, action, ("blog", id), id, payload).await?;
     tx.commit().await?;
-    view::render_one(st, id, Some(actor.user_id)).await
+    if owner_name.is_some() {
+        revalidate_blog(st, &body.slug);
+    }
+    Ok(id)
 }
 
 pub async fn list_my_blogs(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {

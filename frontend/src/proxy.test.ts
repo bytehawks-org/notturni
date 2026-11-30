@@ -33,6 +33,15 @@ describe("proxy with subdomains enabled (default)", () => {
     expect((await proxy(req("www.example.com", "/"))).headers.get("x-middleware-rewrite")).toBeNull();
   });
 
+  it("skips every infrastructure and platform route subdomain and resolves assignable reserved names", async () => {
+    for (const name of ["www", "mail", "api", "admin", "s3", "monitor", "stats", "status", "search", "users"]) {
+      expect((await proxy(req(`${name}.example.com`))).headers.get("x-middleware-rewrite")).toBeNull();
+    }
+    for (const name of ["blog", "journal", "ab"]) {
+      expect((await proxy(req(`${name}.example.com`, "/post-1"))).headers.get("x-middleware-rewrite")).toContain(`/${name}/post-1`);
+    }
+  });
+
   it("includes the wildcard origin in connect-src", async () => {
     expect(connectSrc(await proxy(req("example.com")))).toContain("https://*.example.com");
   });

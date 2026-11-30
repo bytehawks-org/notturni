@@ -88,6 +88,37 @@ pub async fn list_blogs(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     Ok(rows.into_iter().map(blog_out).collect())
 }
 
+/// Refuses a value outside the database enum before it reaches the query.
+fn one_of(field: &str, value: Option<&str>, allowed: &[&str]) -> Result<(), ApiError> {
+    match value {
+        Some(v) if !allowed.contains(&v) => Err(ApiError::unprocessable(format!("`{field}` non valido."))),
+        _ => Ok(()),
+    }
+}
+
+/// Creates a space and assigns it to a registered user. The rules live in `noct_blogs`.
+pub async fn create_blog_for_user(ctx: RouteCtx, body: crate::AdminBlogCreate) -> Result<Value, ApiError> {
+    one_of("kind", body.kind.as_deref(), &["blog", "wiki", "docs"])?;
+    one_of("visibility", body.visibility.as_deref(), &["public", "members", "private"])?;
+    let space = noct_blogs::BlogCreate {
+        slug: body.slug,
+        title: body.title,
+        default_locale: body.default_locale,
+        subtitle: None,
+        description: None,
+        kind: body.kind,
+        display_mode: None,
+        visibility: body.visibility,
+        default_author_display_name: None,
+    };
+    let id = noct_blogs::create_space_as_admin(&ctx, space, &body.owner).await?;
+    let row: BlogRow = sqlx::query_as(&format!("{} WHERE b.id = $1", blog_select(reports_enabled(&ctx.state).await)))
+        .bind(id)
+        .fetch_one(&ctx.state.db)
+        .await?;
+    Ok(blog_out(row))
+}
+
 pub async fn update_blog(ctx: RouteCtx, body: crate::AdminBlogUpdate) -> Result<Value, ApiError> {
     let id = path_uuid(&ctx, "blog_id")?;
     let reports = reports_enabled(&ctx.state).await;

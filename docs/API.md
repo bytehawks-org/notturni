@@ -2558,6 +2558,21 @@ the account is created automatically when the backend starts, if it does not alr
 exist (startup hook of the `auth` module) — idempotent: a later restart neither recreates nor touches it. As alternatives, the first user's
 auto-promotion in `solo` mode and a manual `UPDATE` on the database in `platform` mode remain available.
 
+**`POST /api/v1/admin/blogs`** — creates a Space for another user. Roles: `super_admin` and
+`amministratore`. Platform mode only (`400` in `solo`). Body: `slug`, `title` (non-blank, max 255),
+`owner` (email or username of an active user, max 320), optional `kind` (`blog`, `wiki`, `docs`),
+`visibility` (`public`, `members`, `private`) and `default_locale`. Returns `201` with `AdminBlogOut`.
+The owner counts toward `max_blogs_per_user`: at the limit the request returns `400`. The check takes the
+same row lock as self-service creation. Errors: `400` malformed slug or forbidden name, `404` unknown or
+inactive owner, `409` duplicate slug, `422` invalid `kind` or `visibility`.
+
+Slug rules (`validate_slug_admin` in `crates/noct-blogs/src/rules.rs`): format and maximum length as for
+self-service, but no minimum length and no `reserved_blog_names` check. Refused: the `SOLO_ROUTE_COLLISIONS`
+list (site routes such as `admin`, `login`, `search`, `pub`) and `www`, `mail`, `api`, `admin`, `s3`,
+`monitor`, `stats`, `status`. Self-service creation, update and transfer keep the full rules.
+
+Audit: `blog.admin_created` with `slug`, `owner` and `owner_id`, in place of `blog.created`.
+
 **`GET /api/v1/admin/blogs`** — lists all platform blogs (id,
 slug, title, `owner_username`, `visibility`, `is_suspended`, `is_paused`,
 `deleted_at`, `posts_count`, `reports_open`). Optional query params: `q`

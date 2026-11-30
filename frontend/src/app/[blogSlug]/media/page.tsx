@@ -1,5 +1,5 @@
 import type { Metadata, ResolvingMetadata } from "next";
-import { withSiteOpenGraph } from "@/lib/metadata";
+import { spaceTitleOf, withSiteOpenGraph } from "@/lib/metadata";
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -26,8 +26,8 @@ interface PageParams {
 export async function generateMetadata({ params }: { params: Promise<PageParams> }, parent: ResolvingMetadata): Promise<Metadata> {
   const { blogSlug } = await params;
   const [blog, t, primary] = await Promise.all([getPublicBlog(blogSlug), getTranslations("BlogNav"), getPrimaryBlogSlug()]);
-  if (!blog) return { title: t("media") };
-  const title = `${t("media")} — ${blog.title}`;
+  if (!blog) return { title: await spaceTitleOf({ page: t("media") }) };
+  const title = await spaceTitleOf({ page: t("media"), title: blog.title, subtitle: blog.subtitle });
   const href = spaceHref(blogSlug, "/media", primary);
   return {
     title,

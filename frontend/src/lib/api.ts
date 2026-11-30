@@ -2,6 +2,7 @@ import type { SensitivityCategory } from "./content-media";
 import { GALLERY_MAX } from "./gallery";
 import type {
   AdminBlog,
+  AdminBlogCreate,
   AdminComment,
   AdminOverview,
   AdminPost,
@@ -1165,6 +1166,9 @@ export const api = {
         // Only this action can need step-up (owner who is a Super Admin).
         stepUp: action === "deactivate_owner",
       }),
+    /** Platform mode only. Allows short and reserved names; the owner is an email or a username. */
+    createBlog: (token: string, payload: AdminBlogCreate) =>
+      request<AdminBlog>("/api/v1/admin/blogs", { method: "POST", token, body: payload }),
     updateBlog: (token: string, blogId: string, payload: { is_suspended: boolean; note?: string }) =>
       request<AdminBlog>(`/api/v1/admin/blogs/${blogId}`, { method: "PATCH", token, body: payload }),
     listPosts: (token: string, q?: string) =>

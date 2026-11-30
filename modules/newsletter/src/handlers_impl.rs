@@ -2,7 +2,9 @@
 
 use crate::{
     AdminNewsletterSettingsUpdate, CONFIRM_TTL_HOURS, CampaignCreate, CampaignUpdate, NewsletterSettingsUpdate,
-    StatusOut, SubscribeRequest, TokenRequest, UnsubscribeRequest, list_key, smtp_settings, tokens,
+    StatusOut, SubscribeRequest, TokenRequest, UnsubscribeRequest, list_key,
+    smtp_settings::{self, Toggle},
+    tokens,
 };
 use chrono::{DateTime, Utc};
 use noct_core::{
@@ -188,7 +190,9 @@ pub async fn update_blog_settings(ctx: RouteCtx, body: NewsletterSettingsUpdate)
 
 async fn admin_settings_json(st: &AppState, s: &Settings) -> Result<Value, ApiError> {
     let mut v = settings_json(s, false);
-    v["custom_smtp_allowed"] = json!(smtp_settings::stored_toggle(&mut *st.db.acquire().await?).await?);
+    let mut conn = st.db.acquire().await?;
+    v["custom_smtp_allowed"] = json!(smtp_settings::stored_toggle(&mut conn).await?);
+    v["custom_smtp_plaintext_allowed"] = json!(smtp_settings::plaintext_allowed(&mut conn).await?);
     Ok(v)
 }
 
@@ -197,10 +201,13 @@ pub async fn get_admin_settings(ctx: RouteCtx) -> Result<Value, ApiError> {
 }
 
 pub async fn update_admin_settings(ctx: RouteCtx, body: AdminNewsletterSettingsUpdate) -> Result<Value, ApiError> {
-    // l'interruttore dell'SMTP proprio è riservato al super admin: si controlla prima di scrivere altro
+    // gli interruttori dell'SMTP proprio sono riservati al super admin: si controlla prima di scrivere altro
     let super_admin = ctx.actor.as_ref().is_some_and(|a| a.platform_role == "super_admin");
     if body.custom_smtp_allowed.is_some() && !super_admin {
         return Err(ApiError::forbidden("Solo il super admin può cambiare `custom_smtp_allowed`."));
+    }
+    if body.custom_smtp_plaintext_allowed.is_some() && !super_admin {
+        return Err(ApiError::forbidden("Solo il super admin può cambiare `custom_smtp_plaintext_allowed`."));
     }
     let raw = body_map(&ctx.body);
     let s = patch_settings(
@@ -213,7 +220,10 @@ pub async fn update_admin_settings(ctx: RouteCtx, body: AdminNewsletterSettingsU
     )
     .await?;
     if let Some(allowed) = body.custom_smtp_allowed {
-        smtp_settings::set_toggle(&ctx, allowed).await?;
+        smtp_settings::set_toggle(&ctx, Toggle::CustomSmtp, allowed).await?;
+    }
+    if let Some(allowed) = body.custom_smtp_plaintext_allowed {
+        smtp_settings::set_toggle(&ctx, Toggle::Plaintext, allowed).await?;
     }
     admin_settings_json(&ctx.state, &s).await
 }

@@ -85,10 +85,10 @@ export default function PostEditorPage() {
         setTags(p.manual_tags);
         setCategoryId(p.category?.id ?? null);
         setPublicationId(p.publication?.id ?? null);
-        setCommentsMode(p.comments_mode);
+        setCommentsMode(p.comments_mode ?? null);
         setSearchIndexingEnabled(p.search_indexing_enabled);
         setAiCrawlingEnabled(p.ai_crawling_enabled);
-        setNotes(p.notes);
+        setNotes(p.notes ?? []);
         setParentId(p.parent_id ?? null);
       })
       .catch((err) => setError(errorMessage(err, tc("unexpectedError"))));
@@ -135,7 +135,7 @@ export default function PostEditorPage() {
         })
       );
       setPost(updated);
-      setNotes(updated.notes);
+      setNotes(updated.notes ?? []);
       setSaved(true);
       setRevisionSummary("");
       setHistoryKey((k) => k + 1);
