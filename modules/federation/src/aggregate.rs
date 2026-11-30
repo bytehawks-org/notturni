@@ -137,6 +137,13 @@ async fn request(st: &AppState, target: &Target, q: &str) -> Result<PeerPage, Mi
     hub::parse_page(&response.body, &target.fqdn, peers::allow_private(st), Utc::now()).ok_or(Miss::Failed)
 }
 
+/// What [`page_of`] learned about one peer.
+struct Fetched {
+    page: Option<PeerPage>,
+    /// The peer answered `link_inactive`: the caller asks for the status of the link.
+    inactive: bool,
+}
+
 /// The page of one peer from the cache or from the peer, never later than `deadline`.
 async fn page_of(
     st: AppState,
@@ -144,7 +151,7 @@ async fn page_of(
     q: Arc<str>,
     permits: Arc<Semaphore>,
     deadline: Instant,
-) -> Option<PeerPage> {
+) -> Fetched {
     let cache = st.services.cache.clone();
     // the epoch changes with every revoke and block: older entries are never found again
     let key = format!(
@@ -189,19 +196,17 @@ async fn page_of(
         }
         Ok(page)
     };
-    match timeout_at(deadline, work).await {
-        Ok(Ok(page)) => Some(page),
+    let (page, inactive) = match timeout_at(deadline, work).await {
+        Ok(Ok(page)) => (Some(page), false),
         Ok(Err(Miss::Failed)) => {
             record_failure(&st, &target.fqdn).await;
-            None
+            (None, false)
         }
         // no breaker; the status of the link, never this answer, decides whether it ends
-        Ok(Err(Miss::Inactive)) => {
-            drop(jobs::confirm_in_background(st.clone(), target.link));
-            None
-        }
-        Ok(Err(Miss::Skipped)) | Err(_) => None,
-    }
+        Ok(Err(Miss::Inactive)) => (None, true),
+        Ok(Err(Miss::Skipped)) | Err(_) => (None, false),
+    };
+    Fetched { page, inactive }
 }
 
 /// The links that this instance may query now, by peer name.
@@ -260,25 +265,34 @@ pub async fn federated_search(ctx: RouteCtx) -> Result<Response, ApiError> {
     let mut pages = HashMap::new();
     while let Some(done) = tasks.join_next().await {
         // a task that panicked leaves its peer without a page
-        if let Ok((fqdn, page)) = done {
-            pages.insert(fqdn, page);
+        if let Ok((fqdn, fetched)) = done {
+            pages.insert(fqdn, fetched);
         }
     }
 
     // a revoke or block during the fan-out applies to this answer too
     let current = queryable(st).await?;
     let mut sources = Vec::with_capacity(targets.len());
+    let mut unconfirmed = Vec::new();
     for target in targets {
         if current.get(&target.fqdn).is_none_or(|l| l.id != target.link)
             || store::cache_epoch(&st.db, &target.fqdn).await? != target.epoch
         {
             continue;
         }
-        let page = pages.remove(&target.fqdn).flatten();
+        let fetched = pages.remove(&target.fqdn);
+        if fetched.as_ref().is_some_and(|f| f.inactive) {
+            unconfirmed.push(target.link);
+        }
+        let page = fetched.and_then(|f| f.page);
         if page.is_none() {
             partial.push(target.fqdn.clone());
         }
         sources.push(Source { fqdn: target.fqdn.clone(), offset: target.offset, page });
+    }
+    // only now: a check that ends a link must not change which peers this answer reports
+    for link in unconfirmed {
+        drop(jobs::confirm_in_background(st.clone(), link));
     }
     partial.sort();
     let merged = hub::merge(sources);
