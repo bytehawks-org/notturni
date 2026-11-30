@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
@@ -14,17 +14,28 @@ const MAX_MESSAGE = 500;
 export function NewLinkForm({
   kind,
   busy,
+  prefillFqdn = "",
   onSubmit,
 }: {
   kind: FederationInstanceKind;
   busy: boolean;
+  /** Initial host name, for example from the directory. The parent remounts the form (new `key`) to set it again. */
+  prefillFqdn?: string;
   /** Resolves `true` when the request is saved: the form is then cleared. */
   onSubmit: (payload: { fqdn: string; mode: FederationMode; message?: string }) => Promise<boolean>;
 }) {
   const t = useTranslations("AdminFederation.create");
   const tm = useTranslations("AdminFederation.mode");
   const solo = kind === "solo";
-  const [fqdn, setFqdn] = useState("");
+  const [fqdn, setFqdn] = useState(prefillFqdn);
+
+  // A pre-filled form is the result of a click elsewhere on the page: bring it into view.
+  useEffect(() => {
+    if (!prefillFqdn) return;
+    const input = document.getElementById("fed-fqdn");
+    input?.focus();
+    input?.scrollIntoView?.({ block: "center" });
+  }, [prefillFqdn]);
   const [chosen, setChosen] = useState<FederationMode>("one_way");
   const [message, setMessage] = useState("");
   // A solo instance can only ask for one way.

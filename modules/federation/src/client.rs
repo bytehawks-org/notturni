@@ -51,7 +51,7 @@ pub struct PeerRequest<'a> {
 }
 
 /// The active local key, opened from its sealed value.
-async fn local_key(st: &AppState) -> Result<InstanceKey, SendError> {
+pub async fn local_key(st: &AppState) -> Result<InstanceKey, SendError> {
     let failed = |reason: &str| {
         tracing::warn!(reason, "federation signing key unusable");
         SendError::LocalKey

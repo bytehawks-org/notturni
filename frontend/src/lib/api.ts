@@ -20,6 +20,8 @@ import type {
   CreatedUser,
   ApiToken,
   ApiTokenCreated,
+  AdminDirectory,
+  DirectoryTakeover,
   FederationBlock,
   FederationKey,
   FederationLink,
@@ -1035,6 +1037,11 @@ export const api = {
         token,
         body: { shared },
       }),
+    /** Directory configuration, registration, copy and entries. 404 `directory_inactive` in solo. */
+    directory: (token: string) => request<AdminDirectory>("/api/v1/admin/federation/directory", { token }),
+    /** Step-up. Becomes the directory authority from the stored copy (module `directory` must be active). */
+    takeoverDirectory: (token: string) =>
+      request<DirectoryTakeover>("/api/v1/admin/federation/directory/takeover", { method: "POST", token, stepUp: true }),
     keys: (token: string) => request<FederationKey[]>("/api/v1/admin/federation/keys", { token }),
     /** Creates a pending key. Publish its TXT, then call `activateKey`. */
     rotateKey: (token: string) =>

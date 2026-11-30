@@ -1,0 +1,224 @@
+{
+  "enums": [
+    {
+      "name": "directory_entry_status",
+      "values": [
+        "active",
+        "unreachable"
+      ]
+    }
+  ],
+  "tables": [
+    {
+      "name": "directory_entries",
+      "columns": [
+        {
+          "name": "fqdn",
+          "type": "varchar(260)",
+          "null": false,
+          "default": null,
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "domain",
+          "type": "varchar(260)",
+          "null": false,
+          "default": null,
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "name",
+          "type": "varchar(120)",
+          "null": false,
+          "default": null,
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "description",
+          "type": "varchar(300)",
+          "null": false,
+          "default": "''",
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "languages",
+          "type": "jsonb",
+          "null": false,
+          "default": null,
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "protocol_versions",
+          "type": "jsonb",
+          "null": false,
+          "default": null,
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "keys",
+          "type": "jsonb",
+          "null": false,
+          "default": null,
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "dnssec",
+          "type": "boolean",
+          "null": true,
+          "default": null,
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "software_version",
+          "type": "varchar(64)",
+          "null": false,
+          "default": "''",
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "status",
+          "type": "enum:directory_entry_status",
+          "null": false,
+          "default": "'active'",
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "registered_at",
+          "type": "timestamptz",
+          "null": false,
+          "default": "now()",
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "last_verified_at",
+          "type": "timestamptz",
+          "null": false,
+          "default": null,
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "checked_at",
+          "type": "timestamptz",
+          "null": false,
+          "default": "now()",
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "failing_since",
+          "type": "timestamptz",
+          "null": true,
+          "default": null,
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "revoked",
+          "type": "boolean",
+          "null": false,
+          "default": "false",
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "null": false,
+          "default": "now()",
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "null": false,
+          "default": "now()",
+          "references": null,
+          "renamed_from": null
+        }
+      ],
+      "primary_key": [
+        "fqdn"
+      ],
+      "indexes": [
+        {
+          "name": "ix_directory_entries_domain",
+          "columns": [
+            "domain"
+          ],
+          "unique": false
+        },
+        {
+          "name": "ix_directory_entries_checked_at",
+          "columns": [
+            "checked_at"
+          ],
+          "unique": false
+        }
+      ],
+      "uniques": []
+    },
+    {
+      "name": "directory_snapshots",
+      "columns": [
+        {
+          "name": "seq",
+          "type": "bigint",
+          "null": false,
+          "default": null,
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "null": false,
+          "default": null,
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "signature",
+          "type": "varchar(86)",
+          "null": false,
+          "default": null,
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "kid",
+          "type": "varchar(16)",
+          "null": false,
+          "default": null,
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "null": false,
+          "default": "now()",
+          "references": null,
+          "renamed_from": null
+        }
+      ],
+      "primary_key": [
+        "seq"
+      ],
+      "indexes": [],
+      "uniques": []
+    }
+  ]
+}

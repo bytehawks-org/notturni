@@ -123,6 +123,15 @@ Defaults are in [`values.yaml`](values.yaml); the schema in [`values.schema.json
 | `nats.enabled` | `false` | NATS JetStream and the `worker` Deployment; off = in-process bus, inline worker |
 | `moderation.enabled` | `false` | Moderation service and the `image_moderation` module; off removes the module from `modules` |
 | `smtp.host`, `.port`, `.useTls`, `.fromEmail` | empty, `587`, `true` | External SMTP; empty host and no relay = no email |
+| `federation.dnsServer` | empty | `NOCT_DNS_SERVER` (`ip` or `ip:port`); solo and platform; empty = system resolver |
+| `federation.limits.maxJoins` | `5` | `NOCT_FEDERATION_MAX_JOINS`; solo and platform |
+| `federation.limits.maxLinks`, `.maxPlatformLinks`, `.maxSoloLinks` | `10`, `5`, `5` | `NOCT_FEDERATION_MAX_LINKS`, `_MAX_PLATFORM_LINKS`, `_MAX_SOLO_LINKS`; platform only |
+| `federation.maxFanout` | `25` | `NOCT_FEDERATION_MAX_FANOUT`; platform only |
+| `federation.directory.url` | not set | `NOCT_DIRECTORY_URL`, platform only. Absent = module default `https://directory.notturni.eu`; `""` disables the copy and the registration |
+| `federation.directory.register` | `false` | `NOCT_DIRECTORY_REGISTER`: list this platform in the directory (platform only) |
+| `federation.directory.description`, `.languages` | empty | `NOCT_DIRECTORY_DESCRIPTION` (300 characters) and `NOCT_DIRECTORY_LANGUAGES` (comma separated, 10 tags); used with `register: true` |
+| `federation.directory.authorityKey` | empty | `NOCT_DIRECTORY_AUTHORITY_KEY`: pins the directory key (the `p=` value of its TXT record) |
+| `federation.directory.maxPerDomain` | `0` | `NOCT_DIRECTORY_MAX_PER_DOMAIN`; `0` = module default (5); authority only |
 | `smtp.relay.enabled`, `.host` | `false` | Postfix relay (`NOCT_SMTP_HOST` points at it, port 587, no TLS inside the cluster) |
 | `modules` | solo list without `image_moderation` | `NOCT_MODULES` at first start; empty list omits the variable |
 | `persistence.keepOnUninstall` | `true` | Keep PVCs on uninstall |

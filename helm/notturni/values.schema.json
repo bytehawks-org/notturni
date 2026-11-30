@@ -144,6 +144,33 @@
       "properties": {"replicaCount": {"type": "integer", "minimum": 1}}
     },
     "postgresPod": {"type": "object"},
+    "federation": {
+      "type": "object",
+      "properties": {
+        "dnsServer": {"type": "string"},
+        "maxFanout": {"type": "integer", "minimum": 0, "maximum": 25},
+        "limits": {
+          "type": "object",
+          "properties": {
+            "maxLinks": {"type": "integer", "minimum": 0},
+            "maxPlatformLinks": {"type": "integer", "minimum": 0},
+            "maxSoloLinks": {"type": "integer", "minimum": 0},
+            "maxJoins": {"type": "integer", "minimum": 0}
+          }
+        },
+        "directory": {
+          "type": "object",
+          "properties": {
+            "url": {"type": "string"},
+            "register": {"type": "boolean"},
+            "description": {"type": "string", "maxLength": 300},
+            "languages": {"type": "string"},
+            "authorityKey": {"type": "string"},
+            "maxPerDomain": {"type": "integer", "minimum": 0}
+          }
+        }
+      }
+    },
     "networkPolicy": {
       "type": "object",
       "properties": {"enabled": {"type": "boolean"}, "ingressControllerNamespace": {"type": "string"}}

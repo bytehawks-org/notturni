@@ -204,6 +204,10 @@ rebuild is needed (see the note below).
   same image serves any domain. Changing them requires only a restart of the
   `frontend` Deployment. The `NEXT_PUBLIC_*` variables are only a fallback for
   local development.
+- `configmap.yaml` lists the federation and directory keys (`NOCT_DIRECTORY_*`, `NOCT_DNS_SERVER`,
+  `NOCT_FEDERATION_MAX_*`) as comments only, so the module defaults apply. The default directory is
+  `https://directory.notturni.eu`, with no registration. An empty `NOCT_DIRECTORY_URL` disables the copy and the
+  registration. Values and behaviour: [docs/CONFIGURATION.md](../docs/CONFIGURATION.md#directory-of-instances-directory-module).
 - `worker.yaml` (Deployment, 2 replicas, no `Service`): `noct-worker`. It runs
   the outbox relay, the scheduler for periodic jobs, and the consumers of
   events and jobs from **all** active modules (MFA and reset emails,

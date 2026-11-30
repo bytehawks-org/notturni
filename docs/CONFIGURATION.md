@@ -165,6 +165,12 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 | `NOCT_FEDERATION_MAX_PLATFORM_LINKS` | core | `5` | no | Open links of a platform with other platforms. | `5` |
 | `NOCT_FEDERATION_MAX_SOLO_LINKS` | core | `5` | no | Open links of a platform with solo installations. | `5` |
 | `NOCT_FEDERATION_MAX_JOINS` | core | `5` | no | Platforms that a solo installation joins. | `5` |
+| `NOCT_DIRECTORY_URL` | federation | `https://directory.notturni.eu` | no | Directory authority for the copy and the registration. Empty disables both. Platform only. | `https://directory.notturni.eu` |
+| `NOCT_DIRECTORY_REGISTER` | federation | `false` | no | Lists this platform in the directory. Platform only. | `false` |
+| `NOCT_DIRECTORY_DESCRIPTION` | federation | empty | no | Public description sent with the registration (at most 300 characters). | `<description>` |
+| `NOCT_DIRECTORY_LANGUAGES` | federation | empty | no | Comma separated language tags sent with the registration (at most 10). | `it,en` |
+| `NOCT_DIRECTORY_AUTHORITY_KEY` | federation | empty | no | Pins the public key of the directory authority (unpadded base64url, the `p=` value of its TXT record). Applies to the copy only. | `<public key>` |
+| `NOCT_DIRECTORY_MAX_PER_DOMAIN` | directory | `5` | no | Most entries per registrable domain in the directory. Authority only. | `5` |
 | `NOCT_LINK_PREVIEW_ALLOW_PRIVATE` | link_preview | `false` | no | Allows previews to private networks. **Disables the SSRF protection**: development only. | `false` |
 | `NOCT_GIT_SYNC_ALLOW_PRIVATE` | git_sync | `false` | no | Allows repositories on private hosts (HTTPS and SSH) and `file://`. **Disables the SSRF protection**: development and tests only. | `false` |
 | `NOCT_GIT_SYNC_GIT_BIN` | git_sync | `git` | no | `git` executable (present in the image). | `/usr/bin/git` |
@@ -199,6 +205,53 @@ reverse proxy per stack aliased to the instance host name. Each stack needs its 
 does not pass `NOCT_SITE_URL`, `NOCT_API_PUBLIC_URL`, `NOCT_SITE_NAME` or `NOCT_INSTANCE_FQDN` to the frontend, so an override is
 needed. A solo instance also needs `accept_solo_joins` on the receiving platform
 (`PATCH /api/v1/admin/federation/settings`).
+
+### Directory of instances (`directory` module)
+
+The directory has two roles. Both work on platforms only; in `solo` they are inactive (routes answer 404 `directory_inactive`, no job runs).
+
+- **Copy and registration** (any platform with `federation`): the platform stores a verified copy of the signed snapshot of
+  the directory authority and, with the opt-in, registers itself with it.
+- **Authority** (module `directory`, off by default, requires `federation`): the platform accepts registrations from other
+  platforms and publishes a signed snapshot. Its routes and job are listed in [API.md](API.md#directory-of-instances).
+
+Operator notes:
+
+- **Copy URL**: `NOCT_DIRECTORY_URL` takes `https://host` (a trailing `/` is accepted). `http` and `host:port` need
+  `NOCT_FEDERATION_ALLOW_PRIVATE`. A bad value shows as `url_invalid` in the admin view and changes nothing. Naming the
+  instance itself gives `url_is_local`: it counts as no authority.
+- **Registration**: `NOCT_DIRECTORY_REGISTER=true` opts in. Invalid description or languages give `config_invalid` and nothing
+  is sent. The registration is renewed every 24 h and retried after 1 h on failure. Turning the opt-in off, or changing the
+  URL, sends a removal to the old authority at each run until it is accepted. Removals that the old authority never accepts
+  are retried every 15 minutes and stay listed under `pending_removals`.
+- **Pinning**: with `NOCT_DIRECTORY_AUTHORITY_KEY` set, a copy signed with any other key is refused (`key_pin_mismatch`) and
+  the stored copy is kept. The pin does not affect the registration.
+- **Copy refresh**: every 6 h, or 1 h after a failure, plus 0-30 min of jitter. A refused update keeps the stored copy. The
+  admin page shows its age and warns when it is stale.
+- **Per-domain cap** (`NOCT_DIRECTORY_MAX_PER_DOMAIN`, authority only): counted per registrable domain, using the Public
+  Suffix List compiled into the binary (updated only with a dependency update). With `NOCT_FEDERATION_ALLOW_PRIVATE`, IP
+  addresses and single-label names count as their own domain. Updates of an existing entry are never refused by a cap.
+- **Maintenance** (authority, every 5 min): 20 entries not checked for 24 h are verified again. An entry failing for 7 days
+  is listed as `unreachable`; after 30 days it is removed. A solo instance, a blocked instance or a display name over
+  120 characters is removed at once.
+- **Blocks**: a block of an instance on the authority marks its entry through a database trigger. Unblocking does not
+  restore the entry.
+- **Takeover** (authority role moves to another platform, super admin with step-up, `/admin/federazione` or
+  `POST /api/v1/admin/federation/directory/takeover`): (1) on the new platform, keep a copy with `federation` only; (2) enable
+  `directory` there; (3) take over. Then every other platform sets `NOCT_DIRECTORY_URL` to the new authority and restarts.
+  A platform that started with `directory` active has no copy and must run once with the module off before it can take
+  over. Takeover skips blocked, local and already listed instances. It keeps the first entries of the copy in snapshot order
+  (oldest registrations) when the per-domain cap is reached.
+- **Owner actions for `directory.notturni.eu`** (not done by the code):
+  1. Publish the TXT record `_notturni-federation.directory.notturni.eu` with the `p=` value of the active authority key.
+     Platforms verify the authority through that record and its instance document. Without it, the copy is refused as
+     `authority_unverified`.
+  2. Enable DNSSEC on the DNS zone that holds `directory.notturni.eu`. Notturni reads the resolver's AD flag only as a
+     signal; it does not validate DNSSEC.
+
+Audit events: `directory.registered`, `directory.delisted`, `directory.removed` and `directory.takeover` on the authority;
+`federation.directory_registered` (first accepted registration per authority) and `federation.directory_unregistered` on
+the registering platform.
 
 ## Deployment profiles: solo and platform
 

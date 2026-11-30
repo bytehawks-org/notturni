@@ -102,6 +102,26 @@ pub struct Peer {
     pub keys: Vec<PeerKey>,
 }
 
+/// A peer as a new verification found it.
+#[derive(Debug, Clone)]
+pub struct Instance {
+    pub peer: Peer,
+    /// See [`dnssec_signal`].
+    pub dnssec: Option<bool>,
+    pub protocol_versions: Vec<u32>,
+    /// Untrusted plain text, without control characters; possibly empty.
+    pub software_version: String,
+}
+
+/// The global budget of a [`verify_fresh`] call. Neither is the budget of inbound verification.
+#[derive(Debug, Clone, Copy)]
+pub enum FreshBudget {
+    /// A request of the verified peer itself.
+    Registration,
+    /// A periodic job.
+    Maintenance,
+}
+
 /// Why a peer is not trusted. No variant carries resolver or network detail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum PeerError {
@@ -280,14 +300,20 @@ async fn refresh(st: &AppState, fqdn: &str, kid: Option<&str>) -> Result<Peer, P
         return Err(PeerError::UnknownKey);
     }
 
+    let peer = attempt(st, fqdn).await?.peer;
+    if kid.is_some_and(|kid| peer.keys.iter().all(|k| k.kid != kid)) {
+        return Err(PeerError::UnknownKey);
+    }
+    Ok(peer)
+}
+
+/// One fetch with its result saved. Runs under the per peer lock; limits are checked by the caller.
+async fn attempt(st: &AppState, fqdn: &str) -> Result<Instance, PeerError> {
     let fetched = tokio::time::timeout(FETCH_TIMEOUT, fetch(st, fqdn)).await.unwrap_or(Err("timeout"));
     match fetched {
-        Ok((peer, dnssec)) => {
-            store(st, &peer, dnssec).await?;
-            if kid.is_some_and(|kid| peer.keys.iter().all(|k| k.kid != kid)) {
-                return Err(PeerError::UnknownKey);
-            }
-            Ok(peer)
+        Ok(instance) => {
+            store(st, &instance.peer, instance.dnssec).await?;
+            Ok(instance)
         }
         Err(reason) => {
             tracing::info!(peer = fqdn, reason, "federation peer verification failed");
@@ -305,6 +331,49 @@ async fn refresh(st: &AppState, fqdn: &str, kid: Option<&str>) -> Result<Peer, P
             Err(PeerError::Unverified)
         }
     }
+}
+
+/// A new verification of `raw` that ignores every cached result, success or failure. It shares the
+/// per peer lock and budget with [`resolve`] but has its own global budget. The result refreshes the
+/// cache.
+pub async fn verify_fresh(st: &AppState, raw: &str, budget: FreshBudget) -> Result<Instance, PeerError> {
+    let fqdn = remote_name(st, raw)?;
+    let deadline = Instant::now() + LOCK_WAIT;
+    let lock = format!("fed:verify:lock:{fqdn}");
+    let token = loop {
+        if let Some(token) = st.services.cache.try_lock(&lock, LOCK_TTL).await.map_err(unavailable)? {
+            break token;
+        }
+        if Instant::now() >= deadline {
+            return Err(PeerError::Unavailable);
+        }
+        tokio::time::sleep(LOCK_POLL).await;
+    };
+    let st = st.clone();
+    let task = tokio::spawn(async move {
+        let result = fresh_locked(&st, &fqdn, budget).await;
+        if let Err(error) = st.services.cache.unlock(&lock, &token).await {
+            tracing::warn!(%error, "federation verification lock not released");
+        }
+        result
+    });
+    task.await.map_err(unavailable)?
+}
+
+async fn fresh_locked(st: &AppState, fqdn: &str, budget: FreshBudget) -> Result<Instance, PeerError> {
+    // refuses a blocked peer before any network traffic
+    load(st, fqdn).await?;
+    let global = match budget {
+        FreshBudget::Registration => "fed:verify:global:registration",
+        FreshBudget::Maintenance => "fed:verify:global:maintenance",
+    };
+    for (key, max) in [(format!("fed:verify:peer:{fqdn}"), PEER_BUDGET), (global.to_string(), GLOBAL_BUDGET)] {
+        if st.limiter.check_closed(&key, max, BUDGET_WINDOW).await.is_err() {
+            tracing::warn!(peer = fqdn, "federation verification budget exhausted");
+            return Err(PeerError::Throttled);
+        }
+    }
+    attempt(st, fqdn).await
 }
 
 /// Saves a successful verification. Never changes the block flag.
@@ -336,6 +405,9 @@ struct Document {
     name: String,
     protocol_versions: Vec<u32>,
     keys: Vec<PeerKey>,
+    /// Informative only: any JSON value is accepted.
+    #[serde(default)]
+    software_version: serde_json::Value,
 }
 
 /// The DNSSEC signal of the TXT records that hold a key of `peer`. `Some(true)`: the resolver says it
@@ -350,7 +422,7 @@ async fn dnssec_signal(server: &str, name: &str, peer: &Peer) -> Option<bool> {
 }
 
 /// One verification over the network. The error is a short code for logs and the peer row.
-async fn fetch(st: &AppState, fqdn: &str) -> Result<(Peer, Option<bool>), &'static str> {
+async fn fetch(st: &AppState, fqdn: &str) -> Result<Instance, &'static str> {
     let allow_private = allow_private(st);
     let server = st.config.dns_server.as_deref().unwrap_or_default();
     // DNS first: a name without a valid record receives no HTTP request at all
@@ -369,13 +441,18 @@ async fn fetch(st: &AppState, fqdn: &str) -> Result<(Peer, Option<bool>), &'stat
     if response.status != StatusCode::OK {
         return Err("http_status");
     }
-    let peer = check_document(fqdn, &published, &response.body, Utc::now())?;
-    let dnssec = dnssec_signal(server, &name, &peer).await;
-    Ok((peer, dnssec))
+    let mut instance = check_document(fqdn, &published, &response.body, Utc::now())?;
+    instance.dnssec = dnssec_signal(server, &name, &instance.peer).await;
+    Ok(instance)
 }
 
 /// Checks the instance document of `fqdn` against the keys published in DNS.
-fn check_document(fqdn: &str, published: &[PublicKey], body: &[u8], now: DateTime<Utc>) -> Result<Peer, &'static str> {
+fn check_document(
+    fqdn: &str,
+    published: &[PublicKey],
+    body: &[u8],
+    now: DateTime<Utc>,
+) -> Result<Instance, &'static str> {
     let doc: Document = serde_json::from_slice(body).map_err(|_| "document")?;
     if doc.fqdn != fqdn {
         return Err("fqdn_mismatch");
@@ -402,11 +479,17 @@ fn check_document(fqdn: &str, published: &[PublicKey], body: &[u8], now: DateTim
     }
     let name = clean_text(&doc.name);
     let name = if name.is_empty() { fqdn.to_string() } else { name };
-    Ok(Peer { fqdn: fqdn.to_string(), kind, name, keys })
+    let software_version = clean_text(doc.software_version.as_str().unwrap_or_default());
+    Ok(Instance {
+        peer: Peer { fqdn: fqdn.to_string(), kind, name, keys },
+        dnssec: None,
+        protocol_versions: doc.protocol_versions,
+        software_version,
+    })
 }
 
 /// Removes control characters and the invisible characters that can reorder or hide text.
-pub(crate) fn clean_text(raw: &str) -> String {
+pub fn clean_text(raw: &str) -> String {
     let hidden = |c: char| {
         matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
             | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
@@ -435,7 +518,7 @@ mod tests {
     }
 
     fn check(doc: &Value) -> Result<Peer, &'static str> {
-        check_document(FQDN, &[key(1), key(2)], doc.to_string().as_bytes(), Utc::now())
+        check_document(FQDN, &[key(1), key(2)], doc.to_string().as_bytes(), Utc::now()).map(|i| i.peer)
     }
 
     #[test]

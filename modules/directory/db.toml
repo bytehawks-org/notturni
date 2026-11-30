@@ -1,0 +1,46 @@
+[[enum]]
+name = "directory_entry_status"
+values = ["active", "unreachable"]
+
+# Registered platform instances. Migration 0002 adds what db.toml cannot express: the trigger that
+# marks the entry of an instance when it is blocked.
+[[table]]
+name = "directory_entries"
+timestamps = true
+columns = [
+  { name = "fqdn", type = "varchar(260)", pk = true },
+  # registrable domain, for the cap per domain
+  { name = "domain", type = "varchar(260)" },
+  { name = "name", type = "varchar(120)" },
+  { name = "description", type = "varchar(300)", default = "''" },
+  # [string]
+  { name = "languages", type = "jsonb" },
+  # [int]
+  { name = "protocol_versions", type = "jsonb" },
+  # [{kid, pub, not_after}]
+  { name = "keys", type = "jsonb" },
+  { name = "dnssec", type = "boolean", null = true },
+  { name = "software_version", type = "varchar(64)", default = "''" },
+  { name = "status", type = "enum:directory_entry_status", default = "'active'" },
+  { name = "registered_at", type = "timestamptz", default = "now()" },
+  { name = "last_verified_at", type = "timestamptz" },
+  # last verification attempt of the housekeeping job or registration
+  { name = "checked_at", type = "timestamptz", default = "now()" },
+  # first failed verification since the last success
+  { name = "failing_since", type = "timestamptz", null = true },
+  # the instance was blocked after its registration: not listed, waiting for removal
+  { name = "revoked", type = "boolean", default = "false" },
+]
+indexes = [{ columns = ["domain"] }, { columns = ["checked_at"] }]
+
+# Published snapshots; the newest ones are kept.
+[[table]]
+name = "directory_snapshots"
+columns = [
+  { name = "seq", type = "bigint", pk = true },
+  # the exact signed text
+  { name = "body", type = "text" },
+  { name = "signature", type = "varchar(86)" },
+  { name = "kid", type = "varchar(16)" },
+  { name = "created_at", type = "timestamptz", default = "now()" },
+]

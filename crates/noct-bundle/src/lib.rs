@@ -66,5 +66,7 @@ pub fn all() -> Vec<ModuleDef> {
     modules.push(noct_sandbox::module());
     #[cfg(feature = "federation")]
     modules.push(noct_federation::module());
+    #[cfg(feature = "directory")]
+    modules.push(noct_directory::module());
     modules
 }

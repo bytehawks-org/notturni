@@ -219,6 +219,35 @@ postgres:
   user: admin
   database: notturni
 
+# ---- federation (module federation; directory settings are read by backend and worker) --------
+federation:
+  # Optional keys, not rendered unless set (the module defaults apply). Names and defaults:
+  # dnsServer -> NOCT_DNS_SERVER (ip or ip:port; unset = system resolver), used by solo and platform.
+  # limits -> NOCT_FEDERATION_MAX_LINKS=10, _MAX_PLATFORM_LINKS=5, _MAX_SOLO_LINKS=5, _MAX_JOINS=5.
+  #   maxJoins applies in solo and platform; the other three are rendered in platform mode only.
+  # maxFanout -> NOCT_FEDERATION_MAX_FANOUT=25 (0-25), platform mode only.
+  # dnsServer: ""
+  # limits:
+  #   maxLinks: 10
+  #   maxPlatformLinks: 5
+  #   maxSoloLinks: 5
+  #   maxJoins: 5
+  # maxFanout: 25
+  directory:
+    # The directory URL is NOT set here on purpose: when the key is absent, the module default
+    # (https://directory.notturni.eu) applies. Set `url: ""` to disable the copy and the registration,
+    # or `url: https://directory.example.com` for another directory. An empty string is a value, not "unset".
+    # Opt-in: list this platform in the directory. Platform mode only. Default off.
+    register: false
+    # Up to 300 characters. Only used with register: true.
+    description: ""
+    # Comma separated language tags, up to 10. Only used with register: true.
+    languages: ""
+    # Optional pin: the only directory authority key accepted (unpadded base64url, the `p=` value of the TXT record).
+    authorityKey: ""
+    # Maximum entries per domain in the directory. 0 = module default (5).
+    maxPerDomain: 0
+
 # ---- secrets -----------------------------------------------------------------------------------
 secrets:
   # Name of a user-managed Secret (recommended). Mandatory keys: NOCT_POSTGRES_PASSWORD, NOCT_JWT_SECRET

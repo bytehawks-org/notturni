@@ -163,6 +163,54 @@ next_cursor = { type = "string", nullable = true }
 # names of the instances that failed or were skipped
 partial = "json"
 
+# Copy of the signed directory snapshot, or the latest own one on an authority
+[type.FederationDirectorySnapshot]
+# the exact signed JSON text
+snapshot = "string"
+signature = "string"
+kid = "string"
+authority = "string"
+# the snapshot is expired
+stale = "bool"
+
+# The Rust definitions are in src/directory_admin.rs.
+[type.AdminFederationDirectory]
+# {url, url_error, register, description, languages, authority_key, is_authority}
+config = "json"
+# {status, authority, registered_at, last_attempt_at, last_error}
+registration = "json"
+# [{authority, last_attempt_at, last_error}]
+pending_removals = "json"
+# {authority, seq, generated_at, expires_at, fetched_at, age_seconds, stale, entries}
+replica = { type = "json", nullable = true }
+# {last_attempt_at, next_attempt_at, last_error}
+sync = { type = "json", nullable = true }
+# authority | replica
+entries_source = { type = "string", nullable = true }
+# [directory entry], without the instances blocked here
+entries = "json"
+
+[[route]]
+id = "replica_snapshot"
+method = "GET"
+path = "/federation/directory/snapshot"
+auth = "public"
+kind = "custom"
+handler = "replica_snapshot"
+response = "FederationDirectorySnapshot"
+rate_limit = { key = "ip", max = 60, window = "1m" }
+summary = "Platform only: verified copy of the signed directory snapshot (own one on an authority)"
+
+[[route]]
+id = "admin_directory"
+method = "GET"
+path = "/admin/federation/directory"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "admin_directory"
+response = "AdminFederationDirectory"
+summary = "Platform only: directory configuration, registration, copy status and entries"
+
 [[route]]
 id = "federated_search"
 method = "GET"

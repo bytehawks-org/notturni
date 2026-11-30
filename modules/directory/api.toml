@@ -1,0 +1,78 @@
+# Request bodies of signed routes: every field is optional so that the generated parser does not
+# answer before the signature is verified. The handlers validate them.
+[type.DirectoryRegistrationIn]
+# string, at most 300 characters
+description = { type = "json", optional = true }
+# [string], at most 10 language tags
+languages = { type = "json", optional = true }
+
+[type.DirectoryRegistration]
+fqdn = "string"
+# active | unreachable
+status = "string"
+
+# The Rust definition, shared with the receiving side, is `SignedSnapshot` of the federation module.
+[type.DirectorySignedSnapshot]
+# the exact signed JSON text
+snapshot = "string"
+signature = "string"
+kid = "string"
+
+[type.AdminDirectoryTakeover]
+# sequence number of the snapshot signed by this instance
+seq = "int"
+previous_authority = "string"
+previous_seq = "int"
+imported = "int"
+skipped_blocked = "int"
+skipped_domain_limit = "int"
+# seconds since the copied snapshot was generated
+replica_age_seconds = "int"
+replica_expired = "bool"
+
+[[route]]
+id = "directory_takeover"
+method = "POST"
+path = "/admin/federation/directory/takeover"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "directory_takeover"
+response = "AdminDirectoryTakeover"
+status = 200
+rate_limit = { key = "user", max = 5, window = "1m" }
+summary = "Become the directory authority from the verified copy (step-up; 409 directory_no_replica)"
+
+[[route]]
+id = "register_instance"
+method = "POST"
+path = "/federation/authority/registrations"
+auth = "public"
+kind = "custom"
+handler = "register_instance"
+request = "DirectoryRegistrationIn"
+response = "DirectoryRegistration"
+status = 200
+rate_limit = { key = "ip", max = 10, window = "1m" }
+summary = "Signed: a platform instance registers or updates its directory entry"
+
+[[route]]
+id = "delist_instance"
+method = "DELETE"
+path = "/federation/authority/registrations/self"
+auth = "public"
+kind = "custom"
+handler = "delist_instance"
+status = 204
+rate_limit = { key = "ip", max = 10, window = "1m" }
+summary = "Signed: the calling instance removes its directory entry"
+
+[[route]]
+id = "directory_snapshot"
+method = "GET"
+path = "/federation/authority/snapshot"
+auth = "public"
+kind = "custom"
+handler = "directory_snapshot"
+response = "DirectorySignedSnapshot"
+rate_limit = { key = "ip", max = 60, window = "1m" }
+summary = "Latest signed directory snapshot"

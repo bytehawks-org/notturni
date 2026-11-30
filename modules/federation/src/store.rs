@@ -9,7 +9,7 @@ use crate::{
 };
 use chrono::{DateTime, Utc};
 use noct_audit::{AuditActor, Entry};
-use noct_core::{ApiError, AppState, RequestMeta};
+use noct_core::{ApiError, AppState, RequestMeta, RouteCtx};
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
@@ -41,6 +41,14 @@ pub struct By {
 impl By {
     pub fn system() -> Self {
         Self { actor: AuditActor::System, meta: RequestMeta::default() }
+    }
+
+    /// The authenticated user of an administration route.
+    pub async fn admin(ctx: &RouteCtx) -> Result<Self, ApiError> {
+        let user = ctx.actor.as_ref().ok_or_else(|| ApiError::unauthorized("Not authenticated"))?.user_id;
+        let mut conn = ctx.state.db.acquire().await?;
+        let actor = noct_audit::user_actor(&mut conn, user).await.map_err(ApiError::internal)?;
+        Ok(Self { actor, meta: ctx.meta.clone() })
     }
 
     /// A verified remote instance.

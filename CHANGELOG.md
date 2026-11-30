@@ -19,6 +19,12 @@ For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md)
 - Federated search on a platform, with `partial` results, a per-peer circuit breaker and a cache (15 minutes in memory, 60 minutes with Redis/Valkey). Search UI on `/search` with a source badge and external links.
 - Privacy notice: federation sections (processing, recipients, cache retention), shown only when the instance has an active federation link.
 - Environment variables: `NOCT_FEDERATION_ALLOW_PRIVATE` (development only), `NOCT_FEDERATION_MAX_FANOUT`, `NOCT_FEDERATION_MAX_LINKS`, `NOCT_FEDERATION_MAX_PLATFORM_LINKS`, `NOCT_FEDERATION_MAX_SOLO_LINKS`, `NOCT_FEDERATION_MAX_JOINS`.
+- Optional module `directory` (off by default, requires `federation`, platform mode only): a directory of platform instances. An authority registers platforms that opt in and publishes a signed snapshot (Ed25519, 7-day validity, 2000 entries, 2 MiB). Every platform with `federation` keeps a verified copy of it, shown on `/admin/federazione` with the registration state, the copy age and the entries. Entries can be searched and filtered, and "Request link" fills the link form. Operator guide and owner actions: [docs/CONFIGURATION.md](docs/CONFIGURATION.md#directory-of-instances-directory-module); API: [docs/API.md](docs/API.md#directory-of-instances).
+- Directory takeover: a super admin moves the authority role to a platform that keeps a copy (step-up; the copy must parse; blocked, local and listed instances are skipped; the per-domain cap applies).
+- Setup wizard (platform only): an opt-in question "list this platform in the directory", with optional description and languages, written as `NOCT_DIRECTORY_*`.
+- Environment variables: `NOCT_DIRECTORY_URL` (default `https://directory.notturni.eu`; empty disables the copy and the registration), `NOCT_DIRECTORY_REGISTER` (default `false`), `NOCT_DIRECTORY_DESCRIPTION`, `NOCT_DIRECTORY_LANGUAGES`, `NOCT_DIRECTORY_AUTHORITY_KEY` (optional key pin), `NOCT_DIRECTORY_MAX_PER_DOMAIN` (default 5).
+- Helm values `federation.directory.{url,register,description,languages,authorityKey,maxPerDomain}` (platform mode; defaults change nothing), and `federation.dnsServer`, `federation.limits.{maxLinks,maxPlatformLinks,maxSoloLinks,maxJoins}`, `federation.maxFanout`, each written only when set. The k8s `configmap.yaml` lists the directory and federation keys as comments.
+- Migration `federation` `0008_directory_replica` (copy, sync state and registration state tables); migrations `directory` `0001` and `0002` (entries, snapshots, block trigger).
 
 ### Changed
 - `NOCT_DNS_SERVER` also applies to the federation TXT lookups.
@@ -29,8 +35,17 @@ For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md)
 - A blocked peer keeps its link active until the link is removed. Switching sharing off does not purge cached results, which expire after at most 60 minutes.
 - After a key compromise, search can stop for up to about 5 minutes.
 - The privacy text has no GDPR Art. 6 legal basis for the federation sentences and does not mention peers outside the EEA.
-- The directory of instances is not built. Solo-to-platform content migration is not built.
+- Solo-to-platform content migration is not built.
 - The reverse proxy access logs record the search text in the query string.
+- The directory is not verified on a running stack: only tests and rendering checks were run. The 10 s startup delay and the job schedule are not covered by tests.
+- The directory copy keeps one stored snapshot. Switching authority A -> B -> A loses the sequence floor of A.
+- Removals sent to an authority that is gone for good are retried every 15 minutes, stay in `pending_removals`, and cannot be discarded from the API. Switching to `solo` sends no removal.
+- A rotation of the authority key can delay copy updates for up to the verification cache lifetime (1 h).
+- A full snapshot is cut at 2 MiB, so fewer than 2000 large entries can be published. A registration with a display name over 120 characters gets 400.
+- After a block or a change, the authority's public snapshot route can serve the old snapshot for up to 5 minutes.
+- The admin directory answer returns all entries (up to 2000) without pagination. The "own entry" check compares hosts in the browser, and "already linked" counts any link not closed.
+- Registration and maintenance checks have separate global budgets but share the 5 per minute per-peer budget with inbound verification.
+- The owner actions for `directory.notturni.eu` (TXT record, DNSSEC) are not done by the code.
 
 ## 2026-11-29 (0.2.2)
 

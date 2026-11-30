@@ -2535,7 +2535,11 @@
     "superAdminOnly": "Solo un Super Admin può aprire la configurazione guidata.",
     "bannerText": "Primo avvio? La configurazione guidata genera .env e values Helm per la tua installazione.",
     "bannerOpen": "Apri la procedura",
-    "bannerDismiss": "Nascondi"
+    "bannerDismiss": "Nascondi",
+    "directoryRegister": "Inserisci questa piattaforma nella directory pubblica",
+    "directoryDescription": "Descrizione per la directory (facoltativa, fino a 300 caratteri)",
+    "directoryLanguages": "Lingue per la directory (facoltative, separate da virgole, fino a 10)",
+    "directoryHint": "Disattivo di default. Se attivo, la piattaforma invia la propria registrazione alla directory; in modalità solo non si invia nulla."
   },
   "AdminUserCreate": {
     "title": "Nuovo account collaboratore",
@@ -2781,6 +2785,120 @@
         "dismissed": "Ignorato"
       }
     },
+    "directory": {
+      "title": "Directory",
+      "intro": "La directory pubblica elenca le piattaforme che hanno aderito. Questa istanza ne conserva una copia verificata e può inserire sé stessa.",
+      "config": {
+        "title": "Configurazione",
+        "url": "URL della directory: {url}",
+        "urlEmpty": "disattivata (nessun URL impostato)",
+        "urlInvalid": "URL non valido: usa https://host (http e host:port richiedono NOCT_FEDERATION_ALLOW_PRIVATE)",
+        "urlLocal": "non valido: l'URL punta a questa istanza",
+        "registerOn": "Registrazione: attiva (NOCT_DIRECTORY_REGISTER)",
+        "registerOff": "Registrazione: disattiva",
+        "pinned": "Chiave dell'autorità: fissata (NOCT_DIRECTORY_AUTHORITY_KEY)",
+        "notPinned": "Chiave dell'autorità: non fissata",
+        "isAuthority": "Questa istanza è l'autorità della directory (modulo directory attivo). La copia non viene più aggiornata."
+      },
+      "registration": {
+        "title": "Registrazione",
+        "disabled": "Non inserita in elenco. La registrazione è disattiva.",
+        "pending": "Registrazione presso {authority} in attesa: il primo tentativo non è ancora concluso.",
+        "registered": "Inserita presso {authority} dal {date}.",
+        "failed": "L'ultimo tentativo di registrazione non è riuscito: {error}. Viene ripetuto automaticamente.",
+        "lastAttempt": "Ultimo tentativo: {date}",
+        "removalsTitle": "Rimozioni in attesa",
+        "removalsNote": "Vecchie voci della directory da rimuovere. Ripetute ogni 15 minuti finché l'autorità non le accetta.",
+        "removalRow": "{authority}: {error}"
+      },
+      "copy": {
+        "title": "Copia della directory",
+        "disabled": "Nessuna copia: l'URL della directory è vuoto.",
+        "none": "Nessuna copia ancora. Viene scaricata in background.",
+        "summary": "Autorità: {authority}. Sequenza {seq}, {entries} voci.",
+        "age": "Generata {age} fa.",
+        "stale": "Questa copia è scaduta. Le sue voci possono non essere aggiornate.",
+        "syncError": "L'ultimo aggiornamento non è riuscito: {error}. Si conserva la copia salvata.",
+        "next": "Prossimo aggiornamento: {date}",
+        "source": {
+          "authority": "Le voci sotto provengono da questa istanza, come autorità.",
+          "replica": "Le voci sotto provengono dalla copia."
+        }
+      },
+      "takeover": {
+        "title": "Subentra nella directory",
+        "off": "Per diventare autorità della directory, esegui questi passi in ordine. 1. Conserva una copia: lascia il modulo directory disattivo finché non è salvata una copia dell'autorità attuale. 2. Attiva il modulo directory e riavvia. 3. Subentra qui.",
+        "noCopy": "Non è ancora salvata una copia di un'altra autorità, quindi non c'è nulla a cui subentrare.",
+        "note": "Solo manuale. Nessun altro nodo segue questo cambio in automatico.",
+        "action": "Subentra come autorità",
+        "confirmTitle": "Subentrare come autorità della directory?",
+        "confirmBody": "Questa istanza firma un nuovo snapshot della directory con le voci della copia. Gli altri nodi non lo seguono da soli: ognuno deve impostare NOCT_DIRECTORY_URL su questa istanza e riavviarsi.",
+        "confirmStale": "La copia è scaduta ({age} fa). Le sue voci possono non essere aggiornate.",
+        "confirmLabel": "Subentra",
+        "done": "Fatto: lo snapshot {seq} è firmato da questa istanza. L'autorità precedente era {previous} (sequenza {previousSeq}).",
+        "counts": "Importate {imported} voci. Saltate {blocked} bloccate e {limit} oltre il limite del dominio.",
+        "replicaExpired": "La copia usata era scaduta ({age} fa).",
+        "instruction": "Poi: su ogni altro nodo imposta NOCT_DIRECTORY_URL sull'URL di questa istanza e riavvialo."
+      },
+      "entries": {
+        "title": "Voci",
+        "empty": "La directory non ha voci.",
+        "search": "Cerca per host, nome o descrizione",
+        "filter": {
+          "all": "Tutte",
+          "active": "Attive",
+          "unreachable": "Irraggiungibili"
+        },
+        "count": "Mostrate {shown} di {total}",
+        "noMatch": "Nessuna voce corrisponde alla ricerca.",
+        "showMore": "Mostra altre",
+        "status": {
+          "active": "attiva",
+          "unreachable": "irraggiungibile"
+        },
+        "languages": "Lingue: {languages}",
+        "verified": "Ultima verifica: {date}",
+        "visit": "Apri il sito",
+        "self": "Questa istanza",
+        "linked": "Già collegata",
+        "request": "Richiedi collegamento",
+        "requestHint": "Richiedi collegamento compila il modulo qui sotto. Non si invia nulla finché non lo confermi."
+      },
+      "age": {
+        "minutes": "{count} min",
+        "hours": "{count} h",
+        "days": "{count} g"
+      },
+      "codes": {
+        "http": "HTTP {status}",
+        "unknown": "errore {code}",
+        "authority_blocked": "l'autorità è bloccata su questa istanza",
+        "authority_unverified": "l'autorità non è verificabile",
+        "authority_not_platform": "l'autorità non è una piattaforma",
+        "unknown_key": "la chiave di firma non è pubblicata nel DNS",
+        "key_pin_mismatch": "la chiave dell'autorità non corrisponde a NOCT_DIRECTORY_AUTHORITY_KEY; gli aggiornamenti sono rifiutati",
+        "throttled": "troppe richieste, riprovo più tardi",
+        "unavailable": "il servizio non è disponibile",
+        "url_invalid": "l'URL non è valido",
+        "url_is_local": "l'URL punta a questa istanza",
+        "unreachable": "la directory non è raggiungibile",
+        "too_large": "la risposta è troppo grande",
+        "malformed": "la risposta è malformata",
+        "invalid": "la risposta non è valida",
+        "bad_signature": "la firma non è verificata",
+        "authority_mismatch": "la risposta arriva da un'autorità diversa da quella configurata",
+        "expired": "lo snapshot è scaduto",
+        "rollback": "lo snapshot è più vecchio della copia salvata; rifiutato",
+        "seq_conflict": "stesso numero di sequenza con contenuto diverso; rifiutato",
+        "local_key": "la chiave di questa istanza non può essere usata",
+        "config_invalid": "la configurazione non è valida; non è stato inviato nulla",
+        "invalid_request": "la directory ha rifiutato la richiesta",
+        "domain_limit": "il dominio ha già il numero massimo di voci",
+        "directory_full": "la directory è piena",
+        "kind_not_allowed": "questo tipo di istanza non può essere inserito",
+        "directory_inactive": "la directory non è attiva sul server della directory"
+      }
+    },
     "errors": {
       "peer_invalid": "Dominio dell'istanza non valido.",
       "peer_blocked": "L'istanza è bloccata.",
@@ -2801,7 +2919,11 @@
       "txt_not_visible": "Il record TXT non è ancora visibile. Pubblicalo, attendi la propagazione DNS, poi riprova.",
       "key_unusable": "La chiave in attesa non è utilizzabile: la sua chiave privata non si apre con la NOCT_SECRETS_KEY attuale. Avvia una nuova rotazione.",
       "key_already_compromised": "Questa chiave è già compromessa.",
-      "dns_unavailable": "DNS non disponibile. Riprova più tardi."
+      "dns_unavailable": "DNS non disponibile. Riprova più tardi.",
+      "directory_inactive": "La directory non è attiva su questa istanza.",
+      "directory_no_replica": "Non è salvata una copia verificata della directory. Conservane prima una copia.",
+      "directory_replica_invalid": "La copia salvata della directory non è valida. Attendi una nuova copia.",
+      "already_taken_over": "Questa istanza è già l'autorità della directory."
     }
   },
   "FederatedSearch": {

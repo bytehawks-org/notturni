@@ -39,7 +39,11 @@ pub async fn setup_with(modules: &[&str], env: &[(&str, &str)], infra: Option<&d
     let url = format!("{}/{db_name}", admin_url.rsplit_once('/').unwrap().0);
     let pool = PgPoolOptions::new().max_connections(5).connect(&url).await.unwrap();
 
-    let lookup = |k: &str| env.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string());
+    // no test reaches the default directory authority: the client is off unless a test configures it
+    let lookup = |k: &str| {
+        let value = env.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string());
+        value.or_else(|| (k == "NOCT_DIRECTORY_URL").then(String::new))
+    };
     let registry = Registry::new(noct_bundle::all()).unwrap_or_else(|e| panic!("{e}"));
     let requested: Vec<String> = modules.iter().map(|s| s.to_string()).collect();
     let enabled = registry.resolve_enabled(Some(&requested)).unwrap_or_else(|e| panic!("{e}"));

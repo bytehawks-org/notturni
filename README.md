@@ -209,8 +209,9 @@ At a high level (the full, spec-by-spec list is in [ROADMAP.md](ROADMAP.md)):
 - **Distributed locks** on Redis (rate limiting, by contrast, is already in use, on
   login and link preview) and **clustering** of production components (today,
   single-node Kubernetes).
-- **Counts of likes, citations and shares**, and **federation** beyond search between
-  instances (optional `federation` module, see [docs/CONFIGURATION.md](docs/CONFIGURATION.md#federation)).
+- **Counts of likes, citations and shares**, and **federation** beyond search and the
+  directory of platform instances (optional `federation` and `directory` modules, see
+  [docs/CONFIGURATION.md](docs/CONFIGURATION.md#federation)).
   Federation with AT Protocol/Bluesky first, then ActivityPub/Mastodon, is still out of
   the current scope, with the UUID primary key already in place for this future work.
 

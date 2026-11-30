@@ -25,6 +25,10 @@ pub async fn keys_maintenance(st: AppState, _msg: Message) -> Result<(), Handler
     keys::erase_expired(&st).await.map(|_| ()).map_err(|e| HandlerError::Retry(e.detail))
 }
 
+pub async fn directory_sync(st: AppState, _msg: Message) -> Result<(), HandlerError> {
+    crate::directory_client::sync(&st, false).await.map_err(|e| HandlerError::Retry(e.detail))
+}
+
 /// One reconciliation: activation of a published pending key, expiry, decisions on own requests, remote revocations and pending notices.
 /// Idempotent and safe between replicas.
 pub async fn run(st: &AppState) -> Result<(), ApiError> {
