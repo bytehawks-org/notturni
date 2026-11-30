@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 
 import type { Metadata, ResolvingMetadata } from "next";
-import { withSiteOpenGraph } from "@/lib/metadata";
+import { spaceIcons, spaceTitleOf, withSiteOpenGraph } from "@/lib/metadata";
 import { getLocale, getTranslations } from "next-intl/server";
 import Image from "next/image";
 import Link from "next/link";
@@ -37,13 +37,20 @@ export interface PageParams {
   postSlug: string;
 }
 
-export async function generatePostMetadata({ params }: { params: Promise<PageParams> }, parent: ResolvingMetadata): Promise<Metadata> {
+/** Metadata di un post. `root`: post del blog primario servito su `/post/{slug}` (solo), dove il template del
+ * segmento dello Spazio non c'è: titolo assoluto e favicon dello Spazio messi qui. */
+export async function generatePostMetadata(
+  { params }: { params: Promise<PageParams> },
+  parent: ResolvingMetadata,
+  { root = false }: { root?: boolean } = {},
+): Promise<Metadata> {
   const { blogSlug, postSlug } = await params;
-  const post = await getPublicPostByPermalink(blogSlug, postSlug);
+  const [post, blog] = await Promise.all([getPublicPostByPermalink(blogSlug, postSlug), getPublicBlog(blogSlug)]);
   if (!post) return {};
   const description = excerpt(post.content);
   return {
-    title: post.title,
+    title: await spaceTitleOf(blog ? { page: post.title, title: blog.title, subtitle: blog.subtitle } : { page: post.title }),
+    ...(root ? { icons: spaceIcons(blog?.favicon_url) } : {}),
     description,
     alternates: { canonical: post.permalink },
     // Opt-out per crawler (app/domain/seo.py::effective_search_indexing) —

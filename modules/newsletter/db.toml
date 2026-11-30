@@ -97,6 +97,8 @@ columns = [
   { name = "banner_alt_text", type = "varchar(300)", default = "''" },
   # interruttore di piattaforma: se falso, i blog non possono configurare un SMTP proprio
   { name = "custom_smtp_allowed", type = "boolean", default = "false" },
+  # consente `security = none` nell'SMTP di blog e utenti (credenziali in chiaro)
+  { name = "custom_smtp_plaintext_allowed", type = "boolean", default = "false" },
 ]
 
 # SMTP proprio di un blog (riga unica per blog, opzionale: senza riga si usa il relay di piattaforma).

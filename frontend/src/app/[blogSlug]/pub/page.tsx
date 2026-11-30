@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+
+import { spaceTitleOf } from "@/lib/metadata";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -17,7 +19,7 @@ interface PageParams {
 export async function generateMetadata({ params }: { params: Promise<PageParams> }): Promise<Metadata> {
   const { blogSlug } = await params;
   const [blog, t] = await Promise.all([getPublicBlog(blogSlug), getTranslations("BlogNav")]);
-  return { title: blog ? `${t("publications")} — ${blog.title}` : t("publications") };
+  return { title: await spaceTitleOf({ page: t("publications"), ...(blog ? { title: blog.title, subtitle: blog.subtitle } : {}) }) };
 }
 
 /** /{blog}/pub — elenco delle pubblicazioni con capitoli pubblicati (B9). */

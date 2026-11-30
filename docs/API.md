@@ -2558,6 +2558,21 @@ the account is created automatically when the backend starts, if it does not alr
 exist (startup hook of the `auth` module) — idempotent: a later restart neither recreates nor touches it. As alternatives, the first user's
 auto-promotion in `solo` mode and a manual `UPDATE` on the database in `platform` mode remain available.
 
+**`POST /api/v1/admin/blogs`** — creates a Space for another user. Roles: `super_admin` and
+`amministratore`. Platform mode only (`400` in `solo`). Body: `slug`, `title` (non-blank, max 255),
+`owner` (email or username of an active user, max 320), optional `kind` (`blog`, `wiki`, `docs`),
+`visibility` (`public`, `members`, `private`) and `default_locale`. Returns `201` with `AdminBlogOut`.
+The owner counts toward `max_blogs_per_user`: at the limit the request returns `400`. The check takes the
+same row lock as self-service creation. Errors: `400` malformed slug or forbidden name, `404` unknown or
+inactive owner, `409` duplicate slug, `422` invalid `kind` or `visibility`.
+
+Slug rules (`validate_slug_admin` in `crates/noct-blogs/src/rules.rs`): format and maximum length as for
+self-service, but no minimum length and no `reserved_blog_names` check. Refused: the `SOLO_ROUTE_COLLISIONS`
+list (site routes such as `admin`, `login`, `search`, `pub`) and `www`, `mail`, `api`, `admin`, `s3`,
+`monitor`, `stats`, `status`. Self-service creation, update and transfer keep the full rules.
+
+Audit: `blog.admin_created` with `slug`, `owner` and `owner_id`, in place of `blog.created`.
+
 **`GET /api/v1/admin/blogs`** — lists all platform blogs (id,
 slug, title, `owner_username`, `visibility`, `is_suspended`, `is_paused`,
 `deleted_at`, `posts_count`, `reports_open`). Optional query params: `q`
@@ -2855,6 +2870,17 @@ counted across blogs and profile.
 Audit actions: `newsletter.smtp_blog_updated`, `_deleted`, `_tested` and the same for
 `newsletter.smtp_user_*` (field names only, the password only as `changed`),
 `newsletter.custom_smtp_allowed_changed`.
+
+**Plaintext SMTP (`security = none`).** Off by default, in `solo` too. The super admin enables it with
+`custom_smtp_plaintext_allowed` in `PATCH /api/v1/admin/newsletter/settings` (audit action
+`newsletter.custom_smtp_plaintext_allowed_changed`). With the switch off, `security: "none"` is refused
+(`400`) on `PUT` and on the test, and `GET` shows `plaintext_allowed: false`. The switch also gates every
+real send. A plaintext campaign checks it before each message: if it is off, the campaign stops with
+status `failed` and no message goes out in clear text. The check has no fallback to another SMTP level.
+Moving a saved TLS or STARTTLS setting to `none` needs the password again (send it, or `null` to clear it).
+Saved `none` rows stay readable after the switch goes off. The private-address block, DNS pinning and the
+port allowlist (25, 465, 587, 2525) still apply. Platform SMTP is not affected. Credentials and subscriber
+data travel in clear text when `none` is used (GDPR art. 32).
 
 ## CORS
 

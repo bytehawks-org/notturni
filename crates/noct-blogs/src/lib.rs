@@ -13,6 +13,8 @@ pub mod primary;
 pub mod rules;
 pub mod view;
 
+pub use handlers_impl::create_space_as_admin;
+
 pub mod handlers {
     //! Handler delle rotte `custom` di api.toml.
     pub use crate::handlers_impl::*;

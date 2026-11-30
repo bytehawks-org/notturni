@@ -12,6 +12,7 @@ vi.mock("@/lib/server-api", () => ({
   getPublicBlogConfig: vi.fn(async () => ({})),
   getPublicPublications: vi.fn(async () => []),
   getBlogMediaBibliography: vi.fn(async () => []),
+  getSiteSeo: vi.fn(async () => null),
 }));
 
 import { generateMetadata } from "@/app/[blogSlug]/media/page";

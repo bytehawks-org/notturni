@@ -1,5 +1,5 @@
 import type { Metadata, ResolvingMetadata } from "next";
-import { withSiteOpenGraph } from "@/lib/metadata";
+import { spaceTitleOf, withSiteOpenGraph } from "@/lib/metadata";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 
@@ -34,7 +34,7 @@ export async function generateMetadata({
   const description = excerpt(page.content);
   const href = spaceHref(blogSlug, `/pagina/${pageSlug}`, primary);
   return {
-    title: page.title,
+    title: await spaceTitleOf({ page: page.title, ...(blog ? { title: blog.title, subtitle: blog.subtitle } : {}) }),
     description,
     alternates: { canonical: href },
     robots: blog?.search_indexing_enabled === false ? { index: false, follow: false } : undefined,
