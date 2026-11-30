@@ -62,6 +62,7 @@ noct-image-moderation = { path = "modules/image_moderation" }
 noct-auth-mfa = { path = "modules/auth_mfa" }
 noct-auth-sso = { path = "modules/auth_sso" }
 noct-sandbox = { path = "modules/sandbox" }
+noct-federation = { path = "modules/federation" }
 noct-bundle = { path = "crates/noct-bundle" }
 noct-storage = { path = "crates/noct-storage" }
 noct-cache = { path = "crates/noct-cache" }
@@ -113,6 +114,7 @@ pulldown-cmark = { version = "0.13", default-features = false, features = ["html
 ammonia = "4"
 tower-http = { version = "0.7", features = ["fs", "cors"] }
 argon2 = "0.6"
+ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast", "zeroize"] }
 hmac = "0.13"
 subtle = "2"
 base64 = "0.23"

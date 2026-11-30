@@ -30,6 +30,7 @@
     "no": "No"
   },
   "Nav": {
+    "federation": "Federation",
     "overview": "Overview",
     "myBlogs": "My spaces",
     "posts": "Posts",
@@ -758,6 +759,9 @@
     }
   },
   "PlatformSettings": {
+    "moduleNames": {
+      "federation": "Federation"
+    },
     "title": "Platform settings",
     "subtitle": "Super admin only · every change is written to the audit register",
     "save": "Save",
@@ -2630,5 +2634,203 @@
     "noPassword": "Your account has no password (SSO sign-in only). Set one with the “forgot password” procedure.",
     "factorUnavailable": "Your account uses two-factor authentication, but it cannot be verified: the auth_mfa module is disabled.",
     "rateLimited": "Too many attempts. Wait a few minutes and try again."
+  },
+  "AdminFederation": {
+    "title": "Federation",
+    "intro": "Link this installation with other Notturni installations. Blocks are local to this instance.",
+    "superAdminOnly": "Only a super admin can manage federation.",
+    "disabled": "The federation module is not enabled on this installation.",
+    "keys": {
+      "title": "Instance keys",
+      "publish": "Publish this TXT record in the DNS of your domain. Other instances cannot verify this one until the record is published.",
+      "name": "DNS record name",
+      "value": "TXT value",
+      "state": "State",
+      "states": {
+        "active": "Active",
+        "pending": "Pending",
+        "retiring": "Retiring",
+        "compromised": "Compromised"
+      },
+      "copyName": "Copy record name",
+      "copyValue": "Copy TXT value",
+      "copyFailed": "Copy failed: select the text and copy it by hand.",
+      "noSecretsKey": "Federation keys are not available. The server needs a valid NOCT_SECRETS_KEY: set it and restart.",
+      "empty": "No key.",
+      "rotate": "Start rotation",
+      "activate": "Check DNS and activate",
+      "rotated": "Key rotation started. Publish the TXT record, then check DNS and activate.",
+      "activated": "Key activated. Peers can verify it now.",
+      "unusable": "This key cannot be used: its private key does not open with the current NOCT_SECRETS_KEY. Rotate to replace it, or compromise it for an immediate replacement.",
+      "pendingHint": "Publish this TXT record, wait until it is visible in DNS, then check DNS and activate.",
+      "retiringUntil": "Still trusted. Remove its TXT record after {date}.",
+      "compromisedNote": "This key is erased and never published. Remove any TXT record of it from DNS.",
+      "compromise": {
+        "button": "Compromise",
+        "title": "Compromise key {kid}?",
+        "body": "This cannot be undone. The private key is erased at once. Peers cannot verify the new key until its TXT record is visible to them, and they accept the old key until their next verification (up to 1 hour). A pending key is discarded when the active key is compromised.",
+        "confirm": "Compromise key",
+        "stepsTitle": "Replace the compromised key",
+        "step1": "Remove the TXT record of the compromised key from DNS.",
+        "step2": "Publish the TXT record below at once.",
+        "step3": "Tell the linked instances.",
+        "noReplacement": "No key is active or pending. Start a rotation."
+      }
+    },
+    "settings": {
+      "title": "Settings",
+      "soloJoins": "Accept joins from solo installations",
+      "soloNote": "This is a solo installation: it joins platforms and accepts no requests.",
+      "limits": "Limits (read only)",
+      "maxLinks": "Open links, total",
+      "maxPlatformLinks": "Links with platforms",
+      "maxSoloLinks": "Links with solo installations",
+      "maxJoins": "Platforms joined",
+      "saved": "Settings saved."
+    },
+    "create": {
+      "title": "New link request",
+      "joinTitle": "Join a platform",
+      "fqdn": "Instance domain (FQDN)",
+      "mode": "Mode",
+      "message": "Message (optional)",
+      "submit": "Send request",
+      "joinSubmit": "Send join request",
+      "oneWayHelp": "One way: the other instance can search the content of this instance.",
+      "twoWayHelp": "Two way: each instance can search the content of the other.",
+      "joinHelp": "The platform can search your content. Joining is one way only.",
+      "sent": "Request saved."
+    },
+    "links": {
+      "pendingIn": "Requests received",
+      "outgoing": "Requests sent",
+      "active": "Active links",
+      "closed": "Closed links",
+      "empty": "None.",
+      "requested": "Requested mode: {mode}",
+      "granted": "Granted mode: {mode}",
+      "kindLabel": "Type: {kind}",
+      "created": "Created: {date}",
+      "expires": "Expires: {date}",
+      "decided": "Decided: {date}",
+      "message": "Message from the request",
+      "downgraded": "Downgraded to one way",
+      "undelivered": "Not delivered yet",
+      "ineffective": "Not effective with the current instance types: nothing is shared.",
+      "accept": "Accept",
+      "acceptTwoWay": "Accept two way",
+      "acceptOneWay": "Accept one way only",
+      "reject": "Reject",
+      "revoke": "Revoke",
+      "cancel": "Cancel request",
+      "delete": "Delete",
+      "dnssec": "DNSSEC: reported by the resolver"
+    },
+    "sharing": {
+      "both": "Each instance can search the content of the other.",
+      "out": "The other instance can search the content of this instance.",
+      "in": "This instance can search the content of the other instance.",
+      "none": "Nothing is shared.",
+      "ifAccepted": "If accepted: {text}"
+    },
+    "mode": {
+      "one_way": "One way",
+      "two_way": "Two way"
+    },
+    "kind": {
+      "solo": "Solo",
+      "platform": "Platform"
+    },
+    "state": {
+      "pending_out": "Waiting for the other instance",
+      "pending_in": "Waiting for your decision",
+      "active": "Active",
+      "rejected": "Rejected",
+      "cancelled": "Cancelled",
+      "expired": "Expired",
+      "revoked": "Revoked"
+    },
+    "confirm": {
+      "revokeTitle": "Revoke the link with {fqdn}?",
+      "revokeBody": "Sharing stops. A closed link cannot be reopened. Type the domain to confirm.",
+      "cancelTitle": "Cancel the request to {fqdn}?",
+      "cancelBody": "The request is withdrawn. Type the domain to confirm.",
+      "deleteTitle": "Delete the link with {fqdn}?",
+      "deleteBody": "The link ends and its record is erased. This cannot be undone. Type the domain to confirm."
+    },
+    "blocks": {
+      "title": "Blocked instances",
+      "note": "Blocking ends the open link and sends a notice to the linked instances.",
+      "fqdn": "Domain to block",
+      "submit": "Block",
+      "unblock": "Unblock",
+      "since": "Blocked: {date}",
+      "empty": "No blocked instance."
+    },
+    "notices": {
+      "title": "Block notices",
+      "note": "A linked instance reports a block. It is only a proposal: you decide.",
+      "proposal": "Reported by {sender}",
+      "blocked": "Blocked instance: {fqdn}",
+      "confirm": "Block it too",
+      "dismiss": "Dismiss notice",
+      "empty": "No notice.",
+      "state": {
+        "proposed": "To decide",
+        "confirmed": "Confirmed",
+        "dismissed": "Dismissed"
+      }
+    },
+    "errors": {
+      "peer_invalid": "Invalid instance domain.",
+      "peer_blocked": "The instance is blocked.",
+      "peer_throttled": "Too many verifications. Retry later.",
+      "peer_unverified": "The instance could not be verified. Check the domain and its DNS record.",
+      "peer_refused": "The instance refused the request ({reason}).",
+      "link_limit": "Link limit reached.",
+      "link_exists": "An open link with this instance already exists.",
+      "link_state": "This action is not allowed in the current state of the link.",
+      "kind_not_allowed": "This kind of link is not allowed.",
+      "solo_joins_closed": "Joins from solo installations are turned off.",
+      "notice_decided": "The notice was already decided.",
+      "step_up_required": "Identity confirmation is required. Nothing was changed.",
+      "rate_limited": "Too many attempts. Retry in a minute.",
+      "rotation_pending": "A key rotation is already pending. Check DNS and activate it, or compromise the active key.",
+      "too_many_keys": "Too many live keys (maximum 8). Wait for retiring keys to expire, or compromise one.",
+      "no_pending_key": "No pending key. Start a rotation first.",
+      "txt_not_visible": "The TXT record is not visible yet. Publish it, wait for DNS propagation, then retry.",
+      "key_unusable": "The pending key cannot be used: its private key does not open with the current NOCT_SECRETS_KEY. Start a new rotation.",
+      "key_already_compromised": "This key is already compromised.",
+      "dns_unavailable": "DNS is unavailable. Retry later."
+    }
+  },
+  "FederatedSearch": {
+    "title": "From other instances",
+    "hint": "Your search text is also sent to the linked instances.",
+    "partial": "Some instances did not answer: {instances}",
+    "source": "Source: {source}",
+    "by": "by {author}",
+    "loadMore": "Load more",
+    "loading": "Loading…",
+    "loadError": "Could not load more results."
+  },
+  "FederationSharing": {
+    "title": "Federation",
+    "toggle": "Share with linked instances",
+    "note": "Only public posts are shared. After you switch sharing off, search results may remain visible on other instances for up to 60 minutes.",
+    "effective": "Active: linked instances can find the public posts of this space.",
+    "inactive": "Not shared.",
+    "notShareable": "This space cannot be shared now.",
+    "error": "Could not read or change the sharing state.",
+    "reasons": {
+      "deleted": "The space is deleted.",
+      "suspended": "The space is suspended.",
+      "paused": "The space is paused.",
+      "not_public": "The space is not public.",
+      "search_indexing_off": "Search engine indexing is off for this space or for the portal.",
+      "experimental_kind": "This type of space is experimental and not enabled on this instance.",
+      "owner_changed": "The owner changed. Switch sharing on again to confirm.",
+      "not_enabled": "Sharing is off."
+    }
   }
 }

@@ -85,6 +85,25 @@ impl fmt::Debug for RedactedSmtp<'_> {
     }
 }
 
+/// Caps on open federation links. A link counts whatever its direction; zero allows none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FederationLimits {
+    /// All links of a platform (`NOCT_FEDERATION_MAX_LINKS`).
+    pub max_links: u32,
+    /// Links of a platform with platforms (`NOCT_FEDERATION_MAX_PLATFORM_LINKS`).
+    pub max_platform_links: u32,
+    /// Links of a platform with solo installations (`NOCT_FEDERATION_MAX_SOLO_LINKS`).
+    pub max_solo_links: u32,
+    /// Platforms that a solo installation joins (`NOCT_FEDERATION_MAX_JOINS`).
+    pub max_joins: u32,
+}
+
+impl Default for FederationLimits {
+    fn default() -> Self {
+        Self { max_links: 10, max_platform_links: 5, max_solo_links: 5, max_joins: 5 }
+    }
+}
+
 /// Configurazione di piattaforma letta dall'ambiente (prefisso `NOCT_`).
 /// Quella dei singoli moduli è dichiarata nei loro `module.toml`.
 #[derive(Clone)]
@@ -129,6 +148,11 @@ pub struct Config {
     /// Dominio pubblico dell'istanza (`NOCT_INSTANCE_FQDN`): base dei link nelle email, degli
     /// identificatori di federazione e dominio email «blu» del sigillo di verifica.
     pub instance_fqdn: String,
+    /// DNS server (`NOCT_DNS_SERVER`, `ip` or `ip:port`; unset = system resolver) of the federation TXT
+    /// lookups. The `custom_domains` module reads the same variable through its own configuration.
+    pub dns_server: Option<String>,
+    /// Caps on federation links (see [`FederationLimits`]).
+    pub federation_limits: FederationLimits,
     /// Origini ammesse per le chiamate dal browser (CORS, `NOCT_CORS_ORIGINS`, separate da virgola).
     pub cors_origins: Vec<String>,
     /// Origini a wildcard in aggiunta (`NOCT_CORS_ORIGIN_REGEX`), per i sottodomini per-blog che non
@@ -167,6 +191,8 @@ impl fmt::Debug for Config {
             revalidate_secret,
             moderation_service_url,
             instance_fqdn,
+            dns_server,
+            federation_limits,
             cors_origins,
             cors_origin_regex,
             turnstile_site_key,
@@ -193,6 +219,8 @@ impl fmt::Debug for Config {
             .field("revalidate_secret", &redacted(revalidate_secret))
             .field("moderation_service_url", moderation_service_url)
             .field("instance_fqdn", instance_fqdn)
+            .field("dns_server", dns_server)
+            .field("federation_limits", federation_limits)
             .field("cors_origins", cors_origins)
             .field("cors_origin_regex", cors_origin_regex)
             .field("turnstile_site_key", turnstile_site_key)
@@ -308,6 +336,8 @@ impl Config {
             revalidate_secret: None,
             moderation_service_url: None,
             instance_fqdn: "notturni.eu".into(),
+            dns_server: None,
+            federation_limits: FederationLimits::default(),
             cors_origins: vec!["http://localhost:3000".into()],
             cors_origin_regex: None,
             turnstile_site_key: None,
@@ -450,6 +480,17 @@ impl Config {
         if let Some(v) = get("NOCT_INSTANCE_FQDN") {
             cfg.instance_fqdn = v.trim().trim_end_matches('.').to_lowercase();
         }
+        cfg.dns_server = get("NOCT_DNS_SERVER");
+        for (name, slot) in [
+            ("NOCT_FEDERATION_MAX_LINKS", &mut cfg.federation_limits.max_links),
+            ("NOCT_FEDERATION_MAX_PLATFORM_LINKS", &mut cfg.federation_limits.max_platform_links),
+            ("NOCT_FEDERATION_MAX_SOLO_LINKS", &mut cfg.federation_limits.max_solo_links),
+            ("NOCT_FEDERATION_MAX_JOINS", &mut cfg.federation_limits.max_joins),
+        ] {
+            if let Some(v) = get(name) {
+                *slot = v.trim().parse().map_err(|_| format!("{name} non valido: `{v}` (intero non negativo)"))?;
+            }
+        }
         cfg.turnstile_site_key = get("NOCT_TURNSTILE_SITE_KEY");
         if let Some(v) = get("NOCT_EXPERIMENTAL_FEATURES") {
             cfg.experimental_features = parse_experimental_features(&v)?;
@@ -490,6 +531,19 @@ mod tests {
 
     fn cfg(vars: &[(&str, &str)]) -> Result<Config, String> {
         Config::from_env(&|k| vars.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string()))
+    }
+
+    #[test]
+    fn federation_limits_have_defaults_and_reject_invalid_values() {
+        let base = [("NOCT_DATABASE_URL", "x"), ("NOCT_JWT_SECRET", SECRET)];
+        assert_eq!(cfg(&base).unwrap().federation_limits, FederationLimits::default());
+        let set = [base[0], base[1], ("NOCT_FEDERATION_MAX_LINKS", "3"), ("NOCT_FEDERATION_MAX_JOINS", "0")];
+        let limits = cfg(&set).unwrap().federation_limits;
+        assert_eq!((limits.max_links, limits.max_joins, limits.max_solo_links), (3, 0, 5));
+        for bad in ["-1", "many", "1.5"] {
+            let vars = [base[0], base[1], ("NOCT_FEDERATION_MAX_SOLO_LINKS", bad)];
+            assert!(cfg(&vars).is_err(), "{bad}");
+        }
     }
 
     #[test]

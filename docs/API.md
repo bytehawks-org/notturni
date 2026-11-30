@@ -2871,16 +2871,160 @@ Audit actions: `newsletter.smtp_blog_updated`, `_deleted`, `_tested` and the sam
 `newsletter.smtp_user_*` (field names only, the password only as `changed`),
 `newsletter.custom_smtp_allowed_changed`.
 
-**Plaintext SMTP (`security = none`).** Off by default, in `solo` too. The super admin enables it with
-`custom_smtp_plaintext_allowed` in `PATCH /api/v1/admin/newsletter/settings` (audit action
-`newsletter.custom_smtp_plaintext_allowed_changed`). With the switch off, `security: "none"` is refused
-(`400`) on `PUT` and on the test, and `GET` shows `plaintext_allowed: false`. The switch also gates every
-real send. A plaintext campaign checks it before each message: if it is off, the campaign stops with
-status `failed` and no message goes out in clear text. The check has no fallback to another SMTP level.
-Moving a saved TLS or STARTTLS setting to `none` needs the password again (send it, or `null` to clear it).
-Saved `none` rows stay readable after the switch goes off. The private-address block, DNS pinning and the
-port allowlist (25, 465, 587, 2525) still apply. Platform SMTP is not affected. Credentials and subscriber
-data travel in clear text when `none` is used (GDPR art. 32).
+## Federation between instances (`federation` module)
+
+Optional module, off by default (enable it in `/admin/modules`; `NOCT_MODULES` applies only at the first installation). It needs
+`NOCT_SECRETS_KEY` and a real `NOCT_INSTANCE_FQDN`. Scope of v1: search only. An instance asks its linked peers for matching
+public posts and shows links to the original pages. Nothing is copied into the database, and no remote content is proxied.
+Remote results live only in a short cache (see [Federated search](#federated-search-and-cache)).
+
+Two kinds of instance take part: `platform` (the full product) and `solo` (a personal install). A solo instance never serves
+`/federation/search` (404) and never answers the hub role. Solo instances join a platform by a link request; the platform
+accepts it only when `accept_solo_joins` is on (`GET|PATCH /admin/federation/settings`, step-up on change).
+
+### Instance identity and keys
+
+- Each instance has Ed25519 keys. The private part is sealed with `NOCT_SECRETS_KEY`; the public part is published in the
+  DNS TXT record `_notturni-federation.<host>` (host without port) and in `GET /federation/instance`.
+- TXT value: `v=nf1; k=ed25519; kid=<kid>; p=<public key>`. Unknown tags are ignored, repeated tags are rejected. The `kid` must
+  match the one in the instance document.
+- The first key is created at module startup (and on enable). `GET /admin/federation/keys` lists the keys with their state and
+  the TXT record to publish. No private material is returned.
+- A key has one of four states:
+  - `pending`: not published, never signs.
+  - `active`: published, signs.
+  - `retiring`: published with a `not_after` (7 days). Its private key is erased by the daily `keys_maintenance` job at expiry.
+  - `compromised`: erased at once, never published.
+- At most 8 live keys (active, pending and unexpired retiring).
+- `usable` is `false` when the stored private key does not open with the current `NOCT_SECRETS_KEY`. Keys then cannot sign; use
+  rotation (the old key stays trusted for 7 days) or compromise (immediate replacement).
+
+**Rotation.** `POST /admin/federation/keys/rotate` (step-up, 201) creates a pending key. Publish its TXT record next to the old one.
+The `reconcile` job (every 5 min) activates it once the TXT is visible, or call `POST .../keys/activate` (step-up, 10/min). Remove
+the old TXT record after its `not_after`. Use a low TXT TTL. A pending rotation can only be cancelled by compromising the pending
+`kid`.
+
+**Compromise (NIS2 procedure).** `POST /admin/federation/keys/compromise` with `{"kid": "..."}` (step-up, irreversible):
+1. Call compromise with the `kid`. If the active key is compromised, the pending key is discarded and a replacement is created.
+2. Remove the TXT record of the compromised key.
+3. Publish the TXT record of the replacement at once (the answer or `GET /admin/federation/keys` shows it).
+4. Tell the linked instances.
+
+Peers accept the old key until their next verification (up to 1 h). They cannot verify the new key until its TXT is visible to them,
+and a peer that refreshed less than 5 minutes ago waits for its next allowed refresh. Expect up to about 5 minutes without search
+on peers that verified the compromised key.
+
+**DNSSEC signal.** `dnssec` on a link is `true` only when the configured resolver set the AD flag on the TXT answer. Notturni does
+not validate DNSSEC. The signal is meaningful only with a validating resolver on a trusted path (`NOCT_DNS_SERVER`, or the first
+system resolver). It never changes trust. The probe uses UDP without EDNS, so a large TXT answer gives `null`.
+
+### Signed requests
+
+Instance-to-instance calls use a fixed subset of HTTP Message Signatures (RFC 9421) with `Content-Digest` (RFC 9530):
+
+- Label `nf`. Covered components: `@method`, `@authority`, `@path`, `@query`, and `content-digest` when the body is not empty
+  (`sha-256` only). `keyid="<fqdn>#<kid>"`, a 22-character base64url nonce, `created` and `expires`.
+- `created` must be within ±300 s of the receiver's clock. `expires` must be at most 300 s after `created`, and `now > expires`
+  fails. No clock tolerance is applied to `expires`.
+- The receiver keeps each `(keyid, nonce)` for 602 s. Replays fail.
+- Body limit 16 KiB, checked after the framework reads the body. Response limit 128 KiB. Only paths under
+  `/api/v1/federation/` are accepted.
+- Requests are rejected before the signature check when the FQDN is blocked (`403`). Anyone who claims a blocked name can learn
+  that it is blocked.
+- Peer keys come from the TXT record and the instance document. They are cached for 1 h. An unknown `kid` triggers at most one
+  refresh per 5 minutes. A failed lookup is cached for 60 s. Per peer: 5 fetches per minute. Globally: 60 per minute, counted
+  separately for known and new names. A forced refresh that fails keeps the still valid cached keys.
+- With Redis unavailable, an unverified or expired peer cannot be verified (fail closed). A cached GET is accepted without a
+  nonce or rate-limit check. With the in-memory cache, nonces are lost on restart, so a replay is possible for up to 600 s.
+
+Error codes on signed or peer-facing calls:
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `federation_version` | 400 | Missing or unsupported `notturni-federation-version` |
+| `federation_invalid` | 400 | Invalid request body or parameters |
+| `federation_unauthorized` | 401 | Signature not accepted (bad signature, digest, nonce, or `created`/`expires` outside the window) |
+| `federation_forbidden` | 403 | Request refused, for example from a blocked peer |
+| `federation_body_too_large` | 413 | Body over 16 KiB |
+| `federation_rate_limited` | 429 | Per-peer or per-IP limit |
+| `federation_unavailable` | 503 | Temporarily unavailable (for example Redis down with an unverified peer) |
+
+The admin routes add their own codes: `link_limit`, `link_exists`, `peer_refused`, `peer_unverified`, `peer_invalid`,
+`peer_blocked`, `peer_throttled`, `notice_decided`, `link_state`. The remote reason of `peer_refused` is carried in the `detail`
+text, not in a separate field.
+
+### Links
+
+A link is one-way or two-way. The requester shares with the receiver. Two-way means both sides search each other. A receiver
+that accepts a two-way request as one-way sees `downgraded: true`; the requester is notified and may revoke.
+
+Link states: `pending_out` (requested by this instance), `pending_in` (received), `active`, `rejected`, `cancelled`, `expired`,
+`revoked`. Pending requests expire. The `reconcile` job (every 5 minutes, sequential, up to 20 s per unreachable peer) fetches the
+decisions of peers, applies remote revocations, expires requests and retries revocation notices.
+
+- A new link can take about 5 minutes to become active and searchable. A request accepted by the receiver is searchable at the
+  receiver's first search: the requester asks the peer for the link state (waits at most 1 s). The check runs at most once per
+  link every 30 s.
+- Caps (`NOCT_FEDERATION_MAX_LINKS` and the related variables in [CONFIGURATION.md](CONFIGURATION.md#federation)). A link counts
+  whatever its direction. Codes: `link_limit`, `link_exists`, `link_cooldown`, `too_many_pending`, `kind_not_allowed`,
+  `solo_joins_closed`, `link_conflict`, `link_state`.
+- Deleting a link also removes its cooldown and its count for the 24-hour cap. Closed link rows have no retention.
+- A deleted link gets one revocation attempt. The peer learns of it at its next reconcile. Revocation notices stop after 5
+  attempts.
+
+### Blocks
+
+A block is local to the instance that makes it. Blocking removes the peer's entry on that instance, authority included. The
+linked peers of the blocking instance receive a block notice (`POST /federation/notices/block`). A notice is stored as a
+`proposal`. It applies only after a Super Admin confirms it (`POST .../notices/{id}/confirm`, step-up). Dismissing it
+(`POST .../notices/{id}/dismiss`) applies nothing.
+
+A blocked peer keeps its link `active` until the link is removed. Our `403 federation_forbidden` does not revoke the peer's side;
+only `link_inactive` does. Our side never uses the link. Until the link is removed, the peer's privacy text can still list the
+blocker and a rejoin gets `link_exists`.
+
+### Space sharing
+
+Sharing is opt-in per space, owner only: `GET|PUT /blogs/{slug}/federation` (alias `/spaces/{slug}/federation`), body
+`{"shared": true|false}`. The default is off. On a solo instance, an accepted join shares the primary space by default. Only **public** posts are shared. A post with search indexing off, and every space of a portal
+with `noindex`, is never shared.
+
+The answer carries `effective` and `reason`: `deleted`, `suspended`, `paused`, `not_public`, `search_indexing_off`,
+`experimental_kind`, `owner_changed`, `not_enabled`. Switching on a space that is not shareable returns `409 space_not_shareable`.
+The owner's choice is stored with the owner's user id and the last editor's user id (see the privacy text). A transfer back to
+the recorded owner makes that owner's old choice valid again. A deactivated owner account does not stop sharing.
+
+Switching sharing off stops new results at once, but it does **not** purge cached results of the hub: they expire after at most
+60 minutes (see below). A changed or deleted post can also stay in hub results until the cache expires.
+
+### Search endpoints
+
+- Origin (signed, called by the hub): `GET /federation/search/posts?q&limit&offset` (`q` 1-200 characters after trim, `limit`
+  default and maximum 20, `offset` maximum 1000; beyond that the answer is empty) and `GET /federation/spaces?limit&offset`
+  (`limit` maximum 50, `offset` maximum 10000). Both answer JSON arrays. The query has a 1.5 s limit (`503 federation_unavailable`).
+  The shared fields are: title, plain-text excerpt (from the first 20000 characters of the post, at most 300 characters), public
+  author name, locale, date, a URL on the instance FQDN (`NOCT_INSTANCE_FQDN`), and the space id, slug, title and kind.
+- Hub (public, platform only): `GET /api/v1/federation/search?q&cursor` returns `{items, next_cursor, partial}`. `partial` lists the
+  instances that failed or were skipped. Items show the source instance. The response has `Cache-Control: no-store`. Rate limit
+  20 requests per minute per IP.
+
+### Federated search and cache
+
+The hub asks up to `NOCT_FEDERATION_MAX_FANOUT` linked peers (default and maximum 25) for each search. Fixed limits: 16 concurrent
+peers per search, 64 per process, connect timeout 1 s, 2 s per peer, 2.5 s in total, 128 KiB per answer. A peer that fails 3
+times in 5 minutes is skipped for 5 minutes. The hub sends at most 25 searches per minute to each peer. A `link_inactive` answer
+does not open the breaker; the hub reports the peer in `partial` and checks the link state in the background. The link is revoked
+only on a status answer, never on a search answer.
+
+Results are cached per peer, link, peer epoch, offset and a hash of the search text: 15 minutes in process memory, 60 minutes with Redis or Valkey. Revoke
+and block invalidate them. Concurrent identical misses are not coalesced. The in-process cache has no byte limit.
+
+Pagination is stable only while the data does not change. A peer that fails on one page can later add items newer than those
+already shown. Offsets stop at 1000.
+
+**Privacy.** The search text (trimmed, lowercased) is sent to linked peers. No user identity, IP or client header is sent. The
+application does not log the text. The cache key holds only a SHA-256 hash of it. A reverse proxy with access logs, or
+PostgreSQL parameter logging if enabled, records the query string, so the search text can appear there on both sides.
 
 ## CORS
 

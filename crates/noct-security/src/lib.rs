@@ -4,11 +4,14 @@
 //! Tutto codice sicuro (`unsafe` è vietato a livello di workspace).
 
 pub mod cookie;
+pub mod fedkey;
+pub mod httpsig;
 pub mod jwt;
 pub mod net;
 pub mod otp;
 pub mod password;
 pub mod secrets;
+pub mod snapshot;
 pub mod token;
 pub mod validate;
 

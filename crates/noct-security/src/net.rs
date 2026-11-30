@@ -19,6 +19,7 @@ fn v4_blocked(ip: Ipv4Addr) -> bool {
         || (o[0] == 192 && o[1] == 0 && o[2] == 2)
         || (o[0] == 198 && o[1] == 51 && o[2] == 100)
         || (o[0] == 203 && o[1] == 0 && o[2] == 113) // documentazione
+        || (o[0] == 192 && o[1] == 88 && o[2] == 99) // 6to4 relay anycast (deprecated, RFC 7526)
 }
 
 /// L'IPv4 scritto in due segmenti consecutivi di un indirizzo IPv6.
@@ -53,7 +54,12 @@ fn v6_blocked(ip: Ipv6Addr) -> bool {
         || (seg[0] & 0xffc0) == 0xfe80 // link local
         || (seg[0] & 0xffc0) == 0xfec0 // site local (deprecato, RFC 3879)
         || (seg[0] == 0x2001 && seg[1] == 0x0db8) // documentazione
-        || (seg[0] == 0x0064 && seg[1] == 0xff9b) // NAT64
+        // NAT64: covers 64:ff9b::/96 (RFC 6052) and 64:ff9b:1::/48 (RFC 8215)
+        || (seg[0] == 0x0064 && seg[1] == 0xff9b)
+        || seg[..4] == [0x0100, 0, 0, 0] // discard only 100::/64 (RFC 6666)
+        || seg[..3] == [0x2001, 0x0002, 0] // benchmarking 2001:2::/48 (RFC 5180)
+        || (seg[0] == 0x3fff && (seg[1] & 0xf000) == 0) // documentation 3fff::/20 (RFC 9637)
+        || seg[0] == 0x5f00 // SRv6 SIDs 5f00::/16 (RFC 9602)
 }
 
 /// `true` per gli indirizzi che non devono mai essere raggiunti da un fetch pubblico.
@@ -125,6 +131,42 @@ mod tests {
         }
         for s in ["8.8.8.8", "1.1.1.1", "93.184.216.34", "2606:4700:4700::1111", "::ffff:8.8.8.8"] {
             assert!(!is_blocked(ip(s)), "{s} è pubblico");
+        }
+    }
+
+    #[test]
+    fn special_purpose_ranges_are_blocked_up_to_their_boundaries() {
+        // first and last address of each range
+        for s in [
+            "192.88.99.0",
+            "192.88.99.255",
+            "100::",
+            "100::ffff:ffff:ffff:ffff",
+            "2001:2::",
+            "2001:2:0:ffff:ffff:ffff:ffff:ffff",
+            "3fff::",
+            "3fff:fff:ffff:ffff:ffff:ffff:ffff:ffff",
+            "5f00::",
+            "5f00:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+            "64:ff9b:1::",
+            "64:ff9b:1:ffff:ffff:ffff:ffff:ffff",
+        ] {
+            assert!(is_blocked(ip(s)), "{s} must be blocked");
+        }
+        // the addresses next to each range stay reachable
+        for s in [
+            "192.88.98.255",
+            "192.88.100.0",
+            "ff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+            "100:0:0:1::",
+            "2001:1:ffff:ffff:ffff:ffff:ffff:ffff",
+            "2001:2:1::",
+            "3ffe:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+            "3fff:1000::",
+            "5eff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+            "5f01::",
+        ] {
+            assert!(!is_blocked(ip(s)), "{s} is public");
         }
     }
 }

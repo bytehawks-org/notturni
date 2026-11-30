@@ -44,7 +44,7 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 | `NOCT_JWT_SECRET` | core | — | **yes** | **Secret.** Signs JWTs, derived OTPs and signed links: at least 32 random bytes. The backend rejects short values or the placeholder. | `openssl rand -base64 48` |
 | `NOCT_JWT_ACCESS_TOKEN_TTL_MINUTES` | core | `15` | no | Lifetime of the access token. | `15` |
 | `NOCT_JWT_REFRESH_TOKEN_TTL_DAYS` | auth | `30` | no | Lifetime of the refresh token (session cookie). | `30` |
-| `NOCT_SECRETS_KEY` | core (read by auth_mfa, git_sync) | derived from `NOCT_JWT_SECRET` | recommended; **required** to save web settings | **Secret.** Dedicated key that encrypts at rest the TOTP secrets, the Git sync credentials (HTTPS tokens and SSH deploy keys) and every secret saved from the web. If empty, the TOTP and Git values use a key derived from the JWT secret, and rotating the JWT secret would make them unreadable. At least 32 characters; the `.env.example` placeholder is refused for web settings. See [Web settings](#web-settings-precedence-secrets-and-operations). | `openssl rand -base64 32` |
+| `NOCT_SECRETS_KEY` | core (read by auth_mfa, git_sync, federation) | derived from `NOCT_JWT_SECRET` | recommended; **required** to save web settings and by the `federation` module (instance signing key) | **Secret.** Dedicated key that encrypts at rest the TOTP secrets, the Git sync credentials (HTTPS tokens and SSH deploy keys) and every secret saved from the web. If empty, the TOTP and Git values use a key derived from the JWT secret, and rotating the JWT secret would make them unreadable. At least 32 characters; the `.env.example` placeholder is refused for web settings. See [Web settings](#web-settings-precedence-secrets-and-operations). | `openssl rand -base64 32` |
 | `NOCT_SECRETS_SALT` | core (read by noct-admin, auth_mfa, git_sync) | — | no | **Secret.** Optional salt of the dedicated key: at least 16 characters, not the placeholder, and only together with `NOCT_SECRETS_KEY` (startup fails otherwise). The key is derived from it with HKDF-SHA256. Values sealed after it is set use the salted key; older values stay readable. Changing or removing it makes the salted values unreadable: keep a copy with the key. | `openssl rand -base64 24` |
 | `NOCT_MFA_DISABLE_REQUIRES_CODE` | auth_mfa | `true` | no | Disabling MFA requires a valid code. `false` = the v1 behavior, **except for `super_admin`**: that role always needs the code. | `true` |
 | `NOCT_SESSION_COOKIE_SECURE` | auth | `true` | no | `Secure` attribute of the refresh cookie. Use `false` only in development over http. | `false` |
@@ -157,13 +157,48 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 
 | Variable | Scope | Default | Required | Description | Example |
 |---|---|---|---|---|---|
-| `NOCT_DNS_SERVER` | custom_domains | — (system resolver) | no | DNS server for the TXT verification of personal domains. | `1.1.1.1:53` |
-| `NOCT_DNS_TIMEOUT_MS` | custom_domains | `5000` | no | DNS verification timeout. | `5000` |
+| `NOCT_DNS_SERVER` | custom_domains, federation | — (system resolver) | no | DNS server (`ip` or `ip:port`) for the TXT verification of personal domains and of federation peers. Read by the core, used by both. | `1.1.1.1:53` |
+| `NOCT_DNS_TIMEOUT_MS` | custom_domains | `5000` | no | DNS verification timeout. The federation lookups have a fixed 5 s timeout. | `5000` |
+| `NOCT_FEDERATION_ALLOW_PRIVATE` | federation | `false` | no | Allows private addresses, plain `http` and `host:port` peers (all peer traffic then uses `http`), and single-label or IPv4 peer names. A warning is logged at module startup. **Disables the SSRF protection**: development and tests only. | `false` |
+| `NOCT_FEDERATION_MAX_FANOUT` | federation | `25` | no | Most linked peers asked by one federated search. Values are clamped to 0-25; `0` sends no search. | `25` |
+| `NOCT_FEDERATION_MAX_LINKS` | core | `10` | no | Open links of a platform, whatever their direction (active links and own pending requests). `0` allows none. Invalid values stop the startup. | `10` |
+| `NOCT_FEDERATION_MAX_PLATFORM_LINKS` | core | `5` | no | Open links of a platform with other platforms. | `5` |
+| `NOCT_FEDERATION_MAX_SOLO_LINKS` | core | `5` | no | Open links of a platform with solo installations. | `5` |
+| `NOCT_FEDERATION_MAX_JOINS` | core | `5` | no | Platforms that a solo installation joins. | `5` |
 | `NOCT_LINK_PREVIEW_ALLOW_PRIVATE` | link_preview | `false` | no | Allows previews to private networks. **Disables the SSRF protection**: development only. | `false` |
 | `NOCT_GIT_SYNC_ALLOW_PRIVATE` | git_sync | `false` | no | Allows repositories on private hosts (HTTPS and SSH) and `file://`. **Disables the SSRF protection**: development and tests only. | `false` |
 | `NOCT_GIT_SYNC_GIT_BIN` | git_sync | `git` | no | `git` executable (present in the image). | `/usr/bin/git` |
 | `NOCT_GIT_SYNC_SSH_BIN` | git_sync | `ssh` | no | SSH client used by `git` (package `openssh-client`, present in the image). Change it only for non-standard paths and in tests. | `/usr/bin/ssh` |
 | `NOCT_GIT_SYNC_KEYSCAN_BIN` | git_sync | `ssh-keyscan` | no | Scanner that detects the SSH host key during configuration, to pin it. Change it only for non-standard paths and in tests. | `/usr/bin/ssh-keyscan` |
+
+## Federation
+
+Operational requirements of the `federation` module. The protocol and the API are in [API.md](API.md#federation-between-instances-federation-module).
+
+- **Enable**: `federation` in `/admin/modules` (off by default). `NOCT_MODULES` applies only at the first installation. The
+  module needs `NOCT_SECRETS_KEY` (the instance key is sealed with it) and `NOCT_INSTANCE_FQDN`. Without a usable secrets key,
+  the instance document and the admin keys routes answer `409`.
+- **Identity**: `NOCT_INSTANCE_FQDN` is the public name of the instance and the base of every federated identifier. Changing it
+  changes the federated identifiers; the design accepts that breakage. Use a host name without port in production.
+- **DNS**: publish a `TXT` record at `_notturni-federation.<host>` with the value shown in the admin keys view
+  (`/admin/federazione`, Keys card, or `GET /api/v1/admin/federation/keys`). Use a low TTL when you plan a rotation. The
+  resolver can be set with `NOCT_DNS_SERVER`.
+- **Reverse proxy**: route `/api/v1/*` to the backend, as for the rest of the API. Forward the `Host` header unchanged: the
+  signature covers `@authority`. The repository has no reverse proxy for `compose.yaml`; the Caddy example in
+  [INSTALL.md](INSTALL.md#49-reverse-proxy-and-tls) is a starting point.
+- **Access logs**: the search text is in the query string of `GET /api/v1/federation/search` (and of the origin search
+  routes). A proxy with access logs records it, on both the hub and the origin side. Turn query logging off for that path,
+  or keep the logs short. The application itself does not log the text.
+- **URLs**: federated URLs use `NOCT_INSTANCE_FQDN`. A site served on another host (`NOCT_SITE_URL`) is not reflected in them.
+- **Production**: peers are reached over `https` on port 443 only, at public addresses, with no redirects and no system proxy.
+
+**Local two-stack test (development only).** `NOCT_FEDERATION_ALLOW_PRIVATE=true` is needed for `host:port` names and private
+addresses. Give each stack its own `NOCT_INSTANCE_FQDN` (for example `a.nfed.test:8080`) and a shared Podman network, with one
+reverse proxy per stack aliased to the instance host name. Each stack needs its own `NOCT_SITE_URL`, `NOCT_API_PUBLIC_URL`,
+`NOCT_CORS_ORIGINS`, `NOCT_FRONTEND_URL` and `NOCT_LOCAL_STORAGE_PUBLIC_URL` set to its origin. The repository's `compose.yaml`
+does not pass `NOCT_SITE_URL`, `NOCT_API_PUBLIC_URL`, `NOCT_SITE_NAME` or `NOCT_INSTANCE_FQDN` to the frontend, so an override is
+needed. A solo instance also needs `accept_solo_joins` on the receiving platform
+(`PATCH /api/v1/admin/federation/settings`).
 
 ## Deployment profiles: solo and platform
 

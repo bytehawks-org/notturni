@@ -17,10 +17,18 @@ vi.mock("@/components/shell/DashboardShell", () => ({
 }));
 vi.mock("@/components/ThemeToggle", () => ({ ThemeToggle: () => null }));
 vi.mock("@/components/admin/StepUpDialog", () => ({ StepUpDialogHost: () => <div data-testid="step-up-host" /> }));
-vi.mock("@/lib/auth-context", () => ({
-  useAuth: () => ({ user: { platform_role: "super_admin", username: "foo" }, loading: false, logout: vi.fn() }),
+vi.mock("@/lib/auth-context", () => {
+  const authFetch = (fn: (token: string) => unknown) => Promise.resolve(fn("tok"));
+  return {
+    useAuth: () => ({ user: { platform_role: "super_admin", username: "foo" }, loading: false, logout: vi.fn(), authFetch }),
+  };
+});
+vi.mock("@/lib/api", () => ({
+  api: {
+    config: { get: () => Promise.resolve({ deployment_mode: h.mode }) },
+    admin: { getConfig: () => Promise.resolve({ infrastructure: { modules: [] } }) },
+  },
 }));
-vi.mock("@/lib/api", () => ({ api: { config: { get: () => Promise.resolve({ deployment_mode: h.mode }) } } }));
 
 beforeEach(() => {
   h.mode = "solo";

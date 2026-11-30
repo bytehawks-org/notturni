@@ -11,8 +11,26 @@ For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md)
 
 ## 2026-11-30 (unreleased)
 
-### Fixed
-- Post cards, the public post page and the dashboard post editor no longer fail when the optional modules that add post fields (notes, comments, taxonomy, publications) are disabled. The comments section is hidden when `comments` is off.
+### Added
+- Optional module `federation` (off by default; `/admin/modules`): search of the public posts of linked instances. Platforms and solo installations link to each other; remote content is linked, not stored or proxied. Operator guide: [docs/CONFIGURATION.md](docs/CONFIGURATION.md#federation); API: [docs/API.md](docs/API.md#federation-between-instances-federation-module).
+- Instance keys (Ed25519) with pending, active, retiring and compromised states, a rotation and a compromise procedure, and the DNS TXT record `_notturni-federation.<host>` to publish. Admin page `/admin/federazione`.
+- Signed requests between instances (HTTP Message Signatures with `Content-Digest`), with replay protection and per-peer limits.
+- Links one-way or two-way, with caps; block with notices to linked peers (applied only after confirmation); owner opt-in per space, public posts only.
+- Federated search on a platform, with `partial` results, a per-peer circuit breaker and a cache (15 minutes in memory, 60 minutes with Redis/Valkey). Search UI on `/search` with a source badge and external links.
+- Privacy notice: federation sections (processing, recipients, cache retention), shown only when the instance has an active federation link.
+- Environment variables: `NOCT_FEDERATION_ALLOW_PRIVATE` (development only), `NOCT_FEDERATION_MAX_FANOUT`, `NOCT_FEDERATION_MAX_LINKS`, `NOCT_FEDERATION_MAX_PLATFORM_LINKS`, `NOCT_FEDERATION_MAX_SOLO_LINKS`, `NOCT_FEDERATION_MAX_JOINS`.
+
+### Changed
+- `NOCT_DNS_SERVER` also applies to the federation TXT lookups.
+- Outbound requests (link preview, Git sync, tenant SMTP, federation) block more special-purpose address ranges (`192.88.99.0/24`, `100::/64`, `2001:2::/48`, `3fff::/20`, `5f00::/16`).
+
+### Known limits
+- The fix that makes a newly accepted link searchable at once, and the TXT record name shown for a host with a port, are not verified on running stacks.
+- A blocked peer keeps its link active until the link is removed. Switching sharing off does not purge cached results, which expire after at most 60 minutes.
+- After a key compromise, search can stop for up to about 5 minutes.
+- The privacy text has no GDPR Art. 6 legal basis for the federation sentences and does not mention peers outside the EEA.
+- The directory of instances is not built. Solo-to-platform content migration is not built.
+- The reverse proxy access logs record the search text in the query string.
 
 ## 2026-11-29 (0.2.2)
 

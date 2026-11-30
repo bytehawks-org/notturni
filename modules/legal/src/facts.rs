@@ -5,7 +5,7 @@ use chrono::Utc;
 use noct_core::{ApiError, AppState};
 use noct_manifest::ConfigValue;
 use sqlx::FromRow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Giorni entro cui si risponde a una richiesta GDPR (art. 12): stessa costante del modulo `gdpr`.
 const DEADLINE_DAYS: i64 = 30;
@@ -101,9 +101,109 @@ async fn tenant_smtp(st: &AppState, newsletter_on: bool) -> Result<bool, sqlx::E
     .await
 }
 
+/// Peers of the federation by role. Set names are sorted, so the text lists them in a stable order.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Roles {
+    /// Peers that this instance queries: the search text is sent to them.
+    pub hub: BTreeSet<String>,
+    /// Peers that query this instance: they receive its public posts.
+    pub origin: BTreeSet<String>,
+}
+
+/// An active federation link with the kinds that were accepted and the flags, as stored.
+#[derive(Debug, Clone, PartialEq, Eq, FromRow)]
+pub struct LinkRow {
+    pub peer_fqdn: String,
+    /// `outbound` | `inbound`
+    pub direction: String,
+    /// `one_way` | `two_way`
+    pub mode: String,
+    /// Kind of the peer when the link was made.
+    pub accepted: String,
+    /// Kind of the peer at its last verification, if known.
+    pub verified: Option<String>,
+    pub share_out: bool,
+    pub share_in: bool,
+}
+
+/// Active links whose peer is not blocked. Same filter as `effective` in `modules/federation/src/store.rs`.
+const LINKS_SELECT: &str = "SELECT l.peer_fqdn, l.direction::text AS direction, l.mode::text AS mode,
+    l.peer_kind::text AS accepted, p.kind::text AS verified, l.share_out, l.share_in
+    FROM federation_links l LEFT JOIN federation_peers p ON p.fqdn = l.peer_fqdn
+    WHERE l.state = 'active' AND l.mode IS NOT NULL AND NOT COALESCE(p.blocked, false)";
+
+/// Same rule as `kinds_allowed` in `modules/federation/src/links.rs`: a solo instance may only send
+/// a one-way link to a platform, and nobody links to a solo instance.
+fn kinds_allowed(requester: &str, receiver: &str, mode: &str) -> bool {
+    match (requester, receiver) {
+        ("platform", "platform") => true,
+        ("solo", "platform") => mode == "one_way",
+        _ => false,
+    }
+}
+
+/// Roles of the links that the federation would use. A peer counts only if it is allowed both as
+/// accepted and as verified now, as in `effective` of the federation module. The hub role never
+/// applies in `solo`.
+pub fn link_roles(rows: &[LinkRow], solo: bool) -> Roles {
+    let local = if solo { "solo" } else { "platform" };
+    let mut roles = Roles::default();
+    for row in rows {
+        let current = row.verified.as_deref().unwrap_or(&row.accepted);
+        let allowed = [row.accepted.as_str(), current].into_iter().all(|peer| match row.direction.as_str() {
+            "outbound" => kinds_allowed(local, peer, &row.mode),
+            "inbound" => kinds_allowed(peer, local, &row.mode),
+            _ => false,
+        });
+        if !allowed {
+            continue;
+        }
+        if row.share_out {
+            roles.origin.insert(row.peer_fqdn.clone());
+        }
+        if row.share_in && !solo {
+            roles.hub.insert(row.peer_fqdn.clone());
+        }
+    }
+    roles
+}
+
+/// Federation roles of this installation. Empty when the module is off or its tables are missing.
+/// The origin role also needs a space that its owner chose to share. Only that check is made here:
+/// the indexing and portal settings that the federation module also applies are not read.
+async fn federation_roles(st: &AppState) -> Result<Roles, sqlx::Error> {
+    if !st.module_enabled("federation") {
+        return Ok(Roles::default());
+    }
+    let tables: bool = sqlx::query_scalar(
+        "SELECT to_regclass('federation_links') IS NOT NULL
+            AND to_regclass('federation_peers') IS NOT NULL
+            AND to_regclass('federation_space_settings') IS NOT NULL",
+    )
+    .fetch_one(&st.db)
+    .await?;
+    if !tables {
+        return Ok(Roles::default());
+    }
+    let rows: Vec<LinkRow> = sqlx::query_as(LINKS_SELECT).fetch_all(&st.db).await?;
+    let mut roles = link_roles(&rows, st.is_solo());
+    let shared: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM federation_space_settings fs
+            JOIN blogs b ON b.id = fs.blog_id WHERE fs.shared AND fs.owner_id = b.owner_id)",
+    )
+    .fetch_one(&st.db)
+    .await?;
+    if !shared {
+        roles.origin.clear();
+    }
+    Ok(roles)
+}
+
 pub async fn compute(st: &AppState, settings: &Settings) -> Result<Facts, ApiError> {
     let on = |m: &str| st.module_enabled(m);
     let tenant_smtp = tenant_smtp(st, on("newsletter")).await?;
+    let roles = federation_roles(st).await?;
+    let peers = |set: &BTreeSet<String>| set.iter().cloned().collect::<Vec<_>>().join(", ");
     let configured = |module: &str, key: &str| on(module) && st.module_config_str(module, key).is_some();
     let provider = |name: &str| {
         configured("auth_sso", &format!("{name}_client_id")) && configured("auth_sso", &format!("{name}_client_secret"))
@@ -139,6 +239,13 @@ pub async fn compute(st: &AppState, settings: &Settings) -> Result<Facts, ApiErr
         ("transfers", sso || turnstile),
         // SMTP proprio di blog o utente: gli indirizzi della newsletter passano per il fornitore scelto
         ("tenant_smtp", tenant_smtp),
+        // ricerca federata, lato che cerca: il testo digitato va alle istanze elencate
+        ("federation_hub", !roles.hub.is_empty()),
+        // ricerca federata, lato che risponde: post pubblici degli spazi condivisi alle istanze elencate
+        ("federation_origin", !roles.origin.is_empty()),
+        ("federation", !roles.hub.is_empty() || !roles.origin.is_empty()),
+        // risultati remoti in cache: 15 minuti in memoria del processo, 60 minuti con Redis/Valkey
+        ("federation_cache_redis", st.services.cache.backend() == "redis"),
     ]
     .into_iter()
     .map(|(k, v)| (k.to_string(), v))
@@ -153,6 +260,8 @@ pub async fn compute(st: &AppState, settings: &Settings) -> Result<Facts, ApiErr
             ("audit_days", platform.audit_retention_days.to_string()),
             ("deletion_days", DEADLINE_DAYS.to_string()),
             ("grace_days", noct_blogs::BLOG_DELETE_GRACE_DAYS.to_string()),
+            ("federation_hub_peers", peers(&roles.hub)),
+            ("federation_origin_peers", peers(&roles.origin)),
         ]
         .into_iter()
         .map(|(k, v)| (k.to_string(), v)),
@@ -163,4 +272,98 @@ pub async fn compute(st: &AppState, settings: &Settings) -> Result<Facts, ApiErr
 /// Data di aggiornamento da scrivere nel testo: quella di pubblicazione, o oggi per l'anteprima.
 pub fn today() -> String {
     Utc::now().format("%Y-%m-%d").to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(peer: &str, direction: &str, mode: &str, share_out: bool, share_in: bool) -> LinkRow {
+        LinkRow {
+            peer_fqdn: peer.into(),
+            direction: direction.into(),
+            mode: mode.into(),
+            accepted: "platform".into(),
+            verified: None,
+            share_out,
+            share_in,
+        }
+    }
+
+    fn set(names: &[&str]) -> BTreeSet<String> {
+        names.iter().map(|n| n.to_string()).collect()
+    }
+
+    #[test]
+    fn two_way_link_between_platforms_has_both_roles() {
+        let roles = link_roles(&[row("a.example.com", "outbound", "two_way", true, true)], false);
+        assert_eq!(roles.hub, set(&["a.example.com"]));
+        assert_eq!(roles.origin, set(&["a.example.com"]));
+    }
+
+    #[test]
+    fn one_way_roles_follow_the_flags() {
+        // requested by this instance: it queries the peer, it does not answer it
+        let out = link_roles(&[row("b.example.com", "outbound", "one_way", false, true)], false);
+        assert_eq!(out.hub, set(&["b.example.com"]));
+        assert!(out.origin.is_empty());
+        // received by this instance: it answers the peer, it does not query it
+        let inb = link_roles(&[row("c.example.com", "inbound", "one_way", true, false)], false);
+        assert!(inb.hub.is_empty());
+        assert_eq!(inb.origin, set(&["c.example.com"]));
+    }
+
+    #[test]
+    fn roles_are_sorted_by_peer_name() {
+        let rows = [
+            row("z.example.com", "outbound", "two_way", true, true),
+            row("a.example.com", "outbound", "two_way", true, true),
+        ];
+        let roles = link_roles(&rows, false);
+        assert_eq!(roles.hub.iter().cloned().collect::<Vec<_>>(), ["a.example.com", "z.example.com"]);
+    }
+
+    #[test]
+    fn no_link_means_no_roles() {
+        assert_eq!(link_roles(&[], false), Roles::default());
+    }
+
+    #[test]
+    fn hub_role_never_applies_in_solo() {
+        // a solo instance cannot be queried through a two-way link, and never queries in solo
+        let roles = link_roles(&[row("a.example.com", "inbound", "one_way", false, true)], true);
+        assert!(roles.hub.is_empty());
+        let roles = link_roles(&[row("a.example.com", "outbound", "one_way", true, true)], true);
+        assert!(roles.hub.is_empty());
+        assert_eq!(roles.origin, set(&["a.example.com"]));
+    }
+
+    #[test]
+    fn a_solo_peer_is_allowed_only_one_way_towards_a_platform() {
+        let mut solo_peer = row("s.example.com", "inbound", "two_way", true, true);
+        solo_peer.accepted = "solo".into();
+        assert_eq!(link_roles(std::slice::from_ref(&solo_peer), false), Roles::default());
+        solo_peer.mode = "one_way".into();
+        solo_peer.share_in = false;
+        let roles = link_roles(std::slice::from_ref(&solo_peer), false);
+        assert_eq!(roles.origin, set(&["s.example.com"]));
+        assert!(roles.hub.is_empty());
+    }
+
+    #[test]
+    fn a_peer_that_is_no_longer_allowed_is_dropped() {
+        // accepted as platform, but now verified as solo with a two-way link: not allowed
+        let mut peer = row("d.example.com", "outbound", "two_way", true, true);
+        peer.verified = Some("solo".into());
+        assert_eq!(link_roles(&[peer], false), Roles::default());
+    }
+
+    #[test]
+    fn unknown_kinds_and_directions_grant_nothing() {
+        let mut odd = row("u.example.com", "sideways", "two_way", true, true);
+        assert_eq!(link_roles(std::slice::from_ref(&odd), false), Roles::default());
+        odd.direction = "outbound".into();
+        odd.accepted = "unknown".into();
+        assert_eq!(link_roles(std::slice::from_ref(&odd), false), Roles::default());
+    }
 }

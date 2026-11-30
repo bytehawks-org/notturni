@@ -12,6 +12,7 @@ import { FieldGroup, FieldHelp, Input, Label, TextArea } from "@/components/ui/F
 import { useToast } from "@/components/ui/Toast";
 import { CoverImageUpload } from "@/components/editor/CoverImageUpload";
 import { FaviconUpload } from "@/components/dashboard/blog/FaviconUpload";
+import { FederationSharing } from "@/components/dashboard/blog/FederationSharing";
 import { usePrimaryBlogSlug } from "@/lib/primary-blog-client";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -382,6 +383,14 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
               {saving ? tc("saving") : t("save")}
             </Button>
           </div>
+        )}
+
+        {/* The key reloads the state after a change that can affect it. */}
+        {canEdit && (
+          <FederationSharing
+            key={[blog.slug, blog.visibility, blog.search_indexing_enabled, blog.display_mode, blog.is_paused, blog.deleted_at].join("|")}
+            blogSlug={blog.slug}
+          />
         )}
 
         <CategoriesSettings blogSlug={blog.slug} canEdit={canEdit} />
