@@ -274,25 +274,29 @@ export interface Post {
   permalink: string;
   /** Se il blog ha le @menzioni attive: il rendering le trasforma in link. */
   mentions_enabled: boolean;
-  /** Note a piè di pagina, ordinate per `idx`. */
-  notes: PostNote[];
+  /** Note a piè di pagina, ordinate per `idx`. Assenti se il modulo `notes` è disattivato. */
+  notes?: PostNote[];
   /** Solo i tag del campo dedicato (per ripresentarli in modifica). */
   manual_tags: string[];
   /** Insieme effettivo: manual_tags + hashtag nel testo. Massimo 5 in tutto. */
   tags: string[];
-  /** Tassonomia del blog: al più una per post, a differenza dei tag. */
-  category: Category | null;
-  /** B9: pubblicazione di appartenenza (al più una) e posizione esplicita del capitolo. */
-  publication: { id: string; name: string; title: string } | null;
-  chapter_order: number | null;
+  /** Tassonomia del blog: al più una per post, a differenza dei tag.
+   * Assente se il modulo `taxonomy` è disattivato. */
+  category?: Category | null;
+  /** B9: pubblicazione di appartenenza (al più una) e posizione esplicita del capitolo.
+   * Assenti se il modulo `publications` è disattivato. */
+  publication?: { id: string; name: string; title: string } | null;
+  chapter_order?: number | null;
   /** Modulo wiki (solo Spazi wiki/docs): pagina padre, posizione tra i fratelli, numero di revisioni. */
   parent_id?: string | null;
   position?: number;
   revisions?: number;
-  /** Override di Blog.comments_mode per questo post: `null` eredita dal blog. */
-  comments_mode: CommentsMode | null;
-  /** Sempre valorizzato: comments_mode se impostato, altrimenti quello del blog. */
-  effective_comments_mode: CommentsMode;
+  /** Override di Blog.comments_mode per questo post: `null` eredita dal blog.
+   * Assente se il modulo `comments` è disattivato. */
+  comments_mode?: CommentsMode | null;
+  /** comments_mode se impostato, altrimenti quello del blog. Assente se il modulo
+   * `comments` è disattivato: in quel caso non esiste la sezione commenti. */
+  effective_comments_mode?: CommentsMode;
   /** Override di Blog.search_indexing_enabled/ai_crawling_enabled per questo
    * post: `null` eredita dal blog. */
   search_indexing_enabled: boolean | null;
