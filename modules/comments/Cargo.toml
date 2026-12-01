@@ -13,7 +13,6 @@ workspace = true
 noct-core.workspace = true
 noct-posts.workspace = true
 noct-audit.workspace = true
-reqwest.workspace = true
 sha2.workspace = true
 hex.workspace = true
 tokio.workspace = true

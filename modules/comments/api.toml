@@ -140,6 +140,7 @@ id = "report_comment"
 method = "POST"
 path = "/comments/{comment_id}/report"
 auth = "user"
+reader = true
 kind = "custom"
 handler = "report_comment"
 request = "ReportRequest"

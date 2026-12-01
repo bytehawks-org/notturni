@@ -10,6 +10,7 @@ use sqlx::Row;
 use uuid::Uuid;
 
 pub const PURPOSE_PASSWORD_RESET: &str = "password_reset";
+pub const PURPOSE_READER_SIGNUP: &str = "reader_signup";
 
 /// Spedisce il codice di reset. Il messaggio porta solo l'id del codice: il valore
 /// si rigenera qui, quindi non passa mai da outbox, bus o dead letter.
@@ -45,4 +46,43 @@ pub async fn send_password_reset(st: AppState, msg: Message) -> Result<(), Handl
         .send(&Email::text(row.get::<String, _>("email"), "Notturni — codice per reimpostare la password", body))
         .await
         .map_err(|e| HandlerError::Retry(e.to_string()))
+}
+
+/// Sends the verification code of a pending reader sign-up. As for the password reset, the message
+/// carries only the row id.
+pub async fn send_reader_signup(st: AppState, msg: Message) -> Result<(), HandlerError> {
+    let id = msg
+        .payload
+        .get("signup_id")
+        .and_then(|v| v.as_str())
+        .and_then(|s| Uuid::parse_str(s).ok())
+        .ok_or_else(|| HandlerError::Permanent("payload senza `signup_id` valido".into()))?;
+    let email: Option<String> =
+        sqlx::query_scalar("SELECT email FROM reader_signups WHERE id = $1 AND expires_at > now()")
+            .bind(id)
+            .fetch_optional(&st.db)
+            .await
+            .map_err(|e| HandlerError::Retry(e.to_string()))?;
+    // replaced, used or expired: nothing to send
+    let Some(email) = email else { return Ok(()) };
+
+    let code = derive_otp(st.config.jwt_secret.as_bytes(), PURPOSE_READER_SIGNUP, id);
+    let body = format!(
+        "Hai chiesto di creare un account lettore su Notturni.\n\nIl tuo codice è: {code}\n\n\
+         Vale 30 minuti. Se non sei stato tu, ignora questa email: nessun account viene creato.\n"
+    );
+    st.services
+        .mailer
+        .send(&Email::text(email, "Notturni — codice per confermare l'indirizzo email", body))
+        .await
+        .map_err(|e| HandlerError::Retry(e.to_string()))
+}
+
+/// Deletes the expired pending sign-ups.
+pub async fn purge_reader_signups(st: AppState, _msg: Message) -> Result<(), HandlerError> {
+    sqlx::query("DELETE FROM reader_signups WHERE expires_at <= now()")
+        .execute(&st.db)
+        .await
+        .map_err(|e| HandlerError::Retry(e.to_string()))?;
+    Ok(())
 }

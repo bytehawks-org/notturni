@@ -2789,7 +2789,6 @@ dependencies = [
  "noct-core",
  "noct-posts",
  "regex",
- "reqwest",
  "serde",
  "serde_json",
  "sha2 0.11.1",

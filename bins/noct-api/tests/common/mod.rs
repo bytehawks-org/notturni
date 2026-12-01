@@ -30,8 +30,22 @@ pub async fn setup(modules: &[&str], env: &[(&str, &str)]) -> Env {
     setup_with(modules, env, None).await
 }
 
+/// In-memory services, with `configure` applied to the configuration (e.g. a configured SMTP).
+pub async fn setup_configured(modules: &[&str], env: &[(&str, &str)], configure: &dyn Fn(&mut Config)) -> Env {
+    setup_inner(modules, env, None, Some(configure)).await
+}
+
 /// `config`: configurazione dei servizi (Redis, NATS, S3...) al posto dei servizi in memoria.
 pub async fn setup_with(modules: &[&str], env: &[(&str, &str)], infra: Option<&dyn Fn(&mut Config)>) -> Env {
+    setup_inner(modules, env, infra, None).await
+}
+
+async fn setup_inner(
+    modules: &[&str],
+    env: &[(&str, &str)],
+    infra: Option<&dyn Fn(&mut Config)>,
+    memory: Option<&dyn Fn(&mut Config)>,
+) -> Env {
     let admin_url = std::env::var("NOCT_TEST_DATABASE_URL").expect("NOCT_TEST_DATABASE_URL non impostata");
     let admin = PgPoolOptions::new().max_connections(2).connect(&admin_url).await.unwrap();
     let db_name = format!("noct_e2e_{}", Uuid::new_v4().simple());
@@ -61,6 +75,9 @@ pub async fn setup_with(modules: &[&str], env: &[(&str, &str)], infra: Option<&d
     if let Some(configure) = infra {
         configure(&mut config);
         services = Services::connect(&config).await.unwrap_or_else(|e| panic!("{e}"));
+    }
+    if let Some(configure) = memory {
+        configure(&mut config);
     }
     let state = registry
         .wire(&enabled, AppState::new(pool.clone(), config, services, module_cfg))

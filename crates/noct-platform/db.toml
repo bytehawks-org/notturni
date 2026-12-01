@@ -26,6 +26,8 @@ columns = [
   # blog primario dell'istanza `solo` (`blogs.id`, null in `platform`). Senza FK: `platform` si
   # migra prima di `blogs`. Un id che non corrisponde più a un blog vale come "non impostato".
   { name = "primary_blog_id", type = "uuid", null = true },
+  # `solo` only: visitors can create a reader account (email verification, needs SMTP)
+  { name = "reader_signup_enabled", type = "boolean", default = "false" },
 ]
 
 # Stato desiderato dei moduli opzionali (§10 del piano): `NOCT_MODULES` o i default dei manifest

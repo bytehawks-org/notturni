@@ -26,6 +26,7 @@ struct Row {
     default_locale: String,
     registration_mode: String,
     mfa_required_for_admins: bool,
+    reader_signup_enabled: bool,
     reserved_blog_names: Vec<String>,
     moderation_threshold: f64,
     max_blogs_per_user: i32,
@@ -40,7 +41,7 @@ struct Row {
 
 const SELECT: &str = "SELECT default_locale, registration_mode, mfa_required_for_admins, reserved_blog_names, moderation_threshold,
         max_blogs_per_user, audit_retention_days, footer_column1_markdown, footer_column2_markdown, footer_column3_markdown,
-        footer_bottom_bar_markdown, max_blog_storage_mb, updated_at FROM platform_config WHERE id = 1";
+        footer_bottom_bar_markdown, max_blog_storage_mb, reader_signup_enabled, updated_at FROM platform_config WHERE id = 1";
 
 async fn load(conn: &mut PgConnection, lock: bool) -> Result<Row, ApiError> {
     sqlx::query("INSERT INTO platform_config (id) VALUES (1) ON CONFLICT (id) DO NOTHING").execute(&mut *conn).await?;
@@ -80,6 +81,9 @@ async fn render(ctx: &RouteCtx, r: &Row) -> Result<Value, ApiError> {
             "cache": st.services.cache.backend(),
         },
     });
+    if st.is_solo() {
+        out["reader_signup_enabled"] = json!(r.reader_signup_enabled);
+    }
     out.as_object_mut().expect("oggetto").extend(st.admin_sections.settings(st).await?);
     Ok(out)
 }
@@ -165,6 +169,16 @@ pub async fn update_config(ctx: RouteCtx, _body: crate::AdminConfigUpdate) -> Re
     if let Some(v) = boolean(&raw, "mfa_required_for_admins")? {
         ch.set("mfa_required_for_admins", &mut row.mfa_required_for_admins, v);
     }
+    if let Some(v) = boolean(&raw, "reader_signup_enabled")? {
+        if ctx.state.is_solo() {
+            if v && !row.reader_signup_enabled && ctx.state.config.smtp.is_none() {
+                return Err(ApiError::bad_request("Configura l'SMTP prima di attivare la registrazione dei lettori."));
+            }
+            ch.set("reader_signup_enabled", &mut row.reader_signup_enabled, v);
+        } else if v {
+            return Err(ApiError::bad_request("La registrazione dei lettori è disponibile solo in modalità solo."));
+        }
+    }
     if let Some(names) = list(&raw, "reserved_blog_names")? {
         let mut cleaned: Vec<String> =
             names.iter().map(|n| n.trim().to_lowercase()).filter(|n| !n.is_empty()).collect();
@@ -243,7 +257,8 @@ pub async fn update_config(ctx: RouteCtx, _body: crate::AdminConfigUpdate) -> Re
             "UPDATE platform_config SET default_locale = $1, registration_mode = $2, mfa_required_for_admins = $3,
                     reserved_blog_names = $4, moderation_threshold = $5, max_blogs_per_user = $6, audit_retention_days = $7,
                     footer_column1_markdown = $8, footer_column2_markdown = $9, footer_column3_markdown = $10,
-                    footer_bottom_bar_markdown = $11, max_blog_storage_mb = $12, updated_at = now(), updated_by_id = $13
+                    footer_bottom_bar_markdown = $11, max_blog_storage_mb = $12, updated_at = now(), updated_by_id = $13,
+                    reader_signup_enabled = $14
              WHERE id = 1",
         )
         .bind(&row.default_locale)
@@ -259,6 +274,7 @@ pub async fn update_config(ctx: RouteCtx, _body: crate::AdminConfigUpdate) -> Re
         .bind(&row.footer_bottom_bar_markdown)
         .bind(row.max_blog_storage_mb)
         .bind(admin)
+        .bind(row.reader_signup_enabled)
         .execute(&mut *tx)
         .await?;
         audit(&mut tx, &ctx, "platform.config_updated", None, json!({"target": "platform", "changes": ch.0})).await?;

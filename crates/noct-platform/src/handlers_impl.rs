@@ -23,6 +23,8 @@ pub async fn public_config(ctx: RouteCtx) -> Result<Value, ApiError> {
         "registration_mode": platform.registration_mode,
         "primary_blog_slug": primary_blog_slug,
         "sso_providers": [],
+        // effective value: `solo`, enabled by the admin and SMTP configured
+        "reader_signup_enabled": st.is_solo() && platform.reader_signup_enabled && st.config.smtp.is_some(),
     });
     out.as_object_mut().expect("oggetto").extend(st.admin_sections.public_config(st).await?);
     Ok(out)

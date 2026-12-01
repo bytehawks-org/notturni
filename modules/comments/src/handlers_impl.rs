@@ -6,18 +6,16 @@ use crate::{BlockRequest, CommentCreate, ReportRequest};
 use chrono::{DateTime, Utc};
 use noct_audit::{Entry, user_actor};
 use noct_core::{
-    Actor, ApiError, AppState, BlogRef, RouteCtx, can_view_blog, load_blog, membership_role, parse_uuid,
-    permalink::Permalinks, revalidate,
+    Actor, ApiError, AppState, BlogRef, RouteCtx, can_view_blog, http::turnstile, load_blog, membership_role,
+    parse_uuid, permalink::Permalinks, revalidate,
 };
 use noct_posts::{VISIBLE_SQL, rules::UserNames};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
-use std::{collections::HashMap, time::Duration};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 const FORBIDDEN_MODERATE: &str = "Serve essere proprietario del blog o mediatore.";
-const DEFAULT_VERIFY_URL: &str = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
-const VERIFY_TIMEOUT: Duration = Duration::from_secs(10);
 
 fn path_uuid(ctx: &RouteCtx, name: &str) -> Result<Uuid, ApiError> {
     parse_uuid(ctx.path.get(name).map(String::as_str).unwrap_or_default())
@@ -190,28 +188,17 @@ async fn is_blocked(st: &AppState, blog: Uuid, user: Option<Uuid>, email: Option
     .await?)
 }
 
-/// Verifica del token Turnstile. Fail closed: a differenza della moderazione immagini, qui lo
-/// scopo è proprio fermare i bot, quindi un servizio irraggiungibile respinge il commento.
+/// Verifica del token Turnstile (fail closed). Senza chiave segreta nessun token è valido.
 async fn verify_captcha(ctx: &RouteCtx, token: &str) -> bool {
     let Some(secret) = ctx.config_str("turnstile_secret_key") else { return false };
-    let url = ctx.config_str("turnstile_verify_url").unwrap_or(DEFAULT_VERIFY_URL);
-    let mut form = vec![("secret", secret.to_string()), ("response", token.to_string())];
-    if let Some(ip) = &ctx.meta.ip {
-        form.push(("remoteip", ip.clone()));
-    }
-    let Ok(client) = reqwest::Client::builder().timeout(VERIFY_TIMEOUT).build() else { return false };
-    let result = async {
-        let resp = client.post(url).form(&form).send().await?.error_for_status()?;
-        resp.json::<Value>().await
-    }
-    .await;
-    match result {
-        Ok(v) => v.get("success").and_then(Value::as_bool).unwrap_or(false),
-        Err(e) => {
-            tracing::warn!("verifica Turnstile fallita (servizio irraggiungibile o errore): {e}");
-            false
-        }
-    }
+    turnstile::verify(ctx.config_str("turnstile_verify_url"), secret, token, ctx.meta.ip.as_deref()).await
+}
+
+async fn has_approved_comment(st: &AppState, user: Uuid) -> Result<bool, ApiError> {
+    Ok(sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM comments WHERE author_id = $1 AND status = 'approved')")
+        .bind(user)
+        .fetch_one(&st.db)
+        .await?)
 }
 
 pub async fn create_comment(ctx: RouteCtx, body: CommentCreate) -> Result<Value, ApiError> {
@@ -245,12 +232,15 @@ pub async fn create_comment(ctx: RouteCtx, body: CommentCreate) -> Result<Value,
     }
 
     let row: CommentRow = if let Some(user) = user {
-        // utenti registrati: nessuna moderazione obbligatoria
+        // utenti registrati: nessuna moderazione obbligatoria. A reader account is moderated until it
+        // has one approved comment.
+        let is_reader = ctx.actor.as_ref().is_some_and(|a| a.is_reader);
+        let status = if is_reader && !has_approved_comment(st, user).await? { "pending" } else { "approved" };
         let username: String =
             sqlx::query_scalar("SELECT username FROM users WHERE id = $1").bind(user).fetch_one(&st.db).await?;
         sqlx::query_as(&format!(
             "WITH c AS (INSERT INTO comments (post_id, parent_id, author_id, author_display_name, content, status)
-                        VALUES ($1, $2, $3, $4, $5, 'approved') RETURNING *)
+                        VALUES ($1, $2, $3, $4, $5, $6::comment_status) RETURNING *)
              SELECT {} FROM c",
             COMMENT_COLS
         ))
@@ -259,6 +249,7 @@ pub async fn create_comment(ctx: RouteCtx, body: CommentCreate) -> Result<Value,
         .bind(user)
         .bind(username)
         .bind(&body.content)
+        .bind(status)
         .fetch_one(&st.db)
         .await?
     } else {

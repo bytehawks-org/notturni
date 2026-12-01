@@ -37,6 +37,23 @@ columns = [
 uniques = [{ name = "uq_api_tokens_hash", columns = ["token_hash"] }]
 indexes = [{ columns = ["user_id"] }]
 
+# Pending reader sign-up (`solo`): no user exists until the email is verified. As for the password
+# reset, the code is not stored: it is derived from the row id. Personal data: a scheduled job deletes
+# expired rows. One row per email: a new request replaces the previous one.
+[[table]]
+name = "reader_signups"
+timestamps = true
+columns = [
+  { name = "id", type = "uuid", pk = true, default = "gen_random_uuid()" },
+  { name = "email", type = "varchar(255)" },
+  { name = "username", type = "varchar(32)" },
+  { name = "hashed_password", type = "varchar(255)" },
+  { name = "expires_at", type = "timestamptz" },
+  { name = "attempts", type = "integer", default = "0" },
+]
+uniques = [{ name = "uq_reader_signups_email", columns = ["email"] }]
+indexes = [{ columns = ["expires_at"] }]
+
 # Il codice del reset NON è memorizzato: si deriva da (chiave del server, id) — vedi
 # noct_security::otp. Qui restano solo scadenza e stato di consumo.
 [[table]]

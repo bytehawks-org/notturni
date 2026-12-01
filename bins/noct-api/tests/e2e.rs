@@ -438,8 +438,8 @@ async fn outbox_event_and_job_flow(env: Env) {
     let background = env.registry.start_background(&env.enabled, &env.state).await.unwrap();
     assert_eq!(
         background.consumer_count(),
-        6,
-        "job cleanup + evento note.created + job di reset password + job del cambio email + manutenzione dell'audit + pulizia dei blog"
+        8,
+        "job cleanup + evento note.created + job di reset password + job del cambio email + manutenzione dell'audit + pulizia dei blog + invio e pulizia della registrazione lettori"
     );
     let cache = env.state.services.cache.clone();
     eventually("evento consegnato all'handler", || async {

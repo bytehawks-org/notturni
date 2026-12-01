@@ -36,6 +36,19 @@ email = { type = "string", max = 255 }
 code = { type = "string", max = 32 }
 new_password = { type = "string", max = 2048 }
 
+[type.ReaderSignupRequest]
+username = { type = "string", max = 64 }
+email = { type = "string", max = 255 }
+password = { type = "string", max = 2048 }
+# Turnstile widget token, required when the instance has a captcha
+captcha_token = { type = "string", max = 4096, optional = true }
+
+[type.ReaderVerifyRequest]
+email = { type = "string", max = 255 }
+code = { type = "string", max = 32 }
+# the password of the request: a code alone cannot activate a request made by someone else
+password = { type = "string", max = 2048 }
+
 [type.PasswordChangeRequest]
 current_password = { type = "string", max = 2048 }
 new_password = { type = "string", max = 2048 }
@@ -153,6 +166,30 @@ handler = "reset_password"
 request = "ResetPasswordRequest"
 status = 204
 summary = "Imposta una nuova password con il codice ricevuto"
+
+# reader sign-up: `solo` only (404 in `platform`), 403 while disabled or without SMTP
+[[route]]
+id = "request_reader_signup"
+method = "POST"
+path = "/auth/reader/signup"
+auth = "public"
+kind = "custom"
+handler = "request_reader_signup"
+request = "ReaderSignupRequest"
+status = 202
+summary = "Chiede un account lettore: invia un codice via email (202 anche per un'email già registrata)"
+
+[[route]]
+id = "verify_reader_signup"
+method = "POST"
+path = "/auth/reader/verify"
+auth = "public"
+kind = "custom"
+handler = "verify_reader_signup"
+request = "ReaderVerifyRequest"
+response = "UserOut"
+status = 201
+summary = "Crea l'account lettore con il codice ricevuto via email"
 
 [[route]]
 id = "change_password"

@@ -1,7 +1,7 @@
 //! Handler `custom` del modulo.
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
-use noct_core::{ApiError, BlogRef, RouteCtx, load_blog, membership_role, revalidate};
+use noct_core::{ApiError, BlogRef, RouteCtx, can_view_blog, load_blog, membership_role, revalidate};
 use noct_posts::{PostRow, VISIBLE_SQL, render};
 use serde_json::{Value, json};
 use sqlx::{Postgres, QueryBuilder};
@@ -241,11 +241,20 @@ pub async fn follow_blog(ctx: RouteCtx) -> Result<(), ApiError> {
 pub async fn unfollow_blog(ctx: RouteCtx) -> Result<(), ApiError> {
     let slug = ctx.path.get("slug").map(String::as_str).unwrap_or_default();
     let blog = load_blog(&ctx.state, slug).await?.ok_or_else(|| ApiError::not_found("Blog non trovato."))?;
-    sqlx::query("DELETE FROM blog_follows WHERE follower_id = $1 AND blog_id = $2")
-        .bind(user_id(&ctx)?)
+    let me = user_id(&ctx)?;
+    let removed = sqlx::query("DELETE FROM blog_follows WHERE follower_id = $1 AND blog_id = $2")
+        .bind(me)
         .bind(blog.id)
         .execute(&ctx.state.db)
-        .await?;
+        .await?
+        .rows_affected();
+    // a reader that does not follow a hidden blog must not learn that it exists
+    if removed == 0
+        && ctx.actor.as_ref().is_some_and(|a| a.is_reader)
+        && !can_view_blog(&ctx.state, Some(me), &blog).await?
+    {
+        return Err(ApiError::not_found("Blog non trovato."));
+    }
     revalidate_follow(&ctx, vec![revalidate::blog(&blog.slug)]);
     Ok(())
 }

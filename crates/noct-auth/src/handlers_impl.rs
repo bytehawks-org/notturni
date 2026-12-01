@@ -1,6 +1,6 @@
 use crate::{
     AuthSettings,
-    jobs::PURPOSE_PASSWORD_RESET,
+    jobs::{PURPOSE_PASSWORD_RESET, PURPOSE_READER_SIGNUP},
     util::{
         MSG_BAD_CODE, MSG_BAD_CREDENTIALS, MSG_INACTIVE, REFRESH_COOKIE, clear_refresh_cookie, clear_session_cookies,
         cookie_value, hash_password, set_session_cookies, verify_csrf, verify_dummy, verify_password,
@@ -16,6 +16,7 @@ use noct_audit::{AuditActor, Entry};
 use noct_core::{
     ApiError, AppState, RouteCtx, TokenOwner,
     bus::{Kind, outbox},
+    http::turnstile,
     map_db_error,
     security::{
         constant_time_eq, jwt,
@@ -40,6 +41,17 @@ const RESET_IP_LIMIT: u32 = 20;
 const RESET_EMAIL_LIMIT: u32 = 5;
 const RESET_WINDOW: Duration = Duration::from_secs(300);
 const RESET_CODE_TTL_MINUTES: i64 = 10;
+const SIGNUP_IP_LIMIT: u32 = 10;
+const SIGNUP_EMAIL_LIMIT: u32 = 3;
+const VERIFY_IP_LIMIT: u32 = 20;
+const VERIFY_EMAIL_LIMIT: u32 = 10;
+const SIGNUP_WINDOW: Duration = Duration::from_secs(600);
+const SIGNUP_CODE_TTL_MINUTES: i32 = 30;
+/// Wrong attempts allowed on one pending sign-up; then a new request is needed.
+const SIGNUP_MAX_ATTEMPTS: i32 = 5;
+// one message for unknown email, wrong code or password, expired and exhausted request
+const MSG_BAD_SIGNUP: &str = "Codice o password non validi, oppure richiesta scaduta.";
+const MSG_USERNAME_TAKEN: &str = "Username già in uso.";
 
 fn settings(ctx: &RouteCtx) -> Result<AuthSettings, ApiError> {
     AuthSettings::from_state(&ctx.state).map_err(ApiError::internal)
@@ -174,6 +186,172 @@ pub async fn username_available(ctx: RouteCtx) -> Result<UsernameAvailability, A
         .fetch_one(&ctx.state.db)
         .await?;
     Ok(UsernameAvailability { available: !taken, reason: taken.then(|| "taken".to_string()) })
+}
+
+// ---- reader sign-up (`solo`) ------------------------------------------------------
+
+/// The feature does not exist in `platform` (404). In `solo` it needs the setting, SMTP and an
+/// existing account, so that a reader is never the first user of the instance (403).
+async fn require_reader_signup(ctx: &RouteCtx) -> Result<(), ApiError> {
+    if !settings(ctx)?.solo {
+        return Err(ApiError::not_found("Not Found"));
+    }
+    let enabled: bool = sqlx::query_scalar(
+        "SELECT coalesce((SELECT reader_signup_enabled FROM platform_config WHERE id = 1), FALSE)
+            AND EXISTS (SELECT 1 FROM users)",
+    )
+    .fetch_one(&ctx.state.db)
+    .await?;
+    if !enabled || ctx.state.config.smtp.is_none() {
+        return Err(ApiError::forbidden("La registrazione dei lettori non è attiva su questo sito."));
+    }
+    Ok(())
+}
+
+/// The captcha secret belongs to the `comments` module configuration (environment or web settings).
+/// Without a secret there is no check; with a secret the check fails closed.
+async fn check_captcha(ctx: &RouteCtx, token: Option<&str>) -> Result<(), ApiError> {
+    let Some(secret) = ctx.state.module_config_str("comments", "turnstile_secret_key") else { return Ok(()) };
+    let url = ctx.state.module_config_str("comments", "turnstile_verify_url");
+    let verified = match token.filter(|t| !t.is_empty()) {
+        Some(token) => turnstile::verify(url, secret, token, ctx.meta.ip.as_deref()).await,
+        None => false,
+    };
+    if verified { Ok(()) } else { Err(ApiError::bad_request("Verifica captcha non superata.")) }
+}
+
+pub async fn request_reader_signup(ctx: RouteCtx, body: ReaderSignupRequest) -> Result<(), ApiError> {
+    require_reader_signup(&ctx).await?;
+    let email = normalize_email(&body.email);
+    if let Some(ip) = &ctx.meta.ip {
+        rate_limit(&ctx.state, format!("auth:signup:ip:{ip}"), SIGNUP_IP_LIMIT, SIGNUP_WINDOW).await?;
+    }
+    validate_username(&body.username).map_err(ApiError::bad_request)?;
+    validate_email(&email).map_err(ApiError::bad_request)?;
+    validate_password_policy(&body.password).map_err(ApiError::bad_request)?;
+    check_captcha(&ctx, body.captcha_token.as_deref()).await?;
+    // after the captcha: a bot cannot use up the allowance of someone else's address
+    rate_limit(&ctx.state, format!("auth:signup:email:{email}"), SIGNUP_EMAIL_LIMIT, SIGNUP_WINDOW).await?;
+    // username availability is public; checked before the email, so the answer does not depend on it
+    let taken: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE username = $1)")
+        .bind(&body.username)
+        .fetch_one(&ctx.state.db)
+        .await?;
+    if taken {
+        return Err(ApiError::conflict(MSG_USERNAME_TAKEN));
+    }
+    // hashed in every case: the timing does not reveal a registered email
+    let hash = hash_password(body.password.clone()).await?;
+
+    let mut tx = ctx.state.db.begin().await?;
+    let registered: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE email = $1)")
+        .bind(&email)
+        .fetch_one(&mut *tx)
+        .await?;
+    if registered {
+        return Ok(());
+    }
+    // a new id on replacement: the previous code stops being valid
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO reader_signups (email, username, hashed_password, expires_at)
+         VALUES ($1, $2, $3, now() + make_interval(mins => $4))
+         ON CONFLICT (email) DO UPDATE SET id = gen_random_uuid(), username = EXCLUDED.username,
+             hashed_password = EXCLUDED.hashed_password, expires_at = EXCLUDED.expires_at, attempts = 0,
+             created_at = now()
+         RETURNING id",
+    )
+    .bind(&email)
+    .bind(&body.username)
+    .bind(&hash)
+    .bind(SIGNUP_CODE_TTL_MINUTES)
+    .fetch_one(&mut *tx)
+    .await?;
+    outbox::enqueue(&mut tx, Kind::Job, "auth.reader_signup.send", &json!({ "signup_id": id }))
+        .await
+        .map_err(ApiError::internal)?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn verify_reader_signup(ctx: RouteCtx, body: ReaderVerifyRequest) -> Result<UserOut, ApiError> {
+    require_reader_signup(&ctx).await?;
+    let email = normalize_email(&body.email);
+    if let Some(ip) = &ctx.meta.ip {
+        rate_limit(&ctx.state, format!("auth:signup_verify:ip:{ip}"), VERIFY_IP_LIMIT, SIGNUP_WINDOW).await?;
+    }
+    rate_limit(&ctx.state, format!("auth:signup_verify:email:{email}"), VERIFY_EMAIL_LIMIT, SIGNUP_WINDOW).await?;
+
+    let bad = || ApiError::bad_request(MSG_BAD_SIGNUP);
+    let mut tx = ctx.state.db.begin().await?;
+    // FOR UPDATE: concurrent verifications count every attempt and only one creates the account
+    let pending = sqlx::query(
+        "SELECT id, username, hashed_password, (expires_at <= now() OR attempts >= $2) AS spent
+         FROM reader_signups WHERE email = $1 FOR UPDATE",
+    )
+    .bind(&email)
+    .bind(SIGNUP_MAX_ATTEMPTS)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(pending) = pending.filter(|p| !p.get::<bool, _>("spent")) else {
+        verify_dummy(body.password.clone()).await?;
+        return Err(bad());
+    };
+    let signup_id: Uuid = pending.get("id");
+    let username: String = pending.get("username");
+    let hash: String = pending.get("hashed_password");
+    let expected = derive_otp(ctx.state.config.jwt_secret.as_bytes(), PURPOSE_READER_SIGNUP, signup_id);
+    let password_ok = verify_password(body.password.clone(), hash.clone()).await?;
+    if !constant_time_eq(body.code.trim(), &expected) || !password_ok {
+        sqlx::query("UPDATE reader_signups SET attempts = attempts + 1 WHERE id = $1")
+            .bind(signup_id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?; // the attempt counts even if the request fails
+        return Err(bad());
+    }
+
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(noct_blogs::primary::REGISTRATION_LOCK)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM reader_signups WHERE id = $1").bind(signup_id).execute(&mut *tx).await?;
+    let registered: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE email = $1)")
+        .bind(&email)
+        .fetch_one(&mut *tx)
+        .await?;
+    if registered {
+        tx.commit().await?;
+        return Err(bad());
+    }
+    // a taken username rolls back: the pending row stays until it expires or a new request replaces it
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO users (username, email, hashed_password, platform_role, is_reader)
+         VALUES ($1, $2, $3, 'utente', TRUE) RETURNING id",
+    )
+    .bind(&username)
+    .bind(&email)
+    .bind(&hash)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| {
+        map_db_error(e, &[("uq_users_username", 409, MSG_USERNAME_TAKEN), ("uq_users_email", 400, MSG_BAD_SIGNUP)])
+    })?;
+    noct_audit::record(
+        &mut tx,
+        Entry {
+            action: "auth.reader_register",
+            actor: AuditActor::user(id, &username, &email),
+            target: Some(("user", id)),
+            blog_id: None,
+            meta: &ctx.meta,
+            payload: json!({ "platform_role": "utente", "is_reader": true }),
+        },
+    )
+    .await
+    .map_err(audit_err)?;
+    let out = user_out(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(out)
 }
 
 // ---- login / sessione ---------------------------------------------------------------

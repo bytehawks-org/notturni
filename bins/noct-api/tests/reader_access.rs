@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 const MODULES: &[&str] =
-    &["comments", "fragments", "discovery", "newsletter", "custom_domains", "gdpr", "auth_mfa", "taxonomy"];
+    &["comments", "fragments", "discovery", "newsletter", "custom_domains", "gdpr", "auth_mfa", "taxonomy", "reports"];
 const PASSWORD: &str = "una-password-lunga-1";
 
 async fn reader(env: &Env, name: &str) -> Uuid {
@@ -34,8 +34,6 @@ fn denied_routes() -> Vec<(Method, String)> {
         (Method::POST, format!("/posts/{any}/fragments")),
         (Method::GET, "/tokens".into()),
         (Method::POST, "/tokens".into()),
-        (Method::POST, "/blogs/diario/follow".into()),
-        (Method::GET, "/users/me/follow-stats".into()),
         (Method::GET, "/me/newsletter/smtp".into()),
         (Method::GET, "/blogs/diario/newsletter/smtp".into()),
         (Method::POST, "/users/me/domain".into()),
@@ -43,8 +41,6 @@ fn denied_routes() -> Vec<(Method, String)> {
         (Method::POST, format!("/blogs/received-invitations/{any}/accept")),
         (Method::POST, "/blogs/diario/invitations".into()),
         // authenticated routes that nobody flagged
-        (Method::POST, "/users/me/social-links".into()),
-        (Method::POST, format!("/comments/{any}/report")),
         (Method::GET, "/admin/comments".into()),
     ]
     .into()
@@ -213,9 +209,71 @@ async fn a_reader_sees_and_comments_members_spaces_but_not_private_ones() {
     env.teardown().await;
 }
 
+#[tokio::test]
+async fn a_reader_reports_and_follows_only_visible_content() {
+    let env = setup(MODULES, &[]).await;
+    let anna = env.user("anna", "utente").await;
+    env.blog("circolo", anna, "members").await;
+    env.blog("segreto", anna, "private").await;
+    let rita = reader(&env, "rita").await;
+    let members = published_post(&env, anna, "circolo").await;
+    let private = published_post(&env, anna, "segreto").await;
+    let (status, draft) =
+        env.post("/blogs/circolo/posts", Some(anna), json!({"slug": "bozza", "title": "Bozza", "content": "x"})).await;
+    assert_eq!(status, StatusCode::CREATED, "{draft}");
+    let draft = draft["id"].as_str().unwrap().to_string();
+    let report = json!({"reason": "spam"});
+
+    for path in ["/blogs/circolo/report".to_string(), format!("/posts/{members}/report")] {
+        let (status, body) = env.post(&path, Some(rita), report.clone()).await;
+        assert_eq!(status, StatusCode::CREATED, "{path}: {body}");
+    }
+    for path in
+        ["/blogs/segreto/report".to_string(), format!("/posts/{private}/report"), format!("/posts/{draft}/report")]
+    {
+        let (status, body) = env.post(&path, Some(rita), report.clone()).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body}");
+        assert!(body.get("target_id").is_none(), "{body}");
+    }
+
+    // a comment report is a moderator action: the route is open to readers, the moderator check stays
+    let (status, comment) =
+        env.post(&format!("/posts/{private}/comments"), Some(anna), json!({"content": "mio"})).await;
+    assert_eq!(status, StatusCode::CREATED, "{comment}");
+    let comment = comment["id"].as_str().unwrap();
+    let (status, body) = env.post(&format!("/comments/{comment}/report"), Some(rita), json!({"note": "x"})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(body.get("content").is_none(), "{body}");
+    assert!(detail(&body).contains("mediatore"), "refused by the handler, not by the reader rule: {body}");
+
+    assert_eq!(env.post("/blogs/circolo/follow", Some(rita), json!({})).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(env.post("/blogs/segreto/follow", Some(rita), json!({})).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(env.delete("/blogs/segreto/follow", Some(rita)).await, StatusCode::NOT_FOUND);
+    // a followed space that becomes private can still be left
+    sqlx::query("UPDATE blogs SET visibility = 'private' WHERE slug = 'circolo'").execute(&env.pool).await.unwrap();
+    assert_eq!(env.delete("/blogs/circolo/follow", Some(rita)).await, StatusCode::NO_CONTENT);
+
+    assert_eq!(env.post("/users/anna/follow", Some(rita), json!({})).await.0, StatusCode::NO_CONTENT);
+    let (status, feed) = env.get("/feed/posts?following=true", Some(rita)).await;
+    assert_eq!((status, feed), (StatusCode::OK, json!([])), "following does not reveal hidden posts");
+    assert_eq!(env.delete("/users/anna/follow", Some(rita)).await, StatusCode::NO_CONTENT);
+    let (status, stats) = env.get("/users/me/follow-stats", Some(rita)).await;
+    assert_eq!(status, StatusCode::OK, "{stats}");
+    assert_eq!(stats["blogs"], json!([]));
+
+    let (status, link) = env
+        .post("/users/me/social-links", Some(rita), json!({"label": "Sito", "url": "https://example.com/rita"}))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{link}");
+    let link = format!("/users/me/social-links/{}", link["id"].as_str().unwrap());
+    assert_eq!(env.delete(&link, Some(anna)).await, StatusCode::NOT_FOUND);
+    assert_eq!(env.delete(&link, Some(rita)).await, StatusCode::NO_CONTENT);
+    env.teardown().await;
+}
+
 /// Pins the allowlist: a new `reader = true` flag must change this test on purpose.
 #[test]
-fn the_reader_allowlist_is_exactly_the_account_routes() {
+fn the_reader_allowlist_is_exactly_the_pinned_routes() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut flagged = Vec::new();
     for dir in ["crates", "modules"] {
@@ -248,6 +306,16 @@ fn the_reader_allowlist_is_exactly_the_account_routes() {
         "disable_mfa",
         "export_my_data",
         "delete_my_account",
+        "report_blog",
+        "report_post",
+        "report_comment",
+        "follow_blog",
+        "unfollow_blog",
+        "follow_user",
+        "unfollow_user",
+        "my_follow_stats",
+        "add_social_link",
+        "delete_social_link",
     ];
     expected.sort();
     assert_eq!(flagged, expected);
