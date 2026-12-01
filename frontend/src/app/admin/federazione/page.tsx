@@ -10,6 +10,7 @@ import { KeysCard } from "@/components/admin/federation/KeysCard";
 import { LinksSection } from "@/components/admin/federation/LinksSection";
 import { NewLinkForm } from "@/components/admin/federation/NewLinkForm";
 import { SettingsCard } from "@/components/admin/federation/SettingsCard";
+import { SharingHint } from "@/components/admin/federation/SharingHint";
 import { Alert } from "@/components/ui/Alert";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SkeletonRows } from "@/components/ui/States";
@@ -143,7 +144,10 @@ function FederationAdmin() {
                 prefillFqdn={prefill?.fqdn}
                 onSubmit={(payload) => run((token) => api.federation.createLink(token, payload), t("create.sent"))}
               />
+              {data.settings.kind === "solo" &&
+                data.links.some((l) => ["active", "pending_in", "pending_out"].includes(l.state)) && <SharingHint />}
               <LinksSection
+                kind={data.settings.kind}
                 links={data.links}
                 busy={busy}
                 actions={{

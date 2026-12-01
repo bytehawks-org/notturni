@@ -2751,26 +2751,29 @@
     "settings": {
       "title": "Settings",
       "soloJoins": "Accept joins from solo installations",
-      "soloNote": "This is a solo installation: it joins platforms and accepts no requests.",
+      "soloPeerJoins": "Accept requests from other solo installations",
+      "soloPeerJoinsHelp": "You still have to accept each request. Platforms cannot send you requests.",
       "limits": "Limits (read only)",
       "maxLinks": "Open links, total",
       "maxPlatformLinks": "Links with platforms",
       "maxSoloLinks": "Links with solo installations",
-      "maxJoins": "Platforms joined",
+      "maxJoins": "Open links, sent and received",
       "saved": "Settings saved."
     },
     "create": {
       "title": "New link request",
-      "joinTitle": "Join a platform",
       "fqdn": "Instance domain (FQDN)",
       "mode": "Mode",
       "message": "Message (optional)",
       "submit": "Send request",
-      "joinSubmit": "Send join request",
       "oneWayHelp": "One way: the other instance can search the content of this instance.",
       "twoWayHelp": "Two way: each instance can search the content of the other.",
-      "joinHelp": "The platform can search your content. Joining is one way only.",
-      "sent": "Request saved."
+      "sent": "Request saved.",
+      "peer": "Type of instance to link",
+      "soloPlatform": "Platform (one way)",
+      "soloPeer": "Solo (two way)",
+      "soloPlatformHelp": "The platform can search the content of the spaces you choose to share. A link to a platform is one way only.",
+      "soloPeerHelp": "Each installation can search the content that the other chooses to share. The other solo installation must accept requests."
     },
     "links": {
       "pendingIn": "Requests received",
@@ -2991,6 +2994,10 @@
       "directory_no_replica": "No verified copy of the directory is stored. Keep a copy first.",
       "directory_replica_invalid": "The stored copy of the directory is not valid. Wait for a new copy.",
       "already_taken_over": "This instance already is the directory authority."
+    },
+    "sharingHint": {
+      "text": "Your primary space is not shared: linked instances cannot find its posts.",
+      "link": "Choose sharing in the space settings"
     }
   },
   "FederatedSearch": {

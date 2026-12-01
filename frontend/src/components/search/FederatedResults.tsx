@@ -22,7 +22,7 @@ interface State extends FederationSearchPage {
   query: string;
 }
 
-/** Search results of linked instances (platform only). The component stays empty until it has something to show,
+/** Search results of linked instances. The component stays empty until it has something to show,
  * and also after an error, so it never disturbs the local results. All remote strings are rendered as text. */
 export function FederatedResults({ query }: { query: string }) {
   const t = useTranslations("FederatedSearch");

@@ -33,12 +33,12 @@ const DNSSEC_LABEL = "DNSSEC: reported by the resolver";
 
 describe("LinksSection: DNSSEC badge", () => {
   it("shows the badge only when the resolver reported DNSSEC", () => {
-    renderWithIntl(<LinksSection links={[link({ dnssec: true })]} busy={false} actions={actions} />);
+    renderWithIntl(<LinksSection kind="platform" links={[link({ dnssec: true })]} busy={false} actions={actions} />);
     expect(screen.getByText(DNSSEC_LABEL)).toBeInTheDocument();
   });
 
   it.each([false, null])("shows no badge and no judgement for dnssec=%s", (dnssec) => {
-    renderWithIntl(<LinksSection links={[link({ dnssec })]} busy={false} actions={actions} />);
+    renderWithIntl(<LinksSection kind="platform" links={[link({ dnssec })]} busy={false} actions={actions} />);
     expect(screen.queryByText(/DNSSEC/)).toBeNull();
   });
 });

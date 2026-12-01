@@ -104,10 +104,10 @@ describe("portal search page", () => {
     expect(html.indexOf("federated:pippo")).toBeGreaterThan(html.indexOf("<article>p0"));
   });
 
-  it("has no federated section on a solo instance", async () => {
+  it("adds the federated section on a solo instance", async () => {
     vi.stubEnv("NOCT_DEPLOYMENT_MODE", "solo");
     const html = await render({ q: "pippo" });
-    expect(html).not.toContain("federated:");
+    expect(html).toContain("federated:pippo");
     vi.unstubAllEnvs();
   });
 

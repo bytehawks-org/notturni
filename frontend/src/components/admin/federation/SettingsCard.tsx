@@ -6,7 +6,7 @@ import { Card, CardTitle, SectionLabel } from "@/components/ui/Card";
 import { Toggle } from "@/components/ui/Controls";
 import type { FederationSettings } from "@/lib/types";
 
-/** The solo setting and the platform limits depend on the instance kind. Limits come from the environment. */
+/** The label of the incoming setting and the limits depend on the instance kind. Limits come from the environment. */
 export function SettingsCard({
   settings,
   busy,
@@ -29,11 +29,13 @@ export function SettingsCard({
   return (
     <Card className="flex flex-col gap-4">
       <CardTitle>{t("title")}</CardTitle>
-      {solo ? (
-        <p className="text-sm text-muted">{t("soloNote")}</p>
-      ) : (
-        <Toggle checked={settings.accept_solo_joins} onChange={onSoloJoins} disabled={busy} label={t("soloJoins")} />
-      )}
+      <Toggle
+        checked={settings.accept_solo_joins}
+        onChange={onSoloJoins}
+        disabled={busy}
+        label={solo ? t("soloPeerJoins") : t("soloJoins")}
+      />
+      {solo && <p className="text-[13px] text-muted">{t("soloPeerJoinsHelp")}</p>}
       <div className="flex flex-col gap-1.5">
         <SectionLabel>{t("limits")}</SectionLabel>
         <dl className="text-sm">

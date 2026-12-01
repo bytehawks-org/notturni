@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import { BlogPageShell } from "@/components/blog/BlogPageShell";
 import { BlogStateNotice, blogIsOffline } from "@/components/blog/BlogStateNotice";
 import { FeedPostCard } from "@/components/FeedPostCard";
+import { FederatedResults } from "@/components/search/FederatedResults";
 import { SearchForm } from "@/components/search/SearchForm";
 import { SearchPager } from "@/components/search/SearchPager";
 import { BlogHeader } from "@/components/shell/BlogHeader";
@@ -15,6 +16,7 @@ import { normalizeQuery } from "@/lib/search";
 import { SEARCH_PAGE_SIZE, parseSearchPage, searchPageHref } from "@/lib/search-pagination";
 import { fetchSearchResultsPage } from "@/lib/search-results";
 import { getPublicBlog, getPublicBlogConfig, getPublicPublications, searchBlogPosts } from "@/lib/server-api";
+import { isSolo } from "@/lib/site";
 
 interface PageParams {
   blogSlug: string;
@@ -30,7 +32,8 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
 
 /** Ricerca ristretta al singolo blog (sottodominio incluso — CLAUDE.md #5):
  * a differenza di `/search` (ricerca globale sul portale), interroga solo
- * `GET /blogs/{slug}/search`, mai gli altri blog. */
+ * `GET /blogs/{slug}/search`, mai gli altri blog. Exception: on a solo instance this page of the primary blog is
+ * also the site search (`/search` is rewritten here), so it adds the results of the linked instances. */
 export default async function BlogSearchPage({
   params,
   searchParams,
@@ -108,6 +111,12 @@ export default async function BlogSearchPage({
                 nav: t("pageNav"),
               }}
             />
+          </div>
+        )}
+        {/* An empty `basePath` marks the primary blog of a solo instance. The key drops the state of an older query. */}
+        {query && isSolo() && links.basePath === "" && (
+          <div className="mt-8">
+            <FederatedResults key={query} query={query} />
           </div>
         )}
       </main>
