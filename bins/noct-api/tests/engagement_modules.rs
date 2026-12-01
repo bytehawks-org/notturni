@@ -592,7 +592,8 @@ async fn moderation_report_block_list_and_unblock() {
     // segnalazione: nota obbligatoria, visibile solo a chi modera
     let report = format!("/comments/{}/report", id(&from_bruno));
     assert_eq!(env.post(&report, Some(anna), json!({"note": "  "})).await.0, StatusCode::BAD_REQUEST);
-    assert_eq!(env.post(&report, Some(bruno), json!({"note": "spam"})).await.0, StatusCode::FORBIDDEN);
+    // a signed-in user reports comments of others, never their own (bruno's comment: 400, not a moderator rule)
+    assert_eq!(env.post(&report, Some(bruno), json!({"note": "spam"})).await.0, StatusCode::BAD_REQUEST);
     let (s, r) = env.post(&report, Some(carla), json!({"note": "linguaggio offensivo"})).await;
     assert_eq!(
         (s, r["reported_to_platform"].clone(), r["report_note"].as_str()),

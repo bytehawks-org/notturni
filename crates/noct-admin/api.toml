@@ -130,6 +130,7 @@ max_blog_storage_mb = { type = "int", nullable = true }
 updated_at = { type = "timestamp", nullable = true }
 # riepilogo dell'ambiente (mai segreti)
 infrastructure = "json"
+# `reader_signup_enabled` (bool) is returned in `solo` only
 
 # Tutti i campi sono opzionali e vengono validati dall'handler (anche quelli dei moduli).
 [type.AdminConfigUpdate]
@@ -146,6 +147,8 @@ footer_column3_markdown = "string?"
 footer_bottom_bar_markdown = "string?"
 # 0 = nessun limite
 max_blog_storage_mb = "int?"
+# `solo` only; enabling needs a configured SMTP
+reader_signup_enabled = "bool?"
 
 [[route]]
 id = "admin_overview"

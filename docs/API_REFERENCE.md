@@ -29,6 +29,13 @@ know **which routes exist, with which verb, who can access them, and why they ex
 The **Notes** column reports the status when it differs from the default, the **rate limit** (`maximum / window`, per `ip` or per `user`),
 and any flags: *raw* = handler that manages the response directly (cookie, download, stream); *upload* = multipart.
 
+**Reader accounts** (`solo` only, see [API.md](API.md#reader-accounts-solo-only)): a reader gets `403` on every authenticated route
+not listed here, whatever its role, and `401` with an API token. Routes open to readers: `GET /auth/me`, `POST /users/me/password`,
+`GET|PATCH /users/me`, avatar (`POST|DELETE /users/me/avatar`), social links (`POST|DELETE /users/me/social-links…`), email change
+(`/users/me/email/…`), MFA setup, confirm and disable (`/auth/mfa/…` except `verify`), `GET /users/me/export-data`,
+`DELETE /users/me`, reports (`POST /blogs/{slug}/report`, `POST /posts/{post_id}/report`, `POST /comments/{comment_id}/report`),
+and follow (`POST|DELETE /blogs/{slug}/follow`, `POST|DELETE /users/{username}/follow`, `GET /users/me/follow-stats`).
+
 ## Platform (server routes, not a module)
 
 | Verb | Path | Access | Description |
@@ -56,8 +63,8 @@ Platform administration: overview, users, blogs, posts, audit log and settings. 
 | GET | `/admin/posts` | role: super admin, administrator | All posts with open reports (`q`) |  |
 | PATCH | `/admin/posts/{post_id}` | role: super admin, administrator | Hides or shows a post (note required if it changes) |  |
 | GET | `/admin/audit-log` | role: super admin, administrator | Audit log, newest first; filters action, actor_id, target_id, blog_id, channel, since, until, limit (max 500), offset |  |
-| GET | `/admin/config` | role: super admin | Platform settings, including those of the active modules |  |
-| PATCH | `/admin/config` | role: super admin | Updates the settings; every change goes to the audit log with the previous values. In solo, a non-empty `reserved_blog_names` is rejected (400) | |
+| GET | `/admin/config` | role: super admin | Platform settings, including those of the active modules; `reader_signup_enabled` in solo |  |
+| PATCH | `/admin/config` | role: super admin | Updates `reader_signup_enabled` too (solo only; `true` needs SMTP and the captcha secret, else 400). Updates the settings; every change goes to the audit log with the previous values. In solo, a non-empty `reserved_blog_names` is rejected (400) | |
 | GET | `/admin/modules` | role: super admin | Modules compiled into the binary, with desired and running state |  |
 | POST | `/admin/modules/{name}/enable` | role: super admin | Enables an optional module (hot: migrates the schema, mounts the routes, starts the consumers) |  |
 | POST | `/admin/modules/{name}/disable` | role: super admin | Disables an optional module (routes unmounted, data and tables intact; rejected if another active module requires it) |  |
@@ -92,9 +99,11 @@ Registration, session login (access JWT + refresh with rotation), forgotten pass
 | POST | `/auth/login` | public | Login with email and password; the refresh token travels in an httpOnly cookie | raw |
 | POST | `/auth/refresh` | public | Renews the session from the refresh cookie (rotation); requires X-CSRF-Token | raw |
 | POST | `/auth/logout` | public | Revokes the current session; requires X-CSRF-Token | 204; raw |
-| GET | `/auth/me` | user | The user of the current session |  |
+| GET | `/auth/me` | user | The user of the current session, with `is_reader` | reader allowed |
 | POST | `/auth/password/forgot` | public | Sends a reset code (always responds 202, so the email cannot be enumerated) | 202 |
 | POST | `/auth/password/reset` | public | Sets a new password with the received code | 204 |
+| POST | `/auth/reader/signup` | public | `solo` only. Reader sign-up, step 1: email and captcha; mails a 6-digit code (valid 30 min). Same answer for registered addresses | 202; 403 while off, 404 in platform; 10/10 min per ip and 3/10 min per email |
+| POST | `/auth/reader/verify` | public | `solo` only. Reader sign-up, step 2: email, code, username and password; creates the reader account (no session) | 201; 400 generic failure; 409 username taken; 20/10 min per ip and 5/10 min per email+ip |
 | POST | `/users/me/password` | user | Changes the password by providing the current one; revokes all sessions | rate limit 10/5 min per user |
 | POST | `/tokens` | user or API token | Issues an API token (shown only once) | 201 |
 | GET | `/tokens` | user or API token | The tokens of the same owner |  |
@@ -153,7 +162,7 @@ Platform settings (single row): limits, reserved names, moderation threshold, fo
 
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
-| GET | `/config` | public | Public instance configuration: language, registrations, captcha, access providers, deployment mode, `primary_blog_slug` (solo) | |
+| GET | `/config` | public | Public instance configuration: language, registrations, captcha, access providers, deployment mode, `primary_blog_slug` (solo), `reader_signup_enabled` (effective) | |
 | GET | `/footer` | public | Platform footer in raw Markdown (columns 1-2 can be overridden per blog) |  |
 | GET | `/site-texts` | public | UI texts overridden by administrators for the language `?locale=` (empty if none); the frontend merges them with the defaults |  |
 
@@ -256,7 +265,7 @@ Post comments: registered users without moderation, anonymous users (captcha) wi
 | GET | `/blogs/{slug}/comments` | user | Comments on all the blog's posts (`?status=` default pending, `?reported=true`) |  |
 | POST | `/comments/{comment_id}/approve` | user | Approves a comment |  |
 | POST | `/comments/{comment_id}/reject` | user | Rejects a comment |  |
-| POST | `/comments/{comment_id}/report` | user | Reports the comment to the platform moderators, with a note |  |
+| POST | `/comments/{comment_id}/report` | user | Reports the comment to the platform moderators, with a note. Any signed-in user (readers included) can report an approved comment they can see, once; owners and mediators any comment of their blog | reader allowed; 10/1 h per user |
 | POST | `/comments/{comment_id}/block-author` | user | Blocks the comment's author in the blog and rejects the comment |  |
 | GET | `/blogs/{slug}/blocked` | user | Authors blocked by the blog |  |
 | DELETE | `/blogs/{slug}/blocked/{block_id}` | user | Unblocks an author | 204 |
@@ -304,7 +313,7 @@ All `/admin/federation` routes need the `super_admin` role. Routes marked *step-
 
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
-| GET | `/federation/search` | public | Platform only: public posts of linked instances (`q` 1-200, `cursor`); not stored, `no-store` | 200; 20/1 min per ip; 404 on solo |
+| GET | `/federation/search` | public | Public posts of linked instances (`q` 1-200, `cursor`); not stored, `no-store`. On solo, empty without active links | 200; 20/1 min per ip |
 | GET | `/federation/search/posts` | public, signed | Signed: search the public posts of shared spaces (`q` 1-200, `limit` max 20, `offset` max 1000; 403 link_inactive) | 120/1 min per ip |
 | GET | `/federation/spaces` | public, signed | Signed: spaces shared with linked instances (`limit` max 50, `offset`; 403 link_inactive) | 60/1 min per ip |
 | GET | `/blogs/{slug}/federation` | user | Federation sharing of a space (owner only) | Alias `/spaces/{slug}/federation` |

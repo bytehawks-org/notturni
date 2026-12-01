@@ -27,9 +27,10 @@ pub struct PlatformConfig {
     pub max_blogs_per_user: i32,
     pub max_blog_storage_mb: Option<i32>,
     pub audit_retention_days: i32,
+    pub reader_signup_enabled: bool,
 }
 
-const SELECT: &str = "SELECT default_locale, registration_mode, reserved_blog_names, moderation_threshold, max_blogs_per_user, max_blog_storage_mb, audit_retention_days FROM platform_config WHERE id = 1";
+const SELECT: &str = "SELECT default_locale, registration_mode, reserved_blog_names, moderation_threshold, max_blogs_per_user, max_blog_storage_mb, audit_retention_days, reader_signup_enabled FROM platform_config WHERE id = 1";
 
 /// La configurazione corrente. Su un'installazione nuova la riga viene creata con i default
 /// (`ON CONFLICT DO NOTHING`: due prime richieste concorrenti non si ostacolano).

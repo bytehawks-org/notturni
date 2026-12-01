@@ -11,7 +11,6 @@ use crate::{
     peers::{self, PeerError, PeerKind},
     remote::{self, Answer},
     signed::clean_message,
-    spaces,
     store::{self, By, LinkRow, NewLink},
 };
 use noct_core::{ApiError, RouteCtx, require_step_up};
@@ -81,7 +80,7 @@ pub async fn update_federation_settings(
     let by = By::admin(&ctx).await?;
     let new = body.accept_solo_joins;
     let mut tx = store::begin(&ctx.state.db).await?;
-    let old = store::save_accept_solo_joins(&ctx.state, &mut tx, new).await?;
+    let old = store::save_accept_solo_joins(&mut tx, new).await?;
     if old != new {
         let payload = json!({"changes": {"accept_solo_joins": {"from": old, "to": new}}});
         store::audit(&mut tx, &by, "federation.settings_updated", None, payload).await?;
@@ -184,10 +183,6 @@ pub async fn create_federation_link(
         .map_err(|()| ApiError::bad_request("Il messaggio supera i 500 caratteri."))?;
     let fqdn = peers::remote_name(st, &body.fqdn).map_err(peer_error)?;
     let local = store::local_kind(st);
-    // no remote instance can receive what a solo instance asks with two ways
-    if !links::kinds_allowed(local, PeerKind::Platform, mode) {
-        return Err(kind_not_allowed());
-    }
     let peer = peers::resolve(st, &fqdn, None).await.map_err(peer_error)?;
     if !links::kinds_allowed(local, peer.kind, mode) {
         return Err(kind_not_allowed());
@@ -237,14 +232,6 @@ pub async fn create_federation_link(
             return Err(coded(409, "peer_refused", &format!("L'istanza ha rifiutato la richiesta: {code}.")));
         }
         Answer::Inactive | Answer::Unknown => {}
-    }
-    // the peer did not refuse: a solo instance that joins shares its primary space by default
-    if local == PeerKind::Solo
-        && let Some(user) = ctx.actor.as_ref().map(|a| a.user_id)
-        && let Err(error) = spaces::share_primary_on_join(st, &by, user).await
-    {
-        // the link exists already; without the default nothing is shared
-        tracing::warn!(error = %error.detail, "primary space not shared at join");
     }
     view(&ctx, id).await
 }

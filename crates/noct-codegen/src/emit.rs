@@ -326,9 +326,10 @@ fn emit_route(out: &mut String, m: &Manifest, r: &Route) -> Result<(), String> {
     };
     writeln!(
         out,
-        "const __R_{up}: noct_core::RouteSpec = noct_core::RouteSpec {{ module: MODULE_NAME, id: {}, policy: {}, rate: {rate} }};",
+        "const __R_{up}: noct_core::RouteSpec = noct_core::RouteSpec {{ module: MODULE_NAME, id: {}, policy: {}, rate: {rate}, reader: {} }};",
         lit(id),
-        policy_expr(&r.auth)
+        policy_expr(&r.auth),
+        r.reader
     )
     .unwrap();
 

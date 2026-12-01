@@ -64,6 +64,14 @@
           "renamed_from": null
         },
         {
+          "name": "is_reader",
+          "type": "boolean",
+          "null": false,
+          "default": "false",
+          "references": null,
+          "renamed_from": null
+        },
+        {
           "name": "hashed_password",
           "type": "varchar(255)",
           "null": true,

@@ -32,6 +32,18 @@ subject = "auth.password_reset.send"
 max_deliver = 5
 backoff = ["10s", "1m", "5m"]
 
+[jobs.send_reader_signup]
+subject = "auth.reader_signup.send"
+max_deliver = 5
+backoff = ["10s", "1m", "5m"]
+
+# Deletes the expired pending sign-ups (personal data)
+[jobs.purge_reader_signups]
+subject = "auth.reader_signup.purge"
+schedule = "15m"
+max_deliver = 3
+backoff = ["1m", "5m"]
+
 [lifecycle]
 personal_data = true
 startup = true

@@ -73,3 +73,17 @@ columns = [
   { name = "id", type = "integer", default = "1" },
   { name = "anonymous_comments_allowed", type = "boolean", default = "true" },
 ]
+
+# Report of a comment by a signed-in user (readers included), sent to the platform moderators. One per
+# reporter and comment; erased with the reporter's account.
+[[table]]
+name = "comment_reports"
+timestamps = true
+columns = [
+  { name = "id", type = "uuid", pk = true, default = "gen_random_uuid()" },
+  { name = "comment_id", type = "uuid", ref = "comments.id", on_delete = "cascade" },
+  { name = "reporter_id", type = "uuid", ref = "users.id", on_delete = "cascade" },
+  { name = "note", type = "varchar(1000)" },
+]
+uniques = [{ name = "uq_comment_report_per_reporter", columns = ["comment_id", "reporter_id"] }]
+indexes = [{ columns = ["comment_id"] }]

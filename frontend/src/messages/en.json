@@ -78,7 +78,8 @@
     "sectionSite": "Site",
     "sectionSystem": "System",
     "moreMenu": "More",
-    "closeMenu": "Close menu"
+    "closeMenu": "Close menu",
+    "readerArea": "My profile"
   },
   "BlogNav": {
     "posts": "Posts",
@@ -855,7 +856,11 @@
       "modules": "Active modules",
       "bus": "Message bus",
       "cache": "Cache"
-    }
+    },
+    "readerSignup": "Reader sign-up",
+    "readerSignupNeedsSmtp": "An SMTP server is required to send confirmation codes: set it in the SMTP section, then turn this option on.",
+    "readerSignupNeedsCaptcha": "A captcha is required against abuse: set the Turnstile keys (site key and secret key) in the integrations section, then turn this option on.",
+    "readerSignupWarning": "Note: signed-up readers can see members-only content and can comment (their comments stay in moderation until three of them are approved)."
   },
   "Theme": {
     "light": "Light",
@@ -911,7 +916,17 @@
     "usernameAvailable": "Username available.",
     "usernameTaken": "Username already taken.",
     "usernameInvalidFormat": "Invalid username.",
-    "legalNotice": "By signing up you confirm you have read the <privacy>privacy policy</privacy> and the <cookie>cookie policy</cookie>."
+    "legalNotice": "By signing up you confirm you have read the <privacy>privacy policy</privacy> and the <cookie>cookie policy</cookie>.",
+    "readerSignupIntro": "Create a reader account to comment on and follow this site. Enter your email: we send you a confirmation code, then you choose a username and a password.",
+    "readerSendCode": "Send the code",
+    "readerSending": "Sending…",
+    "readerCodeSent": "If the address is valid, we sent a 6-digit code to {email}. It is valid for 30 minutes. Enter it with the username and password you want.",
+    "readerCode": "6-digit code",
+    "readerConfirm": "Confirm and create the account",
+    "readerConfirming": "Confirming…",
+    "readerBack": "Use a different email",
+    "readerSignupOff": "Reader sign-up is not enabled on this site.",
+    "readerCaptchaMissing": "Complete the anti-abuse check."
   },
   "FragmentsPage": {
     "title": "Fragments",
@@ -1085,7 +1100,14 @@
     "name": "Name",
     "emailNotPublished": "Email (not published)",
     "placeholder": "Write a comment…",
-    "replyPlaceholder": "Write a reply…"
+    "replyPlaceholder": "Write a reply…",
+    "signUp": "Sign up",
+    "orSignUp": "or",
+    "pendingNotice": "Comment sent: it will be visible after moderation.",
+    "report": "Report",
+    "reportNote": "Why do you report this comment?",
+    "reportSend": "Send report",
+    "reportSent": "Report sent. Thank you."
   },
   "BibliographyPage": {
     "filterLabel": "Filter by type",
@@ -2751,26 +2773,29 @@
     "settings": {
       "title": "Settings",
       "soloJoins": "Accept joins from solo installations",
-      "soloNote": "This is a solo installation: it joins platforms and accepts no requests.",
+      "soloPeerJoins": "Accept requests from other solo installations",
+      "soloPeerJoinsHelp": "You still have to accept each request. Platforms cannot send you requests.",
       "limits": "Limits (read only)",
       "maxLinks": "Open links, total",
       "maxPlatformLinks": "Links with platforms",
       "maxSoloLinks": "Links with solo installations",
-      "maxJoins": "Platforms joined",
+      "maxJoins": "Open links, sent and received",
       "saved": "Settings saved."
     },
     "create": {
       "title": "New link request",
-      "joinTitle": "Join a platform",
       "fqdn": "Instance domain (FQDN)",
       "mode": "Mode",
       "message": "Message (optional)",
       "submit": "Send request",
-      "joinSubmit": "Send join request",
       "oneWayHelp": "One way: the other instance can search the content of this instance.",
       "twoWayHelp": "Two way: each instance can search the content of the other.",
-      "joinHelp": "The platform can search your content. Joining is one way only.",
-      "sent": "Request saved."
+      "sent": "Request saved.",
+      "peer": "Type of instance to link",
+      "soloPlatform": "Platform (one way)",
+      "soloPeer": "Solo (two way)",
+      "soloPlatformHelp": "The platform can search the content of the spaces you choose to share. A link to a platform is one way only.",
+      "soloPeerHelp": "Each installation can search the content that the other chooses to share. The other solo installation must accept requests."
     },
     "links": {
       "pendingIn": "Requests received",
@@ -2991,6 +3016,10 @@
       "directory_no_replica": "No verified copy of the directory is stored. Keep a copy first.",
       "directory_replica_invalid": "The stored copy of the directory is not valid. Wait for a new copy.",
       "already_taken_over": "This instance already is the directory authority."
+    },
+    "sharingHint": {
+      "text": "Your primary space is not shared: linked instances cannot find its posts.",
+      "link": "Choose sharing in the space settings"
     }
   },
   "FederatedSearch": {

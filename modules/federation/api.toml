@@ -12,7 +12,8 @@ protocol_versions = "json"
 software_version = "string"
 # [InstanceKeyDoc]
 keys = "json"
-# {platform_links: bool, solo_joins: bool}
+# {platform_links: bool, solo_joins: bool}; solo_joins: requests of solo instances are accepted. A solo
+# instance accepts only those (two way) and always reports platform_links false
 accepts = "json"
 
 [type.AdminFederationKey]
@@ -221,7 +222,7 @@ raw = true
 handler = "federated_search"
 response = "FederationSearchPage"
 rate_limit = { key = "ip", max = 20, window = "1m" }
-summary = "Platform only: public posts of linked instances (`q` 1-200, `cursor`); not stored, `no-store`"
+summary = "Public posts of linked instances (`q` 1-200, `cursor`); not stored, `no-store`"
 
 [[route]]
 id = "search_shared_posts"

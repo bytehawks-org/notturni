@@ -17,6 +17,8 @@ columns = [
   { name = "email", type = "varchar(255)" },
   { name = "platform_role", type = "enum:platform_role", default = "'utente'" },
   { name = "is_active", type = "boolean", default = "true" },
+  # reader account (comments only): see `reader` in api.toml
+  { name = "is_reader", type = "boolean", default = "false" },
   # nullable: un utente creato solo via SSO non ha una password locale
   { name = "hashed_password", type = "varchar(255)", null = true },
   # i JWT emessi prima di questo istante non sono più validi (cambio/reset password)

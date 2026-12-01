@@ -97,7 +97,7 @@ describe("federation page: directory section", () => {
     );
     // Wait until the page has loaded its data, so the absence below means something.
     await waitFor(() => expect(requested.some((k) => k.includes("/notices"))).toBe(true));
-    await screen.findByText("Join a platform");
+    await screen.findByText("Platform (one way)");
     expect(screen.queryByRole("region", { name: "Directory" })).toBeNull();
     expect(screen.queryByText("Copy of the directory")).toBeNull();
     expect(requested.some((k) => k.includes("/federation/directory"))).toBe(false);

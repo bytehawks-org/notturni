@@ -206,6 +206,8 @@ export default function PlatformSettingsPage() {
           moderation_threshold: draft.moderation_threshold,
           max_blogs_per_user: draft.max_blogs_per_user,
           anonymous_comments_allowed: draft.anonymous_comments_allowed,
+          // Solo only: the backend rejects the field elsewhere (and true without SMTP).
+          ...(isSolo ? { reader_signup_enabled: draft.reader_signup_enabled ?? false } : {}),
           audit_retention_days: draft.audit_retention_days,
           footer_column1_markdown: draft.footer_column1_markdown ?? "",
           footer_column2_markdown: draft.footer_column2_markdown ?? "",
@@ -396,6 +398,19 @@ export default function PlatformSettingsPage() {
           </div>
         </div>
         <Toggle checked={draft.anonymous_comments_allowed} onChange={(v) => patch({ anonymous_comments_allowed: v })} label={t("anonComments")} />
+        {isSolo && (
+          <div className="flex flex-col gap-2">
+            <Toggle
+              checked={draft.reader_signup_enabled ?? false}
+              onChange={(v) => patch({ reader_signup_enabled: v })}
+              label={t("readerSignup")}
+              disabled={(!config.infrastructure.smtp || !config.infrastructure.captcha) && !(draft.reader_signup_enabled ?? false)}
+            />
+            {!config.infrastructure.smtp && <Alert kind="info">{t("readerSignupNeedsSmtp")}</Alert>}
+            {!config.infrastructure.captcha && <Alert kind="info">{t("readerSignupNeedsCaptcha")}</Alert>}
+            <Alert kind="info">{t("readerSignupWarning")}</Alert>
+          </div>
+        )}
       </Card>
 
       {!isSolo && (

@@ -78,7 +78,8 @@
     "sectionSite": "Sito",
     "sectionSystem": "Sistema",
     "moreMenu": "Altro",
-    "closeMenu": "Chiudi menu"
+    "closeMenu": "Chiudi menu",
+    "readerArea": "Il mio profilo"
   },
   "BlogNav": {
     "posts": "Post",
@@ -855,7 +856,11 @@
       "modules": "Moduli attivi",
       "bus": "Bus di messaggi",
       "cache": "Cache"
-    }
+    },
+    "readerSignup": "Registrazione dei lettori",
+    "readerSignupNeedsSmtp": "Serve un SMTP configurato per inviare i codici di conferma: impostalo nella sezione SMTP, poi attiva questa opzione.",
+    "readerSignupNeedsCaptcha": "Serve un captcha contro gli abusi: imposta le chiavi Turnstile (chiave del sito e chiave segreta) nella sezione integrazioni, poi attiva questa opzione.",
+    "readerSignupWarning": "Attenzione: i lettori registrati possono vedere i contenuti con visibilità \"solo iscritti\" e possono commentare (i loro commenti restano in moderazione finché tre non sono stati approvati)."
   },
   "Theme": {
     "light": "Chiaro",
@@ -911,7 +916,17 @@
     "usernameAvailable": "Username disponibile.",
     "usernameTaken": "Username già in uso.",
     "usernameInvalidFormat": "Username non valido.",
-    "legalNotice": "Registrandoti confermi di aver letto l’<privacy>informativa sulla privacy</privacy> e la <cookie>cookie policy</cookie>."
+    "legalNotice": "Registrandoti confermi di aver letto l’<privacy>informativa sulla privacy</privacy> e la <cookie>cookie policy</cookie>.",
+    "readerSignupIntro": "Crea un account lettore per commentare e seguire questo sito. Inserisci la tua email: ti mandiamo un codice di conferma, poi scegli username e password.",
+    "readerSendCode": "Invia il codice",
+    "readerSending": "Invio…",
+    "readerCodeSent": "Se l'indirizzo è valido, abbiamo inviato un codice a 6 cifre a {email}. Vale 30 minuti. Inseriscilo con username e password che vuoi usare.",
+    "readerCode": "Codice a 6 cifre",
+    "readerConfirm": "Conferma e crea l'account",
+    "readerConfirming": "Conferma…",
+    "readerBack": "Usa un'altra email",
+    "readerSignupOff": "La registrazione dei lettori non è attiva su questo sito.",
+    "readerCaptchaMissing": "Completa la verifica anti-abuso."
   },
   "FragmentsPage": {
     "title": "Frammenti",
@@ -1085,7 +1100,14 @@
     "name": "Nome",
     "emailNotPublished": "Email (non pubblicata)",
     "placeholder": "Scrivi un commento…",
-    "replyPlaceholder": "Scrivi una risposta…"
+    "replyPlaceholder": "Scrivi una risposta…",
+    "signUp": "Registrati",
+    "orSignUp": "oppure",
+    "pendingNotice": "Commento inviato: sarà visibile dopo la moderazione.",
+    "report": "Segnala",
+    "reportNote": "Perché segnali questo commento?",
+    "reportSend": "Invia la segnalazione",
+    "reportSent": "Segnalazione inviata. Grazie."
   },
   "BibliographyPage": {
     "filterLabel": "Filtra per tipo",
@@ -2751,26 +2773,29 @@
     "settings": {
       "title": "Impostazioni",
       "soloJoins": "Accetta le adesioni delle installazioni solo",
-      "soloNote": "Questa è un'installazione solo: aderisce a piattaforme e non accetta richieste.",
+      "soloPeerJoins": "Accetta richieste da altre installazioni solo",
+      "soloPeerJoinsHelp": "Ogni richiesta richiede comunque la tua accettazione. Le piattaforme non possono inviarti richieste.",
       "limits": "Limiti (sola lettura)",
       "maxLinks": "Collegamenti aperti, totale",
       "maxPlatformLinks": "Collegamenti con piattaforme",
       "maxSoloLinks": "Collegamenti con installazioni solo",
-      "maxJoins": "Piattaforme a cui aderire",
+      "maxJoins": "Collegamenti aperti, inviati e ricevuti",
       "saved": "Impostazioni salvate."
     },
     "create": {
       "title": "Nuova richiesta di collegamento",
-      "joinTitle": "Aderisci a una piattaforma",
       "fqdn": "Dominio dell'istanza (FQDN)",
       "mode": "Modalità",
       "message": "Messaggio (facoltativo)",
       "submit": "Invia richiesta",
-      "joinSubmit": "Invia richiesta di adesione",
       "oneWayHelp": "A senso unico: l'altra istanza può cercare nei contenuti di questa.",
       "twoWayHelp": "Bidirezionale: ogni istanza può cercare nei contenuti dell'altra.",
-      "joinHelp": "La piattaforma può cercare nei tuoi contenuti. L'adesione è solo a senso unico.",
-      "sent": "Richiesta salvata."
+      "sent": "Richiesta salvata.",
+      "peer": "Tipo di istanza da collegare",
+      "soloPlatform": "Piattaforma (senso unico)",
+      "soloPeer": "Solo (bidirezionale)",
+      "soloPlatformHelp": "La piattaforma può cercare nei contenuti degli spazi che scegli di condividere. Verso una piattaforma il collegamento è solo a senso unico.",
+      "soloPeerHelp": "Ogni installazione può cercare nei contenuti che l'altra sceglie di condividere. L'altra installazione solo deve accettare le richieste."
     },
     "links": {
       "pendingIn": "Richieste ricevute",
@@ -2991,6 +3016,10 @@
       "directory_no_replica": "Non è salvata una copia verificata della directory. Conservane prima una copia.",
       "directory_replica_invalid": "La copia salvata della directory non è valida. Attendi una nuova copia.",
       "already_taken_over": "Questa istanza è già l'autorità della directory."
+    },
+    "sharingHint": {
+      "text": "Il tuo spazio principale non è condiviso: le istanze collegate non possono trovarne i post.",
+      "link": "Scegli la condivisione nelle impostazioni dello spazio"
     }
   },
   "FederatedSearch": {

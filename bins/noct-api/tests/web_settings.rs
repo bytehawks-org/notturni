@@ -1558,6 +1558,9 @@ async fn module_sections_apply_without_module_changes_and_removal_restores_the_e
     ] {
         assert_eq!(state.module_config_str(module, key), Some(expected), "{module}.{key}");
     }
+    // the platform-level secret (used by the reader sign-up even without `comments`) follows the saved row
+    assert_eq!(state.config.turnstile_secret_key.as_deref(), Some(WEB_SECRET));
+    assert_eq!(state.captcha_secret(), Some(WEB_SECRET));
     let after = public(&rt).await;
     assert_eq!(
         (&after["turnstile_site_key"], &after["sso_providers"]),
@@ -1576,6 +1579,7 @@ async fn module_sections_apply_without_module_changes_and_removal_restores_the_e
     assert_eq!(state.module_config_str("backup", "s3_bucket"), None);
     assert_eq!(state.module_config_str("comments", "turnstile_secret_key"), None);
     assert_eq!(state.config.turnstile_site_key, None);
+    assert_eq!((state.config.turnstile_secret_key.as_deref(), state.captcha_secret()), (None, None));
 
     for section in [Section::Turnstile, Section::Sso(SsoProvider::Google), Section::BackupS3] {
         remove(&api, section).await;

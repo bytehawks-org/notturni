@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   authFetch: (fn: (token: string) => Promise<unknown>) => fn("tok"),
   notify: () => {},
 }));
+vi.mock("@/lib/primary-blog-client", () => ({ usePrimaryBlogSlug: () => "foo" }));
 vi.mock("@/lib/auth-context", () => {
   const user = { get platform_role() {
     return h.role;
@@ -130,19 +131,98 @@ describe("federation page", () => {
     expect(screen.getByRole("button", { name: "Send request" })).toBeInTheDocument();
   });
 
-  it("solo: join wording, one way only, no join setting", async () => {
+  it("solo: incoming setting, link limit and a request to a platform by default", async () => {
     replies[`GET ${BASE}/settings`] = ok(settings("solo"));
     replies[`POST ${BASE}/links`] = ok(link({ direction: "outbound", state: "pending_out" }), 201);
     renderWithIntl(<AdminFederationPage />);
     await ready();
+    expect(screen.getByRole("switch", { name: "Accept requests from other solo installations" })).not.toBeChecked();
     expect(screen.queryByText("Accept joins from solo installations")).toBeNull();
-    expect(screen.queryByRole("radio", { name: "Two way" })).toBeNull();
-    expect(screen.getByText("Platforms joined")).toBeInTheDocument();
+    expect(screen.getByText("Open links, sent and received")).toBeInTheDocument();
+    expect(screen.queryByText("Links with platforms")).toBeNull();
+    expect(screen.getByRole("radio", { name: "Platform (one way)" })).toBeChecked();
     expect(screen.getByLabelText(/Message/)).toHaveAttribute("maxlength", "500");
     fireEvent.change(screen.getByLabelText("Instance domain (FQDN)"), { target: { value: " peer.example.com " } });
-    fireEvent.click(screen.getByRole("button", { name: "Send join request" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
     await waitFor(() => expect(sent(`POST ${BASE}/links`)).toHaveLength(1));
     expect(sent(`POST ${BASE}/links`)[0].body).toEqual({ fqdn: "peer.example.com", mode: "one_way" });
+  });
+
+  it("solo: requests a two way link to a solo instance", async () => {
+    replies[`GET ${BASE}/settings`] = ok(settings("solo"));
+    replies[`POST ${BASE}/links`] = ok(link({ direction: "outbound", state: "pending_out", peer_kind: "solo" }), 201);
+    renderWithIntl(<AdminFederationPage />);
+    await ready();
+    fireEvent.click(screen.getByRole("radio", { name: "Solo (two way)" }));
+    expect(screen.getByText(/Each installation can search the content that the other chooses to share/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Instance domain (FQDN)"), { target: { value: "peer.example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
+    await waitFor(() => expect(sent(`POST ${BASE}/links`)).toHaveLength(1));
+    expect(sent(`POST ${BASE}/links`)[0].body).toEqual({ fqdn: "peer.example.com", mode: "two_way" });
+  });
+
+  it("solo: saves the incoming setting", async () => {
+    replies[`GET ${BASE}/settings`] = ok(settings("solo"));
+    replies[`PATCH ${BASE}/settings`] = ok({ ...settings("solo"), accept_solo_joins: true });
+    renderWithIntl(<AdminFederationPage />);
+    await ready();
+    fireEvent.click(screen.getByRole("switch"));
+    await waitFor(() => expect(sent(`PATCH ${BASE}/settings`)[0]?.body).toEqual({ accept_solo_joins: true }));
+  });
+
+  it("solo: accepts a received solo request two way only", async () => {
+    replies[`GET ${BASE}/settings`] = ok(settings("solo"));
+    replies[`GET ${BASE}/links`] = ok([link({ peer_kind: "solo" })]);
+    replies[`POST ${BASE}/links/l1/accept`] = ok(link({ state: "active", peer_kind: "solo" }));
+    renderWithIntl(<AdminFederationPage />);
+    await ready();
+    expect(screen.queryByRole("button", { name: "Accept one way only" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Accept two way" }));
+    await waitFor(() => expect(sent(`POST ${BASE}/links/l1/accept`)[0]?.body).toEqual({ mode: "two_way" }));
+  });
+
+  const SHARING = "GET /api/v1/blogs/foo/federation";
+  const sharing = (shared: boolean) => ok({ shared, effective: shared, reason: shared ? null : "not_enabled" });
+  const HINT = "Choose sharing in the space settings";
+
+  it("solo: points to the sharing control when a link exists and the primary space is not shared", async () => {
+    replies[`GET ${BASE}/settings`] = ok(settings("solo"));
+    replies[`GET ${BASE}/links`] = ok([link({ peer_kind: "solo", state: "active" })]);
+    replies[SHARING] = sharing(false);
+    renderWithIntl(<AdminFederationPage />);
+    expect(await screen.findByRole("link", { name: HINT })).toHaveAttribute(
+      "href",
+      "/dashboard/blogs/foo?tab=settings#settings-federation"
+    );
+  });
+
+  it("solo: no sharing hint when the primary space is shared", async () => {
+    replies[`GET ${BASE}/settings`] = ok(settings("solo"));
+    replies[`GET ${BASE}/links`] = ok([link({ peer_kind: "solo", state: "active" })]);
+    replies[SHARING] = sharing(true);
+    renderWithIntl(<AdminFederationPage />);
+    await ready();
+    await waitFor(() => expect(sent(SHARING)).toHaveLength(1));
+    expect(screen.queryByRole("link", { name: HINT })).toBeNull();
+  });
+
+  it.each([
+    ["solo", "revoked"],
+    ["platform", "active"],
+  ] as const)("%s with a %s link: does not read the sharing state", async (kind, state) => {
+    replies[`GET ${BASE}/settings`] = ok(settings(kind));
+    replies[`GET ${BASE}/links`] = ok([link({ state })]);
+    renderWithIntl(<AdminFederationPage />);
+    await ready();
+    expect(sent(SHARING)).toHaveLength(0);
+  });
+
+  it("platform: never offers two way for a request of a solo instance", async () => {
+    replies[`GET ${BASE}/links`] = ok([link({ peer_kind: "solo", requested_mode: "one_way" })]);
+    renderWithIntl(<AdminFederationPage />);
+    await ready();
+    expect(screen.getByRole("button", { name: "Accept" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Accept two way" })).toBeNull();
   });
 
   it("offers both accept options for a two way request and sends the chosen mode", async () => {

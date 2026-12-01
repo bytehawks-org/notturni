@@ -331,7 +331,7 @@ pub struct EffectiveLink {
 
 /// The only source of truth for search in both directions: active links whose peer is not blocked
 /// and whose combination is allowed with the current kinds of both instances. A platform that became
-/// `solo` therefore loses every link in which it would query the peer.
+/// `solo` therefore loses every link in which it would query a platform.
 pub async fn effective_links(st: &AppState) -> Result<Vec<EffectiveLink>, ApiError> {
     effective(st, &mut *st.db.acquire().await?).await
 }
@@ -374,16 +374,14 @@ pub async fn accept_solo_joins(conn: &mut PgConnection) -> Result<bool, ApiError
         .unwrap_or(false))
 }
 
-/// `true` if requests of solo instances are accepted: the setting, and never on a solo instance.
+/// `true` if requests of solo instances are accepted. On a solo instance they are the only requests
+/// that [`links::kinds_allowed`] admits.
 pub async fn solo_joins_open(st: &AppState) -> Result<bool, ApiError> {
-    Ok(!st.is_solo() && accept_solo_joins(&mut *st.db.acquire().await?).await?)
+    accept_solo_joins(&mut *st.db.acquire().await?).await
 }
 
-/// Saves the setting and returns the previous value. A solo instance cannot switch it on.
-pub async fn save_accept_solo_joins(st: &AppState, conn: &mut PgConnection, new: bool) -> Result<bool, ApiError> {
-    if new && st.is_solo() {
-        return Err(ApiError::conflict("A solo instance accepts no links.").with_code("kind_not_allowed"));
-    }
+/// Saves the setting and returns the previous value.
+pub async fn save_accept_solo_joins(conn: &mut PgConnection, new: bool) -> Result<bool, ApiError> {
     let old = accept_solo_joins(conn).await?;
     sqlx::query(
         "INSERT INTO federation_settings (id, accept_solo_joins) VALUES (1, $1)

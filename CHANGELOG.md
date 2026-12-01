@@ -9,6 +9,25 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-01 (unreleased)
+
+### Added
+- Reader accounts on `solo` (off by default, `reader_signup_enabled` in `/admin/config`). Two-step sign-up: email and captcha, then a 6-digit code (valid 30 minutes) with username and password. It needs SMTP and the captcha secret. Routes `POST /api/v1/auth/reader/signup` and `/verify`; `is_reader` in `GET /api/v1/auth/me`. Readers reach only the account routes, reports, follow and social links, and can comment in `members` spaces; their comments wait for moderation until three are approved (5 comments per 10 minutes). Readers are not listed in the user directory and can delete the account and export their data. See [docs/API.md](docs/API.md#reader-accounts-solo-only) and [docs/CONFIGURATION.md](docs/CONFIGURATION.md#reader-accounts-in-solo-mode).
+- Comment reports open to any signed-in user on approved comments they can see, once per user and comment.
+- Solo federation: two-way links between solo instances, one-way links from solo to platforms (a platform never links to a solo instance). `accept_solo_joins` setting on solo, off by default. Federated search answers on solo (empty without links).
+- Default privacy notice (it/en) has a reader-account block, shown when reader sign-up is on.
+- Turnstile secret is a platform setting (`NOCT_TURNSTILE_SECRET_KEY`, also web-configurable). Sign-up uses it even with the `comments` module off.
+
+### Changed
+- Sharing of a space in federation is always an explicit choice of its owner. A solo instance that joins or accepts a link no longer shares its primary space by default. Audit entries of new sharing changes have source `owner`.
+- Social links on public profiles carry `rel="nofollow ugc noopener noreferrer"`.
+
+### Known limits
+- Instances that already share through the old solo default keep sharing until the owner turns sharing off.
+- A solo instance with solo links must publish its privacy page again to get the federated-search sentences. Existing published texts are not rewritten.
+- The reader sign-up widget needs the Turnstile site key (`NOCT_TURNSTILE_SITE_KEY` or the web section) as well as the secret. The backend checks only the secret.
+- Not verified on a live stack or in a browser.
+
 ## 2026-11-30 (unreleased)
 
 ### Added

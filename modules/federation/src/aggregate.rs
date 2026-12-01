@@ -1,4 +1,4 @@
-//! The public federated search of a platform: fan-out to the linked peers, circuit breaker and
+//! The public federated search: fan-out to the linked peers, circuit breaker and
 //! transient cache. Remote results live only in the [`Cache`](noct_core::cache::Cache).
 //!
 //! Nothing about the user goes to a peer: only the search text, the page size and the offset. The
@@ -219,9 +219,6 @@ async fn queryable(st: &AppState) -> Result<HashMap<String, EffectiveLink>, ApiE
 /// peer, which never forwards: results cannot travel over more than one link.
 pub async fn federated_search(ctx: RouteCtx) -> Result<Response, ApiError> {
     let st = &ctx.state;
-    if st.is_solo() {
-        return Err(ApiError::not_found("Not found."));
-    }
     let q = ctx.query.get("q").map(|q| q.trim()).unwrap_or_default();
     if q.is_empty() || q.chars().count() > MAX_QUERY_CHARS || q.chars().any(char::is_control) {
         return Err(ApiError::bad_request("`q` must have 1 to 200 characters.").with_code("invalid_request"));

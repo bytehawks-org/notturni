@@ -30,7 +30,9 @@ Reference points for the product: medium.com, fika.bar (editor feel), and tumblr
 - **Blog roles:** roles are per blog, not per platform: Author (default for a User), Co-Author,
   Reviewer, and Mediator.
 - **Comments:** only registered users can comment by default. A blog owner can also allow
-  anonymous comments. Anonymous comments always go through moderation before publication.
+  anonymous comments. Anonymous comments always go through moderation before publication. On a
+  `solo` instance, reader accounts (see Authentication) can comment on `members` spaces; their
+  comments wait for moderation until three of them are approved.
 - **Dashboards:** the user dashboard is modern, responsive, and usable on desktop and mobile.
   The admin dashboard covers the features that a platform of this kind needs for
   administration and moderation.
@@ -74,7 +76,8 @@ Architecture constraints:
 - Every S3 client takes its endpoint from configuration.
 - Environment variables use the `NOCT_` prefix.
 - `NOCT_DEPLOYMENT_MODE` selects `platform` (multi-user, default) or `solo` (one owner; the
-  first registered user becomes Super Admin, and registration then closes). In `solo` the site is a
+  first registered user becomes Super Admin, and registration then closes; reader sign-up can be
+  switched on, see Authentication). In `solo` the site is a
   personal site: its primary blog is the home page `/`, its posts are at `/post/<slug>`, its sub-pages are at the
   root (`/pagina/...`, `/pub/...`, `/bibliografia`, `/media`, `/link`, `/search`), and other spaces are
   reached by path only. Interests and fragments are off. See [API.md](API.md#solo-mode-primary-blog-and-personal-site-routes).
@@ -88,6 +91,10 @@ Architecture constraints:
   Connect.
 - **Account linking:** an SSO login whose email matches an existing account requires the second
   factor, if the account has one, before the new provider is linked.
+- **Reader accounts (`solo` only, off by default):** a visitor confirms an email address with a
+  6-digit code and passes a captcha. A reader can comment, report content and follow people and
+  spaces. Everything else is denied, and readers are not listed in the user directory. Readers can
+  delete their account and export their data.
 - **API tokens:** opaque values with the prefix `noct_`. The database stores only the SHA-256
   hash. The `owner_type` field separates core-engine tokens (machine-to-machine, no user) from
   user tokens. User tokens are planned for direct API access without the editor or admin
@@ -110,7 +117,9 @@ Planned, not implemented in this phase:
   platform or a solo instance finds the public posts of linked instances and links to the
   originals. Remote content is not copied or proxied. A directory of platform instances is
   implemented in limited form (`directory` module, optional, not verified on live stacks); solo
-  instances are not listed in it.
+  instances are not listed in it. Solo instances link to each other two way and to platforms one
+  way; a platform never links to a solo instance. Sharing a space is always an explicit choice of
+  its owner.
   AT Protocol (Bluesky) comes first, then ActivityPub (Mastodon). The two stacks are
   incompatible and need separate implementations.
 - Counters for likes, quotes, and shares.

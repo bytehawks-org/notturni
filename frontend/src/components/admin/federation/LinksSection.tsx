@@ -1,12 +1,13 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import { Fragment } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Pill } from "@/components/ui/Pill";
 import { formatDateTime } from "@/lib/format";
-import type { FederationLink, FederationMode } from "@/lib/types";
+import type { FederationInstanceKind, FederationLink, FederationMode } from "@/lib/types";
 
 export interface LinkActions {
   accept: (link: FederationLink, mode: FederationMode) => void;
@@ -32,7 +33,15 @@ function sharingOf(link: FederationLink): Sharing {
   return link.direction === "outbound" ? "out" : "in";
 }
 
-function LinkCard({ link, busy, actions }: { link: FederationLink; busy: boolean; actions: LinkActions }) {
+/** The modes that this instance may grant to a received request. A solo instance accepts only a solo peer, two way.
+ * A platform accepts a platform in the requested mode or one way, and a solo peer one way only. */
+function acceptModes(local: FederationInstanceKind, link: FederationLink): FederationMode[] {
+  const twoWay = link.requested_mode === "two_way" && link.peer_kind === local;
+  const oneWay = local === "platform";
+  return [...(twoWay ? (["two_way"] as const) : []), ...(oneWay ? (["one_way"] as const) : [])];
+}
+
+function LinkCard({ kind, link, busy, actions }: { kind: FederationInstanceKind; link: FederationLink; busy: boolean; actions: LinkActions }) {
   const t = useTranslations("AdminFederation");
   const locale = useLocale();
   const date = (iso: string) => formatDateTime(iso, locale);
@@ -78,14 +87,17 @@ function LinkCard({ link, busy, actions }: { link: FederationLink; busy: boolean
         <div className="flex flex-wrap gap-2">
           {link.state === "pending_in" && (
             <>
-              {link.requested_mode === "two_way" ? (
-                <>
-                  {button(t("links.acceptTwoWay"), () => actions.accept(link, "two_way"), "primary")}
-                  {button(t("links.acceptOneWay"), () => actions.accept(link, "one_way"))}
-                </>
-              ) : (
-                button(t("links.accept"), () => actions.accept(link, "one_way"), "primary")
-              )}
+              {acceptModes(kind, link).map((mode) => {
+                const label =
+                  link.requested_mode === "one_way" ? "accept" : mode === "two_way" ? "acceptTwoWay" : "acceptOneWay";
+                // The first offered mode is the primary action.
+                const primary = mode === acceptModes(kind, link)[0];
+                return (
+                  <Fragment key={mode}>
+                    {button(t(`links.${label}`), () => actions.accept(link, mode), primary ? "primary" : "secondary")}
+                  </Fragment>
+                );
+              })}
               {button(t("links.reject"), () => actions.reject(link))}
             </>
           )}
@@ -105,7 +117,18 @@ const GROUPS = [
   { key: "closed", states: ["rejected", "cancelled", "expired", "revoked"] },
 ] as const;
 
-export function LinksSection({ links, busy, actions }: { links: FederationLink[]; busy: boolean; actions: LinkActions }) {
+export function LinksSection({
+  kind,
+  links,
+  busy,
+  actions,
+}: {
+  /** The kind of this instance. */
+  kind: FederationInstanceKind;
+  links: FederationLink[];
+  busy: boolean;
+  actions: LinkActions;
+}) {
   const t = useTranslations("AdminFederation.links");
   return (
     <>
@@ -116,7 +139,7 @@ export function LinksSection({ links, busy, actions }: { links: FederationLink[]
             <CardTitle>{t(group.key)}</CardTitle>
             {rows.length === 0 && <p className="text-sm text-muted">{t("empty")}</p>}
             {rows.map((link) => (
-              <LinkCard key={link.id} link={link} busy={busy} actions={actions} />
+              <LinkCard key={link.id} kind={kind} link={link} busy={busy} actions={actions} />
             ))}
           </section>
         );

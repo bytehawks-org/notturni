@@ -182,7 +182,9 @@ and their status, see [ROADMAP.md](ROADMAP.md). For the product abstract, see
 - **Self-hosting:** hostname/FQDN and installation mode are configurable
   (`NOCT_INSTANCE_FQDN`, `NOCT_DEPLOYMENT_MODE=solo|platform`). `solo` is for a
   personal blog or site with a single owner: the first registered user becomes
-  Super Admin, and registration closes afterwards. `platform` is for the multi-user
+  Super Admin, and registration closes afterwards. On `solo` the owner can also switch on
+  reader accounts (off by default; they need SMTP and a captcha): visitors who confirm their email
+  can comment, report and follow, but not edit. `platform` is for the multi-user
   stack described in the rest of this document. `solo` installs a lean stack
   (PostgreSQL, backend, frontend; local storage, no Redis, NATS or image
   moderation; blogs on paths). The Super Admin creates collaborator accounts

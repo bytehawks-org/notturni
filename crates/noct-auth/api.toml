@@ -17,6 +17,7 @@ email = "string"
 display_name = { type = "string", nullable = true }
 mfa_enabled = "bool"
 platform_role = "string"
+is_reader = "bool"
 ui_locale = { type = "string", nullable = true }
 
 [type.SessionResponse]
@@ -34,6 +35,19 @@ email = { type = "string", max = 255 }
 email = { type = "string", max = 255 }
 code = { type = "string", max = 32 }
 new_password = { type = "string", max = 2048 }
+
+# step 1: only the email; the code is mailed (the same code again if a request is pending)
+[type.ReaderSignupRequest]
+email = { type = "string", max = 255 }
+# Turnstile widget token, required when the instance has a captcha
+captcha_token = { type = "string", max = 4096, optional = true }
+
+[type.ReaderVerifyRequest]
+email = { type = "string", max = 255 }
+code = { type = "string", max = 32 }
+# step 2: the code and the account data
+username = { type = "string", max = 64 }
+password = { type = "string", max = 2048 }
 
 [type.PasswordChangeRequest]
 current_password = { type = "string", max = 2048 }
@@ -125,6 +139,7 @@ id = "me"
 method = "GET"
 path = "/auth/me"
 auth = "user"
+reader = true
 kind = "custom"
 handler = "me"
 response = "UserOut"
@@ -152,11 +167,36 @@ request = "ResetPasswordRequest"
 status = 204
 summary = "Imposta una nuova password con il codice ricevuto"
 
+# reader sign-up: `solo` only (404 in `platform`), 403 while disabled or without SMTP
+[[route]]
+id = "request_reader_signup"
+method = "POST"
+path = "/auth/reader/signup"
+auth = "public"
+kind = "custom"
+handler = "request_reader_signup"
+request = "ReaderSignupRequest"
+status = 202
+summary = "Passo 1 dell'account lettore: solo l'email e il captcha; invia un codice (lo stesso, al massimo ogni pochi minuti, se la richiesta è già aperta). 202 anche per un'email già registrata"
+
+[[route]]
+id = "verify_reader_signup"
+method = "POST"
+path = "/auth/reader/verify"
+auth = "public"
+kind = "custom"
+handler = "verify_reader_signup"
+request = "ReaderVerifyRequest"
+response = "UserOut"
+status = 201
+summary = "Passo 2: crea l'account lettore (fuori dall'elenco pubblico) con codice, username e password"
+
 [[route]]
 id = "change_password"
 method = "POST"
 path = "/users/me/password"
 auth = "user"
+reader = true
 kind = "custom"
 handler = "change_password"
 request = "PasswordChangeRequest"

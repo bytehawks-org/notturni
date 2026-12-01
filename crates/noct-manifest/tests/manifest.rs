@@ -463,3 +463,20 @@ status = 201
     let body = &doc["paths"]["/blogs/{slug}/up"]["post"]["requestBody"];
     assert_eq!(body["content"]["multipart/form-data"]["schema"]["properties"]["file"]["format"], "binary");
 }
+
+#[test]
+fn the_reader_flag_is_allowed_only_on_user_routes() {
+    let flagged = |auth: &str| {
+        format!(
+            "[[route]]\nid = \"x\"\nmethod = \"GET\"\npath = \"/x\"\nauth = \"{auth}\"\nreader = true\nkind = \"custom\"\nhandler = \"x\"\nstatus = 204\n"
+        )
+    };
+    let rejected = |auth: &str| {
+        let api = flagged(auth);
+        tax_with(&api).err().is_some_and(|e| e.contains("`reader = true` is allowed only"))
+    };
+    assert!(!rejected("user"));
+    for auth in ["public", "user_or_token", "platform_role:super_admin"] {
+        assert!(rejected(auth), "{auth}");
+    }
+}

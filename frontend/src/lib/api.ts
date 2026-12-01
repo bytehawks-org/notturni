@@ -283,6 +283,12 @@ export const api = {
   auth: {
     register: (payload: { username: string; email: string; password: string }) =>
       request<CurrentUser>("/api/v1/auth/register", { method: "POST", body: payload }),
+    /** Reader sign-up (solo), step 1: only the email (and captcha); always 202; the code is sent by email. */
+    readerSignup: (payload: { email: string; captcha_token?: string }) =>
+      request<void>("/api/v1/auth/reader/signup", { method: "POST", body: payload }),
+    /** Step 2: the emailed code with the chosen username and password creates the reader account. */
+    readerVerify: (payload: { email: string; code: string; username: string; password: string }) =>
+      request<CurrentUser>("/api/v1/auth/reader/verify", { method: "POST", body: payload }),
     /** Verifica in tempo reale durante la registrazione, prima di inviare il
      * form: `reason` distingue formato non valido da username già preso. */
     usernameAvailable: (username: string) =>

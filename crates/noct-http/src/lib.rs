@@ -12,6 +12,7 @@
 
 pub mod dns;
 pub mod outbound;
+pub mod turnstile;
 
 use bytes::Bytes;
 use std::time::Duration;

@@ -321,6 +321,54 @@ async fn tenant_smtp_sentence_in_solo_needs_a_saved_row() {
     env.teardown().await;
 }
 
+async fn reader_flag(env: &Env, root: uuid::Uuid) -> Value {
+    env.get("/admin/legal", Some(root)).await.1["flags"]["reader_accounts"].clone()
+}
+
+/// `reader_accounts` follows the effective sign-up: `solo`, enabled by the admin, with SMTP and a captcha secret.
+/// The notice describes the two-step flow and says that readers are not in the directory.
+#[tokio::test]
+async fn reader_accounts_sentence_follows_the_effective_signup() {
+    use noct_core::{
+        Config,
+        mail::{SmtpConfig, SmtpSecurity},
+    };
+    let full = |c: &mut Config| {
+        c.smtp = Some(SmtpConfig {
+            host: "smtp.example.com".into(),
+            connect_addr: None,
+            port: 25,
+            security: SmtpSecurity::None,
+            user: None,
+            password: None,
+            from: "noct@example.com".into(),
+        });
+        c.turnstile_secret_key = Some("s3cret".into());
+    };
+    let env = setup_configured(&["legal", "pages"], &[("NOCT_DEPLOYMENT_MODE", "solo")], &full).await;
+    let root = env.user("root", "super_admin").await;
+    env.put("/admin/legal/settings", Some(root), complete()).await;
+    assert_eq!(reader_flag(&env, root).await, json!(false));
+    sqlx::query("UPDATE platform_config SET reader_signup_enabled = TRUE").execute(&env.pool).await.unwrap();
+    assert_eq!(reader_flag(&env, root).await, json!(true));
+    env.post("/admin/legal/privacy/en/publish", Some(root), json!({})).await;
+    let text = env.get("/pages/privacy?locale=en", None).await.1["content"].as_str().unwrap().to_string();
+    assert!(text.contains("never listed in the public user directory"), "{text}");
+    assert!(text.contains("we first process only your email address"), "{text}");
+    env.teardown().await;
+
+    // SMTP without a captcha secret: the sign-up is off, the notice does not mention it
+    let no_captcha = |c: &mut Config| {
+        full(c);
+        c.turnstile_secret_key = None;
+    };
+    let env = setup_configured(&["legal", "pages"], &[("NOCT_DEPLOYMENT_MODE", "solo")], &no_captcha).await;
+    let root = env.user("root", "super_admin").await;
+    sqlx::query("UPDATE platform_config SET reader_signup_enabled = TRUE").execute(&env.pool).await.unwrap();
+    assert_eq!(env.get("/admin/legal", Some(root)).await.1["flags"]["reader_accounts"], json!(false));
+    env.teardown().await;
+}
+
 const HUB_IT: &str = "Ricerca federata: testo cercato";
 const HUB_EN: &str = "Federated search: text searched";
 const ORIGIN_IT: &str = "Ricerca federata: post pubblici";
@@ -428,9 +476,9 @@ async fn federation_sentences_follow_links_blocks_and_shared_spaces() {
     env.teardown().await;
 }
 
-/// In `solo` the hub role never applies, while the origin role can (one-way link to a platform).
+/// In `solo` a link with a platform gives no hub role, while the origin role can apply (one-way link).
 #[tokio::test]
-async fn federation_hub_sentence_never_applies_in_solo() {
+async fn federation_hub_sentence_never_applies_in_solo_towards_a_platform() {
     let env = setup(&["legal", "pages", "federation"], &[("NOCT_DEPLOYMENT_MODE", "solo")]).await;
     let root = env.user("root", "super_admin").await;
     env.put("/admin/legal/settings", Some(root), complete()).await;
@@ -443,6 +491,31 @@ async fn federation_hub_sentence_never_applies_in_solo() {
     assert_roles(&federation_flags(&env, root).await, false, true);
     let it = published_privacy(&env, root, "it").await;
     assert!(!it.contains(HUB_IT) && it.contains(ORIGIN_IT), "{it}");
+    env.teardown().await;
+}
+
+/// A two-way link between solo instances gives both roles.
+#[tokio::test]
+async fn federation_sentences_apply_between_solo_instances() {
+    let env = setup(&["legal", "pages", "federation"], &[("NOCT_DEPLOYMENT_MODE", "solo")]).await;
+    let root = env.user("root", "super_admin").await;
+    env.put("/admin/legal/settings", Some(root), complete()).await;
+    sqlx::query(
+        "INSERT INTO federation_links (id, peer_fqdn, direction, requested_mode, mode, peer_kind, state,
+                                       share_out, share_in, expires_at)
+         VALUES (gen_random_uuid(), 'solo.example.com', 'inbound', 'two_way', 'two_way', 'solo', 'active',
+                 true, true, now() + interval '1 day')",
+    )
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    assert_roles(&federation_flags(&env, root).await, true, false);
+    share_space(&env, root).await;
+    assert_roles(&federation_flags(&env, root).await, true, true);
+    for (locale, hub, origin) in [("it", HUB_IT, ORIGIN_IT), ("en", HUB_EN, ORIGIN_EN)] {
+        let text = published_privacy(&env, root, locale).await;
+        assert!(text.contains(hub) && text.contains(origin) && text.contains("solo.example.com"), "{text}");
+    }
     env.teardown().await;
 }
 

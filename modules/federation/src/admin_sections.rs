@@ -33,13 +33,13 @@ impl AdminSection for FederationAdmin {
     async fn apply_settings(
         &self,
         conn: &mut PgConnection,
-        st: &AppState,
+        _st: &AppState,
         patch: &JsonMap,
     ) -> Result<JsonMap, ApiError> {
         let Some(Value::Bool(new)) = patch.get(KEY) else {
             return Err(ApiError::bad_request(format!("`{KEY}` deve essere booleano.")));
         };
-        let old = store::save_accept_solo_joins(st, conn, *new).await?;
+        let old = store::save_accept_solo_joins(conn, *new).await?;
         let mut changes = JsonMap::new();
         if old != *new {
             changes.insert(KEY.into(), json!({"from": old, "to": new}));

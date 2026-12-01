@@ -18,7 +18,7 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 |---|---|---|---|---|---|
 | `NOCT_INSTANCE_FQDN` | core | `notturni.eu` | no | Public domain: base of the links in emails and of the federation identifiers, email domain of the verification seal, and the domain that the link map uses to recognize internal links between posts (must match `NOCT_SITE_URL`). | `notturni.example.com` |
 | `NOCT_SITE_SLUG` | core | `notturni` | no | Namespace of the paths on S3: prevents collisions between several installations on the same bucket. Lowercase letters, digits and `-` only. | `staging` |
-| `NOCT_DEPLOYMENT_MODE` | auth | `platform` | no | `platform` = multi-user. `solo` = one owner: the first user becomes Super Admin, and registration closes (further accounts: see [Collaborators in solo mode](#collaborators-in-solo-mode)). The frontend reads it at runtime too. `.env.example` and the Helm chart default to `solo`. See [Deployment profiles](#deployment-profiles-solo-and-platform). | `solo` |
+| `NOCT_DEPLOYMENT_MODE` | auth | `platform` | no | `platform` = multi-user. `solo` = one owner: the first user becomes Super Admin, and registration closes (further accounts: see [Collaborators in solo mode](#collaborators-in-solo-mode) and [Reader accounts in solo mode](#reader-accounts-in-solo-mode)). The frontend reads it at runtime too. `.env.example` and the Helm chart default to `solo`. See [Deployment profiles](#deployment-profiles-solo-and-platform). | `solo` |
 | `NOCT_SUBDOMAINS_ENABLED` | core + frontend | `true` | no | `true` = blogs are also served on `<slug>.<domain>` (platform behavior). `false` = path addresses only (`/<slug>`): the frontend drops the wildcard CSP origin and the subdomain rewrite, and shows path addresses. The backend only reports the flag (public config and admin infrastructure block); it does not enforce path-only routing. `.env.example` sets `false`; `k8s/configmap.yaml` sets `true`. | `false` |
 | `NOCT_REGISTRATION_MODE` | auth | `open` | no | **Initial** value (first installation) of `platform_config`: `open` · `invite` · `closed`. Change it later in `/admin/config`. | `invite` |
 | `NOCT_DEFAULT_LOCALE` | auth | `it` | no | Initial interface language (`it` · `en`). Change it later in `/admin/config`. | `en` |
@@ -126,7 +126,7 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 
 | Variable | Scope | Default | Required | Description | Example |
 |---|---|---|---|---|---|
-| `NOCT_SMTP_HOST` | core | — (emails not sent) | no | SMTP server for MFA, password reset, newsletters and the digest. Empty = no emails are sent: no MFA or reset codes, no newsletter; password recovery then uses `noct-ctl` (see [below](#password-recovery-without-smtp)). A saved web setting (`smtp`) replaces the whole `NOCT_SMTP_*` group. | `smtp.example.com` |
+| `NOCT_SMTP_HOST` | core | — (emails not sent) | no | SMTP server for MFA, password reset, reader sign-up codes, newsletters and the digest. Empty = no emails are sent: no MFA or reset codes, no newsletter; password recovery then uses `noct-ctl` (see [below](#password-recovery-without-smtp)). A saved web setting (`smtp`) replaces the whole `NOCT_SMTP_*` group. | `smtp.example.com` |
 | `NOCT_SMTP_PORT` | core | `587` | no | SMTP port. | `587` |
 | `NOCT_SMTP_USER` | core | — | no | SMTP user. | `no-reply@example.com` |
 | `NOCT_SMTP_PASSWORD` | core | — | no | **Secret.** | `<password>` |
@@ -137,9 +137,9 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 | `NOCT_SMTP_RELAY_PASSWORD` | smtp-relay | — | no | **Secret.** | `<password>` |
 | `NOCT_SMTP_ALLOW_PRIVATE_HOSTS` | newsletter | `false` | no | Allows the SMTP of blogs and users (tenant SMTP) to private networks and IP literals. Ports (25, 465, 587, 2525) and TLS stay mandatory. Global SMTP is not affected. **Disables the SSRF protection**: development and tests only. | `false` |
 | `NOCT_MODERATION_SERVICE_URL` | core | — (no classification) | no | Image moderation service. Empty, or the `image_moderation` module off, means uploads are never classified: see [Image moderation off](#image-moderation-off). | `http://moderation:8100` |
-| `NOCT_TURNSTILE_SITE_KEY` | core | — | no | Public site key of Cloudflare Turnstile (read by the frontend from `GET /api/v1/config`). A saved web setting (`turnstile`) replaces both Turnstile keys. | `0x4AAAA…` |
-| `NOCT_TURNSTILE_SECRET_KEY` | comments | — | no | **Secret.** Without keys, the mode «commenti aperti a tutti» (comments open to everyone) cannot be selected. Also settable from the web (write-only). | `0x4AAAA…` |
-| `NOCT_TURNSTILE_VERIFY_URL` | comments | Cloudflare endpoint | no | Changes only in tests. | — |
+| `NOCT_TURNSTILE_SITE_KEY` | core | — | no | Public site key of Cloudflare Turnstile (read by the frontend from `GET /api/v1/config`). The comment widget and the reader sign-up widget both need it, next to the secret. A saved web setting (`turnstile`) replaces both Turnstile keys. | `0x4AAAA…` |
+| `NOCT_TURNSTILE_SECRET_KEY` | core | — | no | **Secret.** Read at platform level, so the reader sign-up uses it even with the `comments` module off. Without it, the mode «commenti aperti a tutti» (comments open to everyone) cannot be selected and the reader sign-up stays off. Also settable from the web (write-only). | `0x4AAAA…` |
+| `NOCT_TURNSTILE_VERIFY_URL` | core | Cloudflare endpoint | no | Verification endpoint of the captcha (comments and reader sign-up). Changes only in tests. | — |
 
 ## External identity providers (auth_sso)
 
@@ -203,8 +203,11 @@ addresses. Give each stack its own `NOCT_INSTANCE_FQDN` (for example `a.nfed.tes
 reverse proxy per stack aliased to the instance host name. Each stack needs its own `NOCT_SITE_URL`, `NOCT_API_PUBLIC_URL`,
 `NOCT_CORS_ORIGINS`, `NOCT_FRONTEND_URL` and `NOCT_LOCAL_STORAGE_PUBLIC_URL` set to its origin. The repository's `compose.yaml`
 does not pass `NOCT_SITE_URL`, `NOCT_API_PUBLIC_URL`, `NOCT_SITE_NAME` or `NOCT_INSTANCE_FQDN` to the frontend, so an override is
-needed. A solo instance also needs `accept_solo_joins` on the receiving platform
-(`PATCH /api/v1/admin/federation/settings`).
+needed. A solo instance can join a platform only when the platform has `accept_solo_joins` on
+(`PATCH /api/v1/admin/federation/settings`; off by default). A platform never requests a link with a solo instance.
+On a solo instance the same setting (off by default) lets other solo instances request a link, which is accepted as two-way
+only. A solo instance links to a platform one way only. Joining does not share any space: the owner enables sharing per
+space (see [API.md](API.md#space-sharing)).
 
 ### Directory of instances (`directory` module)
 
@@ -324,6 +327,27 @@ Registration stays closed after the first user, and invitations need an existing
 | `mediatore` | Moderate comments (list pending, approve, reject, block authors, blocked list); see members-only blogs | Write to the blog |
 
 The table comes from reading `authz.rs` and the call sites of `can_write_blog`; only the invite and accept flow was run end to end. Roles are not displayed in the solo UI (the invitation sentence in the dashboard still names the role).
+
+### Reader accounts in solo mode
+
+Readers are visitors who sign up on a `solo` instance and can comment, report, follow and manage their own profile. The
+feature is **off by default**. The API and the rules are in [API.md](API.md#reader-accounts-solo-only).
+
+- **Switch on**: `reader_signup_enabled` in `/admin/config` (the admin settings page "Reader sign-up", or `PATCH /api/v1/admin/config`).
+  The switch is refused unless all of these are set; the effective value is shown by `GET /api/v1/config`:
+  - SMTP (`NOCT_SMTP_*` or the web `smtp` section): sign-up sends a 6-digit code by email, valid for 30 minutes.
+  - A captcha secret: `NOCT_TURNSTILE_SECRET_KEY` or the web `turnstile` section. Sign-up checks every request against it.
+  - The site key `NOCT_TURNSTILE_SITE_KEY` (or the web `turnstile` section) for the widget in the browser. The widget needs
+    it too; the backend checks only the secret.
+- **Limits**: sign-up 10 requests per 10 minutes per IP and 3 per 10 minutes per email; code checks 20 per 10 minutes per IP and
+  5 per 10 minutes per email and IP pair; 50 wrong codes close a request. With Redis the limits are shared by all replicas;
+  without it they are per process. If the cache does not answer, the limits are not applied (fail open). See
+  [Message bus and cache](#message-bus-and-cache).
+- **Platform**: the feature does not exist there (the sign-up routes answer `404`, the setting is always `false`).
+- **Moderation**: a reader's comments wait for approval until three of them are approved. Readers can report comments; the
+  reports go to the platform moderators.
+- **Data**: pending sign-ups are kept in the `reader_signups` table for at most 30 minutes (purged every 15 minutes). Accounts
+  follow the usual GDPR routes (export and erasure).
 
 ### Password recovery without SMTP
 

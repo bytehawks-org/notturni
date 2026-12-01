@@ -79,12 +79,14 @@ pub fn shares(direction: Direction, mode: Mode) -> Shares {
     }
 }
 
-/// The allowed combinations: platform to platform in both modes, solo to platform one way.
+/// The allowed combinations: platform to platform in both modes, solo to platform one way, solo to
+/// solo two way. A platform never links to a solo instance.
 pub fn kinds_allowed(requester: PeerKind, receiver: PeerKind, mode: Mode) -> bool {
     match (requester, receiver) {
         (PeerKind::Platform, PeerKind::Platform) => true,
         (PeerKind::Solo, PeerKind::Platform) => mode == Mode::OneWay,
-        (_, PeerKind::Solo) => false,
+        (PeerKind::Solo, PeerKind::Solo) => mode == Mode::TwoWay,
+        (PeerKind::Platform, PeerKind::Solo) => false,
     }
 }
 
@@ -220,11 +222,20 @@ mod tests {
             (Platform, Solo, OneWay, false),
             (Platform, Solo, TwoWay, false),
             (Solo, Solo, OneWay, false),
-            (Solo, Solo, TwoWay, false),
+            (Solo, Solo, TwoWay, true),
         ] {
             assert_eq!(kinds_allowed(requester, receiver, mode), allowed, "{requester:?} {receiver:?} {mode:?}");
             assert_eq!(link_allowed(Outbound, requester, receiver, mode), allowed);
             assert_eq!(link_allowed(Inbound, receiver, requester, mode), allowed);
+        }
+    }
+
+    #[test]
+    fn solo_instances_link_only_in_two_ways() {
+        use PeerKind::Solo;
+        for direction in Direction::ALL.iter().copied() {
+            assert!(link_allowed(direction, Solo, Solo, TwoWay), "{direction:?}");
+            assert!(!link_allowed(direction, Solo, Solo, OneWay), "downgrade {direction:?}");
         }
     }
 

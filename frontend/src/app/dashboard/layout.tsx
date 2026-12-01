@@ -36,7 +36,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   }, [loading, user, router]);
 
-  if (loading || !user) {
+  const isReader = user?.is_reader === true;
+  const onProfile = pathname === "/dashboard/profile" || pathname.startsWith("/dashboard/profile/");
+
+  // A reader sees only the profile area: any other dashboard page goes back to it.
+  // Hiding is not authorization: the backend answers 403 on the other routes.
+  useEffect(() => {
+    if (!loading && isReader && !onProfile) {
+      router.replace("/dashboard/profile");
+    }
+  }, [loading, isReader, onProfile, router]);
+
+  if (loading || !user || (isReader && !onProfile)) {
     return (
       <main className="flex flex-1 items-center justify-center">
         <p className="text-sm text-muted">{tc("loading")}</p>
@@ -48,7 +59,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const isModerator = PLATFORM_MODERATION_ROLES.includes(user.platform_role);
 
   // Sezioni: vedi DashboardShell (il titolo di gruppo compare solo se c'è una voce visibile).
-  const items: NavItem[] = [
+  const readerItems: NavItem[] = [
+    { href: "/dashboard/profile", label: t("readerArea"), icon: "◯", mobile: true, section: t("sectionAccount") },
+  ];
+  const items: NavItem[] = isReader ? readerItems : [
     { href: "/dashboard", label: t("myBlogs"), icon: "✎", mobile: true, section: t("sectionContent") },
     { href: "/dashboard/post", label: t("posts"), icon: "▤", mobile: true, section: t("sectionContent") },
     { href: "/dashboard/pubblicazioni", label: t("publications"), icon: "▥", mobile: true, section: t("sectionContent") },
