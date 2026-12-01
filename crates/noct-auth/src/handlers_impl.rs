@@ -29,7 +29,7 @@ use sqlx::{PgConnection, Row};
 use std::time::Duration;
 use uuid::Uuid;
 
-const USER_OUT_SQL: &str = "SELECT id, username, email, display_name, mfa_enabled, platform_role::text AS platform_role, ui_locale FROM users WHERE id = $1";
+const USER_OUT_SQL: &str = "SELECT id, username, email, display_name, mfa_enabled, platform_role::text AS platform_role, ui_locale, is_reader FROM users WHERE id = $1";
 
 // Protezione brute-force sul login: per IP (bot che provano molte email) e per email
 // (tentativi mirati da IP diversi). Applicati prima di verificare la password.

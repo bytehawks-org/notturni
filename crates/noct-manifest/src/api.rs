@@ -130,6 +130,10 @@ pub struct Route {
     pub method: Method,
     pub path: String,
     pub auth: Auth,
+    /// Allows reader accounts on an `auth = "user"` route. Readers are denied by default on every
+    /// authenticated route; public routes do not need the flag.
+    #[serde(default)]
+    pub reader: bool,
     pub kind: RouteKind,
     #[serde(default)]
     pub scope: Option<Scope>,
@@ -451,6 +455,9 @@ impl ApiFile {
             }
             if r.auth == Auth::BlogWrite && r.scope.is_none() {
                 issues.push(module, &loc, "`auth = \"blog_write\"` richiede `scope = { blog = \"<param>\" }`");
+            }
+            if r.reader && r.auth != Auth::User {
+                issues.push(module, &loc, "`reader = true` is allowed only with `auth = \"user\"`");
             }
             if let Some(rl) = &r.rate_limit
                 && (rl.max == 0 || parse_duration(&rl.window).is_none())

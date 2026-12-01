@@ -17,6 +17,7 @@ email = "string"
 display_name = { type = "string", nullable = true }
 mfa_enabled = "bool"
 platform_role = "string"
+is_reader = "bool"
 ui_locale = { type = "string", nullable = true }
 
 [type.SessionResponse]
@@ -125,6 +126,7 @@ id = "me"
 method = "GET"
 path = "/auth/me"
 auth = "user"
+reader = true
 kind = "custom"
 handler = "me"
 response = "UserOut"
@@ -157,6 +159,7 @@ id = "change_password"
 method = "POST"
 path = "/users/me/password"
 auth = "user"
+reader = true
 kind = "custom"
 handler = "change_password"
 request = "PasswordChangeRequest"

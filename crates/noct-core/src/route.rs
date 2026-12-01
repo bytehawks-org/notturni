@@ -45,6 +45,8 @@ pub struct RouteSpec {
     pub id: &'static str,
     pub policy: Policy,
     pub rate: Option<RateSpec>,
+    /// Reader accounts may use this authenticated route (`reader` in api.toml).
+    pub reader: bool,
 }
 
 /// Contesto passato agli handler `custom` dopo autenticazione, autorizzazione

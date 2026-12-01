@@ -9,6 +9,8 @@ use uuid::Uuid;
 pub struct Actor {
     pub user_id: Uuid,
     pub platform_role: String,
+    /// Reader account: only routes flagged `reader` accept it among the authenticated ones.
+    pub is_reader: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,11 +120,12 @@ async fn jwt_identity(st: &AppState, token: &str) -> Result<Identity, ApiError> 
     let Ok(claims) = noct_security::jwt::decode(st.config.jwt_secret.as_bytes(), token, "access", now) else {
         return Ok(Identity::Invalid);
     };
-    let row =
-        sqlx::query("SELECT platform_role::text AS role, is_active, credentials_changed_at FROM users WHERE id = $1")
-            .bind(claims.sub)
-            .fetch_optional(&st.db)
-            .await?;
+    let row = sqlx::query(
+        "SELECT platform_role::text AS role, is_active, is_reader, credentials_changed_at FROM users WHERE id = $1",
+    )
+    .bind(claims.sub)
+    .fetch_optional(&st.db)
+    .await?;
     let Some(row) = row else { return Ok(Identity::Invalid) };
     if !row.get::<bool, _>("is_active") {
         return Ok(Identity::Invalid);
@@ -135,7 +138,7 @@ async fn jwt_identity(st: &AppState, token: &str) -> Result<Identity, ApiError> 
     {
         return Ok(Identity::Invalid);
     }
-    Ok(Identity::User(Actor { user_id: claims.sub, platform_role: row.get("role") }))
+    Ok(Identity::User(Actor { user_id: claims.sub, platform_role: row.get("role"), is_reader: row.get("is_reader") }))
 }
 
 async fn token_identity(st: &AppState, token: &str) -> Result<Identity, ApiError> {
@@ -144,7 +147,8 @@ async fn token_identity(st: &AppState, token: &str) -> Result<Identity, ApiError
         "SELECT t.id, t.owner_type::text AS owner_type, t.user_id,
                 (t.expires_at IS NOT NULL AND t.expires_at <= now()) AS expired,
                 (t.revoked_at IS NOT NULL) AS revoked,
-                COALESCE(u.is_active, true) AS owner_active
+                COALESCE(u.is_active, true) AS owner_active,
+                COALESCE(u.is_reader, false) AS owner_reader
          FROM api_tokens t LEFT JOIN users u ON u.id = t.user_id
          WHERE t.token_hash = $1",
     )
@@ -152,7 +156,10 @@ async fn token_identity(st: &AppState, token: &str) -> Result<Identity, ApiError
     .fetch_optional(&st.db)
     .await?;
     let Some(row) = row else { return Ok(Identity::Invalid) };
-    if row.get::<bool, _>("expired") || row.get::<bool, _>("revoked") || !row.get::<bool, _>("owner_active") {
+    if row.get::<bool, _>("expired") || row.get::<bool, _>("revoked") || !row.get::<bool, _>("owner_active")
+        // readers cannot use API tokens, including tokens issued before the account became a reader
+        || row.get::<bool, _>("owner_reader")
+    {
         return Ok(Identity::Invalid);
     }
     let id: Uuid = row.get("id");
@@ -205,6 +212,10 @@ pub async fn enforce(
     };
     if !authenticated {
         return Err(ApiError::unauthorized("Not authenticated"));
+    }
+    // deny by default: a reader uses an authenticated route only if the manifest allows it
+    if !matches!(route.policy, Policy::Public) && !route.reader && actor.as_ref().is_some_and(|a| a.is_reader) {
+        return Err(ApiError::forbidden("Funzione non disponibile per gli account lettore."));
     }
     if let (Policy::PlatformRole(roles), Some(a)) = (&route.policy, &actor)
         && !roles.contains(&a.platform_role.as_str())
