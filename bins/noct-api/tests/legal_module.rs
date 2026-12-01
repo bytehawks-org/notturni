@@ -428,9 +428,9 @@ async fn federation_sentences_follow_links_blocks_and_shared_spaces() {
     env.teardown().await;
 }
 
-/// In `solo` the hub role never applies, while the origin role can (one-way link to a platform).
+/// In `solo` a link with a platform gives no hub role, while the origin role can apply (one-way link).
 #[tokio::test]
-async fn federation_hub_sentence_never_applies_in_solo() {
+async fn federation_hub_sentence_never_applies_in_solo_towards_a_platform() {
     let env = setup(&["legal", "pages", "federation"], &[("NOCT_DEPLOYMENT_MODE", "solo")]).await;
     let root = env.user("root", "super_admin").await;
     env.put("/admin/legal/settings", Some(root), complete()).await;
@@ -443,6 +443,31 @@ async fn federation_hub_sentence_never_applies_in_solo() {
     assert_roles(&federation_flags(&env, root).await, false, true);
     let it = published_privacy(&env, root, "it").await;
     assert!(!it.contains(HUB_IT) && it.contains(ORIGIN_IT), "{it}");
+    env.teardown().await;
+}
+
+/// A two-way link between solo instances gives both roles.
+#[tokio::test]
+async fn federation_sentences_apply_between_solo_instances() {
+    let env = setup(&["legal", "pages", "federation"], &[("NOCT_DEPLOYMENT_MODE", "solo")]).await;
+    let root = env.user("root", "super_admin").await;
+    env.put("/admin/legal/settings", Some(root), complete()).await;
+    sqlx::query(
+        "INSERT INTO federation_links (id, peer_fqdn, direction, requested_mode, mode, peer_kind, state,
+                                       share_out, share_in, expires_at)
+         VALUES (gen_random_uuid(), 'solo.example.com', 'inbound', 'two_way', 'two_way', 'solo', 'active',
+                 true, true, now() + interval '1 day')",
+    )
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    assert_roles(&federation_flags(&env, root).await, true, false);
+    share_space(&env, root).await;
+    assert_roles(&federation_flags(&env, root).await, true, true);
+    for (locale, hub, origin) in [("it", HUB_IT, ORIGIN_IT), ("en", HUB_EN, ORIGIN_EN)] {
+        let text = published_privacy(&env, root, locale).await;
+        assert!(text.contains(hub) && text.contains(origin) && text.contains("solo.example.com"), "{text}");
+    }
     env.teardown().await;
 }
 

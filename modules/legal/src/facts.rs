@@ -132,19 +132,20 @@ const LINKS_SELECT: &str = "SELECT l.peer_fqdn, l.direction::text AS direction, 
     FROM federation_links l LEFT JOIN federation_peers p ON p.fqdn = l.peer_fqdn
     WHERE l.state = 'active' AND l.mode IS NOT NULL AND NOT COALESCE(p.blocked, false)";
 
-/// Same rule as `kinds_allowed` in `modules/federation/src/links.rs`: a solo instance may only send
-/// a one-way link to a platform, and nobody links to a solo instance.
+/// Same rule as `kinds_allowed` in `modules/federation/src/links.rs`: platform to platform in both
+/// modes, solo to platform one way, solo to solo two way. A platform never links to a solo instance.
 fn kinds_allowed(requester: &str, receiver: &str, mode: &str) -> bool {
     match (requester, receiver) {
         ("platform", "platform") => true,
         ("solo", "platform") => mode == "one_way",
+        ("solo", "solo") => mode == "two_way",
         _ => false,
     }
 }
 
 /// Roles of the links that the federation would use. A peer counts only if it is allowed both as
-/// accepted and as verified now, as in `effective` of the federation module. The hub role never
-/// applies in `solo`.
+/// accepted and as verified now, as in `effective` of the federation module. In `solo` the hub role
+/// can come only from a two-way link with another solo instance.
 pub fn link_roles(rows: &[LinkRow], solo: bool) -> Roles {
     let local = if solo { "solo" } else { "platform" };
     let mut roles = Roles::default();
@@ -161,7 +162,7 @@ pub fn link_roles(rows: &[LinkRow], solo: bool) -> Roles {
         if row.share_out {
             roles.origin.insert(row.peer_fqdn.clone());
         }
-        if row.share_in && !solo {
+        if row.share_in {
             roles.hub.insert(row.peer_fqdn.clone());
         }
     }
@@ -329,13 +330,36 @@ mod tests {
     }
 
     #[test]
-    fn hub_role_never_applies_in_solo() {
-        // a solo instance cannot be queried through a two-way link, and never queries in solo
+    fn a_solo_instance_has_no_hub_role_towards_a_platform() {
+        // a platform cannot link to a solo, and a one-way request to a platform queries nothing
         let roles = link_roles(&[row("a.example.com", "inbound", "one_way", false, true)], true);
         assert!(roles.hub.is_empty());
-        let roles = link_roles(&[row("a.example.com", "outbound", "one_way", true, true)], true);
+        let roles = link_roles(&[row("a.example.com", "outbound", "one_way", true, false)], true);
         assert!(roles.hub.is_empty());
         assert_eq!(roles.origin, set(&["a.example.com"]));
+    }
+
+    #[test]
+    fn a_two_way_link_between_solo_instances_has_both_roles() {
+        for direction in ["outbound", "inbound"] {
+            let mut peer = row("s.example.com", direction, "two_way", true, true);
+            peer.accepted = "solo".into();
+            let roles = link_roles(std::slice::from_ref(&peer), true);
+            assert_eq!(roles.hub, set(&["s.example.com"]), "{direction}");
+            assert_eq!(roles.origin, set(&["s.example.com"]), "{direction}");
+            // now verified as a platform: not allowed
+            peer.verified = Some("platform".into());
+            assert_eq!(link_roles(&[peer], true), Roles::default(), "{direction}");
+        }
+    }
+
+    #[test]
+    fn solo_instances_have_no_one_way_link() {
+        for (direction, share_out) in [("outbound", true), ("inbound", false)] {
+            let mut peer = row("s.example.com", direction, "one_way", share_out, !share_out);
+            peer.accepted = "solo".into();
+            assert_eq!(link_roles(&[peer], true), Roles::default(), "{direction}");
+        }
     }
 
     #[test]

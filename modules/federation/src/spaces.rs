@@ -184,8 +184,8 @@ async fn save(
     Ok(())
 }
 
-/// Default of a `solo` instance that asks to join: the primary space is shared. Only if no choice is
-/// stored, the space can be shared now and `user`, who asks for the join, owns it.
+/// Default of a `solo` instance that asks to join or accepts a request: the primary space is shared.
+/// Only if no choice is stored, the space can be shared now and `user`, who asks or accepts, owns it.
 pub(crate) async fn share_primary_on_join(st: &AppState, by: &By, user: Uuid) -> Result<(), ApiError> {
     if !st.is_solo() {
         return Ok(());

@@ -46,7 +46,7 @@ pub async fn instance_document(ctx: RouteCtx) -> Result<InstanceDocument, ApiErr
         protocol_versions: json!(PROTOCOL_VERSIONS),
         software_version: env!("CARGO_PKG_VERSION").into(),
         keys: serde_json::to_value(keys).map_err(ApiError::internal)?,
-        // a solo instance never accepts links; joins of solo instances need the setting
+        // a solo instance never accepts links of platforms; links of solo instances need the setting
         accepts: json!({ "platform_links": !solo, "solo_joins": crate::store::solo_joins_open(st).await? }),
     })
 }

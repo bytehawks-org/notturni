@@ -276,14 +276,14 @@ async fn a_cursor_never_reaches_a_host_without_a_link_that_allows_the_search() {
 }
 
 #[tokio::test]
-async fn the_search_is_limited_per_address_and_absent_on_solo() {
+async fn the_search_is_limited_per_address_and_empty_on_a_solo_without_links() {
     let dns = Dns::start().await;
     let (hub, alone) = (platform(&dns).await, solo(&dns).await);
     for n in 0..20 {
         assert_eq!(search_from(&hub, "q=a", [10, 9, 9, 9]).await.0, StatusCode::OK, "{n}");
     }
     assert_eq!(search_from(&hub, "q=a", [10, 9, 9, 9]).await.0, StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(search(&alone, "q=a").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(ok(&alone, "q=a").await, json!({ "items": [], "next_cursor": null, "partial": [] }));
     hub.teardown().await;
     alone.teardown().await;
 }

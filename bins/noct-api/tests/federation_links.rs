@@ -355,14 +355,11 @@ async fn solo_joins_need_the_setting_and_other_kinds_are_forbidden() {
 
     let on = json!({ "accept_solo_joins": true });
     let settings = "/admin/federation/settings";
-    assert_eq!(p.env.patch(settings, Some(p.admin), on.clone()).await.0, StatusCode::OK);
-    assert_eq!(s.env.patch(settings, Some(s.admin), on).await.0, StatusCode::CONFLICT);
+    assert_eq!(p.env.patch(settings, Some(p.admin), on).await.0, StatusCode::OK);
     assert_eq!(document().await["accepts"]["solo_joins"], true);
 
-    // forbidden: two ways from a solo, and any request towards a solo
-    for (from, to, mode) in
-        [(&s, &p, "two_way"), (&p, &s, "one_way"), (&p, &s, "two_way"), (&s, &t, "one_way"), (&s, &t, "two_way")]
-    {
+    // forbidden: two ways from a solo to a platform, a platform towards a solo, one way between solos
+    for (from, to, mode) in [(&s, &p, "two_way"), (&p, &s, "one_way"), (&p, &s, "two_way"), (&s, &t, "one_way")] {
         let (status, body) = from.post(LINKS, json!({ "fqdn": to.fqdn, "mode": mode })).await;
         assert_eq!((status, body["code"].as_str()), (StatusCode::FORBIDDEN, Some("kind_not_allowed")), "{body}");
     }
@@ -805,6 +802,104 @@ async fn admin_routes_ask_for_the_role_and_for_a_step_up() {
 }
 
 // ---- origin side search and shared spaces ---------------------------------------------------------------------------
+
+// ---- links between solo instances -----------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn two_solo_instances_link_in_two_ways_and_search_each_other() {
+    let dns = Dns::start().await;
+    let (a, b, p) = (solo(&dns).await, solo(&dns).await, platform(&dns).await);
+    for (node, slug) in [(&a, "from-a"), (&b, "from-b")] {
+        primary(node, node.admin).await;
+        let blog: Uuid = sqlx::query_scalar("SELECT primary_blog_id FROM platform_config WHERE id = 1")
+            .fetch_one(&node.env.pool)
+            .await
+            .unwrap();
+        publish(node, blog, node.admin, slug, "needle", 1, "").await;
+    }
+    let settings = "/admin/federation/settings";
+    let create = json!({ "fqdn": b.fqdn, "mode": "two_way" });
+
+    // off by default
+    assert_eq!(b.get(settings).await["accept_solo_joins"], false);
+    let (status, body) = a.post(LINKS, create.clone()).await;
+    assert_eq!((status, body["code"].as_str()), (StatusCode::CONFLICT, Some("peer_refused")), "{body}");
+    assert!(body.to_string().contains("solo_joins_closed"), "{body}");
+    assert_eq!(a.count("SELECT count(*) FROM federation_links").await, 0);
+    assert_eq!(b.count("SELECT count(*) FROM federation_links").await, 0);
+    assert!(shared_slugs(&a).await.is_empty());
+
+    let (status, body) = b.env.patch(settings, Some(b.admin), json!({ "accept_solo_joins": true })).await;
+    assert_eq!((status, &body["accept_solo_joins"]), (StatusCode::OK, &json!(true)), "{body}");
+    let document = b.env.get("/federation/instance", None).await.1;
+    assert_eq!(document["accepts"], json!({ "platform_links": false, "solo_joins": true }));
+
+    // the setting admits no platform, not even one that declares itself as solo
+    let (status, body) = p.post(LINKS, create.clone()).await;
+    assert_eq!((status, body["code"].as_str()), (StatusCode::FORBIDDEN, Some("kind_not_allowed")), "{body}");
+    for (mode, kind) in [("one_way", "platform"), ("two_way", "platform"), ("two_way", "solo")] {
+        let body = json!({ "link_id": Uuid::new_v4(), "mode": mode, "kind": kind });
+        let (status, answer) = p.signed(&b, Method::POST, "/api/v1/federation/links", body).await;
+        assert_eq!((status, answer["code"].as_str()), (403, Some("kind_not_allowed")), "{answer}");
+    }
+    // and a solo cannot ask a solo for one way
+    let body = json!({ "link_id": Uuid::new_v4(), "mode": "one_way", "kind": "solo" });
+    let (status, answer) = a.signed(&b, Method::POST, "/api/v1/federation/links", body).await;
+    assert_eq!((status, answer["code"].as_str()), (403, Some("kind_not_allowed")), "{answer}");
+
+    let id = a.request(&b, "two_way").await;
+    assert_eq!(b.state(&id).await, "pending_in", "the setting accepts nothing by itself");
+    assert!(shared_slugs(&b).await.is_empty());
+    let (status, body) = b.act(&id, "accept", json!({ "mode": "one_way" })).await;
+    assert_eq!((status, body["code"].as_str()), (StatusCode::FORBIDDEN, Some("kind_not_allowed")), "{body}");
+    b.accept(&id, "two_way").await;
+    a.reconcile().await;
+    for node in [&a, &b] {
+        assert_eq!(node.state(&id).await, "active");
+        assert_eq!(node.effective(&id).await, Some((true, true)));
+    }
+    assert_eq!(shared_slugs(&a).await, ["home"]);
+    assert_eq!(shared_slugs(&b).await, ["home"]);
+
+    // the public search of each side returns the posts of the other
+    for (node, peer, slug) in [(&a, &b, "from-b"), (&b, &a, "from-a")] {
+        let (status, body) = node.env.get("/federation/search?q=needle", None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["items"].as_array().unwrap();
+        assert_eq!((items.len(), &body["partial"]), (1, &json!([])), "{body}");
+        assert_eq!(items[0]["source"], peer.fqdn.as_str());
+        assert!(items[0]["url"].as_str().unwrap().ends_with(slug), "{body}");
+    }
+
+    assert_eq!(b.act(&id, "revoke", json!({})).await.0, StatusCode::OK);
+    for node in [&a, &b] {
+        assert_eq!(node.state(&id).await, "revoked");
+        assert_eq!(node.effective(&id).await, None);
+        let (status, body) = node.env.get("/federation/search?q=needle", None).await;
+        assert_eq!((status, &body["items"], &body["partial"]), (StatusCode::OK, &json!([]), &json!([])), "{body}");
+    }
+    refused(&a, &b, 403, "link_inactive").await;
+    refused(&b, &a, 403, "link_inactive").await;
+    for node in [a, b, p] {
+        node.teardown().await;
+    }
+}
+
+#[tokio::test]
+async fn a_solo_receiver_stops_accepting_when_the_setting_goes_off() {
+    let dns = Dns::start().await;
+    let (a, b) = (solo(&dns).await, solo(&dns).await);
+    open_to_solo(&b).await;
+    let id = a.request(&b, "two_way").await;
+    let off = json!({ "federation_accept_solo_joins": false });
+    let (status, body) = b.env.patch("/admin/config", Some(b.admin), off).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = b.act(&id, "accept", json!({ "mode": "two_way" })).await;
+    assert_eq!((status, body["code"].as_str()), (StatusCode::CONFLICT, Some("solo_joins_closed")), "{body}");
+    assert_eq!(b.state(&id).await, "pending_in");
+    a.teardown().await;
+    b.teardown().await;
+}
 
 const SEARCH: &str = "/api/v1/federation/search/posts";
 const SPACES: &str = "/api/v1/federation/spaces";
