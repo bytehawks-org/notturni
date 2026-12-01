@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   mode: "solo" as "solo" | "platform",
   role: "super_admin",
   nav: [] as NavItem[],
+  blogLink: undefined as { href: string; label: string; icon?: string } | undefined,
   modules: [] as string[],
   getConfig: vi.fn(),
   authFetch: (fn: (token: string) => unknown) => Promise.resolve(fn("tok")),
@@ -16,8 +17,9 @@ const h = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/admin" }));
 vi.mock("@/components/shell/DashboardShell", () => ({
-  DashboardShell: ({ items }: { items: NavItem[] }) => {
+  DashboardShell: ({ items, blogLink }: { items: NavItem[]; blogLink?: { href: string; label: string; icon?: string } }) => {
     h.nav = items;
+    h.blogLink = blogLink;
     return null;
   },
 }));
@@ -92,6 +94,14 @@ describe("admin menu sections and visibility", () => {
     await settle("/admin/utenti");
     expect(hrefs()).not.toContain("/admin/setup");
     expect(hrefs()).not.toContain("/admin/utenti/nuovo");
+  });
+});
+
+describe("personal dashboard link", () => {
+  it("is passed to the shell as the top sidebar link", async () => {
+    renderWithIntl(<AdminLayout>x</AdminLayout>);
+    await settle("/admin/setup");
+    expect(h.blogLink).toEqual({ href: "/dashboard", label: "← Back to my dashboard", icon: "✎" });
   });
 });
 

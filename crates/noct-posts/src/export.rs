@@ -135,12 +135,18 @@ pub async fn export_blog(ctx: RouteCtx) -> Result<axum::response::Response, ApiE
         body.push('\n');
         put(&format!("posts/{}-{}.md", file_part(locale), file_part(slug)), body.as_bytes())?;
     }
+    // own tags of the image in the library of this blog
+    let urls: Vec<String> = media.iter().map(|m| m.2.clone()).collect();
+    let image_tags = noct_core::media_meta::tags_for_urls(&st.db, Some(blog.id), &urls).await?;
     put(
         "media.json",
         &pretty(&Value::Array(
             media
                 .into_iter()
-                .map(|(p, pos, url, alt, cats)| json!({"post_id": p, "position": pos, "url": url, "alt_text": alt, "categories": cats}))
+                .map(|(p, pos, url, alt, cats)| {
+                    let tags = image_tags.get(&url).cloned().unwrap_or_default();
+                    json!({"post_id": p, "position": pos, "url": url, "alt_text": alt, "categories": cats, "tags": tags})
+                })
                 .collect(),
         ))?,
     )?;

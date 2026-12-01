@@ -24,11 +24,47 @@ pub async fn for_urls(
     blog: Option<Uuid>,
     urls: &[String],
 ) -> Result<BTreeMap<String, ImageMeta>, ApiError> {
+    Ok(library_rows(db, blog, urls)
+        .await?
+        .into_iter()
+        .filter(|r| {
+            !r.title.is_empty() || r.caption.as_deref().is_some_and(|c| !c.is_empty()) || !r.alt_text.is_empty()
+        })
+        .map(|r| (r.url, ImageMeta { title: r.title, caption: r.caption, alt_text: r.alt_text }))
+        .collect())
+}
+
+/// Own tags of the library images, keyed and resolved like [`for_urls`]. Untagged images are
+/// omitted.
+pub async fn tags_for_urls(
+    db: &PgPool,
+    blog: Option<Uuid>,
+    urls: &[String],
+) -> Result<BTreeMap<String, Vec<String>>, ApiError> {
+    Ok(library_rows(db, blog, urls)
+        .await?
+        .into_iter()
+        .filter(|r| !r.tags.is_empty())
+        .map(|r| (r.url, r.tags))
+        .collect())
+}
+
+#[derive(sqlx::FromRow)]
+struct LibraryRow {
+    url: String,
+    title: String,
+    caption: Option<String>,
+    alt_text: String,
+    tags: Vec<String>,
+}
+
+/// One row for each library image that matches one of the URLs.
+async fn library_rows(db: &PgPool, blog: Option<Uuid>, urls: &[String]) -> Result<Vec<LibraryRow>, ApiError> {
     if urls.is_empty() {
-        return Ok(BTreeMap::new());
+        return Ok(Vec::new());
     }
-    let rows: Vec<(String, String, Option<String>, String)> = sqlx::query_as(
-        r"SELECT u.url, m.title::text, m.caption, m.alt_text
+    Ok(sqlx::query_as(
+        r"SELECT u.url, m.title::text AS title, m.caption, m.alt_text, m.tags
           FROM (SELECT DISTINCT url, split_part(split_part(url, '?', 1), '#', 1) AS path
                 FROM unnest($1::text[]) AS t(url)) u
           JOIN media_files m
@@ -39,14 +75,12 @@ pub async fn for_urls(
                 AND right('/' || regexp_replace(u.path, '-[0-9]+\.webp$', ''),
                           length(regexp_replace(m.object_key, '\.[^.]+$', '')) + 1)
                     = '/' || regexp_replace(m.object_key, '\.[^.]+$', ''))
-          WHERE ($2::uuid IS NULL OR m.blog_id = $2)
-            AND (m.title <> '' OR coalesce(m.caption, '') <> '' OR m.alt_text <> '')",
+          WHERE ($2::uuid IS NULL OR m.blog_id = $2)",
     )
     .bind(urls)
     .bind(blog)
     .fetch_all(db)
-    .await?;
-    Ok(rows.into_iter().map(|(url, title, caption, alt_text)| (url, ImageMeta { title, caption, alt_text })).collect())
+    .await?)
 }
 
 /// [`for_urls`] for the images of a Markdown text, plus `extra` URLs (such as a cover).

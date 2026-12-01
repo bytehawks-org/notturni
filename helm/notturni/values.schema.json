@@ -29,6 +29,11 @@
         "enabled": {"type": "boolean"},
         "className": {"type": "string"},
         "host": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$"},
+        "aliases": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$"}
+        },
         "annotations": {"type": "object"},
         "tls": {
           "type": "object",

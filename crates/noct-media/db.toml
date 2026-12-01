@@ -17,6 +17,8 @@ columns = [
   { name = "caption", type = "text", null = true },
   # categorie di avviso scelte dall'autore
   { name = "categories", type = "text[]", default = "'{}'" },
+  # image tags chosen by the author, normalized like post tags (max 5, sorted)
+  { name = "tags", type = "text[]", default = "'{}'" },
   # esito della moderazione automatica all'upload
   { name = "is_sensitive", type = "boolean", default = "false" },
 ]

@@ -79,7 +79,9 @@ and their status, see [ROADMAP.md](ROADMAP.md). For the product abstract, see
   `public_map_enabled`).
 - **Media library:** per-Space images with title, alt text, caption, content warning
   and a list of every place each image is used. Unused images can be deleted one at a
-  time or in bulk.
+  time or in bulk. Images can be rotated, flipped and cropped; the result is saved as a
+  copy. Images with a long side over 2500 px are stored resized unless the upload keeps the
+  original.
 - **Tags and categories on posts:** free tags (maximum 5, from a dedicated field
   and/or `#hashtag` in the text) and per-blog categories defined in advance by
   authors (at most one per post). Both are also used to filter the homepage feed.

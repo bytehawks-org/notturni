@@ -381,6 +381,9 @@ different (see "Solo mode" above): only the format and the collisions with site 
 `mentions_enabled` (bool, default `true`). If active, the frontend turns
 the `@username` mentions in post content into links to the mentioned profile. See
 "Mentions `@username`" in the Post section.
+It also includes `cover_image_format` (`panoramic`, `standard` or `tall`, default
+`panoramic`) and `cover_image_focus_y` (integer 0 to 100, default `50`): the layout of the
+cover on the public home. See the cover endpoints below.
 
 **`GET /api/v1/blogs`** — public, no session required. Directory of the
 public blogs that can be indexed: `visibility=public`, not suspended
@@ -488,8 +491,9 @@ new owner is removed. Recorded in the audit log
 **`GET /api/v1/blogs/{slug}/export`**: owner only. Downloads a
 ZIP (`application/zip`) with all the content of the blog: `blog.json`, one
 Markdown file per post at `posts/{locale}-{slug}.md` (front matter with title,
-slug, language, status, date, author, tags), `media.json` (URL and alt of the
-cited images. The binaries stay on the storage) and `links.json`. The active modules
+slug, language, status, date, author, tags), `media.json` (URL, alt and the image's own `tags`
+of the cited images. The binaries stay on the storage; images used only as a cover, or unused,
+are not listed) and `links.json`. The active modules
 add their files: `pages/{locale}-{slug}.md` (static pages),
 `comments.json` (all states), `categories.json` and `notes.json` (library
 and cited notes). Generated on the fly, no expiring link.
@@ -566,12 +570,13 @@ Other keys remain free.
 
 **`POST /api/v1/blogs/{slug}/cover-image`**: requires a session, owner only
 (`403` otherwise). `multipart/form-data`, field `file`.
-Cover image of the blog (banner of the public home, optional). It has the same formats and size limit, and the same automatic moderation as
+Cover image of the blog (banner of the public home, optional). It has the same formats, size limit, optional `keep_original` field and automatic moderation as
 `POST .../media` below (including the check on the maximum space per blog,
 `413` if exceeded. See `platform_config.max_blog_storage_mb`). The upload
 updates `cover_image_url` and
 `cover_image_is_sensitive` (moderation result), and clears
-`cover_image_categories`/`cover_image_alt_text`. Replacing an existing cover
+`cover_image_categories`/`cover_image_alt_text`, and resets
+`cover_image_focus_y` to `50`. It keeps `cover_image_format`. Replacing an existing cover
 does not delete the previous object on storage (same choice as
 `Post.cover_image_url`). Returns the updated `Blog` (`BlogOut`).
 It also creates a row in the blog's media library (`GET .../media` below,
@@ -581,17 +586,27 @@ endpoint as `POST .../media`).
 
 
 **`PATCH /api/v1/blogs/{slug}/cover-image`**: owner only, `400`
-if the blog does not have a cover yet. `{"categories": ["nudity", ...],
-"alt_text"?}` (category vocabulary: `nudity`, `explicit`, `other`). It updates
-the manual warning on the content without re-uploading the image, following the same
-principle as `PATCH /posts/{id}` when only `cover_image_categories` changes.
-Non-empty categories force `cover_image_is_sensitive=true`. An absent `alt_text`
-leaves it unchanged. A present one (including `null`/`""`) clears it or
-replaces it. Returns the updated `Blog`.
+if the blog does not have a cover yet. Every key is optional; an absent key leaves
+its value unchanged. Body fields:
+
+- `categories` (`["nudity", ...]`, vocabulary: `nudity`, `explicit`, `other`). It updates
+  the manual warning on the content without re-uploading the image, following the same
+  principle as `PATCH /posts/{id}` when only `cover_image_categories` changes.
+  Non-empty categories force `cover_image_is_sensitive=true`. A body with only `format`
+  or `focus_y` leaves the warning unchanged.
+- `alt_text`. A present one (including `null`/`""`) clears it or replaces it.
+- `format`: `panoramic`, `standard` or `tall`. Any other value, including `null`, gives `400`.
+- `focus_y`: integer from 0 to 100, the vertical focal point of the cover. Any other value,
+  including `null`, gives `400`. It sets `object-position: 50% <focus_y>%` on the public home.
+
+Returns the updated `Blog`. Ratios on the public home: `panoramic` 16:9 on phones and 21:6
+from `sm`; `standard` 4:3 and 21:9; `tall` 1:1 and 16:9. The owner sets format and focus in
+the blog settings, under the cover (format is saved on change, focus when the slider is released).
 
 **`DELETE /api/v1/blogs/{slug}/cover-image`**: owner only. Clears
-cover, warning, categories and alt text (the object on storage is not deleted,
-same choice as above). Returns the updated `Blog`.
+cover, warning, categories, alt text and resets `cover_image_focus_y` to `50` (the
+object on storage is not deleted, same choice as above). It keeps `cover_image_format`.
+Returns the updated `Blog`.
 
 **`POST /api/v1/blogs/{slug}/favicon`**: requires a session, owner only.
 `multipart/form-data`, field `file`. Dedicated favicon of the blog
@@ -599,7 +614,10 @@ same choice as above). Returns the updated `Blog`.
 PNG/JPEG/WEBP, max 512 KiB (`400` otherwise). **No automatic
 moderation**, unlike cover/media: it is an identity icon, not
 content, same principle as the user avatar (`POST /users/me/avatar`).
-Replacing an existing favicon **deletes** the previous object on
+Private metadata (EXIF, GPS, XMP, IPTC, comments) is removed unless the optional
+multipart field `keep_metadata` is `true`; `false` or absent removes it, any other value
+gives `400`. Only the EXIF orientation is kept. The same rule applies to the avatar and to
+the share image of the portal (`POST /admin/branding/social`). Replacing an existing favicon **deletes** the previous object on
 storage (unlike the cover, here the object is small and dedicated, like
 the avatar). Public avatar bucket, prefix `favicons/{blog_id}/`.
 Returns the updated `Blog`.
@@ -609,8 +627,9 @@ object on storage and clears `favicon_url`. Returns the updated `Blog`.
 
 **`POST /api/v1/blogs/{slug}/media`**: requires a session and write access to the
 blog (owner/author/co-author). `multipart/form-data`, field `file`.
-Allowed formats: PNG, JPEG, WEBP, GIF. Max 10 MiB (`400`
-otherwise). Image to embed in the Markdown of a post (e.g.
+Allowed formats: PNG, JPEG, WEBP, GIF. Max 25 MiB (`400`
+otherwise). Optional multipart field `keep_original` (`true` or `false`, default `false`;
+any other value gives `400`), see "Resizing" below. Image to embed in the Markdown of a post (e.g.
 `![alt](url)`). See "Media and backups" below for the S3 path. If a Super
 Admin has set a maximum space per blog
 (`platform_config.max_blog_storage_mb`, `PATCH /admin/config`), an upload
@@ -624,17 +643,32 @@ check (unchanged behavior) if the limit is not set.
 **Responsive variants.** For PNG, JPEG and WEBP (not for GIFs, which may be
 animated), the upload, both `media` and `cover-image`, also generates
 **WebP** versions at 100% (max 2560 px wide), 75%, 50% and 25%
-of the original, discarding those below 320 px. The original stays as it is. The sizes
+of the stored file (the resized copy, if the upload was resized), discarding those below
+320 px. The sizes
 are in the name (`{uuid}-{W}x{H}.{ext}`), and a variant is
 `{uuid}-{W}x{H}-{w}.webp`. The frontend computes the widths `w` from `W`
 (`frontend/src/lib/responsive-image.ts`, same rule as
 `crates/noct-media/src/variants.rs`) and derives `srcset`, `width` and `height`
-without extra calls. Images uploaded before this feature, GIFs and
-images from other sites have no variants and are served as before. Decoding
-applies the EXIF orientation. The variants carry no metadata (the original does:
-it is kept as uploaded). Images over 40 megapixels → `400`. The space
-used by the variants counts toward the blog quota, and `DELETE
+without extra calls. Images uploaded before this feature, GIFs, animated WebP and
+APNG, and images from other sites have no variants and are served as before. Decoding
+applies the EXIF orientation. The variants carry no metadata. Images over 60 megapixels → `400`.
+The space used by the variants counts toward the blog quota, and `DELETE
 .../media/{id}` deletes them together with the original.
+
+**Resizing.** If the longer side is over 2500 px after EXIF orientation, the stored file is
+a copy resized to 2500 px on the longer side, in the same format (JPEG quality 88, WebP 90,
+PNG). The copy has no EXIF or GPS metadata. With `keep_original=true` the file is stored as
+uploaded. GIF, animated WebP and APNG are never resized or re-encoded. An image that cannot be
+re-encoded, or whose variants fail, is stored unchanged without variants. The ICC profile is
+kept on a resized PNG or JPEG when its colour space matches the pixels, and is lost on a resized
+WebP.
+
+**Metadata.** Unless `keep_original=true`, stored JPEG, PNG and WebP files carry no private
+metadata. A file that needs no resize is cleaned without re-encoding: EXIF (including GPS), XMP,
+IPTC, text comments and data appended after the image are removed, while the pixels, the
+animation and the ICC profile are unchanged. Only the EXIF orientation tag is kept, so the image
+displays the same way. Resized copies and edit copies (below) carry no metadata. GIF files are
+stored as uploaded. Images uploaded before this rule keep their metadata.
 
 **`GET /api/v1/blogs/{slug}/mentionable-users?q=<prefix>&limit=8`**:
 requires a session and write access to the blog. Suggestions for
@@ -654,11 +688,18 @@ grouped by identical text (comparison ignoring case and spacing) and sorted by t
   {
     "content": "Text of the note, inline Markdown.",
     "citations": [
-      {"post_title": "...", "post_slug": "...", "permalink": "/{blog}/{slug}", "locale": "it", "idx": 1}
+      {"post_title": "...", "post_slug": "...", "permalink": "/{blog}/{slug}", "locale": "it", "idx": 1, "used_at": "2026-01-01T00:00:00Z"}
     ]
   }
 ]
 ```
+
+`used_at` is the `published_at` of the post that cites the note (always set here, because only
+published posts are listed). The personal view (`GET /api/v1/users/me/bibliography`) returns
+the same field, which is `null` for unpublished posts.
+
+The public pages `/bibliografia`, `/link` and `/media`, and the matching dashboard lists, search,
+filter and paginate in the browser. These endpoints take no query parameters and return the full list.
 
 **`GET /api/v1/blogs/{slug}/media-bibliography`**: same authorization and
 same principle as the bibliography above, for the media (today only images)
@@ -678,8 +719,9 @@ cited in the body of the **published** posts, grouped by identical URL:
 ]
 ```
 
-Each entry also carries the library `title` and `caption` of the image (`caption` is
-`null` if empty). `alt_text` is the alt written in the content, or the library alt when
+Each entry also carries the library `title`, `caption` and `tags` of the image (`caption` is
+`null` if empty; `tags` are the image's own tags, see "Blog media library"), and `inherited_tags`
+(tags of the visible posts that cite it). `alt_text` is the alt written in the content, or the library alt when
 the content has none.
 
 `categories` is the subset of `suggestive`/`nudity`/`explicit`/`other`
@@ -1452,11 +1494,13 @@ for the meta tags of every page. If the module is off, the defaults apply.
   MiB): from **one nearly square image** (short side ≥ 128 px, aspect ratio within
   1.1; it is cropped at the center), it generates PNGs of 16, 32, 48, 180, 192, and
   512 px. None is ever larger than the original. They serve as favicon, iOS and
-  Android shortcuts, and manifest. It replaces and deletes the previous set. It
+  Android shortcuts, and manifest. They are re-encoded, so the icon has no `keep_metadata`
+  option. It replaces and deletes the previous set. It
   returns `400` with the reason if the image is too small, not square, or
   unreadable. `DELETE` removes it.
 - **`POST|DELETE /api/v1/admin/branding/social`**: image for the sharing previews
-  (Open Graph and Twitter card), width ≥ 600 px, stored as is. The frontend uses it
+  (Open Graph and Twitter card), width ≥ 600 px. Private metadata is removed unless the
+  multipart field `keep_metadata=true` is sent (see the favicon section). The frontend uses it
   as a fallback when a page has no image of its own. The cover of a post, if it
   exists and is not sensitive, takes precedence.
 - The images are stored in the public avatar bucket under `branding/`. Audit:
@@ -1666,8 +1710,10 @@ worker starts.
 
 ### Automatic image moderation
 
-Every upload via `POST /blogs/{slug}/media` passes, synchronously and before the
-response, through a self-hosted NSFW classifier. It is a separate containerized
+Every upload via `POST /blogs/{slug}/media` (and every cover upload and image edit copy)
+passes, synchronously and before the response, through a self-hosted NSFW classifier. When
+the stored file is over 4 MiB, the classifier receives the largest WebP variant instead; if
+there is no variant (GIF, animated image, failed variants), it receives the stored file. It is a separate containerized
 service in `moderation/`. No image ever leaves the infrastructure. This matches the
 EU-focused, GDPR-oriented design (see `docs/ABSTRACT.md`). The backend calls it
 internally through `NOCT_MODERATION_SERVICE_URL` (set automatically by
@@ -1698,10 +1744,16 @@ meant as a legal safety barrier. It is only an automatic aid for the author.
 
 **`GET /api/v1/blogs/{slug}/media`**: owner and collaborators (`403` otherwise).
 Returns `{items: [{id, url, title, alt_text, caption, content_type, size_bytes,
-categories, is_sensitive, uploader_username, created_at, used_in: [{kind, title,
+categories, is_sensitive, tags, inherited_tags, uploader_username, created_at, used_in: [{kind, title,
 link, post_id, post_slug, post_title, permalink}], used_as_blog_cover}],
 total_bytes}`, newest first. `title` is the library title (max 200 characters, may be
 empty); the UI shows it, with the alt text as fallback.
+
+**Image tags.** `tags` are the image's own tags: sorted, at most 5, normalized with the same
+rules as post tags (`crates/noct-posts/src/rules.rs`). `inherited_tags` are the tags of the
+posts that use the image (content or cover), sorted and distinct, without the own tags. They
+count only posts in blogs the viewer belongs to, and any textual reference in the content counts
+(also a plain link). `GET /api/v1/users/me/media` returns the same two fields.
 
 `used_in` lists every reference to the image, in any Space, with its `kind` (`post`,
 `post_cover`, `revision`, `blog_cover`, `blog`, `blog_config`, `page`, `publication`,
@@ -1722,7 +1774,9 @@ the library existed): `size_bytes=0`, no uploader. Idempotent. Returns the same 
 `GET`.
 
 **`PATCH /api/v1/blogs/{slug}/media/{media_id}`**: `{title?, alt_text?, caption?,
-categories?}`. `title` is trimmed and at most 200 characters (longer is `400`). Categories must be among `SENSITIVITY_CATEGORIES`. Otherwise
+categories?, tags?}`. `tags` absent leaves the own tags unchanged, `[]` clears them, and
+`null`, a non-list value, an invalid tag or more than 5 tags give `400`. Edit copies (below)
+keep the tags of the source image. `title` is trimmed and at most 200 characters (longer is `400`). Categories must be among `SENSITIVITY_CATEGORIES`. Otherwise
 `400`. Posts already written keep their alt text and warning in their own Markdown.
 They are not rewritten. The library values are the default for future uses.
 
@@ -1743,6 +1797,40 @@ single delete. Audit event `media.deleted` for the images removed.
 `lock_timeout`. Writes to those tables wait for it. A timeout returns a server error
 (not `409`). The reference check reads URLs as substrings, so an external URL that
 contains an image URL blocks its deletion, and percent-encoded URLs are not found.
+
+**`POST /api/v1/blogs/{slug}/media/{media_id}/edit`**: requires write access to the blog
+(`403` otherwise). JSON body. It creates a modified copy of a library image and leaves the
+source unchanged. Every field is optional. A `null` value or a value of the wrong type gives `400`.
+
+- `rotate`: `0`, `90`, `180` or `270`, clockwise.
+- `flip_horizontal`, `flip_vertical`: `true` or `false`.
+- `crop`: `{"x", "y", "width", "height"}`, fractions from 0 to 1 of the image after rotation
+  and flips. The crop must stay inside the image, otherwise `400`.
+- `use_as_cover`: `true` or `false` (default `false`). `true` is for the blog owner only (`403`
+  otherwise). It makes the copy the blog cover.
+
+At least one change is required (`400`). The order is: EXIF orientation, rotation, flips, crop.
+The copy keeps the format of the source, has no EXIF or GPS metadata, and its longer side is at
+most 2500 px. It gets a new key and a new library row. Alt text, title, caption and categories are
+copied, and `is_sensitive` is `true` if the source was sensitive or the new moderation flags the copy.
+Quota (`413`), moderation and variants apply as for uploads. The response is `201` with
+`{url, is_sensitive, media_id}`. The route writes no audit event.
+
+With `use_as_cover=true`, the cover becomes the copy. The cover keeps its format, alt text and
+categories. `cover_image_focus_y` returns to `50`, and `cover_image_is_sensitive` is `true` if the
+copy is sensitive or the kept categories are not empty. The previous cover object stays on storage.
+
+Errors: `400` for an imported image (no stored file), a GIF, an animated WebP or APNG, an
+unreadable image, an image over 60 megapixels, a crop smaller than one pixel, or a copy over
+25 MiB. `404` for media of another blog, or when the stored file is missing. `413` over quota.
+
+```json
+{"rotate": 90, "flip_horizontal": false, "crop": {"x": 0.1, "y": 0, "width": 0.8, "height": 1}, "use_as_cover": false}
+```
+
+Edit copies are re-encoded: JPEG at quality 88, WebP at 90, PNG without loss. A lossless WebP
+becomes lossy. The ICC profile is lost on WebP. An edit shares the two image-job slots of the
+process with uploads (see the Resizing paragraph above) and holds one while it downloads the source.
 
 ## Link preview
 
@@ -2012,7 +2100,7 @@ One domain per user (`custom_domains`, unique `user_id`), verified by proving po
 
 Reserved for the owner: this is the only endpoint where the real identity and the blog aliases appear together. Publicly, `GET /api/v1/users/{username}/followers` and `GET /api/v1/blogs/{slug}/followers` continue to show only the count or list of the single entity, without ever linking them to each other.
 
-**`POST /api/v1/users/me/avatar`** — requires a session, `multipart/form-data` with field `file`. Accepted formats: PNG, JPEG, WEBP; maximum 2 MiB (`400` otherwise). Uploads to the configured storage backend (S3/Garage with a custom endpoint always injected, or the local filesystem; the `avatars` bucket/namespace is publicly readable). Replaces and deletes the previous avatar, if any. Returns `{"avatar_url": "..."}`.
+**`POST /api/v1/users/me/avatar`** — requires a session, `multipart/form-data` with field `file`. Accepted formats: PNG, JPEG, WEBP; maximum 2 MiB (`400` otherwise). Private metadata is removed unless the optional field `keep_metadata` is `true` (`false` or absent removes it; other values `400`). Uploads to the configured storage backend (S3/Garage with a custom endpoint always injected, or the local filesystem; the `avatars` bucket/namespace is publicly readable). Replaces and deletes the previous avatar, if any. Returns `{"avatar_url": "..."}`.
 
 **`DELETE /api/v1/users/me/avatar`** — requires a session. Removes the current avatar (idempotent).
 

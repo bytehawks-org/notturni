@@ -78,6 +78,8 @@ import type {
   LoginResponse,
   MediaBibliographyEntry,
   MediaBulkDeleteResult,
+  MediaEditPayload,
+  MediaEditResult,
   MediaFile,
   MediaLibrary,
   MembershipBlog,
@@ -117,6 +119,7 @@ import type {
   StorageSettingsPayload,
   StorageTestResult,
 } from "./types";
+import type { CoverImageFormat } from "./cover-image";
 import { apiUrl } from "./site";
 import { askStepUp, dropStepUpToken, type StepUpGrant, stepUpToken } from "./step-up";
 
@@ -248,6 +251,32 @@ function tenantSmtp(path: string) {
     test: (token: string, payload: SmtpSettingsPayload | Record<string, never>) =>
       request<SmtpTestResult>(`${path}/test`, { method: "POST", token, body: payload }),
   };
+}
+
+/** Options shared by the content-image upload calls. */
+export interface UploadOptions {
+  /**
+   * Keep the original file. Default false: the backend resizes images larger
+   * than 2500 px on the long side and strips metadata. When true, the field
+   * `keep_original=true` is sent; otherwise it is omitted.
+   */
+  keepOriginal?: boolean;
+}
+
+/** Multipart body of an identity image: private metadata is removed unless `keepMetadata`. */
+function buildIdentityForm(file: File, keepMetadata: boolean): FormData {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (keepMetadata) formData.append("keep_metadata", "true");
+  return formData;
+}
+
+/** Builds the multipart body of an image upload. */
+function buildUploadForm(file: File, options: UploadOptions): FormData {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (options.keepOriginal) formData.append("keep_original", "true");
+  return formData;
 }
 
 export const api = {
@@ -413,9 +442,8 @@ export const api = {
     /** Immagine da incorporare nel contenuto o da usare come cover di un post.
      * `is_sensitive`: risultato della moderazione automatica (nudità/contenuti
      * sensibili) fatta lato backend al momento dell'upload — vedi API.md. */
-    uploadMedia: (token: string, slug: string, file: File) => {
-      const formData = new FormData();
-      formData.append("file", file);
+    uploadMedia: (token: string, slug: string, file: File, options: UploadOptions = {}) => {
+      const formData = buildUploadForm(file, options);
       return request<{ url: string; is_sensitive: boolean }>(`/api/v1/blogs/${slug}/media`, {
         method: "POST",
         token,
@@ -424,9 +452,8 @@ export const api = {
     },
     /** Immagine di copertina del blog (banner della home pubblica, facoltativa):
      * stessa moderazione automatica di uploadMedia. */
-    uploadCoverImage: (token: string, slug: string, file: File) => {
-      const formData = new FormData();
-      formData.append("file", file);
+    uploadCoverImage: (token: string, slug: string, file: File, options: UploadOptions = {}) => {
+      const formData = buildUploadForm(file, options);
       return request<Blog>(`/api/v1/blogs/${slug}/cover-image`, { method: "POST", token, formData });
     },
     /** Avviso manuale sui contenuti della cover già caricata, senza ricaricarla.
@@ -437,14 +464,18 @@ export const api = {
         token,
         body: altText === undefined ? { categories } : { categories, alt_text: altText },
       }),
+    /** Formato e punto focale della copertina. Solo le chiavi passate vengono inviate:
+     * le altre restano invariate, categorie e flag sensibili compresi. */
+    updateCoverImageLayout: (
+      token: string,
+      slug: string,
+      layout: { format?: CoverImageFormat; focus_y?: number }
+    ) => request<Blog>(`/api/v1/blogs/${slug}/cover-image`, { method: "PATCH", token, body: layout }),
     deleteCoverImage: (token: string, slug: string) =>
       request<Blog>(`/api/v1/blogs/${slug}/cover-image`, { method: "DELETE", token }),
     /** Favicon dedicata del blog (facoltativa): nessuna moderazione, icona di identità. */
-    uploadFavicon: (token: string, slug: string, file: File) => {
-      const formData = new FormData();
-      formData.append("file", file);
-      return request<Blog>(`/api/v1/blogs/${slug}/favicon`, { method: "POST", token, formData });
-    },
+    uploadFavicon: (token: string, slug: string, file: File, keepMetadata = false) =>
+      request<Blog>(`/api/v1/blogs/${slug}/favicon`, { method: "POST", token, formData: buildIdentityForm(file, keepMetadata) }),
     deleteFavicon: (token: string, slug: string) =>
       request<Blog>(`/api/v1/blogs/${slug}/favicon`, { method: "DELETE", token }),
     /** B9: pubblicazioni. */
@@ -478,10 +509,14 @@ export const api = {
       token: string,
       slug: string,
       mediaId: string,
-      payload: { alt_text?: string; title?: string; caption?: string; categories?: SensitivityCategory[] },
+      /** Omitted `tags` leaves the tags unchanged; otherwise they replace the own tags (at most 5). */
+      payload: { alt_text?: string; title?: string; caption?: string; categories?: SensitivityCategory[]; tags?: string[] },
     ) => request<MediaFile>(`/api/v1/blogs/${slug}/media/${mediaId}`, { method: "PATCH", token, body: payload }),
     deleteMedia: (token: string, slug: string, mediaId: string) =>
       request<void>(`/api/v1/blogs/${slug}/media/${mediaId}`, { method: "DELETE", token }),
+    /** Saves an edited copy of a library image; the source stays unchanged. `use_as_cover` is owner only. */
+    editMedia: (token: string, slug: string, mediaId: string, payload: MediaEditPayload) =>
+      request<MediaEditResult>(`/api/v1/blogs/${slug}/media/${mediaId}/edit`, { method: "POST", token, body: payload }),
     /** Bulk delete of unused media (1 to 100 ids of one blog). Blocked ids are reported, not failed. */
     deleteUnusedMedia: (token: string, slug: string, ids: string[]) =>
       request<MediaBulkDeleteResult>(`/api/v1/blogs/${slug}/media/delete`, { method: "POST", token, body: { ids } }),
@@ -608,11 +643,8 @@ export const api = {
       return request<SeoAdmin>("/api/v1/admin/branding/icon", { method: "POST", token, formData });
     },
     deleteIcon: (token: string) => request<SeoAdmin>("/api/v1/admin/branding/icon", { method: "DELETE", token }),
-    uploadSocial: (token: string, file: File) => {
-      const formData = new FormData();
-      formData.append("file", file);
-      return request<SeoAdmin>("/api/v1/admin/branding/social", { method: "POST", token, formData });
-    },
+    uploadSocial: (token: string, file: File, keepMetadata = false) =>
+      request<SeoAdmin>("/api/v1/admin/branding/social", { method: "POST", token, formData: buildIdentityForm(file, keepMetadata) }),
     deleteSocial: (token: string) => request<SeoAdmin>("/api/v1/admin/branding/social", { method: "DELETE", token }),
   },
 
@@ -877,15 +909,12 @@ export const api = {
       }
     ) => request<MeProfile>("/api/v1/users/me", { method: "PATCH", token, body: payload }),
     followStats: (token: string) => request<FollowStats>("/api/v1/users/me/follow-stats", { token }),
-    uploadAvatar: (token: string, file: File) => {
-      const formData = new FormData();
-      formData.append("file", file);
-      return request<{ avatar_url: string | null }>("/api/v1/users/me/avatar", {
+    uploadAvatar: (token: string, file: File, keepMetadata = false) =>
+      request<{ avatar_url: string | null }>("/api/v1/users/me/avatar", {
         method: "POST",
         token,
-        formData,
-      });
-    },
+        formData: buildIdentityForm(file, keepMetadata),
+      }),
     deleteAvatar: (token: string) =>
       request<void>("/api/v1/users/me/avatar", { method: "DELETE", token }),
     addSocialLink: (token: string, payload: { label: string; url: string }) =>
@@ -1304,6 +1333,8 @@ export interface UploadMediaManyOptions {
   onProgress?: (done: number, total: number) => void;
   /** Aborting stops files not yet started; requests already in flight run to completion. */
   signal?: AbortSignal;
+  /** Sent to every upload of the batch, see `UploadOptions.keepOriginal`. Default false. */
+  keepOriginal?: boolean;
 }
 
 /**
@@ -1341,7 +1372,10 @@ export async function uploadMediaMany(
       outcome = { file, ok: false, error: "Caricamento annullato" };
     } else {
       try {
-        const media = await api.blogs.uploadMedia(token, slug, file);
+        // Without the option the call keeps its three arguments (the tests check them).
+        const media = opts.keepOriginal
+          ? await api.blogs.uploadMedia(token, slug, file, { keepOriginal: true })
+          : await api.blogs.uploadMedia(token, slug, file);
         outcome = { file, ok: true, media };
       } catch (err) {
         outcome = { file, ok: false, error: err instanceof Error ? err.message : String(err) };

@@ -158,7 +158,7 @@ handler = "upload_avatar"
 upload = 2621440
 response = "AvatarOut"
 rate_limit = { key = "user", max = 20, window = "10m" }
-summary = "Avatar (PNG, JPEG, WEBP; max 2 MiB)"
+summary = "Avatar (PNG, JPEG, WEBP; max 2 MiB; metadati rimossi salvo keep_metadata=true)"
 
 [[route]]
 id = "delete_avatar"

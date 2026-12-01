@@ -2,19 +2,23 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { ArchiveControls, ArchivePager, useArchiveView } from "@/components/archive/ArchiveControls";
 import { useSiteFlags } from "@/components/SiteConfigProvider";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/Pill";
 import { EmptyState, SkeletonCards } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, type UploadOptions } from "@/lib/api";
+import { ARCHIVE_IMAGE_PAGE_SIZE, filterArchive, listArchiveYears, paginateArchive } from "@/lib/archive";
 import { SENSITIVITY_CATEGORIES, SENSITIVITY_CATEGORY_LABELS, isMediaSensitive, type SensitivityCategory } from "@/lib/content-media";
 import { formatDate } from "@/lib/format";
-import type { MediaBulkDeleteResult } from "@/lib/types";
+import type { MediaBulkDeleteResult, MediaEditPayload } from "@/lib/types";
 
+import { ImageEditor } from "./ImageEditor";
+import { isEditable } from "./image-edit-geometry";
 import {
   type ManagerMedia,
   type MediaFilter,
@@ -24,9 +28,11 @@ import {
   groupIdsByBlog,
   isLocked,
   markdownOf,
+  sameTags,
   selectableIds,
   usageLabelKey,
 } from "./media-view";
+import { TagsEditor } from "./TagsEditor";
 
 /** Blog the viewer sees in the manager. `writable` decides whether the viewer can change its media. */
 export interface ManagerBlog {
@@ -41,6 +47,8 @@ export interface MediaMetadata {
   title: string;
   caption: string;
   categories: SensitivityCategory[];
+  /** Sent only when the user changed the own tags, so an omitted key leaves them untouched. */
+  tags?: string[];
 }
 
 export interface MediaManagerProps {
@@ -53,7 +61,10 @@ export interface MediaManagerProps {
   onSave: (media: ManagerMedia, payload: MediaMetadata) => Promise<unknown>;
   onDelete: (media: ManagerMedia) => Promise<unknown>;
   onBulkDelete: (blogSlug: string, ids: string[]) => Promise<MediaBulkDeleteResult>;
-  onUpload: (file: File, blogSlug: string) => Promise<unknown>;
+  /** `options.keepOriginal` comes from the "keep original" checkbox (default off). */
+  onUpload: (file: File, blogSlug: string, options: UploadOptions) => Promise<unknown>;
+  /** Optional: saves an edited copy. The image editor is offered only when provided. */
+  onEdit?: (media: ManagerMedia, payload: MediaEditPayload) => Promise<unknown>;
   /** Optional: imports the images cited in posts. Shown only when provided. */
   onSync?: () => Promise<unknown>;
 }
@@ -72,7 +83,7 @@ function errorText(err: unknown, fallback: string): string {
 
 /** Media library manager shared by the blog Media tab and the user-wide media page. */
 export function MediaManager(props: MediaManagerProps) {
-  const { scope, items, error, blogs, onSave, onDelete, onBulkDelete, onUpload, onSync } = props;
+  const { scope, items, error, blogs, onSave, onDelete, onBulkDelete, onUpload, onEdit, onSync } = props;
   const t = useTranslations("MediaManager");
   const tc = useTranslations("Common");
   const locale = useLocale();
@@ -80,44 +91,60 @@ export function MediaManager(props: MediaManagerProps) {
   const { isSolo } = useSiteFlags();
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const [search, setSearch] = useState("");
+  const [checked, setChecked] = useState<Set<string>>(() => new Set());
+  // Any change of search, period, filter, blog, sort or page clears the selection,
+  // so a bulk delete can only reach files the user still sees on the page.
+  const clearChecked = useCallback(() => setChecked(new Set()), []);
+  const view = useArchiveView(clearChecked);
   const [filter, setFilter] = useState<MediaFilter>("all");
   const [blogFilter, setBlogFilter] = useState<string>("");
   const [sort, setSort] = useState<MediaSort>("date-desc");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [checked, setChecked] = useState<Set<string>>(() => new Set());
   const [confirmBulk, setConfirmBulk] = useState(false);
   const [bulkReport, setBulkReport] = useState<{ deleted: number; blocked: string[] } | null>(null);
   const [uploadBlog, setUploadBlog] = useState<string>("");
+  const [keepOriginal, setKeepOriginal] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   const writable = useMemo(() => new Set(blogs.filter((b) => b.writable).map((b) => b.slug)), [blogs]);
   const canUpload = writable.size > 0;
   const uploadTarget = uploadBlog && writable.has(uploadBlog) ? uploadBlog : (blogs.find((b) => b.writable)?.slug ?? "");
 
   const all = items ?? [];
-  const visible = applyMediaQuery(all, {
-    search,
-    filter,
-    blogSlug: scope === "all" && blogFilter ? blogFilter : null,
-    sort,
-  });
+  // Chip, blog and sort filters, then text and period, then the page. Totals above stay global.
+  const matched = filterArchive(
+    applyMediaQuery(all, {
+      search: "",
+      filter,
+      blogSlug: scope === "all" && blogFilter ? blogFilter : null,
+      sort,
+    }),
+    {
+      text: (m) => [m.title, m.alt_text, m.caption, fileNameOf(m.url), ...(m.tags ?? []), ...(m.inherited_tags ?? [])],
+      dates: (m) => [m.created_at],
+    },
+    view,
+  );
+  const years = listArchiveYears(all, (m) => [m.created_at]);
+  const pageData = paginateArchive(matched, view.page, ARCHIVE_IMAGE_PAGE_SIZE);
+  const visible = pageData.items;
   const selected = all.find((m) => m.id === selectedId) ?? null;
-  // Only unused media in writable blogs stay selected, even after a reload changed them.
+  // Only unused media in writable blogs on the visible page can be selected or deleted.
   const selectable = new Set(selectableIds(all, writable));
-  const effective = new Set([...checked].filter((id) => selectable.has(id)));
   const visibleSelectable = visible.filter((m) => selectable.has(m.id));
+  const effective = new Set([...checked].filter((id) => visibleSelectable.some((m) => m.id === id)));
 
-  // Escape closes the detail panel, from anywhere on the page.
+  // Escape closes the detail panel, from anywhere on the page. The open editor handles its own Escape.
   useEffect(() => {
-    if (!selectedId) return;
+    if (!selectedId || editing) return;
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") setSelectedId(null);
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [selectedId]);
+  }, [selectedId, editing]);
 
   /** Runs an action with the busy flag, the error alert and the success toast. */
   async function run(fn: () => Promise<unknown>, done?: string): Promise<boolean> {
@@ -213,9 +240,22 @@ export function MediaManager(props: MediaManagerProps) {
               )}
               {canUpload && (
                 <>
+                  <label className="flex min-h-11 items-center gap-1.5 text-[13px] text-muted">
+                    <input
+                      type="checkbox"
+                      checked={keepOriginal}
+                      onChange={(e) => setKeepOriginal(e.target.checked)}
+                      disabled={busy}
+                      aria-describedby="media-keep-original-help"
+                    />
+                    {t("keepOriginal")}
+                  </label>
                   <Button size="sm" disabled={busy} onClick={() => fileInput.current?.click()}>
                     {t("upload")}
                   </Button>
+                  <p id="media-keep-original-help" className="basis-full text-xs text-muted">
+                    {t("keepOriginalHelp")} {t("uploadLimit")}
+                  </p>
                   <input
                     ref={fileInput}
                     type="file"
@@ -224,7 +264,7 @@ export function MediaManager(props: MediaManagerProps) {
                     aria-label={t("upload")}
                     onChange={(e) => {
                       const f = e.target.files?.[0];
-                      if (f && uploadTarget) void run(() => onUpload(f, uploadTarget), t("uploaded"));
+                      if (f && uploadTarget) void run(() => onUpload(f, uploadTarget, { keepOriginal }), t("uploaded"));
                       e.target.value = "";
                     }}
                   />
@@ -235,22 +275,25 @@ export function MediaManager(props: MediaManagerProps) {
         </div>
 
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-          <label className="flex flex-col gap-1 text-[13px] text-muted">
-            {t("search")}
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t("searchPlaceholder")}
-              className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-            />
-          </label>
+          <ArchiveControls
+            idPrefix="media"
+            q={view.q}
+            year={view.year}
+            month={view.month}
+            years={years}
+            onQChange={view.setQ}
+            onYearChange={view.setYear}
+            onMonthChange={view.setMonth}
+          />
           <div className="flex flex-wrap gap-2">
             <label className="flex flex-col gap-1 text-[13px] text-muted">
               {t("sortLabel")}
               <select
                 value={sort}
-                onChange={(e) => setSort(e.target.value as MediaSort)}
+                onChange={(e) => {
+                  setSort(e.target.value as MediaSort);
+                  view.setPage(1);
+                }}
                 className="rounded-lg border border-border bg-background px-2 py-2 text-sm text-foreground"
               >
                 <option value="date-desc">{t("sort.date-desc")}</option>
@@ -264,7 +307,10 @@ export function MediaManager(props: MediaManagerProps) {
                 {t("blogFilter")}
                 <select
                   value={blogFilter}
-                  onChange={(e) => setBlogFilter(e.target.value)}
+                  onChange={(e) => {
+                    setBlogFilter(e.target.value);
+                    view.setPage(1);
+                  }}
                   className="rounded-lg border border-border bg-background px-2 py-2 text-sm text-foreground"
                 >
                   <option value="">{t("allBlogs")}</option>
@@ -281,7 +327,14 @@ export function MediaManager(props: MediaManagerProps) {
 
         <div role="group" aria-label={t("filterLabel")} className="flex flex-wrap gap-1.5">
           {(["all", "unused", "no-alt", "sensitive"] as MediaFilter[]).map((f) => (
-            <FilterChip key={f} active={filter === f} onClick={() => setFilter(f)}>
+            <FilterChip
+              key={f}
+              active={filter === f}
+              onClick={() => {
+                setFilter(f);
+                view.setPage(1);
+              }}
+            >
               {t(`filter.${f}`)}
             </FilterChip>
           ))}
@@ -388,6 +441,7 @@ export function MediaManager(props: MediaManagerProps) {
             })}
           </ul>
         )}
+        <ArchivePager page={pageData.page} pageCount={pageData.pageCount} onPageChange={view.setPage} />
       </div>
 
       {selected && (
@@ -402,10 +456,22 @@ export function MediaManager(props: MediaManagerProps) {
           blogTitle={selectedBlog?.title ?? null}
           onClose={() => setSelectedId(null)}
           onSave={(payload) => run(() => onSave(selected, payload), t("saved"))}
+          onEdit={onEdit && isEditable(selected) ? () => setEditing(true) : undefined}
           onDelete={async () => {
             const ok = await run(() => onDelete(selected), t("deleted"));
             if (ok) setSelectedId(null);
           }}
+        />
+      )}
+      {editing && selected && onEdit && (
+        <ImageEditor
+          src={selected.url}
+          alt={selected.alt_text}
+          onSave={async (payload) => {
+            await onEdit(selected, payload);
+            notify(t("edited"));
+          }}
+          onClose={() => setEditing(false)}
         />
       )}
     </div>
@@ -429,6 +495,7 @@ function DetailPanel({
   onClose,
   onSave,
   onDelete,
+  onEdit,
 }: {
   media: ManagerMedia;
   canWrite: boolean;
@@ -440,6 +507,8 @@ function DetailPanel({
   onClose: () => void;
   onSave: (payload: MediaMetadata) => Promise<boolean>;
   onDelete: () => Promise<void>;
+  /** Present only for an image the editor accepts. */
+  onEdit?: () => void;
 }) {
   const t = useTranslations("MediaManager");
   const tc = useTranslations("Common");
@@ -449,7 +518,9 @@ function DetailPanel({
   const [alt, setAlt] = useState(media.alt_text);
   const [caption, setCaption] = useState(media.caption ?? "");
   const [categories, setCategories] = useState<SensitivityCategory[]>(media.categories);
+  const [tags, setTags] = useState<string[]>(media.tags ?? []);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const tagsChanged = !sameTags(tags, media.tags ?? []);
   const locked = isLocked(media);
   const fileName = fileNameOf(media.url);
 
@@ -513,6 +584,8 @@ function DetailPanel({
           className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
         />
       </label>
+
+      <TagsEditor own={tags} inherited={media.inherited_tags ?? []} onChange={setTags} disabled={!canWrite} />
 
       <div className="flex flex-col gap-1.5">
         <span className="text-xs font-semibold uppercase tracking-[.04em] text-muted">{t("warning")}</span>
@@ -581,8 +654,17 @@ function DetailPanel({
 
       <div className="flex flex-wrap items-center gap-2">
         {canWrite && (
-          <Button size="sm" disabled={busy || !alt.trim()} onClick={() => void onSave({ alt_text: alt, title, caption, categories })}>
+          <Button
+            size="sm"
+            disabled={busy || !alt.trim()}
+            onClick={() => void onSave({ alt_text: alt, title, caption, categories, ...(tagsChanged ? { tags } : {}) })}
+          >
             {tc("save")}
+          </Button>
+        )}
+        {canWrite && onEdit && (
+          <Button size="sm" variant="secondary" className="min-h-11" disabled={busy} onClick={onEdit}>
+            {t("editImage")}
           </Button>
         )}
         <Button size="sm" variant="secondary" onClick={() => void copy(media.url, t("urlCopied"))}>

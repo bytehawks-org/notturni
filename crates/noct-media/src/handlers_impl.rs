@@ -1,20 +1,31 @@
 use crate::{
-    CoverImageUpdate, MediaBulkDelete, MediaBulkDeleteOut, MediaFileUpdate, MediaLibraryOut, MediaUploaded,
+    CoverImageUpdate, MediaBulkDelete, MediaBulkDeleteOut, MediaEdit, MediaFileUpdate, MediaLibraryOut, MediaUploaded,
+    edit::{self, Edit},
+    metadata,
     upload::{self, FAVICON_TYPES, MAX_FAVICON_BYTES, MAX_MEDIA_BYTES, MEDIA_TYPES, Upload},
     usage::{self, Usage},
-    variants::{self, PrepareError},
+    variants::{self, EditError, PrepareError, Prepared},
 };
 use axum::http::header::CONTENT_TYPE;
+use bytes::Bytes;
 use chrono::{DateTime, Utc};
 use noct_audit::Entry;
 use noct_core::{
-    ApiError, AppState, BlogRef, RouteCtx, body_map, membership_role, parse_uuid, permalink::Permalinks, revalidate,
+    ApiError, AppState, BlogRef, JsonMap, RouteCtx, body_map, membership_role, parse_uuid, permalink::Permalinks,
+    revalidate,
 };
-use noct_posts::rules::validate_categories;
+use noct_posts::rules::{MAX_TAGS_PER_POST, normalize_tags, validate_categories};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{FromRow, Postgres, QueryBuilder};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use tokio::sync::Semaphore;
 use uuid::Uuid;
+
+/// Decodifiche e ricodifiche contemporanee in tutto il processo: limita il picco di memoria.
+static IMAGE_JOBS: Semaphore = Semaphore::const_new(2);
+/// Oltre questa dimensione la moderazione riceve la variante WebP più grande invece del file.
+const MODERATION_MAX_BYTES: usize = 4 * 1024 * 1024;
 
 fn blog(ctx: &RouteCtx) -> Result<&BlogRef, ApiError> {
     ctx.blog.as_ref().ok_or_else(|| ApiError::internal("scope del blog assente"))
@@ -33,9 +44,9 @@ fn owner_only(ctx: &RouteCtx) -> Result<&BlogRef, ApiError> {
     Ok(b)
 }
 
-async fn read_upload(ctx: &RouteCtx) -> Result<Upload, ApiError> {
+async fn read_identity_upload(ctx: &RouteCtx) -> Result<(Upload, bool), ApiError> {
     let ct = ctx.headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok());
-    upload::read_file(ct, ctx.body.clone()).await
+    upload::read_identity_file(ct, ctx.body.clone()).await
 }
 
 /// Controlla lo spazio massimo per blog (`platform_config.max_blog_storage_mb`): somma dei
@@ -63,18 +74,33 @@ struct Stored {
     is_sensitive: bool,
 }
 
-/// Valida, controlla la quota, salva sullo storage e classifica un'immagine di contenuto.
-async fn store_content_image(ctx: &RouteCtx, up: &Upload) -> Result<Stored, ApiError> {
-    let st = &ctx.state;
-    let b = blog(ctx)?;
-    let ext = upload::check_image(up, MEDIA_TYPES, MAX_MEDIA_BYTES, "PNG, JPEG, WEBP o GIF", "10 MiB")?;
+async fn read_content_upload(ctx: &RouteCtx) -> Result<(Upload, bool), ApiError> {
+    let ct = ctx.headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok());
+    upload::read_content_file(ct, ctx.body.clone()).await
+}
+
+/// Valida, riduce se serve, toglie i metadati (salvo `keep_original`), controlla la quota, salva sullo storage e classifica un'immagine di
+/// contenuto.
+async fn store_content_image(ctx: &RouteCtx, up: &Upload, keep_original: bool) -> Result<Stored, ApiError> {
+    let ext = upload::check_image(up, MEDIA_TYPES, MAX_MEDIA_BYTES, "PNG, JPEG, WEBP o GIF", "25 MiB")?;
     // varianti WebP responsive (le GIF restano com'è: potrebbero essere animate). Decodifica e
     // ridimensionamento pesano sulla CPU: fuori dal thread del runtime.
-    let prepared = if ext == "gif" {
-        None
+    let (prepared, clean) = if ext == "gif" {
+        (None, None)
     } else {
         let data = up.data.clone();
-        match tokio::task::spawn_blocking(move || variants::prepare(&data)).await.map_err(ApiError::internal)? {
+        let permit = IMAGE_JOBS.acquire().await.map_err(ApiError::internal)?;
+        // il permesso entra nella closure: resta occupato anche se la richiesta viene annullata
+        let job = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            variants::prepare(&data, keep_original).map(|prepared| {
+                // la copia ridotta nasce senza metadati; un file salvato così com'è va ripulito
+                let resized = prepared.as_ref().is_some_and(|p| p.resized.is_some());
+                let clean = if keep_original || resized { None } else { metadata::strip(&data) };
+                (prepared, clean)
+            })
+        });
+        match job.await.map_err(ApiError::internal)? {
             Ok(p) => p,
             Err(PrepareError::TooLarge) => {
                 return Err(ApiError::bad_request(format!(
@@ -84,27 +110,55 @@ async fn store_content_image(ctx: &RouteCtx, up: &Upload) -> Result<Stored, ApiE
             }
         }
     };
-    let total = up.data.len() + prepared.as_ref().map_or(0, |p| p.variants.iter().map(|v| v.data.len()).sum());
+    let cleaned = clean.map(|data| Upload {
+        filename: up.filename.clone(),
+        content_type: up.content_type.clone(),
+        data: Bytes::from(data),
+    });
+    store_image(ctx, cleaned.as_ref().unwrap_or(up), ext, prepared).await
+}
+
+/// Second half of the pipeline, shared by uploads and edits: quota, storage and moderation.
+/// `up` is the source file; a `resized` rendition in `prepared` replaces its bytes.
+async fn store_image(
+    ctx: &RouteCtx,
+    up: &Upload,
+    ext: &str,
+    mut prepared: Option<Prepared>,
+) -> Result<Stored, ApiError> {
+    let st = &ctx.state;
+    let b = blog(ctx)?;
+    let data = prepared.as_mut().and_then(|p| p.resized.take()).map_or_else(|| up.data.clone(), Bytes::from);
+    let total = data.len() + prepared.as_ref().map_or(0, |p| p.variants.iter().map(|v| v.data.len()).sum());
     assert_quota(st, b.id, total).await?;
     let key =
         upload::media_key(&st.config.site_slug, b.owner_id, b.id, ext, prepared.as_ref().map(|p| (p.width, p.height)));
     let bucket = &st.config.storage.bucket_content;
-    st.services.storage.put(bucket, &key, up.data.clone(), &up.content_type).await.map_err(ApiError::internal)?;
+    st.services.storage.put(bucket, &key, data.clone(), &up.content_type).await.map_err(ApiError::internal)?;
+    let mut largest = None;
     if let Some(p) = prepared {
-        for v in p.variants {
+        for (i, v) in p.variants.into_iter().enumerate() {
+            let bytes = Bytes::from(v.data);
+            // la prima variante è la più larga
+            if i == 0 {
+                largest = Some(bytes.clone());
+            }
             if let Some(vkey) = variants::variant_key(&key, v.width) {
-                st.services
-                    .storage
-                    .put(bucket, &vkey, v.data.into(), "image/webp")
-                    .await
-                    .map_err(ApiError::internal)?;
+                st.services.storage.put(bucket, &vkey, bytes, "image/webp").await.map_err(ApiError::internal)?;
             }
         }
     }
     // la classificazione è del modulo opzionale `image_moderation`: spento, nessun controllo
     let is_sensitive = if st.module_enabled("image_moderation") {
         let threshold = noct_platform::get(&st.db).await?.moderation_threshold;
-        st.services.moderation.classify(up.data.clone(), &up.filename, &up.content_type, Some(threshold)).await
+        let (sample, name, content_type) = match largest {
+            Some(webp) if data.len() > MODERATION_MAX_BYTES => {
+                let stem = up.filename.rsplit_once('.').map_or(up.filename.as_str(), |(stem, _)| stem);
+                (webp, format!("{stem}.webp"), "image/webp")
+            }
+            _ => (data, up.filename.clone(), up.content_type.as_str()),
+        };
+        st.services.moderation.classify(sample, &name, content_type, Some(threshold)).await
     } else {
         false
     };
@@ -135,9 +189,137 @@ async fn insert_media(st: &AppState, blog: Uuid, uploader: Uuid, s: &Stored) -> 
 
 pub async fn upload_media(ctx: RouteCtx) -> Result<MediaUploaded, ApiError> {
     let st = &ctx.state;
-    let up = read_upload(&ctx).await?;
-    let stored = store_content_image(&ctx, &up).await?;
+    let (up, keep_original) = read_content_upload(&ctx).await?;
+    let stored = store_content_image(&ctx, &up, keep_original).await?;
     let media_id = insert_media(st, blog(&ctx)?.id, user(&ctx)?, &stored).await?;
+    Ok(MediaUploaded { url: stored.url, is_sensitive: stored.is_sensitive, media_id: Some(media_id) })
+}
+
+// ---- edit -------------------------------------------------------------------------------------------
+
+#[derive(FromRow)]
+struct EditSource {
+    object_key: Option<String>,
+    alt_text: String,
+    title: String,
+    caption: Option<String>,
+    categories: Vec<String>,
+    tags: Vec<String>,
+    is_sensitive: bool,
+}
+
+fn edit_error(e: EditError) -> ApiError {
+    match e {
+        EditError::TooLarge => ApiError::bad_request(format!(
+            "L'immagine supera i {} megapixel consentiti.",
+            variants::MAX_PIXELS / 1_000_000
+        )),
+        EditError::Animated => ApiError::bad_request("Le immagini animate non si possono modificare."),
+        EditError::Undecodable => ApiError::bad_request("L'immagine non si può leggere e quindi modificare."),
+        EditError::EmptyCrop => ApiError::bad_request("Il ritaglio deve misurare almeno 1x1 pixel."),
+        EditError::Encoding => ApiError::bad_request("Non è stato possibile salvare l'immagine modificata."),
+    }
+}
+
+/// Creates an edited copy of a library image. The source row and object are never modified.
+/// The body is read from the raw JSON: `null` and wrong types must fail instead of being ignored.
+pub async fn edit_media(ctx: RouteCtx, _body: MediaEdit) -> Result<MediaUploaded, ApiError> {
+    let st = &ctx.state;
+    let b = blog(&ctx)?;
+    let uid = user(&ctx)?;
+    let id = parse_uuid(ctx.path.get("media_id").map(String::as_str).unwrap_or_default())?;
+    let raw = body_map(&ctx.body);
+    let operations = Edit::parse(&raw).map_err(ApiError::bad_request)?;
+    let use_as_cover = edit::flag(&raw, "use_as_cover")
+        .ok_or_else(|| ApiError::bad_request("`use_as_cover` deve essere `true` o `false`."))?;
+    if use_as_cover {
+        owner_only(&ctx)?;
+    }
+    let source: EditSource = sqlx::query_as(
+        "SELECT object_key, alt_text, title, caption, categories, tags, is_sensitive
+         FROM media_files WHERE id = $1 AND blog_id = $2",
+    )
+    .bind(id)
+    .bind(b.id)
+    .fetch_optional(&st.db)
+    .await?
+    .ok_or_else(|| ApiError::not_found("Media non trovato."))?;
+    let key = source
+        .object_key
+        .as_deref()
+        .ok_or_else(|| ApiError::bad_request("Le immagini importate dai post non si possono modificare."))?;
+
+    // the permit is taken before the download: waiting requests must not hold the source file
+    let permit = IMAGE_JOBS.acquire().await.map_err(ApiError::internal)?;
+    let data = st
+        .services
+        .storage
+        .get(&st.config.storage.bucket_content, key)
+        .await
+        .map_err(ApiError::internal)?
+        .ok_or_else(|| ApiError::not_found("Il file dell'immagine non esiste più."))?
+        .data;
+    // the type comes from the bytes: the copy keeps the native format of the source
+    let (content_type, ext) = upload::sniff(&data)
+        .and_then(|real| MEDIA_TYPES.iter().find(|(ct, _)| *ct == real))
+        .ok_or_else(|| edit_error(EditError::Undecodable))?;
+    if *ext == "gif" {
+        return Err(ApiError::bad_request("Le immagini GIF non si possono modificare."));
+    }
+    // the permit moves into the closure: it stays taken even if the request is cancelled
+    let job = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        variants::render_edit(&data, &operations).map(|prepared| (data, prepared))
+    });
+    let (data, prepared) = job.await.map_err(ApiError::internal)?.map_err(edit_error)?;
+    if prepared.resized.as_ref().is_some_and(|main| main.len() > MAX_MEDIA_BYTES) {
+        return Err(ApiError::bad_request("L'immagine modificata supera la dimensione massima di 25 MiB."));
+    }
+    let file = Upload {
+        filename: key.rsplit('/').next().unwrap_or(key).to_string(),
+        content_type: (*content_type).to_string(),
+        data,
+    };
+    let mut stored = store_image(&ctx, &file, ext, Some(prepared)).await?;
+    stored.is_sensitive |= source.is_sensitive;
+
+    let mut tx = st.db.begin().await?;
+    let media_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO media_files (blog_id, uploader_id, object_key, url, content_type, size_bytes, is_sensitive,
+                                  alt_text, title, caption, categories, tags)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id",
+    )
+    .bind(b.id)
+    .bind(uid)
+    .bind(&stored.key)
+    .bind(&stored.url)
+    .bind(&stored.content_type)
+    .bind(stored.size as i64)
+    .bind(stored.is_sensitive)
+    .bind(&source.alt_text)
+    .bind(&source.title)
+    .bind(&source.caption)
+    .bind(&source.categories)
+    .bind(&source.tags)
+    .fetch_one(&mut *tx)
+    .await?;
+    if use_as_cover {
+        // unlike a new upload, the cover keeps its alt text and categories (and so their warning)
+        sqlx::query(
+            "UPDATE blogs SET cover_image_url = $2,
+                    cover_image_is_sensitive = $3 OR cardinality(cover_image_categories) > 0,
+                    cover_image_focus_y = 50, updated_at = now() WHERE id = $1",
+        )
+        .bind(b.id)
+        .bind(&stored.url)
+        .bind(stored.is_sensitive)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    if use_as_cover {
+        st.services.revalidate.spawn(vec![revalidate::blog(&b.slug)]);
+    }
     Ok(MediaUploaded { url: stored.url, is_sensitive: stored.is_sensitive, media_id: Some(media_id) })
 }
 
@@ -154,13 +336,14 @@ struct MediaRow {
     title: String,
     caption: Option<String>,
     categories: Vec<String>,
+    tags: Vec<String>,
     is_sensitive: bool,
     uploader_username: Option<String>,
     created_at: DateTime<Utc>,
 }
 
 const MEDIA_SELECT: &str = "SELECT m.id, m.url, m.object_key, m.content_type, m.size_bytes, m.alt_text, m.title, \
-    m.caption, m.categories, m.is_sensitive, u.username AS uploader_username, m.created_at \
+    m.caption, m.categories, m.tags, m.is_sensitive, u.username AS uploader_username, m.created_at \
     FROM media_files m LEFT JOIN users u ON u.id = m.uploader_id";
 
 /// Blogs the user owns or collaborates on.
@@ -175,21 +358,55 @@ async fn my_blogs(st: &AppState, user: Uuid) -> Result<HashSet<Uuid>, ApiError> 
     Ok(ids.into_iter().collect())
 }
 
+/// A post that shows the image, if the viewer belongs to its blog. Other posts must not
+/// contribute any data (see [`Usage::to_json`]).
+fn visible_post(used: &Usage, visible: &HashSet<Uuid>) -> Option<Uuid> {
+    (matches!(used.kind, "post" | "post_cover") && used.blog_id.is_some_and(|b| visible.contains(&b)))
+        .then_some(used.post_id)
+        .flatten()
+}
+
+/// Effective tags of each post.
+async fn post_tags(st: &AppState, posts: &[Uuid]) -> Result<HashMap<Uuid, Vec<String>>, ApiError> {
+    let rows: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT pt.post_id, t.name::text FROM post_tags pt JOIN tags t ON t.id = pt.tag_id
+         WHERE pt.post_id = ANY($1)",
+    )
+    .bind(posts)
+    .fetch_all(&st.db)
+    .await?;
+    let mut out: HashMap<Uuid, Vec<String>> = HashMap::new();
+    for (post, tag) in rows {
+        out.entry(post).or_default().push(tag);
+    }
+    Ok(out)
+}
+
 /// API form of each row with all its references; the single source of `used_in` for every view.
 async fn with_usages(st: &AppState, viewer: Uuid, rows: &[MediaRow]) -> Result<Vec<(Value, Vec<Usage>)>, ApiError> {
     let needles: Vec<String> = rows.iter().map(|r| usage::needle(&r.url, r.object_key.as_deref())).collect();
     let found = usage::find(&mut *st.db.acquire().await?, &needles).await?;
     let links = Permalinks::load(st).await?;
     let visible = my_blogs(st, viewer).await?;
+    let posts: Vec<Uuid> = found.iter().flatten().filter_map(|u| visible_post(u, &visible)).collect();
+    let tags_of = post_tags(st, &posts).await?;
     Ok(rows
         .iter()
         .zip(found)
         .map(|(r, used)| {
             let used_in: Vec<Value> = used.iter().map(|u| u.to_json(&links, &visible)).collect();
+            let inherited: BTreeSet<&String> = used
+                .iter()
+                .filter_map(|u| visible_post(u, &visible))
+                .filter_map(|post| tags_of.get(&post))
+                .flatten()
+                .filter(|tag| !r.tags.contains(tag))
+                .collect();
             let item = json!({
                 "id": r.id, "url": r.url, "content_type": r.content_type, "size_bytes": r.size_bytes,
                 "alt_text": r.alt_text, "title": r.title, "caption": r.caption, "categories": r.categories,
                 "is_sensitive": r.is_sensitive, "uploader_username": r.uploader_username,
+                "tags": r.tags, "inherited_tags": inherited,
                 "created_at": r.created_at, "used_in": used_in,
             });
             (item, used)
@@ -262,6 +479,20 @@ async fn assert_in_blog(st: &AppState, blog: &BlogRef, id: Uuid) -> Result<(), A
         .ok_or_else(|| ApiError::not_found("Media non trovato."))
 }
 
+/// Optional `tags` of a PATCH body: `None` if absent, otherwise the normalized and sorted list.
+/// Read from the raw JSON so that `null` fails instead of being ignored.
+fn parse_tags(body: &JsonMap) -> Result<Option<Vec<String>>, String> {
+    let Some(value) = body.get("tags") else { return Ok(None) };
+    let raw: Vec<String> =
+        Vec::deserialize(value).map_err(|_| "`tags` deve essere un elenco di stringhe.".to_string())?;
+    let mut tags = normalize_tags(&raw)?;
+    if tags.len() > MAX_TAGS_PER_POST {
+        return Err(format!("Massimo {MAX_TAGS_PER_POST} tag per immagine, trovati {}.", tags.len()));
+    }
+    tags.sort();
+    Ok(Some(tags))
+}
+
 pub async fn update_media(ctx: RouteCtx, body: MediaFileUpdate) -> Result<Value, ApiError> {
     let st = &ctx.state;
     let b = blog(&ctx)?;
@@ -271,6 +502,7 @@ pub async fn update_media(ctx: RouteCtx, body: MediaFileUpdate) -> Result<Value,
         Some(c) => Some(validate_categories(c).map_err(ApiError::bad_request)?),
         None => None,
     };
+    let tags = parse_tags(&body_map(&ctx.body)).map_err(ApiError::bad_request)?;
     let cut = |s: &str| s.trim().chars().take(500).collect::<String>();
     let mut qb = QueryBuilder::<Postgres>::new("UPDATE media_files SET updated_at = now()");
     if let Some(v) = &body.alt_text {
@@ -284,6 +516,9 @@ pub async fn update_media(ctx: RouteCtx, body: MediaFileUpdate) -> Result<Value,
     }
     if let Some(v) = categories {
         qb.push(", categories = ").push_bind(v);
+    }
+    if let Some(v) = tags {
+        qb.push(", tags = ").push_bind(v);
     }
     qb.push(" WHERE id = ").push_bind(id);
     qb.build().execute(&st.db).await?;
@@ -418,6 +653,9 @@ pub async fn delete_unused_media(ctx: RouteCtx, body: MediaBulkDelete) -> Result
 
 // ---- copertina e favicon ----------------------------------------------------------------------------------
 
+/// Formati ammessi per la copertina (colonna `cover_image_format`).
+const COVER_FORMATS: &[&str] = &["panoramic", "standard", "tall"];
+
 async fn images_response(ctx: &RouteCtx) -> Result<Value, ApiError> {
     let b = blog(ctx)?;
     ctx.state.services.revalidate.spawn(vec![revalidate::blog(&b.slug)]);
@@ -427,13 +665,13 @@ async fn images_response(ctx: &RouteCtx) -> Result<Value, ApiError> {
 pub async fn upload_cover(ctx: RouteCtx) -> Result<Value, ApiError> {
     let st = &ctx.state;
     let b = owner_only(&ctx)?;
-    let up = read_upload(&ctx).await?;
-    let stored = store_content_image(&ctx, &up).await?;
+    let (up, keep_original) = read_content_upload(&ctx).await?;
+    let stored = store_content_image(&ctx, &up, keep_original).await?;
     // come ogni altra immagine, anche la copertina entra nella libreria
     insert_media(st, b.id, user(&ctx)?, &stored).await?;
     sqlx::query(
         "UPDATE blogs SET cover_image_url = $2, cover_image_is_sensitive = $3, cover_image_categories = '{}',
-                cover_image_alt_text = '', updated_at = now() WHERE id = $1",
+                cover_image_alt_text = '', cover_image_focus_y = 50, updated_at = now() WHERE id = $1",
     )
     .bind(b.id)
     .bind(&stored.url)
@@ -453,11 +691,40 @@ pub async fn update_cover(ctx: RouteCtx, body: CoverImageUpdate) -> Result<Value
     if !has_cover {
         return Err(ApiError::bad_request("Il blog non ha una cover da annotare."));
     }
-    let categories = validate_categories(&body.categories).map_err(ApiError::bad_request)?;
+    // ogni campo è letto dal corpo grezzo: assente = invariato, null o valore non valido = 400
+    let raw = body_map(&ctx.body);
+    let format = match raw.get("format") {
+        None => None,
+        Some(v) => Some(v.as_str().filter(|f| COVER_FORMATS.contains(f)).ok_or_else(|| {
+            ApiError::bad_request("Formato della copertina non valido (panoramic, standard o tall).")
+        })?),
+    };
+    let focus_y = match raw.get("focus_y") {
+        None => None,
+        Some(v) => Some(
+            v.as_i64()
+                .filter(|n| (0..=100).contains(n))
+                .ok_or_else(|| ApiError::bad_request("Il punto focale verticale deve essere un intero da 0 a 100."))?,
+        ),
+    };
+    let categories = match &body.categories {
+        Some(c) => Some(validate_categories(c).map_err(ApiError::bad_request)?),
+        None => None,
+    };
     let mut qb = QueryBuilder::<Postgres>::new("UPDATE blogs SET updated_at = now()");
-    qb.push(", cover_image_is_sensitive = ").push_bind(!categories.is_empty());
-    qb.push(", cover_image_categories = ").push_bind(categories);
-    if body_map(&ctx.body).contains_key("alt_text") {
+    // le categorie determinano l'avviso: si toccano insieme, e solo se il corpo le contiene
+    if let Some(categories) = categories {
+        qb.push(", cover_image_is_sensitive = ").push_bind(!categories.is_empty());
+        qb.push(", cover_image_categories = ").push_bind(categories);
+    }
+    if let Some(format) = format {
+        qb.push(", cover_image_format = ").push_bind(format);
+    }
+    if let Some(focus_y) = focus_y {
+        // l'intervallo 0..=100 è già validato sopra, quindi la conversione in i32 riesce sempre
+        qb.push(", cover_image_focus_y = ").push_bind(i32::try_from(focus_y).map_err(ApiError::internal)?);
+    }
+    if raw.contains_key("alt_text") {
         qb.push(", cover_image_alt_text = ").push_bind(body.alt_text.clone().unwrap_or_default());
     }
     qb.push(" WHERE id = ").push_bind(b.id);
@@ -467,10 +734,10 @@ pub async fn update_cover(ctx: RouteCtx, body: CoverImageUpdate) -> Result<Value
 
 pub async fn delete_cover(ctx: RouteCtx) -> Result<Value, ApiError> {
     let b = owner_only(&ctx)?;
-    // l'oggetto su storage resta: potrebbe essere citato altrove
+    // l'oggetto su storage resta: potrebbe essere citato altrove; il formato resta, il focus torna al centro
     sqlx::query(
         "UPDATE blogs SET cover_image_url = NULL, cover_image_is_sensitive = false, cover_image_categories = '{}',
-                cover_image_alt_text = '', updated_at = now() WHERE id = $1",
+                cover_image_alt_text = '', cover_image_focus_y = 50, updated_at = now() WHERE id = $1",
     )
     .bind(b.id)
     .execute(&ctx.state.db)
@@ -481,8 +748,9 @@ pub async fn delete_cover(ctx: RouteCtx) -> Result<Value, ApiError> {
 pub async fn upload_favicon(ctx: RouteCtx) -> Result<Value, ApiError> {
     let st = &ctx.state;
     let b = owner_only(&ctx)?;
-    let up = read_upload(&ctx).await?;
+    let (up, keep_metadata) = read_identity_upload(&ctx).await?;
     let ext = upload::check_image(&up, FAVICON_TYPES, MAX_FAVICON_BYTES, "PNG, JPEG o WEBP", "512 KiB")?;
+    let up = up.cleaned(keep_metadata);
     let key = upload::favicon_key(b.id, ext);
     let bucket = &st.config.storage.bucket_avatars;
     st.services.storage.put(bucket, &key, up.data.clone(), &up.content_type).await.map_err(ApiError::internal)?;

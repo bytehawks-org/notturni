@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { CloseIcon } from "@/components/editor/icons";
+import { responsiveImage } from "@/lib/responsive-image";
 import type { ImageMetadata, ImageMetadataMap } from "@/lib/types";
 
 interface LightboxItem {
@@ -87,6 +88,7 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
   }, []);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
   const touchX = useRef<number | null>(null);
 
   const openFrom = useCallback((src: string, alt: string, opener: HTMLElement | null, group?: HTMLElement) => {
@@ -222,6 +224,15 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
   const title = meta?.title ?? "";
   const caption = meta?.caption ?? "";
   const hasText = !!(title || caption);
+  const hasStrip = state !== null && state.items.length > 1;
+
+  // Keeps the active thumbnail visible in the horizontal strip. jsdom has no scrollIntoView.
+  const activeIndex = state?.index;
+  useEffect(() => {
+    if (activeIndex === undefined) return;
+    const active = stripRef.current?.querySelector<HTMLElement>('[aria-current="true"]');
+    active?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }, [activeIndex]);
 
   return (
     <LightboxContext.Provider value={value}>
@@ -244,9 +255,7 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
             const dx = end - start;
             if (Math.abs(dx) >= SWIPE_THRESHOLD_PX) go(dx < 0 ? "next" : "prev");
           }}
-          className={`fixed inset-0 z-[100] flex flex-col items-center justify-center gap-3 bg-black/90 p-6 ${
-            hasText && state.items.length > 1 ? "pb-12" : ""
-          }`}
+          className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-3 bg-black/90 p-6"
         >
           <button
             ref={closeRef}
@@ -285,7 +294,7 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
               </button>
               <p
                 aria-live="polite"
-                className="absolute bottom-4 left-1/2 -translate-x-1/2 text-sm text-white/80"
+                className="absolute left-1/2 top-4 -translate-x-1/2 text-sm text-white/80"
               >
                 {tl("counter", { current: state.index + 1, total: state.items.length })}
               </p>
@@ -296,7 +305,7 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
             src={state.items[state.index].src}
             alt={alt}
             onClick={(e) => e.stopPropagation()}
-            className={`${hasText ? "max-h-[70vh]" : "max-h-[90vh]"} min-h-0 max-w-full rounded-md object-contain shadow-2xl`}
+            className={`${hasText || hasStrip ? "max-h-[55vh]" : "max-h-[90vh]"} min-h-0 max-w-full rounded-md object-contain shadow-2xl`}
           />
           {hasText && (
             <div
@@ -305,6 +314,46 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
             >
               {title && <p className="font-medium text-white">{title}</p>}
               {caption && <p className="whitespace-pre-line">{caption}</p>}
+            </div>
+          )}
+          {hasStrip && (
+            // Clicks and touches on the strip stay inside it: they must not close the dialog
+            // or start a swipe that changes the image.
+            <div
+              ref={stripRef}
+              role="group"
+              aria-label={tl("thumbnails")}
+              onClick={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
+              onTouchEnd={(e) => e.stopPropagation()}
+              className="flex w-full max-w-2xl shrink-0 gap-2 overflow-x-auto p-1"
+            >
+              {state.items.map((item, i) => {
+                const variant = responsiveImage(item.src);
+                const current = i === state.index;
+                return (
+                  <button
+                    key={`${i}-${item.src}`}
+                    type="button"
+                    onClick={() => go(i)}
+                    aria-label={tl("thumbnail", { current: i + 1, total: state.items.length })}
+                    aria-current={current ? "true" : undefined}
+                    className={`h-14 w-14 shrink-0 overflow-hidden rounded-md border-2 ${
+                      current ? "border-white" : "border-transparent opacity-60 hover:opacity-100"
+                    }`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno arbitrario */}
+                    <img
+                      src={item.src}
+                      srcSet={variant?.srcSet}
+                      sizes={variant ? "56px" : undefined}
+                      alt=""
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

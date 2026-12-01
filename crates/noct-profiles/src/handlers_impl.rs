@@ -208,8 +208,9 @@ pub async fn upload_avatar(ctx: RouteCtx) -> Result<Value, ApiError> {
     let st = &ctx.state;
     let me = user_id(&ctx)?;
     let ct = ctx.headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok());
-    let up = upload::read_file(ct, ctx.body.clone()).await?;
+    let (up, keep_metadata) = upload::read_identity_file(ct, ctx.body.clone()).await?;
     let ext = upload::check_image(&up, upload::FAVICON_TYPES, MAX_AVATAR_BYTES, "PNG, JPEG o WEBP", "2 MiB")?;
+    let up = up.cleaned(keep_metadata);
     let key = format!("{me}/{}.{ext}", Uuid::new_v4());
     let bucket = &st.config.storage.bucket_avatars;
     st.services.storage.put(bucket, &key, up.data.clone(), &up.content_type).await.map_err(ApiError::internal)?;

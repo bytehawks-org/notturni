@@ -53,6 +53,8 @@ export function ImagePickerModal({ blogSlug, authFetch, onSelect, onPickMany, on
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // "Keep original" checkbox of the upload tab, default off.
+  const [keepOriginal, setKeepOriginal] = useState(false);
 
   const [batch, setBatch] = useState<BatchItem[] | null>(null);
   // Mirror of `batch`, readable right after an await without stale closures.
@@ -95,7 +97,7 @@ export function ImagePickerModal({ blogSlug, authFetch, onSelect, onPickMany, on
     setUploading(true);
     setError(null);
     try {
-      const media = await authFetch((token) => api.blogs.uploadMedia(token, blogSlug, file));
+      const media = await authFetch((token) => api.blogs.uploadMedia(token, blogSlug, file, { keepOriginal }));
       onSelect({ url: media.url, is_sensitive: media.is_sensitive });
       onClose();
     } catch (err) {
@@ -120,7 +122,7 @@ export function ImagePickerModal({ blogSlug, authFetch, onSelect, onPickMany, on
           token,
           blogSlug,
           targets.map((item) => item.file),
-          { onProgress: (done, total) => setProgress({ done, total }) },
+          { keepOriginal, onProgress: (done, total) => setProgress({ done, total }) },
         ),
       );
     } catch (err) {
@@ -238,6 +240,23 @@ export function ImagePickerModal({ blogSlug, authFetch, onSelect, onPickMany, on
 
         <div className="mt-4">
           {tab === "upload" && (
+            <>
+            <label className="mb-3 flex min-h-11 items-start gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={keepOriginal}
+                onChange={(e) => setKeepOriginal(e.target.checked)}
+                disabled={uploading}
+                aria-describedby="picker-keep-original-help"
+              />
+              <span>
+                {t("keepOriginal")}
+                <span id="picker-keep-original-help" className="block text-xs text-muted">
+                  {t("keepOriginalHelp")} {t("uploadLimit")}
+                </span>
+              </span>
+            </label>
             <button
               type="button"
               disabled={uploading}
@@ -247,6 +266,7 @@ export function ImagePickerModal({ blogSlug, authFetch, onSelect, onPickMany, on
               <ImageIcon />
               <span>{uploading ? t("uploading") : t("uploadCta")}</span>
             </button>
+            </>
           )}
           {tab === "blog" && renderGrid(blogItems)}
           {tab === "mine" && renderGrid(mineItems)}

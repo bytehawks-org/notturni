@@ -54,7 +54,8 @@ updated_at = "timestamp"
 used_in = "json"
 possible_duplicates = "string[]"
 
-# citations: [{post_title, post_slug, permalink, locale, idx}] (+ blog_slug, blog_title nella vista personale)
+# citations: [{post_title, post_slug, permalink, locale, idx, used_at}] (+ blog_slug, blog_title nella vista personale)
+# used_at is the published_at of the post (null if unpublished)
 [type.BibliographyEntry]
 content = "string"
 kind = { type = "string", nullable = true }

@@ -128,3 +128,34 @@ describe("ImagePickerModal", () => {
     expect(onPickMany).toHaveBeenLastCalledWith([{ url: "https://cdn.example.com/b.png", is_sensitive: false }]);
   });
 });
+
+describe("ImagePickerModal keep original option", () => {
+  it("is unchecked by default and sends keepOriginal false", async () => {
+    h.uploadMedia.mockResolvedValue({ url: "https://cdn.example.com/one.png", is_sensitive: false });
+    const onClose = vi.fn();
+    renderWithIntl(
+      <ImagePickerModal blogSlug="blog" authFetch={authFetch} onSelect={vi.fn()} onClose={onClose} />,
+    );
+
+    const checkbox = screen.getByRole("checkbox") as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
+    selectFiles(makeFiles(["one.png"]));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(h.uploadMedia).toHaveBeenCalledWith("token", "blog", expect.any(File), { keepOriginal: false });
+  });
+
+  it("sends keepOriginal true when the checkbox is checked", async () => {
+    h.uploadMedia.mockResolvedValue({ url: "https://cdn.example.com/one.png", is_sensitive: false });
+    const onClose = vi.fn();
+    renderWithIntl(
+      <ImagePickerModal blogSlug="blog" authFetch={authFetch} onSelect={vi.fn()} onClose={onClose} />,
+    );
+
+    fireEvent.click(screen.getByRole("checkbox"));
+    selectFiles(makeFiles(["one.png"]));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(h.uploadMedia).toHaveBeenCalledWith("token", "blog", expect.any(File), { keepOriginal: true });
+  });
+});

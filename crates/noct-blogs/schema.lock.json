@@ -497,6 +497,22 @@
           "renamed_from": null
         },
         {
+          "name": "cover_image_format",
+          "type": "varchar(16)",
+          "null": false,
+          "default": "'panoramic'",
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "cover_image_focus_y",
+          "type": "integer",
+          "null": false,
+          "default": "50",
+          "references": null,
+          "renamed_from": null
+        },
+        {
           "name": "favicon_object_key",
           "type": "varchar(255)",
           "null": true,

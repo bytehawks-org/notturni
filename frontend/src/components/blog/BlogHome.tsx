@@ -15,6 +15,7 @@ import { BlogHeader } from "@/components/shell/BlogHeader";
 import { FilterChip } from "@/components/ui/Pill";
 import { blogAddress, isPrimaryBlog, siteHost, siteUrl, subdomainsEnabled } from "@/lib/site";
 import { currentBlogLinks } from "@/lib/blog-links";
+import { coverFrameClass, coverObjectPosition } from "@/lib/cover-image";
 import { childrenOf } from "@/lib/outline-tree";
 import { effectiveDisplayMode } from "@/lib/space-mode";
 import { getPrimaryBlogSlug, getPublicOutline, getPublicPublications, getPublicBlog, getPublicBlogCategories, getPublicBlogConfig, getPublicBlogPosts } from "@/lib/server-api";
@@ -130,7 +131,8 @@ export async function BlogHome({ blogSlug, category }: BlogHomeProps) {
             src={blog.cover_image_url}
             sensitive={blog.cover_image_is_sensitive}
             priority
-            className="mb-8 block aspect-[21/6] w-full overflow-hidden rounded-xl object-cover"
+            className={`mb-8 block ${coverFrameClass(blog.cover_image_format)} w-full overflow-hidden rounded-xl object-cover`}
+            objectPosition={coverObjectPosition(blog.cover_image_focus_y)}
             revealLabel={t("revealCover")}
             sensitiveLabel={t("sensitiveCover")}
             expandLabel={t("expandImage")}

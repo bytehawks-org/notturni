@@ -3,11 +3,12 @@
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
+import { KeepMetadataCheckbox } from "@/components/ui/KeepMetadataCheckbox";
 import { ApiClientError } from "@/lib/api";
 
 interface FaviconUploadProps {
   value: string | null;
-  onUpload: (file: File) => Promise<string | null>;
+  onUpload: (file: File, keepMetadata: boolean) => Promise<string | null>;
   onRemove: () => Promise<void>;
 }
 
@@ -19,12 +20,13 @@ export function FaviconUpload({ value, onUpload, onRemove }: FaviconUploadProps)
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [keepMetadata, setKeepMetadata] = useState(false);
 
   async function handleFile(file: File) {
     setUploading(true);
     setError(null);
     try {
-      await onUpload(file);
+      await onUpload(file, keepMetadata);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : t("uploadFailed"));
     } finally {
@@ -33,7 +35,7 @@ export function FaviconUpload({ value, onUpload, onRemove }: FaviconUploadProps)
   }
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       {value ? (
         // eslint-disable-next-line @next/next/no-img-element -- URL storage esterno
         <img src={value} alt={t("faviconAlt")} className="h-10 w-10 rounded-md border border-border object-cover" />
@@ -64,6 +66,9 @@ export function FaviconUpload({ value, onUpload, onRemove }: FaviconUploadProps)
           e.target.value = "";
         }}
       />
+      <div className="basis-full">
+        <KeepMetadataCheckbox checked={keepMetadata} onChange={setKeepMetadata} disabled={uploading} />
+      </div>
       {error && <p className="text-xs text-red-700">{error}</p>}
     </div>
   );

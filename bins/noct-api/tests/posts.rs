@@ -598,6 +598,59 @@ async fn bibliographies_group_published_media_and_links() {
     w.env.teardown().await;
 }
 
+#[tokio::test]
+async fn media_bibliography_takes_tags_only_from_visible_posts() {
+    let w = world().await;
+    let env = &w.env;
+    let url = "https://i.org/1.png";
+    // one post for each state, all with the same image
+    let mut ids = Vec::new();
+    for slug in ["visibile", "bozza", "pianificato", "nascosto", "revisione"] {
+        let content = format!("![]({url}) #testo-{slug}");
+        let tags = [format!("tag-{slug}"), "proprio".to_string()];
+        ids.push(
+            id(&created(&w, w.anna, json!({"slug": slug, "title": slug, "content": content, "tags": tags})).await),
+        );
+    }
+    for i in [0, 2, 3] {
+        let (s, p) = env.post(&format!("/posts/{}/publish", ids[i]), Some(w.anna), json!({})).await;
+        assert_eq!(s, StatusCode::OK, "{p}");
+    }
+    for sql in [
+        "UPDATE posts SET published_at = now() + interval '1 day' WHERE slug = 'pianificato'",
+        "UPDATE posts SET is_hidden = true WHERE slug = 'nascosto'",
+        "UPDATE posts SET status = 'pending_review' WHERE slug = 'revisione'",
+    ] {
+        sqlx::query(sql).execute(&env.pool).await.unwrap();
+    }
+    // the same URL in a post of another blog
+    env.blog("altrove", w.anna, "public").await;
+    let body = json!({"slug": "x", "title": "x", "content": format!("![]({url})"), "tags": ["altrove"]});
+    let (s, other) = env.post("/blogs/altrove/posts", Some(w.anna), body).await;
+    assert_eq!(s, StatusCode::CREATED, "{other}");
+    env.post(&format!("/posts/{}/publish", id(&other)), Some(w.anna), json!({})).await;
+    sqlx::query(
+        "INSERT INTO media_files (blog_id, url, tags) SELECT id, $1, '{proprio}' FROM blogs WHERE slug = 'diario'",
+    )
+    .bind(url)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+
+    // the author gets the same public view
+    for who in [None, Some(w.anna)] {
+        let (s, list) = env.get("/blogs/diario/media-bibliography", who).await;
+        assert_eq!(s, StatusCode::OK, "{list}");
+        assert_eq!(list[0]["tags"], json!(["proprio"]));
+        assert_eq!(list[0]["inherited_tags"], json!(["tag-visibile", "testo-visibile"]), "{list}");
+        assert_eq!(list[0]["citations"].as_array().unwrap().len(), 1);
+    }
+    // a library row of another blog gives no own tags
+    let (_, list) = env.get("/blogs/altrove/media-bibliography", None).await;
+    assert_eq!((&list[0]["tags"], &list[0]["inherited_tags"]), (&json!([]), &json!(["altrove"])), "{list}");
+    w.env.teardown().await;
+}
+
 const PNG_HEAD: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// Immagine PNG sintetica; `extra` cambia la lunghezza, quindi il contenuto e l'URL.

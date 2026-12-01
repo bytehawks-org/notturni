@@ -26,9 +26,9 @@ import { getBlogLinksBibliography } from "@/lib/server-api";
 const citation = { permalink: "/p/uno", idx: 1, post_title: "Primo post", locale: "it", used_at: "2026-01-05T00:00:00Z" };
 const item = (url: string, link_text: string) => ({ url, link_text, citations: [citation] });
 
-const render = async (entries: unknown[]) => {
+const render = async (entries: unknown[], searchParams: Record<string, string> = {}) => {
   vi.mocked(getBlogLinksBibliography).mockResolvedValue(entries as never);
-  return renderToStaticMarkup(await LinksPage({ params: Promise.resolve({ blogSlug: "diario" }) }));
+  return renderToStaticMarkup(await LinksPage({ params: Promise.resolve({ blogSlug: "diario" }), searchParams: Promise.resolve(searchParams) }));
 };
 
 describe("link page render", () => {
@@ -57,5 +57,29 @@ describe("link page domain index", () => {
       expect(html).toContain(`href="#${id}"`);
       expect(html).toContain(`id="${id}"`);
     }
+  });
+});
+
+describe("link page search and pagination", () => {
+  it("filters links by search text", async () => {
+    const html = await render([item("https://example.com/a", "Articolo sulla luna"), item("https://example.org/b", "Ricetta")], { q: "luna" });
+    expect(html).toContain("Articolo sulla luna");
+    expect(html).not.toContain("Ricetta");
+  });
+
+  it("uses the filtered empty message when nothing matches", async () => {
+    const html = await render([item("https://example.com/a", "Articolo")], { q: "zzz" });
+    expect(html).toContain("emptyFiltered");
+    expect(html).not.toContain("<section");
+  });
+
+  it("paginates the entries across pages", async () => {
+    const many = Array.from({ length: 25 }, (_, i) => item(`https://example.com/p${i + 1}`, `Link ${i + 1}`));
+    const page1 = await render(many, {});
+    expect(page1).toContain("Link 1<");
+    expect(page1).not.toContain("Link 25<");
+    const page2 = await render(many, { page: "2" });
+    expect(page2).toContain("pageStatus");
+    expect(page2).not.toContain("Link 1<");
   });
 });

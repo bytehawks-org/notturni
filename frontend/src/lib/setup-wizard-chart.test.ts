@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import { generateValues, PLATFORM_DEFAULTS, SOLO_DEFAULTS, type SetupAnswers } from "@/lib/setup-wizard";
+import { generateValues, parseAliases, PLATFORM_DEFAULTS, SOLO_DEFAULTS, type SetupAnswers } from "@/lib/setup-wizard";
 
 const chart = parse(readFileSync(resolve(__dirname, "../../../helm/notturni/values.yaml"), "utf8")) as Record<string, unknown>;
 
@@ -70,5 +70,40 @@ describe("wizard output matches helm/notturni/values.yaml", () => {
   it("admin.email only for platform", () => {
     expect(has(parse(generateValues(SOLO_DEFAULTS)), "admin.email")).toBe(false);
     expect(has(parse(generateValues(PLATFORM_DEFAULTS)), "admin.email")).toBe(true);
+  });
+
+  it("emits ingress.aliases only when there is a valid alias, and the chart accepts the key", () => {
+    expect(has(parse(generateValues(SOLO_DEFAULTS)), "ingress.aliases")).toBe(false);
+    const withAliases = { ...SOLO_DEFAULTS, host: "example.com", aliases: "www.example.com, shop.example.org" };
+    const out = parse(generateValues(withAliases));
+    expect(get(out, "ingress.aliases")).toEqual(["www.example.com", "shop.example.org"]);
+    expect(has(chart, "ingress.aliases")).toBe(true);
+    const onlyInvalid = { ...SOLO_DEFAULTS, host: "example.com", aliases: "example.com" };
+    expect(has(parse(generateValues(onlyInvalid)), "ingress.aliases")).toBe(false);
+  });
+});
+
+describe("parseAliases", () => {
+  const solo = { host: "example.com", storage: "local" as const };
+
+  it("splits on comma, space and newline, trims, lowercases and drops empty items and duplicates", () => {
+    const r = parseAliases(" WWW.example.com,\nshop.example.org  www.example.com ,,", solo);
+    expect(r).toEqual({ valid: ["www.example.com", "shop.example.org"], rejected: [] });
+  });
+
+  it("refuses the canonical host and invalid host names", () => {
+    const r = parseAliases("example.com bad_name -lead.example.com a..b.example.com ok.example.com", solo);
+    expect(r.valid).toEqual(["ok.example.com"]);
+    expect(r.rejected).toEqual(["example.com", "bad_name", "-lead.example.com", "a..b.example.com"]);
+  });
+
+  it("refuses the Garage S3 host only with storage=garage", () => {
+    expect(parseAliases("s3.example.com", solo).valid).toEqual(["s3.example.com"]);
+    const garage = parseAliases("s3.example.com", { host: "example.com", storage: "garage" });
+    expect(garage.rejected).toEqual(["s3.example.com"]);
+  });
+
+  it("returns nothing for empty input", () => {
+    expect(parseAliases("  \n ", solo)).toEqual({ valid: [], rejected: [] });
   });
 });

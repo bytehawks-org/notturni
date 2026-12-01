@@ -60,8 +60,9 @@ export default function MyMediaPage() {
           authFetch((token) => api.blogs.updateMedia(token, media.blog_slug, media.id, payload)).finally(load)
         }
         onDelete={(media) => authFetch((token) => api.blogs.deleteMedia(token, media.blog_slug, media.id)).finally(load)}
+        onEdit={(media, payload) => authFetch((token) => api.blogs.editMedia(token, media.blog_slug, media.id, payload)).finally(load)}
         onBulkDelete={(slug, ids) => authFetch((token) => api.blogs.deleteUnusedMedia(token, slug, ids)).finally(load)}
-        onUpload={(file, slug) => authFetch((token) => api.blogs.uploadMedia(token, slug, file)).finally(load)}
+        onUpload={(file, slug, options) => authFetch((token) => api.blogs.uploadMedia(token, slug, file, options)).finally(load)}
       />
     </div>
   );

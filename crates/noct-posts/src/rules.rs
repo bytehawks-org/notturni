@@ -53,17 +53,23 @@ pub fn extract_hashtags(content: &str) -> Vec<String> {
     seen
 }
 
-/// Tag del campo dedicato (validati rigidamente) più gli hashtag del testo, senza duplicati e
-/// con un tetto di [`MAX_TAGS_PER_POST`]: oltre, errore esplicito e non troncamento silenzioso.
-/// Restituisce `(manuali normalizzati, effettivi)`.
-pub fn resolve_tags(manual: &[String], content: &str) -> Result<(Vec<String>, Vec<String>), String> {
+/// Strictly validates explicit tags: normalized and deduplicated, in the given order. No cap.
+pub fn normalize_tags(raw: &[String]) -> Result<Vec<String>, String> {
     let mut normalized: Vec<String> = Vec::new();
-    for raw in manual {
-        let tag = normalize_tag(raw)?;
+    for value in raw {
+        let tag = normalize_tag(value)?;
         if !normalized.contains(&tag) {
             normalized.push(tag);
         }
     }
+    Ok(normalized)
+}
+
+/// Tag del campo dedicato (validati rigidamente) più gli hashtag del testo, senza duplicati e
+/// con un tetto di [`MAX_TAGS_PER_POST`]: oltre, errore esplicito e non troncamento silenzioso.
+/// Restituisce `(manuali normalizzati, effettivi)`.
+pub fn resolve_tags(manual: &[String], content: &str) -> Result<(Vec<String>, Vec<String>), String> {
+    let normalized = normalize_tags(manual)?;
     let mut effective = normalized.clone();
     for tag in extract_hashtags(content) {
         if !effective.contains(&tag) {

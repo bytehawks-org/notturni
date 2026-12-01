@@ -70,6 +70,9 @@ ingress:
   className: traefik
   # Public host (required). It becomes NOCT_INSTANCE_FQDN and the base of the public URLs.
   host: ""
+  # Alias host names. Each one 301-redirects to `host` (path and query kept). Traefik only (className must be
+  # traefik). With cert-manager, aliases are added to the certificate unless a wildcard already covers them.
+  aliases: []
   annotations: {}
   tls:
     enabled: true

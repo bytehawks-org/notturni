@@ -1,4 +1,5 @@
 import type { SensitivityCategory } from "./content-media";
+import type { CoverImageFormat } from "./cover-image";
 
 export type PlatformRole = "super_admin" | "amministratore" | "moderatore" | "utente";
 export type MfaMethod = "totp" | "email";
@@ -136,6 +137,10 @@ export interface Blog {
   cover_image_is_sensitive: boolean;
   cover_image_categories: SensitivityCategory[];
   cover_image_alt_text: string;
+  /** Formato della copertina (`panoramic|standard|tall`): proporzione sul sito pubblico. */
+  cover_image_format: CoverImageFormat;
+  /** Punto focale verticale della copertina, 0..100 (50 = centro). */
+  cover_image_focus_y: number;
   /** Favicon dedicata del blog (facoltativa): nessuna moderazione, icona di identità. */
   favicon_url: string | null;
   /** `null` per chiunque non sia il proprietario stesso (CLAUDE.md #8): non
@@ -356,6 +361,8 @@ export interface BibliographyCitation {
   permalink: string;
   locale: string;
   idx: number;
+  /** `published_at` of the post; null if unpublished. */
+  used_at: string | null;
 }
 
 export interface BibliographyEntry extends StructuredNoteFields {
@@ -447,6 +454,10 @@ export interface MediaBibliographyEntry {
   caption?: string | null;
   categories: SensitivityCategory[];
   is_sensitive: boolean;
+  /** Own tags of the library image. */
+  tags: string[];
+  /** Tags of the visible posts cited here, without the own tags. */
+  inherited_tags: string[];
   citations: ContentCitation[];
 }
 
@@ -549,6 +560,10 @@ export interface MediaFile {
   title: string;
   caption: string | null;
   categories: SensitivityCategory[];
+  /** Own tags, sorted. */
+  tags: string[];
+  /** Tags of the posts that use the image (own blogs only), without the own tags. */
+  inherited_tags: string[];
   is_sensitive: boolean;
   uploader_username: string | null;
   created_at: string;
@@ -558,6 +573,31 @@ export interface MediaFile {
 export interface MediaLibrary {
   items: MediaFile[];
   total_bytes: number;
+}
+
+/** Crop area as fractions (0..1) of the image after rotation and flips. */
+export interface MediaCrop {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** POST /blogs/{slug}/media/{id}/edit. Every field is optional; at least one must change the image.
+ * Order on the server: EXIF orientation, rotate (clockwise), flip, crop. */
+export interface MediaEditPayload {
+  rotate?: 0 | 90 | 180 | 270;
+  flip_horizontal?: boolean;
+  flip_vertical?: boolean;
+  crop?: MediaCrop;
+  use_as_cover?: boolean;
+}
+
+/** The copy created by the edit. */
+export interface MediaEditResult {
+  url: string;
+  is_sensitive: boolean;
+  media_id: string | null;
 }
 
 /** POST /blogs/{slug}/media/delete: result per requested id. */
@@ -1220,6 +1260,10 @@ export interface MyMediaFile {
   title: string;
   caption: string | null;
   categories: SensitivityCategory[];
+  /** Own tags, sorted. */
+  tags: string[];
+  /** Tags of the posts that use the image (own blogs only), without the own tags. */
+  inherited_tags: string[];
   is_sensitive: boolean;
   uploader_username: string | null;
   created_at: string;
@@ -1262,6 +1306,8 @@ export interface MyBibliographyCitation {
   permalink: string;
   locale: string;
   idx: number;
+  /** `published_at` of the post; null if unpublished. */
+  used_at: string | null;
   blog_slug: string;
   blog_title: string;
 }

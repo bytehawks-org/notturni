@@ -27,7 +27,7 @@ The chart installs Notturni on Kubernetes with one set of templates and two prof
 |---|---|
 | Helm | Helm 3. CI uses 3.19.0 (pinned, checksum verified); older 3.x versions are not tested. |
 | Kubernetes | `kubeVersion: ">=1.27.0-0"` in `Chart.yaml`. K3s on a single node is the target. |
-| Ingress controller | Traefik, the K3s default (`ingress.className: traefik`). The security-headers `Middleware` and the wildcard `IngressRoute` use the Traefik CRDs (`traefik.io/v1alpha1`). On another controller set `ingress.traefik.securityHeaders=false` and do not enable subdomains or Garage (the Garage proxy route is also an `IngressRoute`). |
+| Ingress controller | Traefik, the K3s default (`ingress.className: traefik`). The security-headers `Middleware` and the wildcard `IngressRoute` use the Traefik CRDs (`traefik.io/v1alpha1`). On another controller set `ingress.traefik.securityHeaders=false` and do not enable subdomains, Garage or `ingress.aliases` (the Garage proxy route and the alias redirects are also `IngressRoute`s). |
 | Storage class | A default `StorageClass` (K3s: `local-path`), or set `persistence.*.storageClass`. |
 | DNS and TLS | A public host name for `ingress.host` pointing at the node. TLS needs a Secret with the certificate or cert-manager, which is not part of K3s ([k8s/README.md](../k8s/README.md#tls-certificates-cert-manager)). |
 | Architecture | The chart pins no architecture. Images are multi-arch tags, and a chart test rejects `arm64v8` and `amd64/` references, so the same values work on x86_64 and ARM64. |
@@ -175,10 +175,11 @@ Each image has `repository` and `tag`. To mirror images, change `repository`.
 | `ingress.enabled` | `true` | Creates the `Ingress`, the `Middleware`, the subdomain and Garage `IngressRoute`s and the `Certificate`. Off means no external routing at all. |
 | `ingress.className` | `traefik` | `ingressClassName`. |
 | `ingress.host` | empty, required | Public host. Becomes `NOCT_INSTANCE_FQDN` and the base of every public URL (`NOCT_SITE_URL`, CORS origin, OAuth redirect base). |
+| `ingress.aliases` | `[]` | Alias host names (for example the bare domain next to `www`). Each one answers with a permanent (301) redirect to `ingress.host`, keeping path and query. Only with `ingress.className: traefik`. Must not repeat `ingress.host` or the Garage s3 host. Names follow the `ingress.host` pattern (no scheme, no port). Uses the Middleware `<release>-alias-redirect` and the IngressRoutes `<release>-alias-redirect-http` and `<release>-alias-redirect-tls` (TLS only). |
 | `ingress.annotations` | `{}` | Extra annotations on the `Ingress`. |
 | `ingress.tls.enabled` | `true` | TLS on the Ingress. Off switches the scheme to `http` everywhere and sets `NOCT_SESSION_COOKIE_SECURE=false`. |
 | `ingress.tls.secretName` | empty | Certificate Secret. Empty means `<fullname>-tls`. |
-| `ingress.tls.certManager.enabled` | `false` | Creates a cert-manager `Certificate` named `<fullname>-tls` for the host, plus `*.<host>` with subdomains, or `s3.<host>` with Garage. cert-manager must be installed separately. Needs `ingress.tls.enabled=true`. |
+| `ingress.tls.certManager.enabled` | `false` | Creates a cert-manager `Certificate` named `<fullname>-tls` for the host, plus `*.<host>` with subdomains, or `s3.<host>` with Garage, and the `ingress.aliases` (except names that `*.<host>` already covers). cert-manager must be installed separately. Needs `ingress.tls.enabled=true`. |
 | `ingress.tls.certManager.issuerRef` | `{name: letsencrypt-prod, kind: ClusterIssuer}` | Existing issuer to use. Ignored when `createIssuer.enabled`. |
 | `ingress.tls.certManager.createIssuer.enabled` | `false` | Creates a namespaced `Issuer` with a Cloudflare DNS-01 solver (needed for the wildcard). The API token is read from the Secret key `NOCT_CLOUDFLARE_API_TOKEN`. |
 | `ingress.tls.certManager.createIssuer.email` | empty | ACME account email. Required when `createIssuer.enabled`. |
@@ -252,7 +253,7 @@ The NATS and Garage claims have no `existingClaim` option. The PostgreSQL passwo
 | `secrets.existingSecret` | empty | Name of a Secret you manage. See [section 5](#5-secrets). |
 | `secrets.extra` | `{}` | Extra keys added to the chart-created Secret. Ignored with `existingSecret`. |
 | `backend.replicaCount` | `1` | Must be 1 with local storage or without NATS. |
-| `backend.resources`, `.nodeSelector`, `.tolerations`, `.affinity` | empty | Passed through to the pod. No requests or limits are set by default. |
+| `backend.resources`, `.nodeSelector`, `.tolerations`, `.affinity` | empty | Passed through to the pod. No requests or limits are set by default. Image uploads and edits decode the whole picture in memory, at most 2 at a time per backend process. A 60 MP image can need about 1 GiB at worst (estimate from the code, not measured), so plan about 2 GiB of memory headroom for the backend if users upload large images. |
 | `backend.extraEnv` | `[]` | Extra container `env` entries (a list of `name`/`value` or `valueFrom`). |
 | `frontend.replicaCount` | `1` | The frontend is stateless and can scale. |
 | `frontend.resources`, `.nodeSelector`, `.tolerations`, `.affinity`, `.extraEnv` | empty | As for the backend. |

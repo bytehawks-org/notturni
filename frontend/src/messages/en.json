@@ -1,4 +1,8 @@
 {
+  "KeepMetadata": {
+    "label": "Keep metadata",
+    "help": "Without this option, image metadata, including the GPS position, is removed."
+  },
   "Common": {
     "retry": "Retry",
     "dismiss": "Dismiss",
@@ -369,12 +373,22 @@
     "policyOffSub": "Existing comments stay visible."
   },
   "Settings": {
+    "coverEdit": "Edit cover image",
+    "coverEdited": "Cover updated",
     "title": "Title",
     "slugHint": "min 4 chars · reserved names blocked",
     "subtitle": "Subtitle",
     "description": "Short description",
     "coverImage": "Cover image",
     "coverImageHint": "Optional, shown as a banner on the space's public home page.",
+    "coverFormat": "Cover format",
+    "coverFormatPanoramic": "Panoramic",
+    "coverFormatStandard": "Standard",
+    "coverFormatTall": "Tall",
+    "coverFocus": "Vertical focus",
+    "coverFocusHint": "Part of the image to keep visible when it is cropped.",
+    "coverPreview": "Preview",
+    "coverPreviewEmpty": "Upload a cover to see the preview.",
     "favicon": "Favicon",
     "faviconHint": "Optional, a dedicated icon shown in the browser tab on the space's public pages.",
     "defaultAuthor": "Default author name on this space",
@@ -474,7 +488,10 @@
       "wikiSub": "Page tree, breadcrumbs and pages that link to the current one.",
       "docs": "Documentation",
       "docsSub": "Side index, on-page contents on the right and previous/next page."
-    }
+    },
+    "coverKeepOriginal": "Keep original",
+    "coverKeepOriginalHelp": "Without this option, metadata (including the GPS position) is removed and images larger than 2500 px on the long side are resized. Keeping the original stores the file as it is.",
+    "uploadLimit": "Maximum 25 MiB per image."
   },
   "Admin": {
     "openQueues": "Open queues",
@@ -1308,7 +1325,10 @@
     "loadFailed": "Couldn't load the library.",
     "loading": "Loading…",
     "empty": "No images here yet.",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "keepOriginal": "Keep original",
+    "keepOriginalHelp": "Without this option, metadata (including the GPS position) is removed and images larger than 2500 px on the long side are resized. Keeping the original stores the file as it is.",
+    "uploadLimit": "Maximum 25 MiB per image."
   },
   "Gallery": {
     "label": "Image gallery",
@@ -1328,7 +1348,9 @@
     "prev": "Previous image",
     "next": "Next image",
     "close": "Close",
-    "counter": "{current} / {total}"
+    "counter": "{current} / {total}",
+    "thumbnails": "Image thumbnails",
+    "thumbnail": "Image {current} of {total}"
   },
   "Editor": {
     "status": "Status",
@@ -1784,7 +1806,46 @@
       }
     }
   },
+  "ImageEditor": {
+    "title": "Edit image",
+    "copyNote": "Saving creates a new copy in the library. The original does not change.",
+    "coverNote": "Saving creates a new copy and sets it as the cover. The original does not change.",
+    "loadError": "The image cannot be loaded.",
+    "transform": "Rotate and flip",
+    "rotateLeft": "Rotate left",
+    "rotateRight": "Rotate right",
+    "flipHorizontal": "Flip horizontally",
+    "flipVertical": "Flip vertically",
+    "crop": "Crop",
+    "none": "No crop",
+    "free": "Free",
+    "keyboardHelp": "With the keyboard: focus the crop area or a handle, then use the arrow keys.",
+    "save": "Save copy",
+    "saving": "Saving…"
+  },
+  "DashboardArchive": {
+    "search": "Search",
+    "searchPlaceholder": "Text to search…",
+    "year": "Year",
+    "allYears": "All years",
+    "month": "Month",
+    "allMonths": "All months",
+    "pagination": "Pagination",
+    "previous": "‹ Previous",
+    "next": "Next ›",
+    "pageOf": "Page {page} of {pages}",
+    "noMatch": "No results for the active search and filters."
+  },
   "MediaManager": {
+    "tags": "Tags",
+    "tagsHint": "Optional, up to {max}: unaccented letters, digits and hyphens, 30 characters at most. Press Enter or comma to add.",
+    "tagsPlaceholder": "Add a tag…",
+    "tagsLimit": "Limit of {max} tags reached",
+    "tagsList": "Image tags",
+    "removeTag": "Remove the tag {tag}",
+    "inheritedTags": "Tags of the posts that use it (read-only)",
+    "editImage": "Edit image",
+    "edited": "Edited copy saved",
     "summary": "{count, plural, one {# file} other {# files}} · {size}",
     "storedNote": "Images uploaded from the editor or here, stored on the instance storage (S3-compatible or local).",
     "sync": "Import from posts",
@@ -1877,7 +1938,10 @@
       "site_text": "Site text",
       "avatar": "Avatar",
       "profile": "Profile"
-    }
+    },
+    "keepOriginal": "Keep original",
+    "keepOriginalHelp": "Without this option, metadata (including the GPS position) is removed and images larger than 2500 px on the long side are resized. Keeping the original stores the file as it is.",
+    "uploadLimit": "Maximum 25 MiB per image."
   },
   "NotesTab": {
     "search": "Search notes…",
@@ -2517,6 +2581,9 @@
     "storage": "Storage",
     "host": "Public host (ingress.host)",
     "relayHost": "Upstream SMTP host (optional)",
+    "aliases": "Domain aliases (optional)",
+    "aliasesHint": "Comma, space or newline separated. Each alias redirects permanently to the public host (Helm, Traefik only).",
+    "aliasesRejected": "Ignored (invalid name, the public host, or the S3 host): {names}",
     "storageLocal": "Local filesystem",
     "cache": "Cache",
     "cacheNone": "None (in-memory)",
@@ -2954,5 +3021,21 @@
       "owner_changed": "The owner changed. Switch sharing on again to confirm.",
       "not_enabled": "Sharing is off."
     }
+  },
+  "ArchiveControls": {
+    "searchLabel": "Search",
+    "searchPlaceholder": "Keywords",
+    "yearLabel": "Year",
+    "yearAll": "All years",
+    "monthLabel": "Month",
+    "monthAll": "All months",
+    "submit": "Filter",
+    "reset": "Clear filters",
+    "previous": "Previous",
+    "next": "Next",
+    "pageStatus": "Page {page} of {total}",
+    "pagerLabel": "Pagination",
+    "emptyFiltered": "No results for the active filters.",
+    "filtersLabel": "Search and filters"
   }
 }
