@@ -206,7 +206,7 @@ async fn linked(a: &Node, b: &Node, mode: &str) -> String {
     id
 }
 
-// ---- default of the primary space -----------------------------------------------------------------------------------
+// ---- sharing is opt-in ----------------------------------------------------------------------------------------------
 
 /// A primary space of `owner`, as `solo` creates it.
 async fn primary(node: &Node, owner: Uuid) {
@@ -230,32 +230,27 @@ async fn shared_slugs(node: &Node) -> Vec<String> {
 const SPACE_AUDIT: &str = "SELECT count(*) FROM audit_log WHERE action = 'federation.space_sharing_changed'";
 
 #[tokio::test]
-async fn a_solo_join_shares_the_primary_space_and_never_overrides_off() {
+async fn a_link_shares_nothing_until_the_owner_chooses() {
     let dns = Dns::start().await;
-    let (a, b, c) = (solo(&dns).await, platform(&dns).await, platform(&dns).await);
-    primary(&a, a.admin).await;
-    primary(&b, b.admin).await;
-    // a refused request shares nothing
-    let (status, body) = a.post(LINKS, json!({ "fqdn": b.fqdn, "mode": "one_way" })).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(a.count(SPACE_AUDIT).await, 0);
+    let (a, b, c) = (solo(&dns).await, platform(&dns).await, solo(&dns).await);
+    for node in [&a, &b, &c] {
+        primary(node, node.admin).await;
+    }
     open_to_solo(&b).await;
     open_to_solo(&c).await;
-    assert!(shared_slugs(&a).await.is_empty(), "nothing is shared before a join");
+    // neither the request nor the accept shares a space, on a solo or on a platform
+    linked(&a, &b, "one_way").await;
+    linked(&a, &c, "two_way").await;
+    for node in [&a, &b, &c] {
+        assert!(shared_slugs(node).await.is_empty());
+        assert_eq!(node.count("SELECT count(*) FROM federation_space_settings").await, 0);
+        assert_eq!(node.count(SPACE_AUDIT).await, 0);
+    }
 
-    let id = a.request(&b, "one_way").await;
+    share(&a, "home", a.admin, true).await;
     assert_eq!(shared_slugs(&a).await, ["home"]);
     assert_eq!(a.count(SPACE_AUDIT).await, 1);
-    // the platform default stays off, on both sides of the link
-    b.accept(&id, "one_way").await;
-    assert!(shared_slugs(&b).await.is_empty());
-
-    let (status, body) = a.env.put("/blogs/home/federation", Some(a.admin), json!({ "shared": false })).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    a.request(&c, "one_way").await;
-    assert!(shared_slugs(&a).await.is_empty());
-    assert_eq!(a.count(SPACE_AUDIT).await, 2);
-    assert_eq!(b.count(SPACE_AUDIT).await + c.count(SPACE_AUDIT).await, 0);
+    assert!(shared_slugs(&c).await.is_empty());
     for node in [a, b, c] {
         node.teardown().await;
     }
@@ -858,8 +853,15 @@ async fn two_solo_instances_link_in_two_ways_and_search_each_other() {
         assert_eq!(node.state(&id).await, "active");
         assert_eq!(node.effective(&id).await, Some((true, true)));
     }
-    assert_eq!(shared_slugs(&a).await, ["home"]);
-    assert_eq!(shared_slugs(&b).await, ["home"]);
+    // the link alone shares nothing; the signed search is not cached, so the public one below starts clean
+    for (node, peer) in [(&a, &b), (&b, &a)] {
+        assert!(shared_slugs(node).await.is_empty());
+        assert!(found(peer, node, "q=needle").await.is_empty());
+    }
+    for node in [&a, &b] {
+        share(node, "home", node.admin, true).await;
+        assert_eq!(shared_slugs(node).await, ["home"]);
+    }
 
     // the public search of each side returns the posts of the other
     for (node, peer, slug) in [(&a, &b, "from-b"), (&b, &a, "from-a")] {
@@ -1151,6 +1153,7 @@ async fn a_solo_instance_links_its_primary_space_at_the_site_root() {
     primary(&a, a.admin).await;
     open_to_solo(&b).await;
     linked(&a, &b, "one_way").await;
+    share(&a, "home", a.admin, true).await;
     let home: Uuid =
         sqlx::query_scalar("SELECT id FROM blogs WHERE slug = 'home'").fetch_one(&a.env.pool).await.unwrap();
     publish(&a, home, a.admin, "root", "needle", 1, "").await;

@@ -11,7 +11,6 @@ use crate::{
     peers::{self, PeerError, PeerKind},
     remote::{self, Answer},
     signed::clean_message,
-    spaces,
     store::{self, By, LinkRow, NewLink},
 };
 use noct_core::{ApiError, RouteCtx, require_step_up};
@@ -234,19 +233,7 @@ pub async fn create_federation_link(
         }
         Answer::Inactive | Answer::Unknown => {}
     }
-    // the peer did not refuse: a solo instance that joins shares its primary space by default
-    share_primary_by_default(&ctx, &by).await;
     view(&ctx, id).await
-}
-
-/// Applies [`spaces::share_primary_on_join`] for the caller. It never fails: the change of the link
-/// is committed already, and without the default nothing is shared.
-async fn share_primary_by_default(ctx: &RouteCtx, by: &By) {
-    if let Some(user) = ctx.actor.as_ref().map(|a| a.user_id)
-        && let Err(error) = spaces::share_primary_on_join(&ctx.state, by, user).await
-    {
-        tracing::warn!(error = %error.detail, "primary space not shared at join");
-    }
 }
 
 pub async fn accept_federation_link(
@@ -279,12 +266,8 @@ pub async fn accept_federation_link(
             return Err(limit_reached());
         }
     }
-    let accepted_now = store::apply(&mut tx, &by, &row, Event::LocalAccept(granted)).await?;
+    store::apply(&mut tx, &by, &row, Event::LocalAccept(granted)).await?;
     tx.commit().await?;
-    // a solo receiver shares too (two way): same default as the solo instance that asked
-    if accepted_now {
-        share_primary_by_default(&ctx, &by).await;
-    }
     view(&ctx, id).await
 }
 

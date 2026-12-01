@@ -153,7 +153,6 @@ async fn save(
     facts: &mut Facts,
     shared: bool,
     user: Uuid,
-    source: &str,
 ) -> Result<(), ApiError> {
     if facts.shared == Some(shared) && facts.chosen_by_owner == Some(facts.owner_id) {
         return Ok(());
@@ -169,7 +168,7 @@ async fn save(
     .bind(user)
     .execute(&mut *conn)
     .await?;
-    let payload = json!({"shared": {"from": facts.shared, "to": shared}, "source": source});
+    let payload = json!({"shared": {"from": facts.shared, "to": shared}, "source": "owner"});
     let entry = Entry {
         action: "federation.space_sharing_changed",
         actor: by.actor.clone(),
@@ -181,27 +180,6 @@ async fn save(
     noct_audit::record(conn, entry).await.map_err(ApiError::internal)?;
     facts.shared = Some(shared);
     facts.chosen_by_owner = Some(facts.owner_id);
-    Ok(())
-}
-
-/// Default of a `solo` instance that asks to join or accepts a request: the primary space is shared.
-/// Only if no choice is stored, the space can be shared now and `user`, who asks or accepts, owns it.
-pub(crate) async fn share_primary_on_join(st: &AppState, by: &By, user: Uuid) -> Result<(), ApiError> {
-    if !st.is_solo() {
-        return Ok(());
-    }
-    let noindex = portal_noindex(st).await?;
-    let mut tx = st.db.begin().await?;
-    let primary: Option<Uuid> = sqlx::query_scalar("SELECT primary_blog_id FROM platform_config WHERE id = 1")
-        .fetch_optional(&mut *tx)
-        .await?
-        .flatten();
-    let Some(blog) = primary else { return Ok(()) };
-    let mut facts = Facts::lock(&mut tx, blog).await?;
-    if facts.shared.is_none() && facts.owner_id == user && facts.obstacle(st, noindex).is_none() {
-        save(&mut tx, by, blog, &mut facts, true, user, "solo_join_default").await?;
-    }
-    tx.commit().await?;
     Ok(())
 }
 
@@ -262,7 +240,7 @@ pub async fn update_space_sharing(
     }
     let actor = user_actor(&mut tx, user).await.map_err(ApiError::internal)?;
     let by = By { actor, meta: ctx.meta.clone() };
-    save(&mut tx, &by, blog.id, &mut facts, body.shared, user, "owner").await?;
+    save(&mut tx, &by, blog.id, &mut facts, body.shared, user).await?;
     tx.commit().await?;
     Ok(facts.view(st, noindex))
 }
