@@ -47,9 +47,6 @@ timestamps = true
 columns = [
   { name = "id", type = "uuid", pk = true, default = "gen_random_uuid()" },
   { name = "email", type = "varchar(255)" },
-  # legacy (one-step flow), unused and always null for new rows; dropping them needs a manual migration
-  { name = "username", type = "varchar(32)", null = true },
-  { name = "hashed_password", type = "varchar(255)", null = true },
   { name = "expires_at", type = "timestamptz" },
   # wrong codes counted on the row; the per email+IP bound is kept by the rate limiter (see the handler)
   { name = "attempts", type = "integer", default = "0" },

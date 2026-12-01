@@ -231,15 +231,12 @@ async fn a_reader_signs_up_in_two_steps_and_stays_out_of_the_directory() {
     assert_eq!(sent[0].to, ["rita@example.com"]);
     let code: String = sent[0].text.split_whitespace().skip_while(|w| *w != "è:").nth(1).unwrap().to_string();
     assert_eq!(code, otp(&env, pending(&env, "rita@example.com").await.unwrap()));
-    // the code is not stored in clear text, and the row holds no account data
-    let leaks: i64 = sqlx::query_scalar(
-        "SELECT (SELECT count(*) FROM noct_outbox WHERE payload::text LIKE $1)
-              + (SELECT count(*) FROM reader_signups WHERE username IS NOT NULL OR hashed_password IS NOT NULL)",
-    )
-    .bind(format!("%\"{code}\"%"))
-    .fetch_one(&env.pool)
-    .await
-    .unwrap();
+    // the code is not stored in clear text (the table has no account columns since migration 0004)
+    let leaks: i64 = sqlx::query_scalar("SELECT count(*) FROM noct_outbox WHERE payload::text LIKE $1")
+        .bind(format!("%\"{code}\"%"))
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
     assert_eq!(leaks, 0);
 
     // step 2: code, username and password
