@@ -12,7 +12,7 @@ use noct_core::{
 use noct_posts::{VISIBLE_SQL, rules::UserNames};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Duration};
 use uuid::Uuid;
 
 const FORBIDDEN_MODERATE: &str = "Serve essere proprietario del blog o mediatore.";
@@ -190,12 +190,18 @@ async fn is_blocked(st: &AppState, blog: Uuid, user: Option<Uuid>, email: Option
 
 /// Verifica del token Turnstile (fail closed). Senza chiave segreta nessun token è valido.
 async fn verify_captcha(ctx: &RouteCtx, token: &str) -> bool {
-    let Some(secret) = ctx.config_str("turnstile_secret_key") else { return false };
-    turnstile::verify(ctx.config_str("turnstile_verify_url"), secret, token, ctx.meta.ip.as_deref()).await
+    let Some(secret) = ctx.state.captcha_secret() else { return false };
+    turnstile::verify(ctx.state.captcha_verify_url(), secret, token, ctx.meta.ip.as_deref()).await
 }
 
-async fn has_approved_comment(st: &AppState, user: Uuid) -> Result<bool, ApiError> {
-    Ok(sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM comments WHERE author_id = $1 AND status = 'approved')")
+/// A reader account stays moderated until it has this many approved comments.
+const READER_APPROVED_THRESHOLD: i64 = 3;
+/// Comments a reader account can create in `READER_RATE_WINDOW` (on top of the per-IP limit of the route).
+const READER_RATE_MAX: u32 = 5;
+const READER_RATE_WINDOW: Duration = Duration::from_secs(600);
+
+async fn approved_comments(st: &AppState, user: Uuid) -> Result<i64, ApiError> {
+    Ok(sqlx::query_scalar("SELECT count(*) FROM comments WHERE author_id = $1 AND status = 'approved'")
         .bind(user)
         .fetch_one(&st.db)
         .await?)
@@ -233,9 +239,17 @@ pub async fn create_comment(ctx: RouteCtx, body: CommentCreate) -> Result<Value,
 
     let row: CommentRow = if let Some(user) = user {
         // utenti registrati: nessuna moderazione obbligatoria. A reader account is moderated until it
-        // has one approved comment.
+        // has `READER_APPROVED_THRESHOLD` approved comments, and has its own rate limit.
         let is_reader = ctx.actor.as_ref().is_some_and(|a| a.is_reader);
-        let status = if is_reader && !has_approved_comment(st, user).await? { "pending" } else { "approved" };
+        if is_reader {
+            let key = format!("comments:create_comment:reader:{user}");
+            st.limiter.check(&key, READER_RATE_MAX, READER_RATE_WINDOW).await.map_err(ApiError::too_many_requests)?;
+        }
+        let status = if is_reader && approved_comments(st, user).await? < READER_APPROVED_THRESHOLD {
+            "pending"
+        } else {
+            "approved"
+        };
         let username: String =
             sqlx::query_scalar("SELECT username FROM users WHERE id = $1").bind(user).fetch_one(&st.db).await?;
         sqlx::query_as(&format!(
@@ -401,21 +415,64 @@ pub async fn reject_comment(ctx: RouteCtx) -> Result<Value, ApiError> {
     moderate(ctx, "rejected").await
 }
 
+/// Report to the platform moderators. Blog owners and mediators report any comment of their blog (and
+/// can replace the note). Any other signed-in user, readers included, reports an approved comment of
+/// content the user can see (404 otherwise), once, never their own, and does not see the report note.
 pub async fn report_comment(ctx: RouteCtx, body: ReportRequest) -> Result<Value, ApiError> {
     let note = body.note.trim();
     if note.is_empty() {
         return Err(ApiError::bad_request("La nota della segnalazione è obbligatoria."));
     }
     let note: String = note.chars().take(1000).collect();
-    let (comment, post) = moderated(&ctx).await?;
+    let me = actor(&ctx)?;
+    let comment = comment_by_id(&ctx.state, path_uuid(&ctx, "comment_id")?).await?;
+    let post = load_post(&ctx.state, comment.post_id).await?;
+    let moderator = can_moderate(&ctx.state, me, &post.blog).await?;
+    if !moderator {
+        // same visibility as the public list: hidden post or blog, or a comment not yet approved, is a 404
+        let visible = load_commentable(&ctx, comment.post_id).await.is_ok() && comment.status == "approved";
+        if !visible {
+            return Err(ApiError::not_found("Commento non trovato."));
+        }
+        if comment.author_id == Some(me.user_id) {
+            return Err(ApiError::bad_request("Non puoi segnalare un tuo commento."));
+        }
+    }
     let mut tx = ctx.state.db.begin().await?;
-    sqlx::query(
-        "UPDATE comments SET reported_to_platform = true, report_note = $1, reported_at = now(), updated_at = now() WHERE id = $2",
-    )
-    .bind(&note)
-    .bind(comment.id)
-    .execute(&mut *tx)
-    .await?;
+    if moderator {
+        sqlx::query(
+            "UPDATE comments SET reported_to_platform = true, report_note = $1, reported_at = now(), updated_at = now() WHERE id = $2",
+        )
+        .bind(&note)
+        .bind(comment.id)
+        .execute(&mut *tx)
+        .await?;
+    } else {
+        let inserted = sqlx::query(
+            "INSERT INTO comment_reports (comment_id, reporter_id, note) VALUES ($1, $2, $3)
+             ON CONFLICT ON CONSTRAINT uq_comment_report_per_reporter DO NOTHING",
+        )
+        .bind(comment.id)
+        .bind(me.user_id)
+        .bind(&note)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if inserted == 0 {
+            // already reported by this user: nothing changes, nothing is audited again
+            tx.commit().await?;
+            return Ok(comments_out(&ctx.state, &[comment], false).await?.remove(0));
+        }
+        // the first report sets the note the moderators see; later ones never overwrite it
+        sqlx::query(
+            "UPDATE comments SET reported_to_platform = true, report_note = coalesce(report_note, $1),
+                    reported_at = coalesce(reported_at, now()), updated_at = now() WHERE id = $2",
+        )
+        .bind(&note)
+        .bind(comment.id)
+        .execute(&mut *tx)
+        .await?;
+    }
     audit(
         &mut tx,
         &ctx,
@@ -427,7 +484,7 @@ pub async fn report_comment(ctx: RouteCtx, body: ReportRequest) -> Result<Value,
     .await?;
     tx.commit().await?;
     let row = comment_by_id(&ctx.state, comment.id).await?;
-    Ok(comments_out(&ctx.state, &[row], true).await?.remove(0))
+    Ok(comments_out(&ctx.state, &[row], moderator).await?.remove(0))
 }
 
 fn blocked_out(id: Uuid, label: &str, is_anonymous: bool, note: &Option<String>, created_at: DateTime<Utc>) -> Value {

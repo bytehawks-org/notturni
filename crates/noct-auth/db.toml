@@ -37,19 +37,24 @@ columns = [
 uniques = [{ name = "uq_api_tokens_hash", columns = ["token_hash"] }]
 indexes = [{ columns = ["user_id"] }]
 
-# Pending reader sign-up (`solo`): no user exists until the email is verified. As for the password
-# reset, the code is not stored: it is derived from the row id. Personal data: a scheduled job deletes
-# expired rows. One row per email: a new request replaces the previous one.
+# Pending reader sign-up (`solo`): no user exists until the email is verified. Step 1 stores only the
+# email; username and password arrive with the code. As for the password reset, the code is not stored:
+# it is derived from the row id. Personal data: a scheduled job deletes expired rows. One row per email:
+# an unexpired row is kept and its code is resent.
 [[table]]
 name = "reader_signups"
 timestamps = true
 columns = [
   { name = "id", type = "uuid", pk = true, default = "gen_random_uuid()" },
   { name = "email", type = "varchar(255)" },
-  { name = "username", type = "varchar(32)" },
-  { name = "hashed_password", type = "varchar(255)" },
+  # legacy (one-step flow), unused and always null for new rows; dropping them needs a manual migration
+  { name = "username", type = "varchar(32)", null = true },
+  { name = "hashed_password", type = "varchar(255)", null = true },
   { name = "expires_at", type = "timestamptz" },
+  # wrong codes counted on the row; the per email+IP bound is kept by the rate limiter (see the handler)
   { name = "attempts", type = "integer", default = "0" },
+  # last time the code was mailed: the same code is resent at most once per few minutes
+  { name = "last_sent_at", type = "timestamptz", default = "now()" },
 ]
 uniques = [{ name = "uq_reader_signups_email", columns = ["email"] }]
 indexes = [{ columns = ["expires_at"] }]

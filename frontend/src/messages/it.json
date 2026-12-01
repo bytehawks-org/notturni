@@ -859,7 +859,8 @@
     },
     "readerSignup": "Registrazione dei lettori",
     "readerSignupNeedsSmtp": "Serve un SMTP configurato per inviare i codici di conferma: impostalo nella sezione SMTP, poi attiva questa opzione.",
-    "readerSignupWarning": "Attenzione: i lettori registrati possono vedere i contenuti con visibilità \"solo iscritti\" e possono commentare (i primi commenti restano in moderazione)."
+    "readerSignupNeedsCaptcha": "Serve un captcha contro gli abusi: imposta le chiavi Turnstile (chiave del sito e chiave segreta) nella sezione integrazioni, poi attiva questa opzione.",
+    "readerSignupWarning": "Attenzione: i lettori registrati possono vedere i contenuti con visibilità \"solo iscritti\" e possono commentare (i loro commenti restano in moderazione finché tre non sono stati approvati)."
   },
   "Theme": {
     "light": "Chiaro",
@@ -916,14 +917,14 @@
     "usernameTaken": "Username già in uso.",
     "usernameInvalidFormat": "Username non valido.",
     "legalNotice": "Registrandoti confermi di aver letto l’<privacy>informativa sulla privacy</privacy> e la <cookie>cookie policy</cookie>.",
-    "readerSignupIntro": "Crea un account lettore per commentare e seguire questo sito. Ti mandiamo un codice di conferma via email.",
+    "readerSignupIntro": "Crea un account lettore per commentare e seguire questo sito. Inserisci la tua email: ti mandiamo un codice di conferma, poi scegli username e password.",
     "readerSendCode": "Invia il codice",
     "readerSending": "Invio…",
-    "readerCodeSent": "Se i dati sono validi, abbiamo inviato un codice a 6 cifre a {email}. Vale 30 minuti.",
+    "readerCodeSent": "Se l'indirizzo è valido, abbiamo inviato un codice a 6 cifre a {email}. Vale 30 minuti. Inseriscilo con username e password che vuoi usare.",
     "readerCode": "Codice a 6 cifre",
     "readerConfirm": "Conferma e crea l'account",
     "readerConfirming": "Conferma…",
-    "readerBack": "Modifica i dati",
+    "readerBack": "Usa un'altra email",
     "readerSignupOff": "La registrazione dei lettori non è attiva su questo sito.",
     "readerCaptchaMissing": "Completa la verifica anti-abuso."
   },
@@ -1102,7 +1103,11 @@
     "replyPlaceholder": "Scrivi una risposta…",
     "signUp": "Registrati",
     "orSignUp": "oppure",
-    "pendingNotice": "Commento inviato: sarà visibile dopo la moderazione."
+    "pendingNotice": "Commento inviato: sarà visibile dopo la moderazione.",
+    "report": "Segnala",
+    "reportNote": "Perché segnali questo commento?",
+    "reportSend": "Invia la segnalazione",
+    "reportSent": "Segnalazione inviata. Grazie."
   },
   "BibliographyPage": {
     "filterLabel": "Filtra per tipo",

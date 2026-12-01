@@ -159,8 +159,13 @@ pub struct Config {
     /// si possono elencare in anticipo; il match è sull'intera origine.
     pub cors_origin_regex: Option<String>,
     /// Site key pubblica di Cloudflare Turnstile (`NOCT_TURNSTILE_SITE_KEY`): il frontend la usa per
-    /// mostrare il captcha sui commenti aperti a tutti. La secret key è del modulo `comments`.
+    /// mostrare il captcha sui commenti aperti a tutti e nella registrazione dei lettori.
     pub turnstile_site_key: Option<String>,
+    /// Chiave segreta Turnstile (`NOCT_TURNSTILE_SECRET_KEY`, o quella salvata dal web). Vive a livello di
+    /// piattaforma: la registrazione dei lettori la usa anche con il modulo `comments` spento.
+    pub turnstile_secret_key: Option<String>,
+    /// Endpoint di verifica Turnstile (`NOCT_TURNSTILE_VERIFY_URL`); vuoto = quello di Cloudflare.
+    pub turnstile_verify_url: Option<String>,
     /// Funzioni sperimentali attive su questa istanza (`NOCT_EXPERIMENTAL_FEATURES`, valori di
     /// [`EXPERIMENTAL_FEATURES`]). Di norma vuoto: chi installa la piattaforma sceglie di attivarle.
     pub experimental_features: Vec<String>,
@@ -196,6 +201,8 @@ impl fmt::Debug for Config {
             cors_origins,
             cors_origin_regex,
             turnstile_site_key,
+            turnstile_secret_key,
+            turnstile_verify_url,
             experimental_features,
         } = self;
         f.debug_struct("Config")
@@ -224,6 +231,8 @@ impl fmt::Debug for Config {
             .field("cors_origins", cors_origins)
             .field("cors_origin_regex", cors_origin_regex)
             .field("turnstile_site_key", turnstile_site_key)
+            .field("turnstile_secret_key", &redacted(turnstile_secret_key))
+            .field("turnstile_verify_url", turnstile_verify_url)
             .field("experimental_features", experimental_features)
             .finish()
     }
@@ -341,6 +350,8 @@ impl Config {
             cors_origins: vec!["http://localhost:3000".into()],
             cors_origin_regex: None,
             turnstile_site_key: None,
+            turnstile_secret_key: None,
+            turnstile_verify_url: None,
             experimental_features: Vec::new(),
         }
     }
@@ -492,6 +503,8 @@ impl Config {
             }
         }
         cfg.turnstile_site_key = get("NOCT_TURNSTILE_SITE_KEY");
+        cfg.turnstile_secret_key = get("NOCT_TURNSTILE_SECRET_KEY").filter(|v| !v.is_empty());
+        cfg.turnstile_verify_url = get("NOCT_TURNSTILE_VERIFY_URL").filter(|v| !v.is_empty());
         if let Some(v) = get("NOCT_EXPERIMENTAL_FEATURES") {
             cfg.experimental_features = parse_experimental_features(&v)?;
         }

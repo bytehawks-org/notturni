@@ -138,6 +138,60 @@ function CommentBody({ comment }: { comment: Comment }) {
   );
 }
 
+/** "Report" on a comment of someone else, for any signed-in user (readers included): a note for the moderators. */
+function ReportComment({ comment }: { comment: Comment }) {
+  const { user, accessToken } = useAuth();
+  const t = useTranslations("CommentsSection");
+  const tc = useTranslations("Common");
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!user || !accessToken || comment.author_id === user.id) return null;
+  if (sent) return <span className="ml-3 text-[13px] text-muted">{t("reportSent")}</span>;
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!accessToken) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.comments.report(accessToken, comment.id, note.trim());
+      setSent(true);
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : tc("unexpectedError"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <button type="button" onClick={() => setOpen((v) => !v)} className="ml-3 text-[13px] text-muted hover:text-foreground">
+        {t("report")}
+      </button>
+      {open && (
+        <form onSubmit={submit} className="mt-2 space-y-2">
+          <TextArea
+            required
+            maxLength={1000}
+            aria-label={t("reportNote")}
+            placeholder={t("reportNote")}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          {error && <Alert kind="error">{error}</Alert>}
+          <Button type="submit" size="sm" disabled={busy || note.trim().length === 0}>
+            {t("reportSend")}
+          </Button>
+        </form>
+      )}
+    </>
+  );
+}
+
 function CommentItem({
   comment,
   replies,
@@ -165,6 +219,7 @@ function CommentItem({
           {replying ? tc("cancel") : t("reply")}
         </button>
       )}
+      <ReportComment comment={comment} />
       {replying && (
         <div className="mt-3">
           <CommentForm
@@ -185,6 +240,7 @@ function CommentItem({
           {replies.map((reply) => (
             <div key={reply.id}>
               <CommentBody comment={reply} />
+              <ReportComment comment={reply} />
             </div>
           ))}
         </div>

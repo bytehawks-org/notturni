@@ -219,7 +219,7 @@
         {
           "name": "username",
           "type": "varchar(32)",
-          "null": false,
+          "null": true,
           "default": null,
           "references": null,
           "renamed_from": null
@@ -227,7 +227,7 @@
         {
           "name": "hashed_password",
           "type": "varchar(255)",
-          "null": false,
+          "null": true,
           "default": null,
           "references": null,
           "renamed_from": null
@@ -245,6 +245,14 @@
           "type": "integer",
           "null": false,
           "default": "0",
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "last_sent_at",
+          "type": "timestamptz",
+          "null": false,
+          "default": "now()",
           "references": null,
           "renamed_from": null
         },

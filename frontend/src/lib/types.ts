@@ -969,7 +969,7 @@ export interface InstanceConfig {
   sso_providers: string[];
   /** Slug del blog primario (solo, `NOCT_DEPLOYMENT_MODE=solo`): le sue pagine post stanno su `/post/{slug}`. `null` se non impostato o in platform. */
   primary_blog_slug: string | null;
-  /** Solo only: true when reader sign-up is on and SMTP is set. */
+  /** Solo only: true when reader sign-up is on and SMTP and a captcha secret are set. */
   reader_signup_enabled?: boolean;
 }
 
@@ -1148,7 +1148,7 @@ export interface PlatformConfig {
   moderation_threshold: number;
   max_blogs_per_user: number;
   anonymous_comments_allowed: boolean;
-  /** Solo only: lets visitors sign up as readers (needs SMTP). */
+  /** Solo only: lets visitors sign up as readers (needs SMTP and a captcha). */
   reader_signup_enabled?: boolean;
   /** Giorni di conservazione degli eventi in audit_log prima della
    * cancellazione periodica (app/workers/audit_maintenance.py::prune). */
@@ -1183,6 +1183,8 @@ export interface PlatformInfrastructure {
   s3_endpoint_url?: string | null;
   moderation_service: boolean;
   smtp: boolean;
+  /** A captcha secret key is set (the value is never returned). */
+  captcha?: boolean;
   nats: boolean;
   redis: boolean;
   subdomains_enabled: boolean;

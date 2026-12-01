@@ -212,10 +212,14 @@ pub async fn compute(st: &AppState, settings: &Settings) -> Result<Facts, ApiErr
     let (google, microsoft, github, linkedin) =
         (provider("google"), provider("microsoft"), provider("github"), provider("linkedin"));
     let sso = google || microsoft || github || linkedin;
-    // la verifica anti-abuso dei commenti aperti a tutti esiste solo con le chiavi di Cloudflare Turnstile
-    let turnstile =
-        on("comments") && st.config.turnstile_site_key.is_some() && configured("comments", "turnstile_secret_key");
     let platform = noct_platform::get(&st.db).await?;
+    // reader sign-up (solo only): enabled by the admin, with SMTP and a captcha, as in `GET /config`
+    let reader_accounts =
+        st.is_solo() && platform.reader_signup_enabled && st.config.smtp.is_some() && st.captcha_secret().is_some();
+    // la verifica anti-abuso (commenti aperti a tutti, registrazione dei lettori) esiste solo con le chiavi di
+    // Cloudflare Turnstile
+    let turnstile =
+        (on("comments") || reader_accounts) && st.config.turnstile_site_key.is_some() && st.captcha_secret().is_some();
     let flags: BTreeMap<String, bool> = [
         ("newsletter", on("newsletter")),
         ("comments", on("comments")),
@@ -237,7 +241,7 @@ pub async fn compute(st: &AppState, settings: &Settings) -> Result<Facts, ApiErr
         ("gdpr_tools", on("gdpr")),
         ("discovery", on("discovery")),
         // reader accounts (solo only): sign-up with email verification, as in `GET /config`
-        ("reader_accounts", st.is_solo() && platform.reader_signup_enabled && st.config.smtp.is_some()),
+        ("reader_accounts", reader_accounts),
         ("solo", st.module_config_str("auth", "deployment_mode") == Some("solo")),
         // soggetti che possono trattare dati fuori dallo SEE per le funzioni attive
         ("transfers", sso || turnstile),

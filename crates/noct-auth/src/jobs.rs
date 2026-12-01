@@ -69,7 +69,8 @@ pub async fn send_reader_signup(st: AppState, msg: Message) -> Result<(), Handle
     let code = derive_otp(st.config.jwt_secret.as_bytes(), PURPOSE_READER_SIGNUP, id);
     let body = format!(
         "Hai chiesto di creare un account lettore su Notturni.\n\nIl tuo codice è: {code}\n\n\
-         Vale 30 minuti. Se non sei stato tu, ignora questa email: nessun account viene creato.\n"
+         Inseriscilo nella pagina di registrazione, poi scegli username e password. Vale 30 minuti. \
+         Se non sei stato tu, ignora questa email: nessun account viene creato.\n"
     );
     st.services
         .mailer

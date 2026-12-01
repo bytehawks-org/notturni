@@ -859,7 +859,8 @@
     },
     "readerSignup": "Reader sign-up",
     "readerSignupNeedsSmtp": "An SMTP server is required to send confirmation codes: set it in the SMTP section, then turn this option on.",
-    "readerSignupWarning": "Note: signed-up readers can see members-only content and can comment (their first comments stay in moderation)."
+    "readerSignupNeedsCaptcha": "A captcha is required against abuse: set the Turnstile keys (site key and secret key) in the integrations section, then turn this option on.",
+    "readerSignupWarning": "Note: signed-up readers can see members-only content and can comment (their comments stay in moderation until three of them are approved)."
   },
   "Theme": {
     "light": "Light",
@@ -916,14 +917,14 @@
     "usernameTaken": "Username already taken.",
     "usernameInvalidFormat": "Invalid username.",
     "legalNotice": "By signing up you confirm you have read the <privacy>privacy policy</privacy> and the <cookie>cookie policy</cookie>.",
-    "readerSignupIntro": "Create a reader account to comment on and follow this site. We email you a confirmation code.",
+    "readerSignupIntro": "Create a reader account to comment on and follow this site. Enter your email: we send you a confirmation code, then you choose a username and a password.",
     "readerSendCode": "Send the code",
     "readerSending": "Sending…",
-    "readerCodeSent": "If the details are valid, we sent a 6-digit code to {email}. It is valid for 30 minutes.",
+    "readerCodeSent": "If the address is valid, we sent a 6-digit code to {email}. It is valid for 30 minutes. Enter it with the username and password you want.",
     "readerCode": "6-digit code",
     "readerConfirm": "Confirm and create the account",
     "readerConfirming": "Confirming…",
-    "readerBack": "Edit details",
+    "readerBack": "Use a different email",
     "readerSignupOff": "Reader sign-up is not enabled on this site.",
     "readerCaptchaMissing": "Complete the anti-abuse check."
   },
@@ -1102,7 +1103,11 @@
     "replyPlaceholder": "Write a reply…",
     "signUp": "Sign up",
     "orSignUp": "or",
-    "pendingNotice": "Comment sent: it will be visible after moderation."
+    "pendingNotice": "Comment sent: it will be visible after moderation.",
+    "report": "Report",
+    "reportNote": "Why do you report this comment?",
+    "reportSend": "Send report",
+    "reportSent": "Report sent. Thank you."
   },
   "BibliographyPage": {
     "filterLabel": "Filter by type",

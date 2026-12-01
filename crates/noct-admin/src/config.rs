@@ -71,6 +71,8 @@ async fn render(ctx: &RouteCtx, r: &Row) -> Result<Value, ApiError> {
             "s3_endpoint_url": if storage.backend == StorageBackend::S3 { storage.s3.endpoint_url.clone() } else { None },
             "moderation_service": st.config.moderation_service_url.is_some(),
             "smtp": st.config.smtp.is_some(),
+            // only whether a captcha secret is set, never its value (written through /admin/settings/turnstile)
+            "captcha": st.captcha_secret().is_some(),
             "nats": st.config.nats_url.is_some(),
             "redis": st.config.redis_url.is_some(),
             "subdomains_enabled": st.config.subdomains_enabled,
@@ -171,8 +173,17 @@ pub async fn update_config(ctx: RouteCtx, _body: crate::AdminConfigUpdate) -> Re
     }
     if let Some(v) = boolean(&raw, "reader_signup_enabled")? {
         if ctx.state.is_solo() {
-            if v && !row.reader_signup_enabled && ctx.state.config.smtp.is_none() {
-                return Err(ApiError::bad_request("Configura l'SMTP prima di attivare la registrazione dei lettori."));
+            if v && !row.reader_signup_enabled {
+                if ctx.state.config.smtp.is_none() {
+                    return Err(ApiError::bad_request(
+                        "Configura l'SMTP prima di attivare la registrazione dei lettori.",
+                    ));
+                }
+                if ctx.state.captcha_secret().is_none() {
+                    return Err(ApiError::bad_request(
+                        "Configura il captcha (chiave segreta Turnstile) prima di attivare la registrazione dei lettori.",
+                    ));
+                }
             }
             ch.set("reader_signup_enabled", &mut row.reader_signup_enabled, v);
         } else if v {

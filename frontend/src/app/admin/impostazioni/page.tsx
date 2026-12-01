@@ -404,9 +404,10 @@ export default function PlatformSettingsPage() {
               checked={draft.reader_signup_enabled ?? false}
               onChange={(v) => patch({ reader_signup_enabled: v })}
               label={t("readerSignup")}
-              disabled={!config.infrastructure.smtp && !(draft.reader_signup_enabled ?? false)}
+              disabled={(!config.infrastructure.smtp || !config.infrastructure.captcha) && !(draft.reader_signup_enabled ?? false)}
             />
             {!config.infrastructure.smtp && <Alert kind="info">{t("readerSignupNeedsSmtp")}</Alert>}
+            {!config.infrastructure.captcha && <Alert kind="info">{t("readerSignupNeedsCaptcha")}</Alert>}
             <Alert kind="info">{t("readerSignupWarning")}</Alert>
           </div>
         )}

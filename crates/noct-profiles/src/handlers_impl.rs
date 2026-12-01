@@ -460,7 +460,7 @@ pub async fn list_users(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     // il Super Admin non compare mai nella directory, qualunque sia la sua impostazione
     let mut qb = QueryBuilder::<Postgres>::new(format!(
         "SELECT {USER_COLUMNS}, {followers_sql} AS follower_count FROM users u
-         WHERE u.is_active AND u.directory_listed AND u.platform_role <> 'super_admin'"
+         WHERE u.is_active AND u.directory_listed AND NOT u.is_reader AND u.platform_role <> 'super_admin'"
     ));
     if let Some(q) = ctx.query.get("q").map(|q| q.trim()).filter(|q| !q.is_empty()) {
         let needle = format!("%{}%", like_escape(q));

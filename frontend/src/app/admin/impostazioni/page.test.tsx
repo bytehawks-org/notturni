@@ -59,6 +59,7 @@ function makeConfig(): PlatformConfig {
       s3_endpoint_url: null,
       moderation_service: false,
       smtp: true,
+      captcha: true,
       nats: false,
       redis: false,
       subdomains_enabled: false,
@@ -210,6 +211,19 @@ describe("PlatformSettingsPage reader sign-up switch", () => {
     renderWithIntl(<PlatformSettingsPage />);
     await screen.findByText("Footer");
     expect(screen.getByText(/An SMTP server is required/)).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Reader sign-up" })).toBeDisabled();
+  });
+
+  it("solo without a captcha secret: switch disabled and hint shown", async () => {
+    api.getConfig.mockImplementation(async () => {
+      const c = makeConfig();
+      c.infrastructure.captcha = false;
+      return c;
+    });
+    renderWithIntl(<PlatformSettingsPage />);
+    await screen.findByText("Footer");
+    expect(screen.getByText(/A captcha is required/)).toBeInTheDocument();
+    expect(screen.queryByText(/An SMTP server is required/)).not.toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Reader sign-up" })).toBeDisabled();
   });
 

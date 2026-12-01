@@ -25,7 +25,7 @@ fn parse_mode(value: &Value) -> Result<&str, ApiError> {
 }
 
 fn captcha_configured(ctx: &ExtCtx<'_>) -> bool {
-    ctx.config_str("comments", "turnstile_secret_key").is_some()
+    ctx.state.captcha_secret().is_some()
 }
 
 struct BlogComments;

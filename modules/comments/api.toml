@@ -145,7 +145,8 @@ kind = "custom"
 handler = "report_comment"
 request = "ReportRequest"
 response = "CommentOut"
-summary = "Segnala il commento ai moderatori di piattaforma, con una nota"
+rate_limit = { key = "user", max = 10, window = "1h" }
+summary = "Segnala il commento ai moderatori di piattaforma, con una nota (qualsiasi utente su un commento approvato visibile, una volta; proprietario e mediatori su ogni commento del blog)"
 
 [[route]]
 id = "block_comment_author"

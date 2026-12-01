@@ -236,15 +236,45 @@ async fn a_reader_reports_and_follows_only_visible_content() {
         assert!(body.get("target_id").is_none(), "{body}");
     }
 
-    // a comment report is a moderator action: the route is open to readers, the moderator check stays
+    // a comment report: readers report comments of content they can see (404 on hidden content)
     let (status, comment) =
         env.post(&format!("/posts/{private}/comments"), Some(anna), json!({"content": "mio"})).await;
     assert_eq!(status, StatusCode::CREATED, "{comment}");
     let comment = comment["id"].as_str().unwrap();
     let (status, body) = env.post(&format!("/comments/{comment}/report"), Some(rita), json!({"note": "x"})).await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     assert!(body.get("content").is_none(), "{body}");
-    assert!(detail(&body).contains("mediatore"), "refused by the handler, not by the reader rule: {body}");
+    let (status, shown) =
+        env.post(&format!("/posts/{members}/comments"), Some(anna), json!({"content": "visibile"})).await;
+    assert_eq!(status, StatusCode::CREATED, "{shown}");
+    let shown = shown["id"].as_str().unwrap();
+    let path = format!("/comments/{shown}/report");
+    let (status, body) = env.post(&path, Some(rita), json!({"note": "offensivo"})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // no moderator data and no author email for the reporter
+    assert_eq!((&body["reported_to_platform"], &body["report_note"]), (&json!(false), &Value::Null), "{body}");
+    assert!(body.get("author_email").is_none(), "{body}");
+    // once per reporter
+    assert_eq!(env.post(&path, Some(rita), json!({"note": "ancora"})).await.0, StatusCode::OK);
+    let reports: i64 = sqlx::query_scalar("SELECT count(*) FROM comment_reports").fetch_one(&env.pool).await.unwrap();
+    assert_eq!(reports, 1);
+    let flagged: (bool, Option<String>) =
+        sqlx::query_as("SELECT reported_to_platform, report_note FROM comments WHERE id = $1::uuid")
+            .bind(shown)
+            .fetch_one(&env.pool)
+            .await
+            .unwrap();
+    assert_eq!(flagged, (true, Some("offensivo".to_string())));
+    // not a pending comment, not an empty note, not a missing comment
+    let (_, pending) = env.post(&format!("/posts/{members}/comments"), Some(rita), json!({"content": "mio"})).await;
+    let own = format!("/comments/{}/report", pending["id"].as_str().unwrap());
+    assert_eq!(env.post(&own, Some(rita), json!({"note": "x"})).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(env.post(&path, Some(rita), json!({"note": " "})).await.0, StatusCode::BAD_REQUEST);
+    let missing = format!("/comments/{}/report", Uuid::new_v4());
+    assert_eq!(env.post(&missing, Some(rita), json!({"note": "x"})).await.0, StatusCode::NOT_FOUND);
+    // a moderator sees the note
+    let (_, queue) = env.get("/blogs/circolo/comments?reported=true", Some(anna)).await;
+    assert_eq!(queue[0]["report_note"], "offensivo", "{queue}");
 
     assert_eq!(env.post("/blogs/circolo/follow", Some(rita), json!({})).await.0, StatusCode::NO_CONTENT);
     assert_eq!(env.post("/blogs/segreto/follow", Some(rita), json!({})).await.0, StatusCode::NOT_FOUND);
