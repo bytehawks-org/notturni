@@ -460,10 +460,13 @@ fn aliases_certificate_skips_names_covered_by_wildcard() {
     let out = render("platform-values.yaml", &["ingress.aliases={www.example.com,a.b.example.com,shop.example.org}"])
         .unwrap_or_else(|e| panic!("helm template: {e}"));
     let d = docs(&out);
-    let cert = find(&d, "Certificate", "-tls").expect("Certificate");
-    assert!(cert.text.contains("*.example.com"), "wildcard presente");
-    assert!(cert.text.contains("a.b.example.com") && cert.text.contains("shop.example.org"), "{}", cert.text);
-    assert!(!cert.text.contains("www.example.com"), "www coperto da *.example.com: {}", cert.text);
+    let manifest = find(&d, "Certificate", "-tls").expect("Certificate");
+    assert!(manifest.text.contains("*.example.com"), "wildcard presente");
+    assert!(
+        manifest.text.contains("a.b.example.com") && manifest.text.contains("shop.example.org"),
+        "nomi extra mancanti"
+    );
+    assert!(!manifest.text.contains("www.example.com"), "www coperto da *.example.com");
 }
 
 #[test]
@@ -473,9 +476,9 @@ fn aliases_certificate_adds_names_without_wildcard() {
         render("solo-values.yaml", &["ingress.aliases={www.example.com}", "ingress.tls.certManager.enabled=true"])
             .unwrap_or_else(|e| panic!("helm template: {e}"));
     let d = docs(&out);
-    let cert = find(&d, "Certificate", "-tls").expect("Certificate");
-    assert!(cert.text.contains("www.example.com"), "{}", cert.text);
-    assert!(!cert.text.contains("*."), "nessun wildcard in solo");
+    let manifest = find(&d, "Certificate", "-tls").expect("Certificate");
+    assert!(manifest.text.contains("www.example.com"), "alias mancante");
+    assert!(!manifest.text.contains("*."), "nessun wildcard in solo");
 }
 
 #[test]
