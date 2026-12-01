@@ -165,7 +165,7 @@ if the session was already revoked or the cookie is absent. `403` without a
 valid `X-CSRF-Token`.
 
 **`GET /api/v1/auth/me`** — requires a session. Returns
-`{id, username, email, mfa_enabled}`.
+`{id, username, email, mfa_enabled, is_reader, ...}`. `is_reader` is `true` for a [reader account](#reader-accounts-solo-only).
 
 **`GET /api/v1/auth/username-available?username=...`** — public, no
 session required. Rate limit 30 requests/minute per IP. Checks the format
@@ -182,6 +182,41 @@ It is meant for the live check while the user types during
 registration. It does not replace the uniqueness validation done anyway at
 `POST /auth/register` (a race condition between the check and the submit is always
 possible, and is handled there).
+
+### Reader sign-up (`solo` only)
+
+Visitors can create a **reader account** in two steps. It is off by default and needs SMTP, a captcha secret and an existing
+owner. The rules of reader accounts are in [Reader accounts](#reader-accounts-solo-only).
+
+**Step 1: `POST /api/v1/auth/reader/signup`**
+
+```json
+{"email": "reader@example.com", "captcha_token": "..."}
+```
+
+→ `202` with no body. The server mails a 6-digit code, valid for 30 minutes. The answer is the same for a new address and
+for an address that already has an account: no mail is sent to a registered address, and nothing reveals the account.
+- A repeated request for an open sign-up mails the same code again at most once every 3 minutes; otherwise it does nothing.
+- `400` for an invalid email or a failed captcha (`captcha_token` is required when the instance has a captcha secret).
+- `403` while the feature is off (`reader_signup_enabled` false), without SMTP, without a captcha secret, or before the owner
+  exists. `404` in `platform`.
+- `429`: 10 requests per 10 minutes per IP, and 3 per 10 minutes per email (checked after the captcha, so a bot cannot use up
+  the allowance of someone else's address).
+
+**Step 2: `POST /api/v1/auth/reader/verify`**
+
+```json
+{"email": "reader@example.com", "code": "123456", "username": "mario", "password": "..."}
+```
+
+→ `201` with the `UserOut` of the new account (`is_reader: true`). The request does not start a session: sign in with
+`POST /api/v1/auth/login`. The password is required again, so a code alone cannot activate a request made by someone else.
+- The username and password are checked first (`400`, and they do not count as a code attempt).
+- `400` with the same generic message for every failure: wrong or expired code, no open request, or too many attempts.
+  Each wrong code counts as an attempt; a request closes after 50 attempts or when it expires.
+- `409` if the username is taken. The request stays open until it expires, so the reader can retry with another username.
+- `429`: 20 verifications per 10 minutes per IP, and 5 per 10 minutes per email and IP pair.
+- An open request is stored in `reader_signups` (purged every 15 minutes). Erasing the account deletes its data too.
 
 ### Password change while logged in
 
@@ -965,6 +1000,34 @@ site route: `admin`, `api`, `bibliografia`, `blogs`, `dashboard`, `forgot-passwo
 There is no minimum length and no list of reserved names. A failed check returns `400`.
 In `platform`, the rules are the ones described in the Blog section (minimum of 4 characters,
 platform blacklist).
+
+## Reader accounts (`solo` only)
+
+A **reader** is a signed-in visitor of a `solo` instance who signed up through
+[Reader sign-up](#reader-sign-up-solo-only). Readers are separate from the members of the instance: they have
+`users.is_reader = true`, shown as `is_reader` in `GET /api/v1/auth/me` and in the register response. There is no
+configuration for the flag itself; the sign-up switch is `reader_signup_enabled` (see [Platform administration](#platform-administration)).
+
+**What a reader can use.** The authorization is deny by default. A reader gets `403` on every authenticated route that is not
+in the list below, whatever its platform role. API tokens of a reader get `401`.
+
+- Account: `GET /auth/me`, `POST /users/me/password`, the own profile (`GET|PATCH /users/me`), avatar, email change, MFA
+  setup, confirmation and disable, `GET /users/me/export-data` and `DELETE /users/me` (account deletion and data export).
+- Reports: `POST /blogs/{slug}/report`, `POST /posts/{post_id}/report` and `POST /comments/{comment_id}/report`
+  (see [Comments](#comments)).
+- Follow: `POST|DELETE /blogs/{slug}/follow`, `POST|DELETE /users/{username}/follow`, `GET /users/me/follow-stats`.
+- Social links on the own profile (add and remove).
+
+Public routes are open to readers as to anyone else. Readers cannot accept invitations to a space. A reader who is added
+directly as owner or member of a space (outside the normal flows) keeps the rights of that membership on public routes.
+
+**Comments.** A reader can comment on posts of `members` spaces. Comments stay `pending` until the reader has 3 approved
+comments, and a reader can create at most 5 comments per 10 minutes. See [Comments](#comments).
+
+**Directory.** Reader accounts are not listed in the public user directory (`GET /users`).
+
+**Not available to readers.** Everything else, including comment moderation, the post and blog editor, the dashboard
+pages other than the profile, and the admin routes. The web interface sends a reader to `/dashboard/profile`.
 
 ## Post
 
@@ -1870,6 +1933,11 @@ Who can comment is governed by `comments_mode` (`everyone` | `members` | `closed
   }
   ```
 
+**Reader accounts** (`solo` only, see [Reader accounts](#reader-accounts-solo-only)) are signed-in users with `is_reader = true`. A reader can comment on posts of `members` spaces like any member, but:
+
+- the comment is created as `pending` and stays so until the reader has **3 approved comments**;
+- a reader can create at most **5 comments per 10 minutes**, on top of the per-IP limit of the route (`429` above it).
+
 **`GET /api/v1/posts/{post_id}/comments`** — public. Only `approved` comments.
 
 **`GET /api/v1/posts/{post_id}/comments/pending`** — requires a session and either blog ownership, a membership with role `mediatore` (Mediator), or a `platform_role` of Amministratore (Administrator), Super Admin or Moderatore (Moderator) (`403` otherwise). The moderation queue of the single post.
@@ -1882,7 +1950,7 @@ Who can comment is governed by `comments_mode` (`everyone` | `members` | `closed
 
 `GET /api/v1/blogs/{blog_slug}/comments` also accepts `reported=true` (comments reported to the platform, in any status). Each comment exposes `reported_to_platform` and `report_note`. The `rejected` status is the "hidden" state of the queue (no new status).
 
-**`POST /api/v1/comments/{comment_id}/report`** — `{note}` is required (`400` if empty), same authorization as `approve`. Reports the comment to the platform moderators: it appears in `GET /api/v1/admin/comments?reported=true` with `report_note`/`reported_at`. Audit `comment.reported`.
+**`POST /api/v1/comments/{comment_id}/report`** — `{note}` is required (`400` if empty; the note is cut at 1000 characters). Blog owners and mediators can report any comment of their blog and replace the note. **Any other signed-in user, readers included,** can report an approved comment that they can see, and not their own: `404` for a comment they cannot see or that is not approved, `400` for their own comment. A repeated report by the same user has no further effect, and such users do not see the note. Route limit: 10 per hour per user. The report appears in `GET /api/v1/admin/comments?reported=true` with `report_note`/`reported_at`. Audit `comment.reported`.
 
 **`POST /api/v1/comments/{comment_id}/block-author`** — `{note?}`, same authorization. Adds the author to the blog's list of blocked authors and sets the comment to `rejected`. Registered user → `user_id`; anonymous comment → sha256 of the email (never the plain email or the IP). `400` if the author is the blog owner or cannot be identified. Audit `comment.author_blocked`. A blocked author receives `403` on `POST /posts/{id}/comments` for that blog.
 
@@ -2270,6 +2338,11 @@ list answers `400` ("I nomi riservati non sono disponibili in modalità solo."),
 accepted without writing anything. A value saved earlier stays in the database and is not shown. The
 footer fields stay editable in `solo`.
 
+`reader_signup_enabled` (boolean, default `false`) switches the [reader sign-up](#reader-sign-up-solo-only) on or off. It
+is available in `solo` only: `GET` returns it there, and `PATCH` with `true` answers `400` in `platform`. Turning it on
+also needs SMTP and a captcha secret, otherwise `PATCH` answers `400`. The change is audited (`platform.config_updated`).
+`GET /api/v1/config` returns the effective value, which is `true` only when all three conditions hold.
+
 **`GET /api/v1/admin/config`** / **`PATCH /api/v1/admin/config`** — `super_admin`
 only (`403` otherwise). Single row `platform_config`, created on first access with the defaults (`NOCT_DEFAULT_LOCALE` for the language, 5 blogs,
 open registration). Fields: `default_locale` (`it`|`en`),
@@ -2549,8 +2622,9 @@ the identity below is unchanged. Environment secrets are never copied.
 and the OAuth redirect base URL stay environment-only.
 
 Responses carry `source` (`web`, `env`, `none`), `secret_set`, `problem` (`null`, `secrets_unreadable`,
-`invalid_data`), `updated_at`, `can_save` and `module_enabled`. While the module (`comments`, `auth_sso`,
-`backup`) is disabled its environment values are not read; saved values apply when it is enabled. `GET` and
+`invalid_data`), `updated_at`, `can_save` and `module_enabled`. While the module (`auth_sso`,
+`backup`) is disabled its environment values are not read; saved values apply when it is enabled. The Turnstile section
+is read whether or not the `comments` module is on, because reader sign-up uses the captcha secret too. `GET` and
 `PUT` on SSO return `{"providers": [{"provider": "google", "source": "web", "client_id": "foo", ...}],
 "can_save": true, "module_enabled": true}`. A saved provider appears in `sso_providers` of `GET /config`
 (subject to the platform's allowed list).
@@ -2966,9 +3040,23 @@ Optional module, off by default (enable it in `/admin/modules`; `NOCT_MODULES` a
 public posts and shows links to the original pages. Nothing is copied into the database, and no remote content is proxied.
 Remote results live only in a short cache (see [Federated search](#federated-search-and-cache)).
 
-Two kinds of instance take part: `platform` (the full product) and `solo` (a personal install). A solo instance never serves
-`/federation/search` (404) and never answers the hub role. Solo instances join a platform by a link request; the platform
-accepts it only when `accept_solo_joins` is on (`GET|PATCH /admin/federation/settings`, step-up on change).
+Two kinds of instance take part: `platform` (the full product) and `solo` (a personal install). The allowed link pairs are:
+
+| Requester | Receiver | Allowed modes |
+| --- | --- | --- |
+| platform | platform | one-way or two-way |
+| solo | platform | one-way only (the solo instance searches the platform) |
+| solo | solo | two-way only |
+| platform | solo | refused (`kind_not_allowed`) |
+
+A solo instance joins a platform by a link request. The platform accepts it only when `accept_solo_joins` is on
+(`GET|PATCH /admin/federation/settings`, step-up on change). A solo instance accepts a request from another solo instance
+only as two-way, and only when its own `accept_solo_joins` is on (`GET|PATCH /admin/federation/settings`, same route).
+`accepts.solo_joins` in the instance document reports this setting; `platform_links` is always `false` on a solo instance.
+
+A solo instance answers `GET /federation/search` (see [Search endpoints](#search-endpoints)) like a platform: it searches
+its active links, and with none the result is empty (`200`, not `404`). A solo instance is not listed in the directory of
+instances.
 
 ### Instance identity and keys
 
@@ -3074,7 +3162,8 @@ blocker and a rejoin gets `link_exists`.
 ### Space sharing
 
 Sharing is opt-in per space, owner only: `GET|PUT /blogs/{slug}/federation` (alias `/spaces/{slug}/federation`), body
-`{"shared": true|false}`. The default is off. On a solo instance, an accepted join shares the primary space by default. Only **public** posts are shared. A post with search indexing off, and every space of a portal
+`{"shared": true|false}`. The default is off on every instance: a solo instance that joins a peer or accepts a link shares
+nothing until the owner of the space switches sharing on, including the primary space. Only **public** posts are shared. A post with search indexing off, and every space of a portal
 with `noindex`, is never shared.
 
 The answer carries `effective` and `reason`: `deleted`, `suspended`, `paused`, `not_public`, `search_indexing_off`,
@@ -3092,7 +3181,7 @@ Switching sharing off stops new results at once, but it does **not** purge cache
   (`limit` maximum 50, `offset` maximum 10000). Both answer JSON arrays. The query has a 1.5 s limit (`503 federation_unavailable`).
   The shared fields are: title, plain-text excerpt (from the first 20000 characters of the post, at most 300 characters), public
   author name, locale, date, a URL on the instance FQDN (`NOCT_INSTANCE_FQDN`), and the space id, slug, title and kind.
-- Hub (public, platform only): `GET /api/v1/federation/search?q&cursor` returns `{items, next_cursor, partial}`. `partial` lists the
+- Hub (public, platform and solo; on solo the result is empty without active links): `GET /api/v1/federation/search?q&cursor` returns `{items, next_cursor, partial}`. `partial` lists the
   instances that failed or were skipped. Items show the source instance. The response has `Cache-Control: no-store`. Rate limit
   20 requests per minute per IP.
 
@@ -3176,7 +3265,8 @@ compose healthcheck).
 `{"deployment_mode": "solo"|"platform", "subdomains_enabled": true|false, "turnstile_site_key": "..."|null, "primary_blog_slug": "..."|null}`
 (`primary_blog_slug` is described in "Solo mode" above)
 (`NOCT_DEPLOYMENT_MODE`/`NOCT_SUBDOMAINS_ENABLED`/`NOCT_TURNSTILE_SITE_KEY`; `subdomains_enabled` defaults to `true` when unset and only informs the frontend, the backend rules do not change), plus `default_locale`,
-`registration_mode` and `sso_providers` (the enabled and configured providers; `[]` without the
+`registration_mode`, `reader_signup_enabled` (effective: `solo`, switched on, SMTP and captcha secret set; always `false` in
+`platform`) and `sso_providers` (the enabled and configured providers; `[]` without the
 `auth_sso` module). `deployment_mode` is
 used by `frontend/src/app/admin/layout.tsx` to hide the Users entry in
 `solo` mode; `turnstile_site_key` is used by `CommentsSection` to know whether

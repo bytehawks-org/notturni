@@ -125,6 +125,17 @@ Other `solo` rules: slug checks (`rules::validate_slug_solo`, route collision li
 which must match the static frontend routes; a drift test checks it, skipping names with a dot and `[`, `(`, `_` prefixes); no reserved list in admin config;
 no interests (`modules/interests`, `noct-profiles`); site texts `PUT` returns `403` (`noct-admin`).
 
+## Reader accounts (solo)
+
+A reader is a user with `users.is_reader = true`, created by the two-step sign-up in `crates/noct-auth` (`request_reader_signup`,
+`verify_reader_signup`; pending rows in `reader_signups`, purged by the job in `jobs.rs`). The captcha check is
+`crates/noct-http/src/turnstile.rs`, with the secret read from `AppState::captcha_secret()`.
+
+Access is deny by default. The authorization layer (`crates/noct-core/src/authz.rs`) refuses a reader on every authenticated
+route unless the route declares `reader = true` in its `api.toml`. API tokens of a reader get `401`. Public handlers do not
+check `is_reader`, so a reader keeps any membership that was given to it by other means. Adding `reader = true` to a route
+opens it to readers: review it for data exposure first. `bins/noct-api/tests/reader_access.rs` pins the allowlist exactly.
+
 ## From v1: where things went
 
 The documentation and the historical notes sometimes cite v1 files (Python/FastAPI). They were removed with the
