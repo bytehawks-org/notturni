@@ -24,6 +24,10 @@ Copre i dati trattati dal Servizio. Non copre i siti raggiungibili tramite link 
 ## Quali dati trattiamo, perché e su quale base
 
 **Account e accesso.** Nome utente, indirizzo email, ruolo e lingua dell'interfaccia; la password è conservata soltanto come hash (Argon2id) e non è leggibile da nessuno. Servono a creare e gestire l'account e a farti accedere. Base giuridica: esecuzione del contratto (art. 6.1.b GDPR).
+{{#if reader_accounts}}
+
+**Account lettore.** Se ti iscrivi come lettore, per creare l'account trattiamo nome utente, indirizzo email e password (conservata solo come hash). Prima di attivarlo ti inviamo per email un codice di conferma di 6 cifre, valido 30 minuti, per verificare che l'indirizzo sia tuo; finché non lo inserisci l'account non esiste. Un account lettore può solo commentare, segnalare contenuti e gestire il proprio profilo. I tuoi commenti restano in attesa di moderazione fino alla prima approvazione. Puoi cancellare l'account in qualsiasi momento dal tuo profilo. Base giuridica: esecuzione del contratto.
+{{/if}}
 
 **Profilo e firma.** Nome visualizzato, nome e cognome, biografia, avatar, paese, lingua madre, interessi e dominio personale verificato sono tutti facoltativi. Il nome con cui firmi i tuoi testi può essere diverso dal tuo nome reale: puoi usare un alias, anche diverso per ogni blog. Ciò che inserisci nel profilo pubblico è visibile a chiunque; puoi uscire dall'elenco pubblico degli utenti dalle impostazioni del profilo. Base giuridica: esecuzione del contratto e, per i campi facoltativi, il tuo consenso (art. 6.1.a).
 

@@ -215,6 +215,7 @@ pub async fn compute(st: &AppState, settings: &Settings) -> Result<Facts, ApiErr
     // la verifica anti-abuso dei commenti aperti a tutti esiste solo con le chiavi di Cloudflare Turnstile
     let turnstile =
         on("comments") && st.config.turnstile_site_key.is_some() && configured("comments", "turnstile_secret_key");
+    let platform = noct_platform::get(&st.db).await?;
     let flags: BTreeMap<String, bool> = [
         ("newsletter", on("newsletter")),
         ("comments", on("comments")),
@@ -235,6 +236,8 @@ pub async fn compute(st: &AppState, settings: &Settings) -> Result<Facts, ApiErr
         ("reports", on("reports")),
         ("gdpr_tools", on("gdpr")),
         ("discovery", on("discovery")),
+        // reader accounts (solo only): sign-up with email verification, as in `GET /config`
+        ("reader_accounts", st.is_solo() && platform.reader_signup_enabled && st.config.smtp.is_some()),
         ("solo", st.module_config_str("auth", "deployment_mode") == Some("solo")),
         // soggetti che possono trattare dati fuori dallo SEE per le funzioni attive
         ("transfers", sso || turnstile),
@@ -252,7 +255,6 @@ pub async fn compute(st: &AppState, settings: &Settings) -> Result<Facts, ApiErr
     .map(|(k, v)| (k.to_string(), v))
     .collect();
 
-    let platform = noct_platform::get(&st.db).await?;
     let mut values = settings.values();
     values.extend(
         [

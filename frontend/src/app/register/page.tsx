@@ -1,11 +1,12 @@
 "use client";
 
-import { useSiteName } from "@/components/SiteConfigProvider";
+import { useSiteFlags, useSiteName } from "@/components/SiteConfigProvider";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
+import { ReaderSignupForm } from "@/components/auth/ReaderSignupForm";
 import { SsoButtons } from "@/components/auth/SsoButtons";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -29,6 +30,7 @@ interface UsernameCheckResult {
 
 export default function RegisterPage() {
   const siteName = useSiteName();
+  const { isSolo } = useSiteFlags();
   const router = useRouter();
   const { register, login } = useAuth();
   const t = useTranslations("Auth");
@@ -43,6 +45,8 @@ export default function RegisterPage() {
   const [registrationMode, setRegistrationMode] = useState<"open" | "invite" | "closed" | null>(null);
   const [usernameCheck, setUsernameCheck] = useState<UsernameCheckResult | null>(null);
   const [ssoProviders, setSsoProviders] = useState<string[]>([]);
+  const [readerSignup, setReaderSignup] = useState<boolean | null>(null);
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
 
   useEffect(() => {
     api.config
@@ -50,8 +54,13 @@ export default function RegisterPage() {
       .then((c) => {
         setRegistrationMode(c.registration_mode ?? "open");
         setSsoProviders(c.sso_providers ?? []);
+        setReaderSignup(c.reader_signup_enabled === true);
+        setTurnstileSiteKey(c.turnstile_site_key ?? null);
       })
-      .catch(() => setRegistrationMode("open"));
+      .catch(() => {
+        setRegistrationMode("open");
+        setReaderSignup(false);
+      });
   }, []);
 
   useEffect(() => {
@@ -109,7 +118,20 @@ export default function RegisterPage() {
           {siteName}
         </Link>
 
-        {registrationMode && registrationMode !== "open" && (
+        {isSolo && readerSignup === true && <ReaderSignupForm turnstileSiteKey={turnstileSiteKey} />}
+        {isSolo && readerSignup === false && (
+          <div className="mt-7 flex flex-col gap-3">
+            <h1 className="font-serif text-[30px] font-medium leading-[1.15] text-foreground">{t("createAccount")}</h1>
+            <Alert kind="info">{t("readerSignupOff")}</Alert>
+            <p className="text-[13px] text-muted">
+              {t("haveAccount")}{" "}
+              <Link href="/login" className="text-primary no-underline hover:underline">
+                {t("signIn")}
+              </Link>
+            </p>
+          </div>
+        )}
+        {!isSolo && registrationMode && registrationMode !== "open" && (
           <div className="mt-7 flex flex-col gap-3">
             <h1 className="font-serif text-[30px] font-medium leading-[1.15] text-foreground">{t("createAccount")}</h1>
             <Alert kind="info">{registrationMode === "closed" ? t("registrationClosed") : t("registrationInvite")}</Alert>
@@ -121,7 +143,7 @@ export default function RegisterPage() {
             </p>
           </div>
         )}
-        {(!registrationMode || registrationMode === "open") && (
+        {!isSolo && (!registrationMode || registrationMode === "open") && (
         <form onSubmit={handleSubmit} className="mt-7 flex flex-col gap-6">
           <div className="flex flex-col gap-1.5">
             <h1 className="font-serif text-[30px] font-medium leading-[1.15] text-foreground">{t("createAccount")}</h1>

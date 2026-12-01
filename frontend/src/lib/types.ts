@@ -14,6 +14,8 @@ export interface CurrentUser {
   platform_role: PlatformRole;
   /** B6: lingua dell'interfaccia scelta (null = default di piattaforma). */
   ui_locale: string | null;
+  /** Reader account (solo): may only use its own profile, comments and reports. */
+  is_reader?: boolean;
 }
 
 /** cosa mostrare come nome autore sui propri post quando il
@@ -967,6 +969,8 @@ export interface InstanceConfig {
   sso_providers: string[];
   /** Slug del blog primario (solo, `NOCT_DEPLOYMENT_MODE=solo`): le sue pagine post stanno su `/post/{slug}`. `null` se non impostato o in platform. */
   primary_blog_slug: string | null;
+  /** Solo only: true when reader sign-up is on and SMTP is set. */
+  reader_signup_enabled?: boolean;
 }
 
 export type SmtpSecurity = "none" | "starttls" | "tls";
@@ -1144,6 +1148,8 @@ export interface PlatformConfig {
   moderation_threshold: number;
   max_blogs_per_user: number;
   anonymous_comments_allowed: boolean;
+  /** Solo only: lets visitors sign up as readers (needs SMTP). */
+  reader_signup_enabled?: boolean;
   /** Giorni di conservazione degli eventi in audit_log prima della
    * cancellazione periodica (app/workers/audit_maintenance.py::prune). */
   audit_retention_days: number;

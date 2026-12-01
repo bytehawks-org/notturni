@@ -78,7 +78,8 @@
     "sectionSite": "Sito",
     "sectionSystem": "Sistema",
     "moreMenu": "Altro",
-    "closeMenu": "Chiudi menu"
+    "closeMenu": "Chiudi menu",
+    "readerArea": "Il mio profilo"
   },
   "BlogNav": {
     "posts": "Post",
@@ -855,7 +856,10 @@
       "modules": "Moduli attivi",
       "bus": "Bus di messaggi",
       "cache": "Cache"
-    }
+    },
+    "readerSignup": "Registrazione dei lettori",
+    "readerSignupNeedsSmtp": "Serve un SMTP configurato per inviare i codici di conferma: impostalo nella sezione SMTP, poi attiva questa opzione.",
+    "readerSignupWarning": "Attenzione: i lettori registrati possono vedere i contenuti con visibilità \"solo iscritti\" e possono commentare (i primi commenti restano in moderazione)."
   },
   "Theme": {
     "light": "Chiaro",
@@ -911,7 +915,17 @@
     "usernameAvailable": "Username disponibile.",
     "usernameTaken": "Username già in uso.",
     "usernameInvalidFormat": "Username non valido.",
-    "legalNotice": "Registrandoti confermi di aver letto l’<privacy>informativa sulla privacy</privacy> e la <cookie>cookie policy</cookie>."
+    "legalNotice": "Registrandoti confermi di aver letto l’<privacy>informativa sulla privacy</privacy> e la <cookie>cookie policy</cookie>.",
+    "readerSignupIntro": "Crea un account lettore per commentare e seguire questo sito. Ti mandiamo un codice di conferma via email.",
+    "readerSendCode": "Invia il codice",
+    "readerSending": "Invio…",
+    "readerCodeSent": "Se i dati sono validi, abbiamo inviato un codice a 6 cifre a {email}. Vale 30 minuti.",
+    "readerCode": "Codice a 6 cifre",
+    "readerConfirm": "Conferma e crea l'account",
+    "readerConfirming": "Conferma…",
+    "readerBack": "Modifica i dati",
+    "readerSignupOff": "La registrazione dei lettori non è attiva su questo sito.",
+    "readerCaptchaMissing": "Completa la verifica anti-abuso."
   },
   "FragmentsPage": {
     "title": "Frammenti",
@@ -1085,7 +1099,10 @@
     "name": "Nome",
     "emailNotPublished": "Email (non pubblicata)",
     "placeholder": "Scrivi un commento…",
-    "replyPlaceholder": "Scrivi una risposta…"
+    "replyPlaceholder": "Scrivi una risposta…",
+    "signUp": "Registrati",
+    "orSignUp": "oppure",
+    "pendingNotice": "Commento inviato: sarà visibile dopo la moderazione."
   },
   "BibliographyPage": {
     "filterLabel": "Filtra per tipo",

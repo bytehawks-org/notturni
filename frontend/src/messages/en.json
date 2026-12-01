@@ -78,7 +78,8 @@
     "sectionSite": "Site",
     "sectionSystem": "System",
     "moreMenu": "More",
-    "closeMenu": "Close menu"
+    "closeMenu": "Close menu",
+    "readerArea": "My profile"
   },
   "BlogNav": {
     "posts": "Posts",
@@ -855,7 +856,10 @@
       "modules": "Active modules",
       "bus": "Message bus",
       "cache": "Cache"
-    }
+    },
+    "readerSignup": "Reader sign-up",
+    "readerSignupNeedsSmtp": "An SMTP server is required to send confirmation codes: set it in the SMTP section, then turn this option on.",
+    "readerSignupWarning": "Note: signed-up readers can see members-only content and can comment (their first comments stay in moderation)."
   },
   "Theme": {
     "light": "Light",
@@ -911,7 +915,17 @@
     "usernameAvailable": "Username available.",
     "usernameTaken": "Username already taken.",
     "usernameInvalidFormat": "Invalid username.",
-    "legalNotice": "By signing up you confirm you have read the <privacy>privacy policy</privacy> and the <cookie>cookie policy</cookie>."
+    "legalNotice": "By signing up you confirm you have read the <privacy>privacy policy</privacy> and the <cookie>cookie policy</cookie>.",
+    "readerSignupIntro": "Create a reader account to comment on and follow this site. We email you a confirmation code.",
+    "readerSendCode": "Send the code",
+    "readerSending": "Sending…",
+    "readerCodeSent": "If the details are valid, we sent a 6-digit code to {email}. It is valid for 30 minutes.",
+    "readerCode": "6-digit code",
+    "readerConfirm": "Confirm and create the account",
+    "readerConfirming": "Confirming…",
+    "readerBack": "Edit details",
+    "readerSignupOff": "Reader sign-up is not enabled on this site.",
+    "readerCaptchaMissing": "Complete the anti-abuse check."
   },
   "FragmentsPage": {
     "title": "Fragments",
@@ -1085,7 +1099,10 @@
     "name": "Name",
     "emailNotPublished": "Email (not published)",
     "placeholder": "Write a comment…",
-    "replyPlaceholder": "Write a reply…"
+    "replyPlaceholder": "Write a reply…",
+    "signUp": "Sign up",
+    "orSignUp": "or",
+    "pendingNotice": "Comment sent: it will be visible after moderation."
   },
   "BibliographyPage": {
     "filterLabel": "Filter by type",

@@ -189,6 +189,40 @@ describe("PlatformSettingsPage in solo", () => {
   });
 });
 
+describe("PlatformSettingsPage reader sign-up switch", () => {
+  it("solo: toggle on sends reader_signup_enabled with the members-visibility warning", async () => {
+    renderWithIntl(<PlatformSettingsPage />);
+    await screen.findByText("Footer");
+    expect(screen.getByText(/members-only content/)).toBeInTheDocument();
+    expect(screen.queryByText(/An SMTP server is required/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("switch", { name: "Reader sign-up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.updateConfig).toHaveBeenCalledTimes(1));
+    expect(api.updateConfig.mock.calls[0][1].reader_signup_enabled).toBe(true);
+  });
+
+  it("solo without SMTP: switch disabled and hint shown", async () => {
+    api.getConfig.mockImplementation(async () => {
+      const c = makeConfig();
+      c.infrastructure.smtp = false;
+      return c;
+    });
+    renderWithIntl(<PlatformSettingsPage />);
+    await screen.findByText("Footer");
+    expect(screen.getByText(/An SMTP server is required/)).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Reader sign-up" })).toBeDisabled();
+  });
+
+  it("platform: no switch and no field in the body", async () => {
+    flags.isSolo = false;
+    renderWithIntl(<PlatformSettingsPage />);
+    await screen.findByText("Footer");
+    expect(screen.queryByRole("switch", { name: "Reader sign-up" })).not.toBeInTheDocument();
+    const body = await editFooterAndSave();
+    expect(body).not.toHaveProperty("reader_signup_enabled");
+  });
+});
+
 describe("PlatformSettingsPage in platform", () => {
   beforeEach(() => {
     flags.isSolo = false;

@@ -155,7 +155,7 @@ export default async function PublicProfilePage({ params }: { params: Promise<Pa
                       <a
                         href={link.url}
                         target="_blank"
-                        rel="noopener noreferrer"
+                        rel="nofollow ugc noopener noreferrer"
                         title={platform.label}
                         className="flex items-center gap-1.5 text-sm text-muted no-underline hover:text-primary"
                       >

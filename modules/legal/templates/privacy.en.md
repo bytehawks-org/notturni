@@ -24,6 +24,10 @@ It covers the data processed by the Service. It does not cover the sites reached
 ## What data we process, why and on what basis
 
 **Account and sign-in.** Username, email address, role and interface language; the password is stored only as a hash (Argon2id) and cannot be read by anyone. They are used to create and manage your account and to let you sign in. Legal basis: performance of a contract (Art. 6(1)(b) GDPR).
+{{#if reader_accounts}}
+
+**Reader account.** If you sign up as a reader, to create the account we process your username, email address and password (stored only as a hash). Before activating it we email you a 6-digit confirmation code, valid for 30 minutes, to check that the address is yours; until you enter it the account does not exist. A reader account can only comment, report content and manage its own profile. Your comments wait for moderation until the first one is approved. You can delete the account at any time from your profile. Legal basis: performance of a contract.
+{{/if}}
 
 **Profile and byline.** Display name, first and last name, biography, avatar, country, native language, interests and verified personal domain are all optional. The name you sign your texts with may differ from your real name: you can use an alias, even a different one for each blog. What you put in your public profile is visible to everyone; you can opt out of the public user directory in your profile settings. Legal basis: performance of a contract and, for optional fields, your consent (Art. 6(1)(a)).
 
