@@ -96,11 +96,15 @@ impl Storage for S3Storage {
     async fn put(&self, bucket: &str, key: &str, data: Bytes, content_type: &str) -> Result<(), StorageError> {
         validate_bucket(bucket)?;
         validate_key(key)?;
+        // Le chiavi contengono un UUID fresco e non vengono mai sovrascritte: la cache lunga è sicura.
+        // Il bucket di audit è privato e non viene mai servito, quindi i metadati non danno effetti lì.
+        // Gli oggetti scritti prima di questa modifica mantengono i metadati precedenti.
         self.client
             .put_object()
             .bucket(bucket)
             .key(key)
             .content_type(content_type)
+            .cache_control("public, max-age=31536000, immutable")
             .body(ByteStream::from(data))
             .send()
             .await

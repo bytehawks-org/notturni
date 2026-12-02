@@ -9,6 +9,22 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-02 (unreleased)
+
+### Changed
+- Storage objects (`/storage` with `localstorage`, and objects written to S3) get `Cache-Control: public, max-age=31536000, immutable` on 2xx and 304 responses. Other statuses (404, 416, 5xx) get no `Cache-Control`. Previously the header was `public, max-age=3600`. See [docs/API.md](docs/API.md#media-and-backup).
+- New WebP variants are encoded at quality 72 (was 80). Existing variants and stored images are not re-encoded.
+
+### Fixed
+- Accessibility: in-text links to the privacy and cookie policies are underlined in the sign-up and newsletter forms. `SensitiveImage` uses the alt text as fallback and no longer sets an `aria-label`.
+
+### Known limits
+- S3 objects written before this change keep their old metadata when served directly from S3.
+- Existing images keep variants at quality 80. There is no backfill.
+- The JavaScript size and polyfill saving were not measured. No `browserslist` was added.
+- The 500 font weight is unchanged, pending an owner decision.
+- The S3 storage path (object metadata and the S3 contract test) was not verified against a live S3 endpoint.
+
 ## 2026-12-01 (unreleased)
 
 ### Added

@@ -11,6 +11,14 @@ const m = vi.hoisted(() => ({
   readerVerify: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: m.push }) }));
+// The global next/link mock in vitest.setup.ts drops className; keep it here so the link classes can be asserted.
+vi.mock("next/link", async () => {
+  const { createElement } = await import("react");
+  return {
+    default: ({ href, className, children }: { href: string; className?: string; children?: unknown }) =>
+      createElement("a", { href, className }, children as never),
+  };
+});
 vi.mock("next/script", () => ({ default: () => null }));
 vi.mock("@/lib/nonce-context", () => ({ useNonce: () => null }));
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ login: m.login }) }));
@@ -84,5 +92,15 @@ describe("ReaderSignupForm", () => {
     await submitEmail();
     expect(await screen.findByText("Complete the anti-abuse check.")).toBeTruthy();
     expect(m.readerSignup).not.toHaveBeenCalled();
+  });
+});
+
+describe("ReaderSignupForm legal links", () => {
+  it("underlines the privacy link inside running text", () => {
+    const { container } = renderWithIntl(<ReaderSignupForm turnstileSiteKey={null} />);
+    const link = container.querySelector('a[href="/p/privacy"]');
+    expect(link).not.toBeNull();
+    expect(link?.classList.contains("underline")).toBe(true);
+    expect(link?.classList.contains("no-underline")).toBe(false);
   });
 });

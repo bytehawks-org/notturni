@@ -130,7 +130,20 @@ async fn media_upload_validates_what_is_really_inside() {
     assert_eq!(s, StatusCode::OK);
     assert_eq!(h.get("content-type").and_then(|v| v.to_str().ok()), Some("image/png"));
     assert_eq!(h.get("x-content-type-options").and_then(|v| v.to_str().ok()), Some("nosniff"));
-    assert_eq!(h.get("cache-control").and_then(|v| v.to_str().ok()), Some("public, max-age=3600"));
+    assert_eq!(
+        h.get("cache-control").and_then(|v| v.to_str().ok()),
+        Some("public, max-age=31536000, immutable"),
+        "oggetti con chiave UUID mai sovrascritta: cache lunga e immutabile"
+    );
+    // un oggetto mancante non deve restare in cache per un anno
+    let missing = format!("/storage/{}/non-esiste.png", path.split('/').nth(2).unwrap_or_default());
+    let req = Request::builder().method(Method::GET).uri(missing).body(Body::empty()).unwrap();
+    let (s, h, _) = env.send(req).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    assert!(
+        h.get("cache-control").and_then(|v| v.to_str().ok()).is_none_or(|v| !v.contains("immutable")),
+        "404 senza immutable"
+    );
     let req = Request::builder().method(Method::GET).uri("/api/v1/health").body(Body::empty()).unwrap();
     assert!(env.send(req).await.1.get("x-content-type-options").is_none(), "nosniff solo su /storage/");
     w.env.teardown().await;

@@ -282,6 +282,11 @@ Statuses are copied from the rows linked in each line. A criterion with several 
 | Solo reader accounts: a reader added directly as owner or member of a space keeps that membership's rights on public routes (no check of `is_reader` on public handlers) | to-do | 2026-12-01 |
 | Solo reader accounts: `report_comment` reports go to the platform moderators; there is no per-reporter view in the admin UI | to-do | 2026-12-01 |
 | Solo reader accounts: no live check of sign-up, verification and the reader allowlist on a running stack | to-do | 2026-12-01 |
+| Image variants: finer width steps (today 100/75/50/25% of the stored file) and avatar variants (avatars have no `srcset`). The Rust and TypeScript width rules must change together | to-do | 2026-12-02 |
+| Backfill of old images and objects: re-encode existing WebP variants at quality 72 and create variants for uploads made before the feature (rewriting URLs in posts is needed). Old S3 objects keep their previous `Cache-Control` metadata until rewritten | to-do | 2026-12-02 |
+| Storage cache (E16 T002): live check of the S3 `put` metadata against Garage or another S3 endpoint, and of the S3 contract test (`NOCT_TEST_S3_ENDPOINT`). Not verified on 2026-12-02 | to-do | 2026-12-02 |
+| Font weight 500 (Source Sans 3 and Lora, used on public pages and in the reading view): owner decision to keep it, or map it to 400 or 600. Dropping the 500 faces would save two requests | to-do | 2026-12-02 |
+| Unused JavaScript and legacy polyfills (E16 T004): no `browserslist` added; chunk sizes not measured (`frontend/.next` was not readable). A modern target may save the polyfills, not verified | to-do | 2026-12-02 |
 
 Add new postponed requests here, with the date of the request.
 

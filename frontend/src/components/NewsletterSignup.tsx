@@ -85,7 +85,7 @@ export function NewsletterSignup({
         <span>
           {t.rich("consent", {
             privacy: (chunks) => (
-              <Link href="/p/privacy" className="text-primary no-underline hover:underline">
+              <Link href="/p/privacy" className="text-primary underline underline-offset-2">
                 {chunks}
               </Link>
             ),

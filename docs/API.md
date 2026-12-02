@@ -684,7 +684,8 @@ are in the name (`{uuid}-{W}x{H}.{ext}`), and a variant is
 `{uuid}-{W}x{H}-{w}.webp`. The frontend computes the widths `w` from `W`
 (`frontend/src/lib/responsive-image.ts`, same rule as
 `crates/noct-media/src/variants.rs`) and derives `srcset`, `width` and `height`
-without extra calls. Images uploaded before this feature, GIFs, animated WebP and
+without extra calls. Variants are encoded as WebP at quality 72 (lossy, 0-100 scale).
+Variants made before 2026-12-02 were encoded at quality 80 and are not re-encoded. Images uploaded before this feature, GIFs, animated WebP and
 APNG, and images from other sites have no variants and are served as before. Decoding
 applies the EXIF orientation. The variants carry no metadata. Images over 60 megapixels → `400`.
 The space used by the variants counts toward the blog quota, and `DELETE
@@ -1752,6 +1753,12 @@ namespace (`NOCT_S3_BUCKET_CONTENT`), under the prefix
 `{NOCT_SITE_SLUG}/userdata/{user_uuid}/{blog_uuid}/...`. This lets several
 installations or purposes share the same physical bucket (or the same directory,
 with the `localstorage` backend) without collisions.
+
+**Cache.** Responses with status 2xx or 304 for stored files carry
+`Cache-Control: public, max-age=31536000, immutable`. Other statuses (404, 416, 5xx)
+carry no `Cache-Control`, so a missing file is not cached. This is safe because object
+keys contain a fresh UUID and are not overwritten. Objects written to S3 before this
+change keep the metadata they were stored with; they are not rewritten.
 
 - **`.../media/{uuid}.{ext}`**: images uploaded via `POST /blogs/{slug}/media` (see
   the Blog section above). The same endpoint serves images embedded in the Markdown
