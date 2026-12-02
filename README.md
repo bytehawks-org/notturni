@@ -201,6 +201,10 @@ end-to-end without real credentials) are in [docs/API.md](docs/API.md). For the
 status of each feature, including those that are partial or not yet started, see
 [ROADMAP.md](ROADMAP.md).
 
+- **Monitoring:** token-protected status and Prometheus endpoints for the API, a worker listener in platform
+  mode, a frontend health route, an admin monitoring card, Zabbix templates and an optional `observability`
+  compose profile (OpenTelemetry Collector, Prometheus, Grafana). See [docs/MONITORING.md](docs/MONITORING.md).
+
 ## What is still to do
 
 At a high level (the full, spec-by-spec list is in [ROADMAP.md](ROADMAP.md)):
@@ -228,7 +232,9 @@ At a high level (the full, spec-by-spec list is in [ROADMAP.md](ROADMAP.md)):
 │                           audit, administration, bus, cache, storage, mail, markdown, security, codegen...
 ├── modules/              # optional modules: comments, newsletter, MFA, SSO, GDPR, reports, discovery,
 │                           pages, backup... (each with module.toml, api.toml, db.toml)
-├── docs/                 # API.md (HTTP contract) and BACKEND.md (backend development and operations)
+├── docs/                 # API.md (HTTP contract), BACKEND.md (backend development and operations), MONITORING.md
+├── monitoring/           # Zabbix templates (API and worker)
+├── observability/        # OpenTelemetry Collector, Prometheus and Grafana configs (compose profile)
 ├── moderation/          # FastAPI microservice for automatic image moderation
 │   ├── app/                # self-hosted model (Falconsai/nsfw_image_detection via transformers)
 │   └── Dockerfile           # model weights included in the image at build time

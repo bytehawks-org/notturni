@@ -256,6 +256,25 @@ Audit events: `directory.registered`, `directory.delisted`, `directory.removed` 
 `federation.directory_registered` (first accepted registration per authority) and `federation.directory_unregistered` on
 the registering platform.
 
+## Monitoring and telemetry
+
+These variables are read by `TelemetryConfig` in `crates/noct-core/src/config.rs`. Endpoints, the access model and the
+metric names are in [MONITORING.md](MONITORING.md). `NOCT_TRUSTED_PROXIES` also changes the client address used by the
+monitor allowlist (see [Security and GDPR/NIS2](#security-and-gdprnis2)).
+
+| Variable | Scope | Default | Required | Description | Example |
+|---|---|---|---|---|---|
+| `NOCT_MONITORING_TOKEN` | api, worker | unset (monitoring off) | no | **Secret.** Bearer token for `/api/v1/monitor/*` and for the worker `/metrics`. Trimmed. At least 32 characters; the `.env.example` placeholder is refused at startup. Unset: those endpoints answer 404. Never logged. | `openssl rand -hex 32` |
+| `NOCT_MONITORING_ALLOWED_CIDRS` | api, worker | unset (no restriction) | no | Comma-separated CIDRs allowed to call the monitor endpoints. Checked after the token: a client outside the list gets 403. The client address is the TCP peer, or the `X-Forwarded-For` address when `NOCT_TRUSTED_PROXIES` is set. | `192.168.0.0/16,10.0.0.0/8` |
+| `NOCT_LOG_FORMAT` | api, worker | `text` | no | Log output: `text` or `json` (for log shippers). Invalid values stop startup. | `json` |
+| `NOCT_OTEL_ENDPOINT` | api, worker | unset (no traces) | no | OTLP gRPC endpoint. `https://` works with the system root store (the image has `ca-certificates`). An invalid value is logged and the process starts without traces. | `http://otel-collector:4317` |
+| `NOCT_OTEL_SERVICE_NAME` | api, worker | `noct-api` / `noct-worker` | no | `service.name` on traces. | `noct-api` |
+| `NOCT_OTEL_SAMPLE_RATIO` | api, worker | `0.1` | no | Fraction of root traces sampled, from `0.0` to `1.0`. Invalid values stop startup. | `0.1` |
+| `NOCT_WORKER_METRICS_ADDR` | worker | unset (listener off) | no | Address of the worker listener: `GET /health` (no auth) and `GET /metrics` (Bearer token). Never publish it through an ingress. | `0.0.0.0:9464` |
+| `NOCT_GRAFANA_ADMIN_PASSWORD` | compose `observability` profile only | `admin` | **set it** | Password of the Grafana `admin` user. The default is used when the variable is unset. | `openssl rand -hex 16` |
+
+Startup fails when `NOCT_MONITORING_TOKEN` is shorter than 32 characters or is the placeholder.
+
 ## Deployment profiles: solo and platform
 
 One code base, two ways to run it. Nothing is removed from the code: the profile only decides which components run and which defaults apply.

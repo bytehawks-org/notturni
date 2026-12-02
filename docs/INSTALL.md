@@ -700,6 +700,18 @@ Then, in the browser: sign in, create a blog, publish a post, and open the publi
 `/dashboard` (administration), check **Panoramica** (Overview): the `postgres`, `cache`, `bus` and `storage` services must
 be `ok`. Verify that a test email (password reset) arrives. If it does not, run `journalctl -u noct-worker`.
 
+### 6.1 Monitoring (optional)
+
+Set `NOCT_MONITORING_TOKEN` (at least 32 characters, `openssl rand -hex 32`) and restart the API. Then check the status
+endpoint with the token; without the token the endpoint answers 404:
+
+```bash
+curl -s -H "Authorization: Bearer $NOCT_MONITORING_TOKEN" http://127.0.0.1:8000/api/v1/monitor/status
+```
+
+The compose ports are bound to `127.0.0.1`. For the observability profile, the worker listener and the Zabbix
+templates see [MONITORING.md](MONITORING.md).
+
 ## 7. Common problems
 
 | Symptom | Likely cause | Fix |

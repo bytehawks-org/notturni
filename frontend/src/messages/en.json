@@ -1580,6 +1580,13 @@
     "openQueues": "Open queues",
     "open": "Open →",
     "services": "Services",
+    "monitoring": {
+      "title": "Monitoring",
+      "outbox": "Outbox pending",
+      "oldest": "Oldest pending (s)",
+      "dlq": "Dead-letter messages",
+      "disabledHint": "Monitoring endpoints are off: set NOCT_MONITORING_TOKEN to enable them."
+    },
     "servicesNote": "Health of Postgres, Redis, NATS, the object storage and the moderation service will come with the platform overview endpoint.",
     "queue": {
       "comments": "Pending comments",

@@ -776,6 +776,13 @@ export interface AdminOverview {
   audit_today: number;
   services: ServiceStatus[];
   deployment_mode: "solo" | "platform";
+  /** Aggregates for the monitoring card; each value is null when unavailable. */
+  monitoring: {
+    enabled: boolean;
+    outbox_pending: number | null;
+    outbox_oldest_age_seconds: number | null;
+    dlq_messages: number | null;
+  };
 }
 
 /** `GET /users/{username}/comments`: commenti approvati firmati con lo username. */

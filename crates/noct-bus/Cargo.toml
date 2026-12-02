@@ -12,6 +12,7 @@ workspace = true
 async-trait.workspace = true
 async-nats.workspace = true
 futures.workspace = true
+metrics.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
@@ -20,6 +21,7 @@ tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+metrics-exporter-prometheus.workspace = true
 uuid.workspace = true
 async-trait.workspace = true
 serde_json.workspace = true

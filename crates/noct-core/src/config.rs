@@ -8,6 +8,8 @@ pub const MIN_SECRETS_KEY_CHARS: usize = 32;
 
 /// Lunghezza minima, in caratteri, del sale facoltativo `NOCT_SECRETS_SALT`.
 pub const MIN_SECRETS_SALT_CHARS: usize = 16;
+/// Minimum length of `NOCT_MONITORING_TOKEN` (`openssl rand -hex 32` gives 64).
+pub const MIN_MONITORING_TOKEN_CHARS: usize = 32;
 
 /// Perché le impostazioni web non possono salvare segreti. I messaggi non contengono mai la chiave.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -104,6 +106,163 @@ impl Default for FederationLimits {
     }
 }
 
+/// Log output format (`NOCT_LOG_FORMAT`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LogFormat {
+    #[default]
+    Text,
+    Json,
+}
+
+/// An IP network in CIDR notation (`192.168.0.0/16`, `fd00::/8`). A bare address means a single host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cidr {
+    network: std::net::IpAddr,
+    prefix: u8,
+}
+
+impl Cidr {
+    /// Parses `addr` or `addr/prefix`; the host bits are masked off.
+    pub fn parse(raw: &str) -> Result<Cidr, String> {
+        let raw = raw.trim();
+        let (addr, prefix) = match raw.split_once('/') {
+            Some((a, p)) => (a, Some(p)),
+            None => (raw, None),
+        };
+        let ip: std::net::IpAddr = addr.parse().map_err(|_| format!("invalid CIDR `{raw}`"))?;
+        let max = if ip.is_ipv4() { 32 } else { 128 };
+        let prefix = match prefix {
+            None => max,
+            Some(p) => p.parse::<u8>().ok().filter(|p| *p <= max).ok_or_else(|| format!("invalid CIDR `{raw}`"))?,
+        };
+        Ok(Cidr { network: mask(ip, prefix), prefix })
+    }
+
+    /// True when `ip` falls inside the network (an IPv4-mapped IPv6 address counts as IPv4).
+    pub fn contains(&self, ip: std::net::IpAddr) -> bool {
+        let ip = match ip {
+            std::net::IpAddr::V6(v6) => v6.to_ipv4_mapped().map(std::net::IpAddr::V4).unwrap_or(ip),
+            v4 => v4,
+        };
+        ip.is_ipv4() == self.network.is_ipv4() && mask(ip, self.prefix) == self.network
+    }
+}
+
+fn mask(ip: std::net::IpAddr, prefix: u8) -> std::net::IpAddr {
+    use std::net::IpAddr;
+    let keep = |bits: u32, total: u32| if bits == 0 { 0u128 } else { (!0u128 >> (128 - total)) << (total - bits) };
+    match ip {
+        IpAddr::V4(v4) => IpAddr::V4(std::net::Ipv4Addr::from(u32::from(v4) & (keep(prefix as u32, 32) as u32))),
+        IpAddr::V6(v6) => IpAddr::V6(std::net::Ipv6Addr::from(u128::from(v6) & keep(prefix as u32, 128))),
+    }
+}
+
+/// Monitoring and telemetry settings (`NOCT_LOG_FORMAT`, the monitoring and OpenTelemetry variables,
+/// `NOCT_WORKER_METRICS_ADDR`). The token is a secret and `Debug` never prints it.
+#[derive(Clone, PartialEq)]
+pub struct TelemetryConfig {
+    pub log_format: LogFormat,
+    /// Bearer token for the metrics endpoint; `None` = no token configured.
+    pub monitoring_token: Option<String>,
+    /// Networks allowed to read the metrics endpoint; empty = no network restriction.
+    pub monitoring_allowed_cidrs: Vec<Cidr>,
+    /// OTLP endpoint; `None` = trace export off.
+    pub otel_endpoint: Option<String>,
+    /// Service name override; `None` = the binary's own default.
+    pub otel_service_name: Option<String>,
+    /// Share of traces sampled, 0.0..=1.0.
+    pub otel_sample_ratio: f64,
+    /// Listen address of the worker metrics endpoint; `None` = off.
+    pub worker_metrics_addr: Option<String>,
+}
+
+impl Default for TelemetryConfig {
+    fn default() -> Self {
+        Self {
+            log_format: LogFormat::Text,
+            monitoring_token: None,
+            monitoring_allowed_cidrs: Vec::new(),
+            otel_endpoint: None,
+            otel_service_name: None,
+            otel_sample_ratio: 0.1,
+            worker_metrics_addr: None,
+        }
+    }
+}
+
+impl fmt::Debug for TelemetryConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            log_format,
+            monitoring_token,
+            monitoring_allowed_cidrs,
+            otel_endpoint,
+            otel_service_name,
+            otel_sample_ratio,
+            worker_metrics_addr,
+        } = self;
+        f.debug_struct("TelemetryConfig")
+            .field("log_format", log_format)
+            .field("monitoring_token", &redacted(monitoring_token))
+            .field("monitoring_allowed_cidrs", monitoring_allowed_cidrs)
+            .field("otel_endpoint", otel_endpoint)
+            .field("otel_service_name", otel_service_name)
+            .field("otel_sample_ratio", otel_sample_ratio)
+            .field("worker_metrics_addr", worker_metrics_addr)
+            .finish()
+    }
+}
+
+#[allow(clippy::field_reassign_with_default)]
+impl TelemetryConfig {
+    /// Reads the monitoring variables; an empty value counts as unset.
+    pub fn from_env(env: &dyn Fn(&str) -> Option<String>) -> Result<Self, String> {
+        let get = |k: &str| env(k).filter(|v| !v.trim().is_empty());
+        let mut t = Self::default();
+        t.log_format = match get("NOCT_LOG_FORMAT").map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+            None | Some("text") => LogFormat::Text,
+            Some("json") => LogFormat::Json,
+            Some(other) => return Err(format!("NOCT_LOG_FORMAT non valido: `{other}` (text | json)")),
+        };
+        // the value is trimmed: a trailing newline from a secret file must not become part of the token
+        t.monitoring_token = get("NOCT_MONITORING_TOKEN").map(|v| v.trim().to_string());
+        if let Some(tok) = &t.monitoring_token {
+            if is_placeholder_secret(tok) {
+                return Err("NOCT_MONITORING_TOKEN is an example placeholder: set a random value".into());
+            }
+            if tok.chars().count() < MIN_MONITORING_TOKEN_CHARS {
+                return Err(format!(
+                    "NOCT_MONITORING_TOKEN too short: at least {MIN_MONITORING_TOKEN_CHARS} characters required"
+                ));
+            }
+        }
+        if let Some(v) = get("NOCT_MONITORING_ALLOWED_CIDRS") {
+            t.monitoring_allowed_cidrs = v
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| Cidr::parse(s).map_err(|e| format!("NOCT_MONITORING_ALLOWED_CIDRS: {e}")))
+                .collect::<Result<_, _>>()?;
+        }
+        t.otel_endpoint = get("NOCT_OTEL_ENDPOINT");
+        t.otel_service_name = get("NOCT_OTEL_SERVICE_NAME");
+        if let Some(v) = get("NOCT_OTEL_SAMPLE_RATIO") {
+            t.otel_sample_ratio = v
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|r| (0.0..=1.0).contains(r))
+                .ok_or_else(|| format!("NOCT_OTEL_SAMPLE_RATIO non valido: `{v}` (0.0..=1.0)"))?;
+        }
+        t.worker_metrics_addr = get("NOCT_WORKER_METRICS_ADDR");
+        if let Some(a) = &t.worker_metrics_addr {
+            a.parse::<std::net::SocketAddr>()
+                .map_err(|_| format!("NOCT_WORKER_METRICS_ADDR non valido: `{a}` (ip:porta)"))?;
+        }
+        Ok(t)
+    }
+}
+
 /// Configurazione di piattaforma letta dall'ambiente (prefisso `NOCT_`).
 /// Quella dei singoli moduli è dichiarata nei loro `module.toml`.
 #[derive(Clone)]
@@ -169,6 +328,8 @@ pub struct Config {
     /// Funzioni sperimentali attive su questa istanza (`NOCT_EXPERIMENTAL_FEATURES`, valori di
     /// [`EXPERIMENTAL_FEATURES`]). Di norma vuoto: chi installa la piattaforma sceglie di attivarle.
     pub experimental_features: Vec<String>,
+    /// Log format, metrics access and trace export.
+    pub telemetry: TelemetryConfig,
 }
 
 /// Scritta a mano per non stampare segreti e credenziali (anche quelle dentro gli URL dei servizi). La
@@ -204,6 +365,7 @@ impl fmt::Debug for Config {
             turnstile_secret_key,
             turnstile_verify_url,
             experimental_features,
+            telemetry,
         } = self;
         f.debug_struct("Config")
             .field("database_url", &REDACTED)
@@ -234,6 +396,7 @@ impl fmt::Debug for Config {
             .field("turnstile_secret_key", &redacted(turnstile_secret_key))
             .field("turnstile_verify_url", turnstile_verify_url)
             .field("experimental_features", experimental_features)
+            .field("telemetry", telemetry)
             .finish()
     }
 }
@@ -353,6 +516,7 @@ impl Config {
             turnstile_secret_key: None,
             turnstile_verify_url: None,
             experimental_features: Vec::new(),
+            telemetry: TelemetryConfig::default(),
         }
     }
 
@@ -516,6 +680,7 @@ impl Config {
             regex::Regex::new(&format!("^(?:{v})$")).map_err(|e| format!("NOCT_CORS_ORIGIN_REGEX non valida: {e}"))?;
             cfg.cors_origin_regex = Some(v);
         }
+        cfg.telemetry = TelemetryConfig::from_env(env)?;
         Ok(cfg)
     }
 }
@@ -557,6 +722,71 @@ mod tests {
             let vars = [base[0], base[1], ("NOCT_FEDERATION_MAX_SOLO_LINKS", bad)];
             assert!(cfg(&vars).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn monitoring_token_strength_and_trim() {
+        let base = [("NOCT_DATABASE_URL", "x"), ("NOCT_JWT_SECRET", SECRET)];
+        let with = |v: &str| cfg(&[base[0], base[1], ("NOCT_MONITORING_TOKEN", v)]);
+        assert!(with(&"a".repeat(MIN_MONITORING_TOKEN_CHARS - 1)).is_err());
+        assert!(with("changeme-changeme-changeme-changeme-0000").is_err());
+        assert!(with("cambia-questo-valore-cambia-questo-valore").is_err());
+        // trailing newline and spaces are trimmed, and the trimmed length counts
+        let tok = "a".repeat(MIN_MONITORING_TOKEN_CHARS);
+        let c = with(&format!("  {tok}\n")).unwrap();
+        assert_eq!(c.telemetry.monitoring_token.as_deref(), Some(tok.as_str()));
+        assert!(with(&format!("{}\n", "a".repeat(MIN_MONITORING_TOKEN_CHARS - 1))).is_err());
+        // unset or blank stays valid: the endpoints are off
+        assert_eq!(cfg(&base).unwrap().telemetry.monitoring_token, None);
+        assert_eq!(with("  \n").unwrap().telemetry.monitoring_token, None);
+    }
+
+    #[test]
+    fn telemetry_defaults_and_parsing() {
+        let base = [("NOCT_DATABASE_URL", "x"), ("NOCT_JWT_SECRET", SECRET)];
+        assert_eq!(cfg(&base).unwrap().telemetry, TelemetryConfig::default());
+        let set = [
+            base[0],
+            base[1],
+            ("NOCT_LOG_FORMAT", "JSON"),
+            ("NOCT_MONITORING_TOKEN", "s3cret-token-0123456789abcdef-0123456789"),
+            ("NOCT_MONITORING_ALLOWED_CIDRS", "192.168.0.0/16, fd00::/8,10.1.2.3"),
+            ("NOCT_OTEL_ENDPOINT", "http://otel.example.com:4317"),
+            ("NOCT_OTEL_SAMPLE_RATIO", "0.5"),
+            ("NOCT_WORKER_METRICS_ADDR", "0.0.0.0:9464"),
+        ];
+        let c = cfg(&set).unwrap();
+        let t = &c.telemetry;
+        assert_eq!(t.log_format, LogFormat::Json);
+        assert_eq!(t.monitoring_allowed_cidrs.len(), 3);
+        assert_eq!(t.otel_sample_ratio, 0.5);
+        assert!(!format!("{c:?}").contains("s3cret-token"), "token redacted");
+        assert_eq!(t.monitoring_token.as_deref(), Some("s3cret-token-0123456789abcdef-0123456789"));
+        for (k, bad) in [
+            ("NOCT_LOG_FORMAT", "xml"),
+            ("NOCT_MONITORING_ALLOWED_CIDRS", "10.0.0.0/33"),
+            ("NOCT_OTEL_SAMPLE_RATIO", "1.5"),
+            ("NOCT_WORKER_METRICS_ADDR", "nope"),
+        ] {
+            assert!(cfg(&[base[0], base[1], (k, bad)]).is_err(), "{k}={bad}");
+        }
+        // empty = unset
+        assert_eq!(cfg(&[base[0], base[1], ("NOCT_LOG_FORMAT", "")]).unwrap().telemetry.log_format, LogFormat::Text);
+    }
+
+    #[test]
+    fn cidr_matches_networks() {
+        let ip = |s: &str| s.parse::<std::net::IpAddr>().unwrap();
+        let net = Cidr::parse("192.168.0.0/16").unwrap();
+        assert!(net.contains(ip("192.168.7.9")));
+        assert!(!net.contains(ip("192.169.0.1")));
+        assert!(net.contains(ip("::ffff:192.168.1.1")));
+        assert!(!net.contains(ip("fd00::1")));
+        assert!(Cidr::parse("fd00::/8").unwrap().contains(ip("fd12::1")));
+        assert!(Cidr::parse("10.0.0.5").unwrap().contains(ip("10.0.0.5")));
+        assert!(!Cidr::parse("10.0.0.5").unwrap().contains(ip("10.0.0.6")));
+        assert!(Cidr::parse("0.0.0.0/0").unwrap().contains(ip("8.8.8.8")));
+        assert!(Cidr::parse("garbage").is_err());
     }
 
     #[test]

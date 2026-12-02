@@ -148,6 +148,30 @@
       "type": "object",
       "properties": {"replicaCount": {"type": "integer", "minimum": 1}}
     },
+    "monitoring": {
+      "type": "object",
+      "properties": {
+        "publicPath": {"type": "boolean"},
+        "allowedCIDRs": {"type": "array", "items": {"type": "string"}},
+        "tokenFrom": {
+          "type": "object",
+          "properties": {"name": {"type": "string"}, "key": {"type": "string"}}
+        }
+      }
+    },
+    "observability": {
+      "type": "object",
+      "properties": {
+        "podMonitor": {
+          "type": "object",
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "interval": {"type": "string"},
+            "labels": {"type": "object"}
+          }
+        }
+      }
+    },
     "postgresPod": {"type": "object"},
     "federation": {
       "type": "object",

@@ -133,3 +133,4 @@ Planned, not implemented in this phase:
 - [docs/BACKEND.md](BACKEND.md): backend structure, development, and operations.
 - [docs/API.md](API.md): HTTP API reference.
 - [docs/INSTALL.md](INSTALL.md): installation guides.
+- [docs/MONITORING.md](MONITORING.md): health endpoints, metrics, Zabbix and the observability profile.

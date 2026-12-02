@@ -1,0 +1,5 @@
+{"version":"0.1.0","mode":"platform","uptime_seconds":3600,"status":"degraded","checked_at":"2026-01-01T12:00:00Z",
+ "components":{"db":{"state":"ok","latency_ms":3},"redis":{"state":"ok","latency_ms":1},"nats":{"state":"down","latency_ms":2000,"detail":"timeout"},
+  "storage":{"state":"ok","latency_ms":12},"moderation":{"state":"disabled","latency_ms":0},"smtp":{"state":"disabled","latency_ms":0}},
+ "backlog":{"outbox_pending":2,"outbox_oldest_age_seconds":120.0,"dlq_messages":0,"jobs_pending":1,"scheduler_last_run_age_seconds":42.0},
+ "http":{"requests_total":100,"error_5xx_total":10,"p50_ms":10.0,"p95_ms":100.0,"avg_ms":20.0}}

@@ -35,6 +35,15 @@ spec:
     - host: notturni.eu
       http:
         paths:
+          # Monitor endpoints are for in-cluster scrapers (the backend Service), never the public internet.
+          # The longer prefix wins over /api; the frontend answers 404.
+          - path: /api/v1/monitor
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 3000
           - path: /api
             pathType: Prefix
             backend:

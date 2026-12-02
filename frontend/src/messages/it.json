@@ -1580,6 +1580,13 @@
     "openQueues": "Code aperte",
     "open": "Apri →",
     "services": "Servizi",
+    "monitoring": {
+      "title": "Monitoraggio",
+      "outbox": "Outbox in attesa",
+      "oldest": "Più vecchio in attesa (s)",
+      "dlq": "Messaggi in dead-letter",
+      "disabledHint": "Gli endpoint di monitoraggio sono spenti: imposta NOCT_MONITORING_TOKEN per attivarli."
+    },
     "servicesNote": "Lo stato di Postgres, Redis, NATS, lo storage a oggetti e del servizio di moderazione arriverà con l'endpoint di panoramica della piattaforma.",
     "queue": {
       "comments": "Commenti in attesa",

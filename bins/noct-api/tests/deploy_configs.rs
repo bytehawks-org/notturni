@@ -276,3 +276,22 @@ fn compose_starts_the_lean_solo_stack_by_default() {
     }
     assert!(!compose.contains("arm64v8") && !platform.contains("arm64v8"));
 }
+
+/// `/api/v1/monitor` is never public by default: loopback bind in compose, a 404 route at the plain ingress,
+/// and the token only from an optional Secret.
+#[test]
+fn monitor_endpoints_are_not_exposed_by_default() {
+    let compose = read("compose.yaml");
+    let backend = compose_service(&compose, "backend");
+    assert!(backend.contains("\"127.0.0.1:8000:8000\""), "backend must publish 8000 on loopback only");
+    assert!(!backend.contains("- \"8000:8000\""));
+    let ingress = read("k8s/ingress.yaml");
+    let monitor = ingress.find("path: /api/v1/monitor").expect("k8s ingress: monitor path rule");
+    let api = ingress.find("path: /api\n").expect("k8s ingress: /api rule");
+    assert!(monitor < api, "monitor rule must come before /api");
+    assert!(ingress[monitor..api].contains("name: frontend"), "monitor path must not reach the backend");
+    for f in ["k8s/backend.yaml", "k8s/worker.yaml"] {
+        let t = read(f);
+        assert!(t.contains("optional: true") && t.contains("notturni-monitoring"), "{f}: optional token Secret");
+    }
+}

@@ -39,6 +39,17 @@ pub async fn enqueue(conn: &mut PgConnection, kind: Kind, subject: &str, payload
     Ok(id)
 }
 
+/// Unpublished outbox messages for monitoring: `(count, age in seconds of the oldest)`.
+/// The age is `None` when the queue is empty. Read-only aggregate, no payload.
+pub async fn pending_stats(pool: &PgPool) -> Result<(i64, Option<f64>), sqlx::Error> {
+    sqlx::query_as(
+        "SELECT count(*), EXTRACT(EPOCH FROM now() - min(created_at))::float8 \
+         FROM noct_outbox WHERE published_at IS NULL",
+    )
+    .fetch_one(pool)
+    .await
+}
+
 /// Elimina i messaggi già pubblicati più vecchi di `older_than`.
 pub async fn purge(pool: &PgPool, older_than: Duration) -> Result<u64, sqlx::Error> {
     Ok(sqlx::query(
@@ -87,6 +98,7 @@ impl Relay {
             let payload: Value = row.get("payload");
             match self.bus.publish(kind, row.get("subject"), &id.to_string(), &payload).await {
                 Ok(()) => {
+                    metrics::counter!("noct_outbox_relay_published_total").increment(1);
                     sqlx::query("UPDATE noct_outbox SET published_at = now(), last_error = NULL WHERE id = $1")
                         .bind(id)
                         .execute(&mut *tx)
@@ -94,6 +106,7 @@ impl Relay {
                     done += 1;
                 }
                 Err(e) => {
+                    metrics::counter!("noct_outbox_relay_failed_total").increment(1);
                     tracing::warn!(error = %e, %id, "pubblicazione dall'outbox fallita, si riprova");
                     sqlx::query("UPDATE noct_outbox SET attempts = attempts + 1, last_error = $2 WHERE id = $1")
                         .bind(id)

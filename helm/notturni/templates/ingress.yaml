@@ -27,6 +27,17 @@ spec:
     - host: {{ $host | quote }}
       http:
         paths:
+          {{- if not .Values.monitoring.publicPath }}
+          # Monitor endpoints are for in-cluster scrapers (the backend Service). The longer prefix wins over
+          # /api and lands on the frontend, which answers 404.
+          - path: /api/v1/monitor
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "notturni.cname" (list . "frontend") }}
+                port:
+                  number: 3000
+          {{- end }}
           - path: /api
             pathType: Prefix
             backend:
@@ -51,6 +62,50 @@ spec:
                 name: {{ include "notturni.cname" (list . "frontend") }}
                 port:
                   number: 3000
+{{- if .Values.monitoring.publicPath }}
+{{- $cidrs := .Values.monitoring.allowedCIDRs }}
+{{- if not $cidrs }}{{ fail "monitoring.allowedCIDRs is required when monitoring.publicPath is true" }}{{ end }}
+---
+# Opt-in public path for the monitor endpoints, limited to the listed CIDRs (Traefik ipAllowList).
+# Behind a load balancer the client address may be the balancer's: check ipStrategy for your setup.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "notturni.cname" (list . "monitor") }}
+  labels:
+    {{- include "notturni.labels" . | nindent 4 }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: {{ printf "%s-%s@kubernetescrd" .Release.Namespace (include "notturni.cname" (list . "monitor-allow")) }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts: [{{ $host | quote }}]
+      secretName: {{ include "notturni.tlsSecretName" . }}
+  {{- end }}
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: /api/v1/monitor
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "notturni.cname" (list . "backend") }}
+                port:
+                  number: 8000
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ include "notturni.cname" (list . "monitor-allow") }}
+  labels:
+    {{- include "notturni.labels" . | nindent 4 }}
+spec:
+  ipAllowList:
+    sourceRange:
+      {{- toYaml $cidrs | nindent 6 }}
+{{- end }}
 {{- if .Values.ingress.traefik.securityHeaders }}
 ---
 # HSTS, nosniff, frame options. The CSP is generated per request by the frontend (nonce).

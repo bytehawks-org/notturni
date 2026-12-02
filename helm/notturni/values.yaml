@@ -300,3 +300,24 @@ postgresPod:
 networkPolicy:
   enabled: false
   ingressControllerNamespace: kube-system
+
+# Exposure of /api/v1/monitor. Default: blocked at the ingress (answered by the frontend with 404); scrapers use
+# the backend Service inside the cluster. publicPath: true adds a Traefik route limited to allowedCIDRs.
+monitoring:
+  publicPath: false
+  allowedCIDRs: []
+  # Bearer token for the monitor endpoints and the worker /metrics. Off by default (endpoints answer 404).
+  # Name of an existing Secret holding the key; never put the token in values. Create it with e.g.
+  # `kubectl create secret generic notturni-monitoring --from-literal=NOCT_MONITORING_TOKEN=$(openssl rand -hex 32)`.
+  tokenFrom:
+    name: ""
+    key: NOCT_MONITORING_TOKEN
+
+# Optional metrics scraping (off by default). Set monitoring.tokenFrom (the PodMonitor reads the same Secret).
+# HPA is not shipped: scale on noct_http_in_flight, request rate or p95 latency via
+# your metrics adapter.
+observability:
+  podMonitor:
+    enabled: false      # needs the Prometheus Operator CRDs
+    interval: 30s
+    labels: {}          # for example the `release` label your Prometheus selects on

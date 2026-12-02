@@ -1,0 +1,19 @@
+# TYPE noct_worker_jobs_total counter
+noct_worker_jobs_total{job="newsletter.send",result="ok"} 40
+noct_worker_jobs_total{job="newsletter.send",result="retry"} 3
+noct_worker_jobs_total{job="newsletter.send",result="error"} 2
+noct_worker_jobs_total{job="newsletter.send",result="dead"} 1
+noct_worker_jobs_total{job="image.process",result="ok"} 10
+# TYPE noct_worker_job_duration_seconds histogram
+noct_worker_job_duration_seconds_bucket{job="newsletter.send",le="0.5"} 30
+noct_worker_job_duration_seconds_bucket{job="newsletter.send",le="+Inf"} 46
+noct_worker_job_duration_seconds_sum{job="newsletter.send"} 23.0
+noct_worker_job_duration_seconds_count{job="newsletter.send"} 46
+noct_worker_job_duration_seconds_sum{job="image.process"} 5.0
+noct_worker_job_duration_seconds_count{job="image.process"} 10
+# TYPE noct_worker_last_tick_timestamp_seconds gauge
+noct_worker_last_tick_timestamp_seconds 1700000000
+# TYPE noct_outbox_relay_published_total counter
+noct_outbox_relay_published_total 120
+# TYPE noct_outbox_relay_failed_total counter
+noct_outbox_relay_failed_total 4

@@ -161,6 +161,7 @@ impl Bus for NatsBus {
             .map_err(be)?;
         let mut messages = consumer.messages().await.map_err(be)?;
 
+        let handler = crate::job_metrics::instrument(&spec, handler);
         let (stop, mut stopped) = watch::channel(false);
         let bus = Self { client: self.client.clone(), js: self.js.clone(), prefix: self.prefix.clone() };
         let task = tokio::spawn(async move {
@@ -255,6 +256,13 @@ impl Bus for NatsBus {
             }
         }
         Ok(out)
+    }
+
+    async fn backlog(&self) -> Result<crate::BusBacklog, BusError> {
+        // `get_stream` fetches fresh stream info, so the cached copy is current
+        let dlq = self.js.get_stream(self.stream_name("DLQ")).await.map_err(be)?.cached_info().state.messages;
+        let jobs = self.js.get_stream(self.stream_name("JOB")).await.map_err(be)?.cached_info().state.messages;
+        Ok(crate::BusBacklog { dlq_messages: Some(dlq), jobs_pending: Some(jobs) })
     }
 
     async fn health(&self) -> Result<(), BusError> {

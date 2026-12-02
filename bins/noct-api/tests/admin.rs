@@ -701,3 +701,45 @@ async fn infrastructure_summary_follows_flag_and_solo_mode() {
     assert!(infra.get("database_url").is_none() && infra.get("jwt_secret").is_none());
     env.teardown().await;
 }
+
+#[tokio::test]
+async fn overview_monitoring_without_token_is_disabled_and_counts_outbox() {
+    let env = setup(&[], &[]).await;
+    let root = env.user("root", "super_admin").await;
+    sqlx::query("DELETE FROM noct_outbox").execute(&env.pool).await.unwrap();
+    for i in 0..2 {
+        sqlx::query("INSERT INTO noct_outbox (kind, subject, payload) VALUES ('event', $1, '{}'::jsonb)")
+            .bind(format!("test.monitor.{i}"))
+            .execute(&env.pool)
+            .await
+            .unwrap();
+    }
+    let (s, o) = env.get("/admin/overview", Some(root)).await;
+    assert_eq!(s, StatusCode::OK, "{o}");
+    let m = &o["monitoring"];
+    assert_eq!(m["enabled"], false, "{m}");
+    assert_eq!(m["outbox_pending"], 2, "{m}");
+    assert!(m["outbox_oldest_age_seconds"].as_f64().unwrap() >= 0.0, "{m}");
+    // the keys are always present, and no secret or address is exposed
+    assert!(m.get("dlq_messages").is_some(), "{m}");
+    assert!(!o.to_string().contains("token"), "{o}");
+    env.teardown().await;
+}
+
+#[tokio::test]
+async fn overview_monitoring_enabled_when_token_is_set() {
+    let env = setup_with(
+        &[],
+        &[],
+        Some(&|c: &mut noct_core::Config| {
+            c.telemetry.monitoring_token = Some("test-monitoring-token-0123456789".into());
+        }),
+    )
+    .await;
+    let root = env.user("root", "super_admin").await;
+    let (s, o) = env.get("/admin/overview", Some(root)).await;
+    assert_eq!(s, StatusCode::OK, "{o}");
+    assert_eq!(o["monitoring"]["enabled"], true);
+    assert!(!o.to_string().contains("test-monitoring-token"), "{o}");
+    env.teardown().await;
+}

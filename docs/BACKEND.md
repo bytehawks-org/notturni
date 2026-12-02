@@ -14,7 +14,7 @@ bins/
   noct-worker/   outbox relay, periodic jobs, event consumers and jobs
   noct-ctl/      validate, migrate, openapi, token, audit, user, garage-bootstrap...
 crates/          core: noct-core (registry, runtime, hook), manifest/codegen/migrate, auth, users, profiles,
-                 blogs, posts, media, audit, events, platform, admin; infrastructure: bus, cache, storage,
+                 blogs, posts, media, audit, events, platform, admin; infrastructure: bus, cache, storage, telemetry (logs, metrics, traces, monitor access),
                  mail, http, markdown, security; noct-bundle (the list of compiled modules)
 modules/         optional modules: taxonomy, publications, pages, link_preview, notes, fragments, comments,
                  discovery, wiki, git_sync, interests, auth_mfa, auth_sso, reports, newsletter, custom_domains, gdpr,
@@ -91,6 +91,7 @@ login with `login_gates`; and to blog and post fields with `extensions`.
 | Failed messages | `noct-ctl dead-letters`; outbound queue: `noct-ctl outbox` |
 | Hot modules | `GET /admin/modules`, `POST /admin/modules/{name}/enable|disable` (Super Admin); API and worker converge within ~5 seconds |
 | Service status | `GET /api/v1/health` (liveness), `GET /api/v1/health/ready` (database, cache, bus, storage) |
+| Monitoring | `GET /api/v1/monitor/status` and `/monitor/metrics` (Bearer `NOCT_MONITORING_TOKEN`); worker `GET /health` and `/metrics` on `NOCT_WORKER_METRICS_ADDR`. Crate `noct-telemetry` (`crates/noct-telemetry`): logs, Prometheus recorder, OTLP traces behind the `otlp` feature, monitor auth. See [MONITORING.md](MONITORING.md) |
 
 Container image: [`Dockerfile`](../Dockerfile) (cargo-chef, multi-arch, one image with the three binaries; the
 command selects the role). Kubernetes manifests are in [`k8s/`](../k8s/README.md). CI is in `.github/workflows/`.

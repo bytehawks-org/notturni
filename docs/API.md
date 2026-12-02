@@ -360,6 +360,50 @@ set, the OTP is only logged by the consumer (convenient for development without
 an SMTP server available, never the production case). A genuine SMTP error
 (host unreachable, wrong credentials) nacks/requeues the message.
 
+## Monitoring endpoints
+
+Token-protected endpoints for monitoring systems. They are not in the OpenAPI document. The access model, the metric
+names and the Zabbix templates are described in [MONITORING.md](MONITORING.md).
+
+### `GET /api/v1/monitor/status`
+
+Header `Authorization: Bearer <NOCT_MONITORING_TOKEN>`. Returns `200` with the component, backlog and HTTP state as JSON.
+The probes run on each call (2 s timeout each). A failing component gives `"state": "down"` and still `200`.
+The response has `status` (`ok`, `degraded` or `down`), `version`, `mode`, `uptime_seconds`, `checked_at`,
+`components`, `backlog` and `http`. Field meanings and `null` rules: [MONITORING.md](MONITORING.md#2-endpoints-and-json-contract).
+
+```bash
+curl -s -H "Authorization: Bearer $NOCT_MONITORING_TOKEN" http://127.0.0.1:8000/api/v1/monitor/status
+```
+
+### `GET /api/v1/monitor/metrics`
+
+Same header. Returns the Prometheus text format (`text/plain`). The catalogue is in
+[MONITORING.md](MONITORING.md#4-metric-catalogue).
+
+### Errors on both endpoints
+
+| Status | Cause |
+|---|---|
+| `404` | `NOCT_MONITORING_TOKEN` is not set. |
+| `401` | Header missing, not `Bearer`, or wrong token (`WWW-Authenticate: Bearer`). |
+| `403` | Valid token, but the client address is outside `NOCT_MONITORING_ALLOWED_CIDRS`. |
+| `429` | Failure throttle active (`Retry-After` in seconds). Applies even with the right token. |
+
+Every response has `Cache-Control: no-store`.
+
+### Frontend health: `GET /api/health`
+
+Served by the Next.js frontend, not by the API. `GET /api/health` is a shallow liveness check (`200 {"status":"ok"}`,
+no backend call). `GET /api/health?deep=1` also calls the backend `/api/v1/health` with a 2 s timeout and answers
+`503 {"status":"unavailable"}` when it fails. Both send `Cache-Control: no-store`.
+
+### Admin overview: `monitoring` object
+
+`GET /api/v1/admin/overview` (roles super admin, administrator, moderator) returns a `monitoring` object:
+`enabled` (true when `NOCT_MONITORING_TOKEN` is set), `outbox_pending`, `outbox_oldest_age_seconds` and `dlq_messages`.
+The three numbers are `null` when the database or NATS is unavailable. The token and the CIDRs are never returned.
+
 ## Blog
 
 **`POST /api/v1/blogs`** — requires a session.

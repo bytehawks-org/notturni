@@ -246,6 +246,17 @@ SMTP credentials are the Secret keys `NOCT_SMTP_USER` and `NOCT_SMTP_PASSWORD`; 
 
 The NATS and Garage claims have no `existingClaim` option. The PostgreSQL password is always the Secret key `NOCT_POSTGRES_PASSWORD`; the chart sets no TLS option for the database connection.
 
+### Monitoring and observability
+
+| Key | Default | Meaning |
+|---|---|---|
+| `monitoring.publicPath` | `false` | `false`: `/api/v1/monitor` is routed to the frontend, which answers 404, so only in-cluster scrapers reach the API. `true`: add a Traefik route with an `ipAllowList` built from `monitoring.allowedCIDRs`. |
+| `monitoring.allowedCIDRs` | `[]` | CIDRs for the public path. Required (the chart fails to render) when `publicPath` is `true`. Behind a load balancer, check the Traefik `ipStrategy`. |
+| `monitoring.tokenFrom.name` / `.key` | empty / `NOCT_MONITORING_TOKEN` | Existing Secret that holds the token, used by the API, the worker and the PodMonitor. Empty = monitoring off. Never inline the token in values. |
+| `observability.podMonitor.enabled` | `false` | Prometheus Operator `PodMonitor` for the API (`/api/v1/monitor/metrics`) and the worker (`/metrics`). Needs the `monitoring.coreos.com` CRDs. Rendered and dry-run only, not applied on a cluster. |
+
+Details: [MONITORING.md](MONITORING.md#10-exposure-model).
+
 ### Secrets, workloads and network
 
 | Key | Default | Meaning |
@@ -506,14 +517,15 @@ Do not use `migrate apply` against production by hand unless you know why the ba
 | Workload | Readiness | Liveness |
 |---|---|---|
 | backend | `GET /api/v1/health/ready` on 8000, 5 s delay, every 10 s | `GET /api/v1/health` on 8000, 10 s delay, every 20 s |
-| frontend | `GET /` on 3000, 5 s delay, every 10 s | none |
+| frontend | `GET /api/health` on 3000, 5 s delay, every 10 s | `GET /api/health` on 3000, 15 s delay, every 20 s |
+| worker (platform) | `GET /health` on 9464, 5 s delay, every 10 s | same, 15 s delay, every 20 s |
 | postgres | `pg_isready -U $(POSTGRES_USER)`, every 5 s | none |
 | nats | `GET /healthz` on 8222 | same, 10 s delay |
 | moderation | `GET /health` on 8100, 30 s delay | same, 45 s delay |
 | garage | TCP 3903 | TCP 3900 |
 | s3-public | `GET /healthz` on 8080 | same |
 
-Redis and the SMTP relay have no probes. Garage uses a TCP probe because its `/health` answers 503 until the layout is assigned by the bootstrap container.
+The frontend probes use the shallow `/api/health`, which never calls the backend. Do not point them at `/api/health?deep=1`. The worker probe needs the listener (`NOCT_WORKER_METRICS_ADDR`), which the chart sets. Redis and the SMTP relay have no probes. Garage uses a TCP probe because its `/health` answers 503 until the layout is assigned by the bootstrap container.
 
 ### Logs and shell commands
 

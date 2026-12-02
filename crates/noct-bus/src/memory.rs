@@ -199,6 +199,7 @@ impl Bus for MemoryBus {
             // a changed filter also drops the queued events that no longer match
             durable.queue.retain(|q| subject_matches(&spec.subject, &q.msg.subject));
         }
+        let handler = crate::job_metrics::instrument(&spec, handler);
         let (stop, mut stopped) = watch::channel(false);
         let shared = self.shared.clone();
         let mut changed = shared.changed.subscribe();
@@ -237,6 +238,10 @@ impl Bus for MemoryBus {
 
     async fn dead_letters(&self) -> Result<Vec<DeadLetter>, BusError> {
         Ok(self.shared.lock().dead.iter().take(1000).cloned().collect())
+    }
+
+    async fn backlog(&self) -> Result<crate::BusBacklog, BusError> {
+        Ok(crate::BusBacklog { dlq_messages: Some(self.shared.lock().dead.len() as u64), jobs_pending: None })
     }
 
     async fn health(&self) -> Result<(), BusError> {

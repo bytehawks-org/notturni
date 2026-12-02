@@ -208,9 +208,19 @@ services:
       NOCT_BACKUP_S3_SECRET_ACCESS_KEY: ${NOCT_BACKUP_S3_SECRET_ACCESS_KEY:-}
       NOCT_BACKUP_S3_BUCKET: ${NOCT_BACKUP_S3_BUCKET:-}
     ports:
-      - "8000:8000"
+      # Loopback only: /api/v1/monitor must not be reachable from the network. A reverse proxy on the same host
+      # reaches it; keep /api/v1/monitor blocked there. Directly reachable ports let a client forge
+      # X-Forwarded-For (NOCT_TRUSTED_PROXIES) and so the monitor allowlist address.
+      - "127.0.0.1:8000:8000"
     volumes:
       - storage_data:/data/storage:U
+    healthcheck:
+      # l'immagine non ha curl/wget: bash apre il socket e legge la riga di stato HTTP
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8000 && printf 'GET /api/v1/health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     depends_on:
       postgres:
         condition: service_healthy
@@ -230,6 +240,13 @@ services:
     command: ["noct-worker"]
     volumes:
       - storage_data:/data/storage:U
+    healthcheck:
+      # l'immagine non ha curl/wget: bash apre il socket e legge la riga di stato HTTP
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9464 && printf 'GET /health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     depends_on:
       postgres:
         condition: service_healthy
@@ -266,8 +283,77 @@ services:
     restart: on-failure
     ports:
       - "3000:3000"
+    healthcheck:
+      # liveness del solo frontend (non chiama il backend); node è già nell'immagine. Next.js (standalone) ascolta
+      # sull'hostname del container, non su 127.0.0.1.
+      test: ["CMD", "node", "-e", "fetch('http://'+(require('os').hostname())+':3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     depends_on:
       - backend
+
+  # --- Osservabilità (opzionale, profilo `observability`) -------------------------------------------------
+  #   podman compose --profile observability up -d     (con -f compose.platform.yaml per il worker)
+  # Richiede NOCT_MONITORING_TOKEN nel .env. Le porte sono solo su localhost. Ogni servizio si può togliere
+  # senza toccare gli altri: Grafana è opzionale, Collector e Prometheus alimentano anche stack esterni.
+  otel-collector:
+    profiles: ["observability"]
+    image: docker.io/otel/opentelemetry-collector-contrib:0.116.1
+    restart: on-failure
+    command: ["--config=/etc/otelcol/config.yaml"]
+    environment:
+      NOCT_MONITORING_TOKEN: ${NOCT_MONITORING_TOKEN:-}
+    ports:
+      # OTLP gRPC/HTTP per le trace (NOCT_OTEL_ENDPOINT=http://otel-collector:4317 dentro la rete di compose)
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro,z
+
+  prometheus:
+    profiles: ["observability"]
+    image: docker.io/prom/prometheus:v3.1.0
+    restart: on-failure
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro,z
+      - prometheus_data:/prometheus:U
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9090/-/healthy"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Grafana (AGPL-3.0, accettata per questo POC): rimovibile cancellando questo servizio e observability/grafana/.
+  grafana:
+    profiles: ["observability"]
+    image: docker.io/grafana/grafana:11.4.0
+    restart: on-failure
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${NOCT_GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro,z
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro,z
+      - grafana_data:/var/lib/grafana:U
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
 volumes:
   postgres_data:
@@ -275,3 +361,5 @@ volumes:
   nats_data:
   garage_meta:
   garage_data:
+  prometheus_data:
+  grafana_data:

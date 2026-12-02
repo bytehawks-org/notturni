@@ -1,3 +1,6 @@
+mod metrics_layer;
+pub mod monitor;
+
 use anyhow::{Context, Result};
 use axum::{
     Json, Router,
@@ -163,7 +166,7 @@ pub async fn bootstrap(env: EnvFn) -> Result<Runtime> {
     }
 
     let pool = PgPoolOptions::new()
-        .max_connections(10)
+        .max_connections(metrics_layer::DB_POOL_MAX)
         .connect(&config.database_url)
         .await
         .context("connessione a Postgres")?;
@@ -373,7 +376,9 @@ pub fn app(registry: &Registry, enabled: &[usize], state: AppState) -> Router {
     let platform = Router::new()
         .route("/health", get(health))
         .route("/health/ready", get(ready))
-        .route("/openapi.json", get(move || async move { Json(Value::clone(&openapi)) }));
+        .route("/openapi.json", get(move || async move { Json(Value::clone(&openapi)) }))
+        // token-protected monitoring: kept outside the module routers so it works with the database down
+        .nest("/monitor", monitor::router(&state));
     let mut app = Router::new().nest("/api/v1", platform.merge(registry.router(enabled)));
     let storage = &state.config.storage;
     if storage.backend == StorageBackend::Local {
@@ -383,10 +388,15 @@ pub fn app(registry: &Registry, enabled: &[usize], state: AppState) -> Router {
         }
     }
     let cors = cors_layer(&state.config);
+    noct_telemetry::install_recorder();
+    metrics_layer::set_build_info(if state.is_solo() { "solo" } else { "platform" });
+    // route layer: stores the route template (inside routing); `track` reads it and counts the request
     let inner = app
+        .route_layer(middleware::from_fn(metrics_layer::record_route))
         .layer(middleware::from_fn(response_hardening))
         .layer(middleware::from_fn(peer_ip))
         .layer(cors)
+        .layer(middleware::from_fn(metrics_layer::track))
         .with_state(state);
     // `/api/v1/spaces...` è l'alias di `/api/v1/blogs...`: la riscrittura avviene prima del routing
     Router::new().fallback_service(tower::service_fn(move |mut req: Request| {
@@ -521,6 +531,11 @@ pub async fn supervise(
     } else {
         None
     };
+    let mut last_sample: Option<std::time::Instant> = None;
+    if router.is_some() {
+        // started at boot: the API process owns the pool gauges (the worker has its own, T004)
+        metrics_layer::start_pool_sampler(rt.state.db.clone());
+    }
     loop {
         let changed = rt.state.modules_changed.clone();
         tokio::select! {
@@ -541,6 +556,15 @@ pub async fn supervise(
             }
             Ok(None) => {}
             Err(e) => tracing::warn!(error = %format!("{e:#}"), "controllo di moduli e impostazioni"),
+        }
+        // the API process refreshes the monitoring gauges, only when the monitoring endpoint is on
+        if router.is_some()
+            && rt.state.config.telemetry.monitoring_token.is_some()
+            && last_sample.is_none_or(|t| t.elapsed() >= monitor::SAMPLE_EVERY)
+        {
+            last_sample = Some(std::time::Instant::now());
+            let state = rt.state.clone();
+            tokio::spawn(async move { monitor::sample(&state).await });
         }
     }
     if let Some(b) = background {

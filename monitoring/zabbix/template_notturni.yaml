@@ -1,0 +1,837 @@
+# Notturni by HTTP - Zabbix template.
+# Format: Zabbix 7.0 LTS export (zabbix_export.version 7.0). No hostnames or tokens inside.
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: c198d76bcf124efaaf9c7a5f9359039b
+    name: Templates/Applications
+  templates:
+  - uuid: eedf7b40c8fa4afb95cbf2f10ae86ff3
+    template: Notturni by HTTP
+    name: Notturni by HTTP
+    description: Notturni monitoring (solo and platform) over /api/v1/monitor/status and /metrics. Zabbix 7.0 LTS. Set {$NOTT.URL} and {$NOTT.TOKEN} on the host.
+    groups:
+    - name: Templates/Applications
+    items:
+    - uuid: 8a6d305ed0a348db9ecbb9c298119fc5
+      name: 'Status: raw JSON'
+      type: HTTP_AGENT
+      key: notturni.status.raw
+      delay: '{$NOTT.POLL}'
+      history: '0'
+      trends: '0'
+      value_type: TEXT
+      url: '{$NOTT.URL}/api/v1/monitor/status'
+      timeout: 5s
+      headers:
+      - name: Authorization
+        value: Bearer {$NOTT.TOKEN}
+      status_codes: '200'
+      follow_redirects: 'NO'
+      verify_peer: 'YES'
+      verify_host: 'YES'
+      description: 'Master item: GET /api/v1/monitor/status. All status items depend on it.'
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: api
+      triggers:
+      - uuid: b02a87a4573f4225944cee65f9682da7
+        expression: nodata(/Notturni by HTTP/notturni.status.raw,{$NOTT.NODATA})=1
+        name: 'Notturni: no data for {$NOTT.NODATA}'
+        priority: HIGH
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: api
+    - uuid: 2f2d72fc1cf546859d260144a34d3cfb
+      name: 'Status: HTTP response code'
+      type: HTTP_AGENT
+      key: notturni.status.http_code
+      delay: '{$NOTT.POLL}'
+      history: 7d
+      value_type: UNSIGNED
+      url: '{$NOTT.URL}/api/v1/monitor/status'
+      timeout: 5s
+      retrieve_mode: HEADERS
+      headers:
+      - name: Authorization
+        value: Bearer {$NOTT.TOKEN}
+      follow_redirects: 'NO'
+      verify_peer: 'YES'
+      verify_host: 'YES'
+      preprocessing:
+      - type: REGEX
+        parameters:
+        - ^HTTP/[0-9.]+ +([0-9]{3})
+        - \1
+        error_handler: CUSTOM_VALUE
+        error_handler_params: '0'
+      description: HTTP status of the status endpoint. 0 = no HTTP response. 401/403/404 = wrong token or monitoring disabled.
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: api
+      triggers:
+      - uuid: ab5ed44415b348bab9867d2fe23c6d6f
+        expression: last(/Notturni by HTTP/notturni.status.http_code)<>200
+        name: 'Notturni: endpoint unreachable or token rejected'
+        priority: HIGH
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: api
+        description: 0 = no response, 401 = bad token or IP not allowed, 404 = monitoring disabled.
+    - uuid: a3ed3565fe1b45c7b536d2effea36d61
+      name: 'Metrics: raw Prometheus text'
+      type: HTTP_AGENT
+      key: notturni.metrics.raw
+      delay: '{$NOTT.POLL}'
+      history: '0'
+      trends: '0'
+      value_type: TEXT
+      url: '{$NOTT.URL}/api/v1/monitor/metrics'
+      timeout: 5s
+      headers:
+      - name: Authorization
+        value: Bearer {$NOTT.TOKEN}
+      status_codes: '200'
+      follow_redirects: 'NO'
+      description: 'Master item: GET /api/v1/monitor/metrics.'
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: api
+    - uuid: 58b161c430054e68a2e30de653dba0ae
+      name: 'Status: overall'
+      type: DEPENDENT
+      key: notturni.status.overall
+      delay: '0'
+      value_type: CHAR
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.status
+      master_item:
+        key: notturni.status.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: api
+      trends: '0'
+      triggers:
+      - uuid: c18194d751dd48a89fd85425d9fa6ae8
+        expression: count(/Notturni by HTTP/notturni.status.overall,#3,"ne","ok")=3
+        name: 'Notturni: status is not ok for 3 checks'
+        priority: HIGH
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: api
+        description: Status degraded or down.
+        dependencies:
+        - name: 'Notturni: endpoint unreachable or token rejected'
+          expression: last(/Notturni by HTTP/notturni.status.http_code)<>200
+    - uuid: 3153c9a8d12e4c88b41c47e7fa91c0f4
+      name: Version
+      type: DEPENDENT
+      key: notturni.version
+      delay: '0'
+      value_type: CHAR
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.version
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.status.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: api
+      description: Application version (CARGO_PKG_VERSION).
+      trends: '0'
+      triggers:
+      - uuid: 5aeb9423eae64a4abbe585457eaad79f
+        expression: change(/Notturni by HTTP/notturni.version)=1
+        name: 'Notturni: version changed'
+        priority: INFO
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: api
+        dependencies:
+        - name: 'Notturni: endpoint unreachable or token rejected'
+          expression: last(/Notturni by HTTP/notturni.status.http_code)<>200
+        manual_close: 'YES'
+    - uuid: 97e4b1fb4dea4275a37d82a95fc895dc
+      name: Mode
+      type: DEPENDENT
+      key: notturni.mode
+      delay: '0'
+      value_type: CHAR
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.mode
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.status.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: api
+      description: solo or platform.
+      trends: '0'
+    - uuid: fb2af364aeb24f66a3caf987e3fc849a
+      name: Uptime
+      type: DEPENDENT
+      key: notturni.uptime
+      delay: '0'
+      value_type: UNSIGNED
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.uptime_seconds
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.status.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: api
+      units: s
+    - uuid: 890a9017096c43e09ee739553a573704
+      name: 'Outbox: pending events'
+      type: DEPENDENT
+      key: notturni.outbox.pending
+      delay: '0'
+      value_type: UNSIGNED
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.backlog.outbox_pending
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.status.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: outbox
+      triggers:
+      - uuid: 934941ba8afc4190aca4f32df81a36c8
+        expression: last(/Notturni by HTTP/notturni.outbox.pending)>{$NOTT.OUTBOX.MAX} or last(/Notturni by HTTP/notturni.outbox.oldest_age)>{$NOTT.OUTBOX.AGE.MAX}
+        name: 'Notturni: outbox backlog (pending or age above threshold)'
+        priority: AVERAGE
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: outbox
+        dependencies:
+        - name: 'Notturni: endpoint unreachable or token rejected'
+          expression: last(/Notturni by HTTP/notturni.status.http_code)<>200
+    - uuid: c07fa8054a0b442a8ca39ab2b57c44dc
+      name: 'Outbox: oldest event age'
+      type: DEPENDENT
+      key: notturni.outbox.oldest_age
+      delay: '0'
+      value_type: FLOAT
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.backlog.outbox_oldest_age_seconds
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.status.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: outbox
+      units: s
+    - uuid: ba433a6755a8461284a9c5b18f2465cd
+      name: 'DLQ: messages'
+      type: DEPENDENT
+      key: notturni.dlq.messages
+      delay: '0'
+      value_type: UNSIGNED
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.backlog.dlq_messages
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.status.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: nats
+      description: Null (no item value) when NATS is disabled or down.
+      triggers:
+      - uuid: dc327a4c846a4bb896824cb1517244f6
+        expression: last(/Notturni by HTTP/notturni.dlq.messages)>0
+        name: 'Notturni: dead-letter queue is not empty'
+        priority: WARNING
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: nats
+        dependencies:
+        - name: 'Notturni: endpoint unreachable or token rejected'
+          expression: last(/Notturni by HTTP/notturni.status.http_code)<>200
+    - uuid: f3ff002f657346b0803105db50df32bc
+      name: 'Jobs: pending'
+      type: DEPENDENT
+      key: notturni.jobs.pending
+      delay: '0'
+      value_type: UNSIGNED
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.backlog.jobs_pending
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.status.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: worker
+    - uuid: c33b3b671f0341dfb2b7040dd20068a4
+      name: 'Scheduler: last run age'
+      type: DEPENDENT
+      key: notturni.scheduler.last_run_age
+      delay: '0'
+      value_type: FLOAT
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.backlog.scheduler_last_run_age_seconds
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.status.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: worker
+      units: s
+      triggers:
+      - uuid: 30eb3fd3fe274c7c83b33e34e4984d56
+        expression: last(/Notturni by HTTP/notturni.scheduler.last_run_age)>{$NOTT.SCHED.MAX}
+        name: 'Notturni: scheduler is stale'
+        priority: AVERAGE
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: worker
+        description: No scheduler run for longer than {$NOTT.SCHED.MAX}s.
+        dependencies:
+        - name: 'Notturni: endpoint unreachable or token rejected'
+          expression: last(/Notturni by HTTP/notturni.status.http_code)<>200
+    - uuid: 8602a58e145a4988b901d6f4e1199827
+      name: 'HTTP: requests total'
+      type: DEPENDENT
+      key: notturni.http.requests_total
+      delay: '0'
+      value_type: UNSIGNED
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.http.requests_total
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.status.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: http
+    - uuid: c33d24e3ab0c48609d869df9b9461d50
+      name: 'HTTP: requests per second'
+      type: DEPENDENT
+      key: notturni.http.requests_rate
+      delay: '0'
+      value_type: FLOAT
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.http.requests_total
+        error_handler: DISCARD_VALUE
+      - type: CHANGE_PER_SECOND
+        parameters:
+        - ''
+      master_item:
+        key: notturni.status.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: http
+      units: rps
+      description: Counter resets after a restart are discarded.
+    - uuid: 93d13812d5c04311aef07f79d30f032b
+      name: 'HTTP: 5xx per second'
+      type: DEPENDENT
+      key: notturni.http.errors_rate
+      delay: '0'
+      value_type: FLOAT
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.http.error_5xx_total
+        error_handler: DISCARD_VALUE
+      - type: CHANGE_PER_SECOND
+        parameters:
+        - ''
+      master_item:
+        key: notturni.status.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: http
+      units: rps
+      triggers:
+      - uuid: 4fe42bbd4aa64a49b02f3c6e85f2ed06
+        expression: min(/Notturni by HTTP/notturni.http.errors_rate,5m)>{$NOTT.5XX.RATE.MAX}
+        name: 'Notturni: 5xx rate above threshold'
+        priority: AVERAGE
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: http
+        dependencies:
+        - name: 'Notturni: endpoint unreachable or token rejected'
+          expression: last(/Notturni by HTTP/notturni.status.http_code)<>200
+    - uuid: 397a475933544958a521c2132c720718
+      name: 'HTTP: 5xx total'
+      type: DEPENDENT
+      key: notturni.http.errors_total
+      delay: '0'
+      value_type: UNSIGNED
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.http.error_5xx_total
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.status.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: http
+    - uuid: 163f83a844f741e2a05cdb24dabda333
+      name: 'HTTP: latency p50 (since start)'
+      type: DEPENDENT
+      key: notturni.http.p50
+      delay: '0'
+      value_type: FLOAT
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.http.p50_ms
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.status.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: http
+      units: ms
+    - uuid: e8fc7010acb14e19b9f12fd49e42099e
+      name: 'HTTP: latency p95 (since start)'
+      type: DEPENDENT
+      key: notturni.http.p95
+      delay: '0'
+      value_type: FLOAT
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.http.p95_ms
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.status.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: http
+      units: ms
+      description: Histogram bucket upper bound, cumulative since process start.
+      triggers:
+      - uuid: d5d85ea04b6c415fb52250b27eeb0463
+        expression: min(/Notturni by HTTP/notturni.http.p95,5m)>{$NOTT.LATENCY.P95.MAX}
+        name: 'Notturni: p95 latency above threshold'
+        priority: WARNING
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: http
+        description: p95 is cumulative since process start.
+        dependencies:
+        - name: 'Notturni: endpoint unreachable or token rejected'
+          expression: last(/Notturni by HTTP/notturni.status.http_code)<>200
+    - uuid: b504bc0c9c5d420883205dce98c14b9e
+      name: 'HTTP: latency average (since start)'
+      type: DEPENDENT
+      key: notturni.http.avg
+      delay: '0'
+      value_type: FLOAT
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.http.avg_ms
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.status.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: http
+      units: ms
+    - uuid: 80cd59b1ece1401696f38218de5196f1
+      name: 'HTTP: duration sum rate'
+      type: DEPENDENT
+      key: notturni.metrics.duration_sum_rate
+      delay: '0'
+      value_type: FLOAT
+      units: s
+      preprocessing:
+      - type: PROMETHEUS_PATTERN
+        parameters:
+        - noct_http_request_duration_seconds_sum
+        - function
+        - sum
+        error_handler: DISCARD_VALUE
+      - type: CHANGE_PER_SECOND
+        parameters:
+        - ''
+      master_item:
+        key: notturni.metrics.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: http
+      description: Seconds of request time per second, summed over all routes.
+    - uuid: 2d072b4a4c76486aad5a8d34934a2e69
+      name: 'HTTP: duration count rate'
+      type: DEPENDENT
+      key: notturni.metrics.duration_count_rate
+      delay: '0'
+      value_type: FLOAT
+      units: rps
+      preprocessing:
+      - type: PROMETHEUS_PATTERN
+        parameters:
+        - noct_http_request_duration_seconds_count
+        - function
+        - sum
+        error_handler: DISCARD_VALUE
+      - type: CHANGE_PER_SECOND
+        parameters:
+        - ''
+      master_item:
+        key: notturni.metrics.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: http
+    - uuid: d93dcbcbc7ed445693a2e35bf45400f2
+      name: 'HTTP: latency average (per interval)'
+      type: CALCULATED
+      key: notturni.http.avg_interval
+      delay: '{$NOTT.POLL}'
+      value_type: FLOAT
+      units: ms
+      params: last(//notturni.metrics.duration_sum_rate) / max(last(//notturni.metrics.duration_count_rate), 0.000001) * 1000
+      description: Average request latency over the last poll interval (0 with no traffic).
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: http
+      triggers:
+      - uuid: ab0ab347cad24067af056201620c8d22
+        expression: min(/Notturni by HTTP/notturni.http.avg_interval,5m)>{$NOTT.LATENCY.AVG.MAX}
+        name: 'Notturni: average latency above threshold'
+        priority: WARNING
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: http
+        dependencies:
+        - name: 'Notturni: endpoint unreachable or token rejected'
+          expression: last(/Notturni by HTTP/notturni.status.http_code)<>200
+    - uuid: 1b7df9b2e6c74ae99579e98fd735575a
+      name: 'DB pool: used connections'
+      type: DEPENDENT
+      key: notturni.db_pool.used
+      delay: '0'
+      value_type: FLOAT
+      units: ''
+      preprocessing:
+      - type: PROMETHEUS_PATTERN
+        parameters:
+        - noct_db_pool_connections{state="used"}
+        - value
+        - ''
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.metrics.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: db
+    - uuid: 03aaf945a816485899ac6b552267b018
+      name: 'DB pool: idle connections'
+      type: DEPENDENT
+      key: notturni.db_pool.idle
+      delay: '0'
+      value_type: FLOAT
+      units: ''
+      preprocessing:
+      - type: PROMETHEUS_PATTERN
+        parameters:
+        - noct_db_pool_connections{state="idle"}
+        - value
+        - ''
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.metrics.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: db
+    - uuid: 09d902a62c8b4bcfad57cd3b96062f88
+      name: 'DB pool: max connections'
+      type: DEPENDENT
+      key: notturni.db_pool.max
+      delay: '0'
+      value_type: FLOAT
+      units: ''
+      preprocessing:
+      - type: PROMETHEUS_PATTERN
+        parameters:
+        - noct_db_pool_connections{state="max"}
+        - value
+        - ''
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.metrics.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: db
+    - uuid: 7cac40b308cd426880640afb9e079919
+      name: 'DB pool: used percent'
+      type: CALCULATED
+      key: notturni.db_pool.used_pct
+      delay: '{$NOTT.POLL}'
+      value_type: FLOAT
+      units: '%'
+      params: last(//notturni.db_pool.used) / max(last(//notturni.db_pool.max), 1) * 100
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: db
+      triggers:
+      - uuid: a03478221a6948a18512ecbd7e4c1485
+        expression: last(/Notturni by HTTP/notturni.db_pool.used_pct)>{$NOTT.DBPOOL.PCT.MAX}
+        name: 'Notturni: DB pool above {$NOTT.DBPOOL.PCT.MAX}% used'
+        priority: WARNING
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: db
+        dependencies:
+        - name: 'Notturni: endpoint unreachable or token rejected'
+          expression: last(/Notturni by HTTP/notturni.status.http_code)<>200
+    - uuid: 1895948b0c2b4fc48f1f766ed88d35d1
+      name: 'DB: query probe time'
+      type: DEPENDENT
+      key: notturni.db.probe
+      delay: '0'
+      value_type: FLOAT
+      units: s
+      preprocessing:
+      - type: PROMETHEUS_PATTERN
+        parameters:
+        - noct_db_query_probe_seconds
+        - value
+        - ''
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.metrics.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: db
+    discovery_rules:
+    - uuid: e22010615dfa4582a5d1d27f6e4a31bb
+      name: Components discovery
+      type: DEPENDENT
+      key: notturni.components.discovery
+      delay: '0'
+      master_item:
+        key: notturni.status.raw
+      filter:
+        evaltype: AND_OR
+        conditions:
+        - macro: '{#STATE}'
+          value: ^disabled$
+          operator: NOT_MATCHES_REGEX
+          formulaid: A
+      lifetime: 7d
+      description: One entry per component of /monitor/status. Components with state disabled (solo mode) are not discovered, so they raise no alarm.
+      item_prototypes:
+      - uuid: 6c403c392b48426fb614d9a9412ab0e8
+        name: 'Component {#COMP}: state'
+        type: DEPENDENT
+        key: notturni.component.state[{#COMP}]
+        delay: '0'
+        value_type: UNSIGNED
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.components['{#COMP}'].state
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - 'return value === ''ok'' ? 1 : 0;'
+        master_item:
+          key: notturni.status.raw
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: '{#COMP}'
+        valuemap:
+          name: Notturni component state
+      - uuid: 50827c04fc804ed299d09292d0a6cac5
+        name: 'Component {#COMP}: probe latency'
+        type: DEPENDENT
+        key: notturni.component.latency[{#COMP}]
+        delay: '0'
+        value_type: FLOAT
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.components['{#COMP}'].latency_ms
+          error_handler: DISCARD_VALUE
+        master_item:
+          key: notturni.status.raw
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: '{#COMP}'
+        units: ms
+      trigger_prototypes:
+      - uuid: 891f0ca102a245b6ac5f806a4b29319f
+        expression: last(/Notturni by HTTP/notturni.component.state[{#COMP}])=0
+        name: 'Notturni: component {#COMP} is down'
+        priority: HIGH
+        description: The component probe of {#COMP} failed or timed out.
+        dependencies:
+        - name: 'Notturni: endpoint unreachable or token rejected'
+          expression: last(/Notturni by HTTP/notturni.status.http_code)<>200
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: '{#COMP}'
+      - uuid: 671e347e070d43989d70d75e712a3ae6
+        expression: min(/Notturni by HTTP/notturni.component.latency[{#COMP}],5m)>{$NOTT.COMP.LATENCY.MAX}
+        name: 'Notturni: component {#COMP} probe is slow'
+        priority: WARNING
+        dependencies:
+        - name: 'Notturni: endpoint unreachable or token rejected'
+          expression: last(/Notturni by HTTP/notturni.status.http_code)<>200
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: '{#COMP}'
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - var o=JSON.parse(value).components||{};var r=[];Object.keys(o).forEach(function(k){r.push({'{#COMP}':k,'{#STATE}':o[k].state});});return JSON.stringify(r);
+    macros:
+    - macro: '{$NOTT.URL}'
+      description: Base URL, no trailing slash.
+      value: https://notturni.example.com
+    - macro: '{$NOTT.TOKEN}'
+      description: Monitoring bearer token (NOCT_MONITORING_TOKEN). Set at host level.
+      type: SECRET_TEXT
+    - macro: '{$NOTT.POLL}'
+      description: Poll interval.
+      value: 30s
+    - macro: '{$NOTT.NODATA}'
+      description: No-data window.
+      value: 5m
+    - macro: '{$NOTT.OUTBOX.MAX}'
+      description: Outbox pending events.
+      value: '500'
+    - macro: '{$NOTT.OUTBOX.AGE.MAX}'
+      description: Oldest outbox event age, seconds.
+      value: '300'
+    - macro: '{$NOTT.SCHED.MAX}'
+      description: Scheduler last-run age, seconds.
+      value: '900'
+    - macro: '{$NOTT.LATENCY.P95.MAX}'
+      description: p95 latency, ms.
+      value: '1000'
+    - macro: '{$NOTT.LATENCY.AVG.MAX}'
+      description: Average latency, ms.
+      value: '500'
+    - macro: '{$NOTT.COMP.LATENCY.MAX}'
+      description: Component probe latency, ms (probe timeout is 2000).
+      value: '1000'
+    - macro: '{$NOTT.5XX.RATE.MAX}'
+      description: 5xx per second.
+      value: '0.5'
+    - macro: '{$NOTT.DBPOOL.PCT.MAX}'
+      description: DB pool usage percent.
+      value: '90'
+    tags:
+    - tag: service
+      value: notturni
+    valuemaps:
+    - uuid: 741b0e83f1824953943e10bb56c1b250
+      name: Notturni component state
+      mappings:
+      - value: '0'
+        newvalue: down
+      - value: '1'
+        newvalue: ok
