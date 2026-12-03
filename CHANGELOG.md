@@ -9,6 +9,35 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-03 (unreleased)
+
+### Added
+- GDPR export and erasure also cover the data of compiled modules that are disabled but whose migrations are applied. A disabled module with no applied migrations is skipped.
+- GDPR erasure: storage objects that could not be deleted at once are recorded in `gdpr_pending_object_deletions` (migration `0002`) and retried by the job `gdpr.retry_objects`, every 5 minutes. Backoff goes from 1 minute up to 1 day. Closed rows are removed after 7 days.
+- Members blogs: the frontend shows an access gate to anonymous visitors. A signed-in reader gets the post body from `GET /api/gated-post`. See [docs/API.md](docs/API.md#members-blogs-access_required).
+- Login accepts `?next=<same-site path>` and returns the reader to that page.
+- Helm default `resources` for the backend, frontend, worker and bundled PostgreSQL. See [docs/HELM.md](docs/HELM.md#resource-defaults).
+
+### Changed
+- Anonymous requests for existing, published content of a `members` blog get `401` with `code: access_required` and `requires: login`, instead of `404`. This applies to `GET /api/v1/blogs/{slug}`, `GET /api/v1/blogs/{slug}/posts`, `GET /api/v1/blogs/{slug}/posts/{post_slug}` and `GET /api/v1/posts/{post_id}`. Private, suspended, paused and deleted blogs, drafts and all other endpoints keep `404`.
+- Frontend pages of a `members` blog no longer render the post or the blog list in the HTML for anonymous visitors. They send `noindex, nofollow`.
+- `noct-worker` exits with an error when its supervisor stops before a shutdown signal. Before, it kept running without consumers.
+- NATS consumers no longer let the server drop a message after `max_deliver`. The application decides when a message goes to the dead letter stream.
+
+### Fixed
+- A failed dead-letter write no longer drops the message. The message is redelivered after 30 seconds.
+- GDPR export and erasure skipped the data of disabled modules, which left a gap for Art. 15, 17 and 20.
+- Storage objects of an erased account could stay in storage when the first delete failed. The retry job now deletes them.
+
+### Known limits
+- No test covers a DLQ stream that is unavailable. During a DLQ outage a message is redelivered every 30 seconds with no limit on the number of attempts.
+- The retry of a real pending deletion row is covered by integration tests only. It was not run on a live stack.
+- The worker exit on supervisor failure is covered by unit tests only. It was not forced on a live stack.
+- Gated content has no password protection. `requires` has only the value `login`.
+- `GET /api/gated-post` has no per-IP rate limit. Rate limiting is left to the ingress.
+- The `401` reveals that a `members` blog and its published posts exist.
+- The Helm resource defaults are starting points. They were not measured on a cluster.
+
 ## 2026-12-02 (unreleased)
 
 ### Added

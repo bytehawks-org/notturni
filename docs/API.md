@@ -517,7 +517,9 @@ the user has an active membership (after accepting an invitation). Each entry:
 
 **`GET /api/v1/blogs/{slug}`** — optional token. Blog detail. It follows
 the `visibility`: a `members`/`private` blog not visible to the
-current user (or anonymous) returns `404` as if it did not exist. The same applies to
+current user (or anonymous) returns `404` as if it did not exist. Exception: an anonymous
+request on a `members` blog gets `401` with `code: access_required` (see
+[Members blogs](#members-blogs-access_required)). The same applies to
 `GET .../config`, `GET .../categories` and to the endpoints that read the posts
 of the blog (see the Post section). The `owner_id` field of the response is
 `null` for anyone who is not the owner: it is the only field that
@@ -955,6 +957,55 @@ Invitee side (on the current user, path without slug to avoid a clash with
 - **`POST /api/v1/blogs/received-invitations/{invitation_id}/decline`**:
   marks it `declined`.
 
+## Members blogs: `access_required`
+
+A blog with `visibility: members` is readable only by a signed-in user. An anonymous request for one of
+the endpoints below gets one of two answers:
+
+- **`401`** when the content exists and is published for a signed-in reader: the blog itself, or a post
+  that is publicly visible:
+
+  ```json
+  {"detail": "Accesso richiesto.", "code": "access_required", "requires": "login"}
+  ```
+
+- **`404`** otherwise, as before (for example an unknown slug, a draft or a scheduled post).
+
+Endpoints that can answer `401 access_required`: `GET /api/v1/blogs/{slug}`,
+`GET /api/v1/blogs/{slug}/posts`, `GET /api/v1/blogs/{slug}/posts/{post_slug}` and `GET /api/v1/posts/{post_id}`.
+
+Anonymous requests keep `404` in every other case:
+
+- `private` blogs, and `members` blogs that are suspended, paused or deleted, or that do not exist;
+- every other blog endpoint, for example `config`, `categories`, `search`, `bibliography`, `media`, `links`,
+  `map`, `publications`, the feeds and the sitemap.
+
+Rules for clients:
+
+- `requires` is an enum. Only `login` is defined today. A future value (for example a password) would reuse
+  this response shape. Password protection is **not implemented**.
+- The response has no `WWW-Authenticate` header. The `401` is not a Bearer challenge.
+- The `401` reveals that a `members` blog and its published posts exist. This was accepted in E18.
+
+### Gated post in the frontend (`GET /api/gated-post`)
+
+This route is served by the Next.js frontend, not by the API. The public server pages of a `members` blog
+(`/{blog}`, `/{blog}/{post}`, and `/post/{slug}` in `solo`) render a client-side access gate. A signed-in
+reader gets the post body from the browser:
+
+- `GET /api/gated-post?blog={slug}&post={slug}` with `Authorization: Bearer <access token>`.
+  The route first calls `GET /api/v1/auth/me` with the same token. It returns `401` if the backend does
+  not accept the token as a session. It then reads the post from the API.
+- Response `200`: `{id, title, author_display_name, published_at, html}`. The `html` is sanitized with the same
+  renderer as the public post page. The v1 gated layout shows only the title, author, date and body.
+- Errors: `401 {"code": "unauthenticated"}` (no valid Bearer, or no session), `404 {"code": "not_found"}`,
+  `400 {"code": "bad_request"}`, `502 {"code": "unavailable"}`.
+- Headers: `Cache-Control: private, no-store` and `Vary: Authorization`.
+- No per-IP rate limit is applied in the route. Rate limiting is left to the ingress.
+
+The login page accepts `?next=<path>`. It redirects there after sign-in only when the path is on the same site
+(a relative path that starts with `/`, not `//`).
+
 ## Solo mode: primary blog and personal-site routes
 
 In `solo` mode (`NOCT_DEPLOYMENT_MODE=solo`) the instance is one personal site. The
@@ -1253,14 +1304,18 @@ write access (owner, author, or co-author), it returns all posts, including
 drafts, posts under review, and scheduled posts. The author dashboard needs
 this. Optional query parameter `?locale=it` filters a single language. If
 omitted, all languages are returned. It also respects the blog's `visibility`:
-`404` if the caller cannot see a `members` or `private` blog (see the Blog
-section). The same rule applies to `GET /posts/{post_id}` and to the permalink
-below.
+`404` if the caller cannot see a `private` blog, or an anonymous caller cannot
+see a `members` blog and the request is not for an existing published post
+(for a published post it is `401 access_required`, see
+[Members blogs](#members-blogs-access_required)). The same rule applies to
+`GET /posts/{post_id}` and to the permalink below.
 
 **`GET /api/v1/posts/{post_id}`**: public if the post is publicly visible.
 Otherwise it requires write access to the blog (same rule as creation). If not
 authorized, it returns `404` (not `403`, so the existence of the post is not
-revealed). Internal use (dashboard and editor): it identifies the post by
+revealed). The exception is an anonymous caller on a `members` blog: an existing
+published post returns `401 access_required` (see
+[Members blogs](#members-blogs-access_required)). Internal use (dashboard and editor): it identifies the post by
 UUID, not by its public permalink.
 
 **`GET /api/v1/blogs/{blog_slug}/posts/{post_slug}`**: public (optional
@@ -1269,7 +1324,9 @@ resolves the readable permalink (see above) to the post. It is the endpoint
 for the public post page (for example
 `https://notturni.eu/{blog_slug}/{post_slug}`), so the UUID never has to appear
 in the URL. It returns `404` if the blog and slug match no post, or a post not
-visible to the caller.
+visible to the caller. For an anonymous caller on a `members` blog, an existing
+published post returns `401 access_required` (see
+[Members blogs](#members-blogs-access_required)).
 
 **`PATCH /api/v1/posts/{post_id}`**: same authorization as creation. Updates
 `title`/`content`/`cover_image_url`/`cover_image_is_sensitive`/`cover_image_categories`/`cover_image_alt_text`/`tags`/`category_id`/`notes`

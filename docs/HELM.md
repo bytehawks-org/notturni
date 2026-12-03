@@ -264,15 +264,21 @@ Details: [MONITORING.md](MONITORING.md#10-exposure-model).
 | `secrets.existingSecret` | empty | Name of a Secret you manage. See [section 5](#5-secrets). |
 | `secrets.extra` | `{}` | Extra keys added to the chart-created Secret. Ignored with `existingSecret`. |
 | `backend.replicaCount` | `1` | Must be 1 with local storage or without NATS. |
-| `backend.resources`, `.nodeSelector`, `.tolerations`, `.affinity` | empty | Passed through to the pod. No requests or limits are set by default. Image uploads and edits decode the whole picture in memory, at most 2 at a time per backend process. A 60 MP image can need about 1 GiB at worst (estimate from the code, not measured), so plan about 2 GiB of memory headroom for the backend if users upload large images. |
+| `backend.resources` | `requests: {cpu: 100m, memory: 128Mi}`, `limits: {cpu: "1", memory: 2Gi}` | Default requests and limits (see [Resource defaults](#resource-defaults)). Override them for your load. Image uploads and edits decode the whole picture in memory, at most 2 at a time per backend process. A 60 MP image can need about 1 GiB at worst, so the default memory limit is 2Gi (an estimate from the code, not measured). Lower it only if you do not accept large uploads, and raise it if you do. |
+| `backend.nodeSelector`, `.tolerations`, `.affinity` | empty | Passed through to the pod. |
 | `backend.extraEnv` | `[]` | Extra container `env` entries (a list of `name`/`value` or `valueFrom`). |
 | `frontend.replicaCount` | `1` | The frontend is stateless and can scale. |
-| `frontend.resources`, `.nodeSelector`, `.tolerations`, `.affinity`, `.extraEnv` | empty | As for the backend. |
+| `frontend.resources` | `requests: {cpu: 100m, memory: 192Mi}`, `limits: {cpu: "1", memory: 512Mi}` | Default requests and limits. Override as needed. |
+| `frontend.nodeSelector`, `.tolerations`, `.affinity`, `.extraEnv` | empty | As for the backend. |
 | `worker.replicaCount` | `1` | Only deployed when `nats.enabled=true`. |
-| `worker.resources` | `{}` | The worker has no `nodeSelector`, `tolerations`, `affinity` or `extraEnv`. |
-| `postgresPod.resources` | `{}` | Resources of the bundled PostgreSQL. |
+| `worker.resources` | `requests: {cpu: 50m, memory: 128Mi}`, `limits: {cpu: 500m, memory: 512Mi}` | Default requests and limits. The worker has no `nodeSelector`, `tolerations`, `affinity` or `extraEnv`. |
+| `postgresPod.resources` | `requests: {cpu: 100m, memory: 256Mi}`, `limits: {memory: 1Gi}` | Resources of the bundled PostgreSQL. No CPU limit, so Postgres is not throttled under load. |
 | `networkPolicy.enabled` | `false` | Default-deny ingress for the release pods. |
 | `networkPolicy.ingressControllerNamespace` | `kube-system` | Namespace allowed to reach the frontend, backend and `s3-public` (K3s Traefik runs in `kube-system`). |
+
+### Resource defaults
+
+The defaults above are starting points. They are not measured on a live cluster: adjust them from observed usage. Every default sets requests and limits, so each pod gets a QoS class and the scheduler can place it on a small node.
 
 There are no `resources` keys for Redis, NATS, moderation, Garage, `s3-public` or the SMTP relay; those pods run without requests or limits.
 
