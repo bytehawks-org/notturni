@@ -79,7 +79,34 @@ sessione/richiesta — non a "big bang" su più funzionalità insieme.
    * Nomi branch per nuove funzionalità: `feat/<slug-breve>`.
    * Commit e push solo quando l'utente lo chiede esplicitamente per quella
      sessione — non presumere che "vai avanti" implichi anche pubblicare.
-6. **Gestione dei lavori estesi**: epiche e task stanno in `.aiops/`
+6. **Versione** (tracciabilità delle modifiche nel tempo). Il progetto ha
+   **una sola versione SemVer**, uguale per backend, moduli, frontend, chart
+   e immagini.
+   * Ogni modifica `fix`/`patch`/`feat` aumenta la versione nella stessa
+     modifica che tocca il codice. Un solo bump per blocco di lavoro, anche
+     se il blocco contiene più commit.
+   * **Prima della 1.0.0**: qualunque `fix`, `patch` o `feat` → `+0.0.1`
+     (es. `0.3.0` → `0.3.1`).
+   * **Dalla 1.0.0**: `fix`/`patch` → `X.Y.Z+1`; `feat` senza cambi
+     distruttivi dell'API → `X.Y+1.0`; cambio distruttivo dell'API →
+     `X+1.0.0`.
+   * Modifiche solo a test, documentazione o commenti non aumentano la
+     versione.
+   * Il numero va cambiato in tutti questi punti insieme:
+     `[workspace.package] version` in `Cargo.toml` (i crate la ereditano con
+     `version.workspace = true`: non dare versioni proprie ai crate),
+     `version` di ogni `module.toml`, `frontend/package.json` e
+     `frontend/package-lock.json` (solo le prime due occorrenze),
+     `version`/`appVersion` di `helm/notturni/Chart.yaml`,
+     `helm/notturni/ci/full-values.yaml`, i tag delle immagini in `k8s/*.yaml`
+     e `k8s/kustomization.yaml`, gli esempi in `docs/HELM.md`,
+     `docs/INSTALL.md`, `helm/notturni/README.md` e
+     `.github/workflows/publish-chart.yml`. Poi `cargo update --workspace`
+     per `Cargo.lock`. Verifica con `grep -rn "<versione precedente>"`
+     (escludi `target/`, `node_modules/`, CHANGELOG e le dipendenze terze in
+     `Cargo.lock`/`package-lock.json`).
+   * Cita la nuova versione nel messaggio di commit e in CHANGELOG.md.
+7. **Gestione dei lavori estesi**: epiche e task stanno in `.aiops/`
    (non versionata, esclusa tramite `.git/info/exclude`, mai committata).
    Procedura: skill `aiops`.
 
