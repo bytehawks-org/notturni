@@ -271,10 +271,15 @@ secrets:
   extra: {}
 
 # ---- workloads ---------------------------------------------------------------------------------
+# Resource defaults below are starting points, not measured on a live cluster. Adjust them from observed
+# usage. Limits are set so every pod gets a QoS class and the scheduler can place it on a small node.
 backend:
   # solo / local storage: must be 1 (the chart refuses more). RWO volume + in-process bus.
   replicaCount: 1
-  resources: {}
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    # 2Gi: image uploads and edits decode the whole picture in memory, at most 2 at a time (see docs/HELM.md)
+    limits: {cpu: "1", memory: 2Gi}
   nodeSelector: {}
   tolerations: []
   affinity: {}
@@ -282,7 +287,9 @@ backend:
 
 frontend:
   replicaCount: 1
-  resources: {}
+  resources:
+    requests: {cpu: 100m, memory: 192Mi}
+    limits: {cpu: "1", memory: 512Mi}
   nodeSelector: {}
   tolerations: []
   affinity: {}
@@ -291,10 +298,15 @@ frontend:
 worker:
   # deployed only when nats.enabled=true
   replicaCount: 1
-  resources: {}
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 512Mi}
 
 postgresPod:
-  resources: {}
+  # Memory limit only: a CPU limit throttles Postgres under load.
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 1Gi}
 
 # Default-deny ingress + allow same release + allow the ingress controller (needs a CNI that enforces them).
 networkPolicy:

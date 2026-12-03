@@ -223,9 +223,25 @@ impl Registry {
         crate::LoginGates::new(enabled.iter().flat_map(|&i| (self.entries[i].def.login_gates)()).collect())
     }
 
-    /// Fornitori di dati personali dei moduli attivi.
+    /// Fornitori di dati personali. Quelli dei moduli attivi contano sempre. Quelli dei moduli
+    /// compilati ma disattivati sono avvolti in `IfApplied`: lavorano solo se le migrazioni del modulo
+    /// risultano applicate, perché le righe di un modulo disattivato restano nel database (art. 15, 17, 20).
     pub fn personal_data(&self, enabled: &[usize]) -> crate::PersonalDataProviders {
-        crate::PersonalDataProviders::new(enabled.iter().flat_map(|&i| (self.entries[i].def.personal_data)()).collect())
+        let mut list: Vec<Arc<dyn crate::PersonalData>> = Vec::new();
+        for (i, e) in self.entries.iter().enumerate() {
+            let providers = (e.def.personal_data)();
+            if enabled.contains(&i) {
+                list.extend(providers);
+            } else if !e.def.migrations.is_empty() {
+                let required = e.def.migrations.len() as i64;
+                list.extend(
+                    providers
+                        .into_iter()
+                        .map(|inner| Arc::new(IfApplied { inner, required }) as Arc<dyn crate::PersonalData>),
+                );
+            }
+        }
+        crate::PersonalDataProviders::new(list)
     }
 
     /// Sezioni di amministrazione dei moduli attivi.
@@ -278,5 +294,43 @@ impl Registry {
     pub fn openapi(&self, enabled: &[usize]) -> Value {
         let manifests: Vec<&Manifest> = enabled.iter().map(|&i| &self.entries[i].manifest).collect();
         openapi(&manifests, "Notturni API", env!("CARGO_PKG_VERSION"))
+    }
+}
+
+/// Fornitore di un modulo disattivato: esporta e cancella solo se tutte le sue migrazioni sono
+/// registrate come applicate (altrimenti le tabelle non esistono e la query farebbe fallire la
+/// transazione di cancellazione).
+struct IfApplied {
+    inner: Arc<dyn crate::PersonalData>,
+    required: i64,
+}
+
+const APPLIED_SQL: &str = "SELECT count(*) FROM noct_migrations WHERE module = $1";
+
+#[async_trait::async_trait]
+impl crate::PersonalData for IfApplied {
+    fn module(&self) -> &'static str {
+        self.inner.module()
+    }
+
+    async fn export(&self, st: &AppState, user_id: uuid::Uuid) -> Result<crate::JsonMap, crate::ApiError> {
+        let n: i64 = sqlx::query_scalar(APPLIED_SQL).bind(self.module()).fetch_one(&st.db).await?;
+        if n < self.required {
+            return Ok(crate::JsonMap::new());
+        }
+        self.inner.export(st, user_id).await
+    }
+
+    async fn erase(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        st: &AppState,
+        user_id: uuid::Uuid,
+    ) -> Result<Vec<crate::StoredObject>, crate::ApiError> {
+        let n: i64 = sqlx::query_scalar(APPLIED_SQL).bind(self.module()).fetch_one(&mut *conn).await?;
+        if n < self.required {
+            return Ok(Vec::new());
+        }
+        self.inner.erase(conn, st, user_id).await
     }
 }

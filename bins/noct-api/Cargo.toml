@@ -51,6 +51,7 @@ noct-audit.workspace = true
 noct-blogs.workspace = true
 noct-backup.workspace = true
 noct-storage.workspace = true
+noct-gdpr.workspace = true
 zip.workspace = true
 http-body-util = "0.1"
 sha2.workspace = true

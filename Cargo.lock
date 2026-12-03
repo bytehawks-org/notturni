@@ -2652,6 +2652,7 @@ dependencies = [
  "noct-core",
  "noct-directory",
  "noct-federation",
+ "noct-gdpr",
  "noct-git-sync",
  "noct-graph",
  "noct-legal",

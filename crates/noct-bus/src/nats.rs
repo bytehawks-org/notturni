@@ -25,6 +25,25 @@ fn be<E: std::fmt::Display>(e: E) -> BusError {
     BusError::Backend(e.to_string())
 }
 
+/// Attesa prima di riconsegnare un messaggio la cui copia in dead letter non è
+/// stata confermata: evita un ciclo serrato contro un DLQ non disponibile.
+const DLQ_RETRY_DELAY: Duration = Duration::from_secs(30);
+
+/// Azione sul messaggio originale dopo il tentativo di dead letter.
+#[derive(Debug, PartialEq, Eq)]
+enum DeadAction {
+    /// La copia in dead letter è confermata: il messaggio può essere terminato.
+    Term,
+    /// La copia non è confermata: il messaggio va riconsegnato dopo il ritardo.
+    Nak(Duration),
+}
+
+/// Decide come chiudere il messaggio originale. Solo una dead letter confermata
+/// permette `Term`: altrimenti il messaggio sarebbe perso.
+fn dead_action(dlq_confirmed: bool) -> DeadAction {
+    if dlq_confirmed { DeadAction::Term } else { DeadAction::Nak(DLQ_RETRY_DELAY) }
+}
+
 /// Bus su NATS JetStream. Tre stream (eventi, job, dead letter), tutti con il
 /// prefisso indicato: istanze diverse sullo stesso server non si toccano.
 pub struct NatsBus {
@@ -87,7 +106,9 @@ impl NatsBus {
         Ok(())
     }
 
-    async fn dead_letter(&self, msg: &Message, consumer: &str, reason: &str) {
+    /// Pubblica la copia in dead letter. Ritorna `true` solo se il server
+    /// l'ha confermata (publish e ack entrambi riusciti).
+    async fn dead_letter(&self, msg: &Message, consumer: &str, reason: &str) -> bool {
         let mut headers = HeaderMap::new();
         headers.insert(MSG_ID, format!("dlq-{}-{consumer}", msg.id).as_str());
         headers.insert(H_ID, msg.id.as_str());
@@ -99,12 +120,17 @@ impl NatsBus {
         let subject = self.subject("dlq", &format!("{}.{}", msg.kind.as_str(), msg.subject));
         let body = serde_json::to_vec(&msg.payload).unwrap_or_default();
         match self.js.publish_with_headers(subject, headers, body.into()).await {
-            Ok(ack) => {
-                if let Err(e) = ack.await {
-                    tracing::error!(error = %e, id = %msg.id, "dead letter non confermata");
+            Ok(ack) => match ack.await {
+                Ok(_) => true,
+                Err(e) => {
+                    tracing::warn!(error = %e, id = %msg.id, "dead letter non confermata");
+                    false
                 }
+            },
+            Err(e) => {
+                tracing::warn!(error = %e, id = %msg.id, "dead letter non pubblicata");
+                false
             }
-            Err(e) => tracing::error!(error = %e, id = %msg.id, "dead letter non pubblicata"),
         }
     }
 }
@@ -141,24 +167,34 @@ impl Bus for NatsBus {
         let which = Self::which(spec.kind);
         let stream = self.js.get_stream(self.stream_name(&which.to_uppercase())).await.map_err(be)?;
         let name = durable(&spec);
-        let consumer = stream
-            .get_or_create_consumer(
-                &name,
-                pull::Config {
-                    durable_name: Some(name.clone()),
-                    filter_subject: self.subject(which, &spec.subject),
-                    ack_policy: AckPolicy::Explicit,
-                    // gli eventi interessano da quando il consumer esiste; i job anche quelli già in coda
-                    deliver_policy: if spec.kind == Kind::Event { DeliverPolicy::New } else { DeliverPolicy::All },
-                    // una consegna in più del limite: se il processo muore all'ultimo tentativo
-                    // il messaggio arriva comunque alla dead letter
-                    max_deliver: i64::from(spec.max_deliver) + 1,
-                    ack_wait: Duration::from_secs(60),
-                    ..Default::default()
-                },
-            )
-            .await
-            .map_err(be)?;
+        // il limite di consegne è applicato dall'app (`delivered > spec.max_deliver`), non dal server:
+        // se il server lo enforcasse, un messaggio sparirebbe senza passare dalla dead letter
+        let config = pull::Config {
+            durable_name: Some(name.clone()),
+            filter_subject: self.subject(which, &spec.subject),
+            ack_policy: AckPolicy::Explicit,
+            // gli eventi interessano da quando il consumer esiste; i job anche quelli già in coda
+            deliver_policy: if spec.kind == Kind::Event { DeliverPolicy::New } else { DeliverPolicy::All },
+            max_deliver: -1,
+            ack_wait: Duration::from_secs(60),
+            ..Default::default()
+        };
+        // `get_or_create_consumer` non aggiorna un consumer esistente: i deployment creati con
+        // il vecchio limite (max + 1) devono ricevere la configurazione nuova
+        let consumer = if stream.get_consumer::<pull::Config>(&name).await.is_ok() {
+            match stream.update_consumer(config).await {
+                Ok(c) => {
+                    tracing::info!(consumer = %name, "consumer durable aggiornato: limite consegne lato server rimosso");
+                    c
+                }
+                Err(e) => {
+                    tracing::warn!(error = %e, consumer = %name, "consumer durable non aggiornato: uso la configurazione esistente");
+                    stream.get_consumer(&name).await.map_err(be)?
+                }
+            }
+        } else {
+            stream.create_consumer(config).await.map_err(be)?
+        };
         let mut messages = consumer.messages().await.map_err(be)?;
 
         let handler = crate::job_metrics::instrument(&spec, handler);
@@ -209,8 +245,14 @@ impl Bus for NatsBus {
                     Decision::Retry(delay) => raw.ack_with(AckKind::Nak(Some(delay))).await,
                     Decision::Dead(reason) => {
                         tracing::error!(consumer = %spec.name, id = %msg.id, %reason, "messaggio in dead letter");
-                        bus.dead_letter(&msg, &spec.name, &reason).await;
-                        raw.ack_with(AckKind::Term).await
+                        let confirmed = bus.dead_letter(&msg, &spec.name, &reason).await;
+                        match dead_action(confirmed) {
+                            DeadAction::Term => raw.ack_with(AckKind::Term).await,
+                            DeadAction::Nak(delay) => {
+                                tracing::error!(consumer = %spec.name, id = %msg.id, "dead letter non confermata: messaggio riconsegnato");
+                                raw.ack_with(AckKind::Nak(Some(delay))).await
+                            }
+                        }
                     }
                 };
                 if let Err(e) = ack {
@@ -270,5 +312,21 @@ impl Bus for NatsBus {
             async_nats::connection::State::Connected => Ok(()),
             other => Err(BusError::Backend(format!("NATS non connesso ({other})"))),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn confirmed_dead_letter_terminates_the_message() {
+        assert_eq!(dead_action(true), DeadAction::Term);
+    }
+
+    #[test]
+    fn unconfirmed_dead_letter_naks_with_delay() {
+        assert_eq!(dead_action(false), DeadAction::Nak(DLQ_RETRY_DELAY));
+        assert!(DLQ_RETRY_DELAY >= Duration::from_secs(1));
     }
 }
