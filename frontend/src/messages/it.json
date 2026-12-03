@@ -3073,5 +3073,15 @@
     "pagerLabel": "Paginazione",
     "emptyFiltered": "Nessun risultato per i filtri attivi.",
     "filtersLabel": "Ricerca e filtri"
+  },
+  "AccessGate": {
+    "loading": "Caricamento…",
+    "title": "Solo per i soci",
+    "loginNotice": "Questo contenuto è riservato agli utenti registrati. Accedi per leggerlo.",
+    "signIn": "Accedi",
+    "loadError": "Impossibile caricare il contenuto. Riprova più tardi.",
+    "postsHeading": "Articoli",
+    "noPosts": "Nessun articolo.",
+    "author": "Di {name}"
   }
 }

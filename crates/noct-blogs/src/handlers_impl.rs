@@ -5,8 +5,8 @@ use crate::{
 use chrono::{Duration, Utc};
 use noct_audit::{Entry, user_actor};
 use noct_core::{
-    Actor, ApiError, AppState, BlogRef, Entity, ExtCtx, Op, RouteCtx, body_map, can_view_blog, load_blog, map_db_error,
-    parse_uuid, revalidate, security::validate::normalize_email,
+    Actor, ApiError, AppState, BlogRef, Entity, ExtCtx, Op, RouteCtx, access_gate, body_map, can_view_blog, load_blog,
+    map_db_error, parse_uuid, revalidate, security::validate::normalize_email,
 };
 use noct_platform::PlatformConfig;
 use serde_json::{Map, Value, json};
@@ -274,6 +274,9 @@ pub async fn get_blog(ctx: RouteCtx) -> Result<Value, ApiError> {
     // spiegare lo stato; post e contenuti restano 404.
     let readable_state_page = blog.deleted_at.is_none() && blog.visibility == "public";
     if !readable_state_page && !can_view_blog(st, viewer, &blog).await? {
+        if let Some(gate) = access_gate(&blog, viewer.is_some()) {
+            return Err(gate);
+        }
         return Err(ApiError::not_found("Blog non trovato."));
     }
     view::render_one(st, blog.id, viewer).await

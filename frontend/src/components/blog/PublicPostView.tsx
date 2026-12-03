@@ -23,6 +23,8 @@ import { BlogHeader } from "@/components/shell/BlogHeader";
 import { TagPills } from "@/components/TagPills";
 import { formatDate, readingMinutes } from "@/lib/format";
 import { languageName } from "@/lib/languages";
+import { AccessGate } from "@/components/blog/AccessGate";
+import { AccessRequiredError } from "@/lib/access-required";
 import { excerpt, renderPost } from "@/lib/markdown";
 import { getPrimaryBlogSlug, getPublicBacklinks, getPublicBlog, getPublicOutline, getPublicBlogConfig, getPublicPostByPermalink, getPublicPostTranslations, getPublicPublication, getPublicPublications } from "@/lib/server-api";
 import { siteUrl, spaceHref } from "@/lib/site";
@@ -45,7 +47,14 @@ export async function generatePostMetadata(
   { root = false }: { root?: boolean } = {},
 ): Promise<Metadata> {
   const { blogSlug, postSlug } = await params;
-  const [post, blog] = await Promise.all([getPublicPostByPermalink(blogSlug, postSlug), getPublicBlog(blogSlug)]);
+  let post, blog;
+  try {
+    [post, blog] = await Promise.all([getPublicPostByPermalink(blogSlug, postSlug, { gate: true }), getPublicBlog(blogSlug, { gate: true })]);
+  } catch (e) {
+    // gated content: nothing to describe, and nothing to index
+    if (e instanceof AccessRequiredError) return { robots: { index: false, follow: false } };
+    throw e;
+  }
   if (!post) return {};
   const description = excerpt(post.content);
   return {
@@ -76,14 +85,24 @@ export async function generatePostMetadata(
 export async function PublicPostView({ params }: { params: Promise<PageParams> }) {
   const { blogSlug, postSlug } = await params;
   const primarySlug = await getPrimaryBlogSlug();
-  const [post, blog, config, t, locale, links] = await Promise.all([
-    getPublicPostByPermalink(blogSlug, postSlug),
-    getPublicBlog(blogSlug),
-    getPublicBlogConfig(blogSlug),
-    getTranslations("PostPage"),
-    getLocale(),
-    blogLinks(blogSlug, primarySlug),
-  ]);
+  let loaded;
+  try {
+    loaded = await Promise.all([
+      getPublicPostByPermalink(blogSlug, postSlug, { gate: true }),
+      getPublicBlog(blogSlug, { gate: true }),
+      getPublicBlogConfig(blogSlug),
+      getTranslations("PostPage"),
+      getLocale(),
+      blogLinks(blogSlug, primarySlug),
+    ]);
+  } catch (e) {
+    // members blog, anonymous caller: the server sends no content; the client gate loads it for a signed-in reader
+    if (e instanceof AccessRequiredError) {
+      return <AccessGate kind="post" blogSlug={blogSlug} postSlug={postSlug} basePath={(await blogLinks(blogSlug, primarySlug)).basePath} />;
+    }
+    throw e;
+  }
+  const [post, blog, config, t, locale, links] = loaded;
   const basePath = links.basePath;
   if (!post) notFound();
   const measure = blogMeasure(config);

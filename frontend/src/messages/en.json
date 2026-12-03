@@ -3073,5 +3073,15 @@
     "pagerLabel": "Pagination",
     "emptyFiltered": "No results for the active filters.",
     "filtersLabel": "Search and filters"
+  },
+  "AccessGate": {
+    "loading": "Loading…",
+    "title": "Members only",
+    "loginNotice": "This content is available to signed-in members. Sign in to read it.",
+    "signIn": "Sign in",
+    "loadError": "This content could not be loaded. Try again later.",
+    "postsHeading": "Posts",
+    "noPosts": "No posts yet.",
+    "author": "By {name}"
   }
 }

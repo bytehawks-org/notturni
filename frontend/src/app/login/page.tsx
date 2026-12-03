@@ -1,5 +1,6 @@
 "use client";
 
+import { safeNextPath } from "@/lib/access-required";
 import { useSiteName } from "@/components/SiteConfigProvider";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
@@ -78,7 +79,7 @@ function LoginForm() {
         setChallenge(res.challenge);
         setMfaMethod(res.method);
       } else {
-        router.push("/dashboard");
+        router.push(safeNextPath(searchParams.get("next")) ?? "/dashboard");
       }
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : tc("unexpectedError"));
@@ -94,7 +95,7 @@ function LoginForm() {
     setSubmitting(true);
     try {
       await verifyMfa(challenge, code);
-      router.push("/dashboard");
+      router.push(safeNextPath(searchParams.get("next")) ?? "/dashboard");
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : tc("unexpectedError"));
     } finally {

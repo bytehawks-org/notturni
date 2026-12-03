@@ -205,7 +205,11 @@ async fn blog_detail_follows_visibility_and_state() {
     assert_eq!(env.get("/blogs/pubblico", Some(anna)).await.1["owner_id"], anna.to_string());
 
     // members: solo autenticati; private: proprietario e membri; altrimenti 404 (non 403)
-    assert_eq!(env.get("/blogs/soci", None).await.0, StatusCode::NOT_FOUND);
+    let (s, b) = env.get("/blogs/soci", None).await;
+    assert_eq!(
+        (s, b["code"].as_str(), b["requires"].as_str()),
+        (StatusCode::UNAUTHORIZED, Some("access_required"), Some("login"))
+    );
     assert_eq!(env.get("/blogs/soci", Some(carla)).await.0, StatusCode::OK);
     assert_eq!(env.get("/blogs/diario", None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.get("/blogs/diario", Some(carla)).await.0, StatusCode::NOT_FOUND);
