@@ -397,7 +397,7 @@ Link map: graph of posts, Spaces, tags, categories and links between posts, comp
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
 | GET | `/blogs/{slug}/graph` | public | Map of one Space, only if the owner enabled it (`public_map_enabled`); `404` otherwise. Published posts only; `limit` (max 800); rate limit 120/min per ip | |
-| GET | `/graph` | user | Graph of links between posts, Spaces, tags, categories and links: of your own Spaces (`scope=mine`, including drafts if `drafts=true`) or, for administrators, of everything public (`scope=platform`); filters `blog`, `kind`, `limit` (max 800) |  |
+| GET | `/graph` | user | Graph of non-hidden published posts in owned or member Spaces (`scope=mine`, excluding suspended and deleted Spaces). `drafts=true` adds unpublished posts in Spaces where the user can write. Administrators can request public content with `scope=platform`. Filters `blog`, `kind`, `limit` (max 800) |  |
 
 ## interests  (optional)
 

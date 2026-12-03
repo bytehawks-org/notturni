@@ -19,6 +19,9 @@ For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md)
 - Helm default `resources` for the backend, frontend, worker and bundled PostgreSQL. See [docs/HELM.md](docs/HELM.md#resource-defaults).
 
 ### Changed
+- The personal graph shows non-hidden published posts in owned or member Spaces and excludes suspended and deleted Spaces. `drafts=true` also includes unpublished posts in Spaces where the caller can write.
+- Wiki page positions are calculated within the current Space. At the PostgreSQL `int32` maximum, automatic placement uses that maximum and breaks ties by creation time and post ID. The revision diff matrix holds at most 4,000,000 cells, including its boundary row and column. Larger diffs use the coarse delete/insert result.
+- Link preview retains at most 3 MiB of HTML and 64 KiB of YouTube oEmbed data while reading response chunks. DNS lookup has a 3-second timeout.
 - Anonymous requests for existing, published content of a `members` blog get `401` with `code: access_required` and `requires: login`, instead of `404`. This applies to `GET /api/v1/blogs/{slug}`, `GET /api/v1/blogs/{slug}/posts`, `GET /api/v1/blogs/{slug}/posts/{post_slug}` and `GET /api/v1/posts/{post_id}`. Private, suspended, paused and deleted blogs, drafts and all other endpoints keep `404`.
 - Frontend pages of a `members` blog no longer render the post or the blog list in the HTML for anonymous visitors. They send `noindex, nofollow`.
 - `noct-worker` exits with an error when its supervisor stops before a shutdown signal. Before, it kept running without consumers.

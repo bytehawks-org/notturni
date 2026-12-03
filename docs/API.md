@@ -1504,8 +1504,9 @@ A cycle, a parent from another Space, or more than 8 levels of subpages returns
 
 **`GET /api/v1/blogs/{slug}/outline`**: public (`?locale=` optional). A flat list
 in reading order (depth-first): `{id, slug, title, locale, status, parent_id,
-position, depth, is_visible}`. Users who can write see all posts. Others see only
-published posts. A page whose parent is not visible moves up to the root. Each
+position, depth, is_visible}`. Equal stored positions are ordered by creation time and then
+post ID. Pages without outline metadata appear last among the roots and return position `0`.
+Users who can write see all posts. Others see only published posts. A page whose parent is not visible moves up to the root. Each
 translation is a node of its own.
 
 **`PUT /api/v1/blogs/{slug}/outline`**: requires a session with write access. Body:
@@ -1528,6 +1529,9 @@ is created. At most 200 revisions are kept per post. A restore is a normal
 - `GET /api/v1/posts/{id}/revisions/{n}/diff?against=m`: line-based differences.
   `against` defaults to `n-1`. For revision 1, the comparison is with an empty
   text. Returns `{from, to, hunks: [{op: "equal"|"insert"|"delete", text}]}`.
+  The fine diff uses at most 4,000,000 matrix cells, including boundary cells.
+  If the trimmed comparison exceeds that budget, its changed section is returned
+  as deletions followed by insertions.
 
 **Internal links**: `[[page]]` and `[[page|text]]` in the Markdown (ignored in code)
 point to a post in the same Space by its slug, normalized (lowercase, no accents,
@@ -2015,7 +2019,7 @@ process with uploads (see the Resizing paragraph above) and holds one while it d
 
 For YouTube hosts (`youtube.com`, `youtu.be`, ...), which without a consent cookie serve the same generic page for every video, the title, channel (in `description`) and thumbnail come from YouTube's public oEmbed endpoint; if that fails, the endpoint falls back to the normal HTML fetch.
 
-**Two-level cache** (Redis and database), shared and deduplicated by URL — two posts, users or blogs that cite the same link make one real fetch, not one each: Redis as the hot cache (TTL 6h), and the table `link_preview_cache` (one row per URL, unique on `url_hash` = sha256 of the URL) as the persistent source that survives a Redis restart or flush. A preview with real Open Graph data stays valid for one week before it is checked live again. A failure (unreachable host, not HTML, no meta tags, ...) is cached for 6 hours only, so the endpoint does not stay blocked longer than needed but also does not keep hitting a host that never responds. The live fetch works as before (timeout 8s, body truncated at about 3 MB or at the closing `</head>`, redirects not followed).
+**Two-level cache** (Redis and database), shared and deduplicated by URL — two posts, users or blogs that cite the same link make one real fetch, not one each: Redis as the hot cache (TTL 6h), and the table `link_preview_cache` (one row per URL, unique on `url_hash` = sha256 of the URL) as the persistent source that survives a Redis restart or flush. A preview with real Open Graph data stays valid for one week before it is checked live again. A failure (unreachable host, not HTML, no meta tags, ...) is cached for 6 hours only, so the endpoint does not stay blocked longer than needed but also does not keep hitting a host that never responds. The live fetch has an 8-second HTTP timeout and a 3-second DNS lookup timeout. It retains at most 3 MiB of HTML and 64 KiB of YouTube oEmbed data while reading chunks. HTML reading also stops at the closing `</head>`, and redirects are not followed. The application caps retained bytes; reqwest may buffer network chunks internally.
 
 Used by the editor (`frontend/src/components/editor/LinkPreviewCard.tsx`) when a URL is pasted on its own: the link stays plain, deletable text, and the card is a separate block just below it, saved in the Markdown as a link with `title="card"` (`[url](url "card")`, same convention as "sensitive" on images) — without saving a snapshot of the title, description or image, which are requested again each time the editor is opened or the public page is rendered.
 
@@ -2405,8 +2409,9 @@ table, no graph database: see ROADMAP).
   `[[page]]` of the same Space). The domain of internal links is `NOCT_INSTANCE_FQDN`: it must match the public domain (and
   `NOCT_SITE_URL`, which the editor uses for links inserted from the search). Duplicate links, self-links, external links and links
   to posts outside the set are discarded.
-- **What is visible**: with `scope=mine` (default), the posts of the user's own Spaces (owner or member), published only;
-  `drafts=true` adds drafts and posts under review. With `scope=platform` (only `amministratore`/`super_admin`, otherwise `403`) it
+- **What is visible**: `scope=mine` (default) includes non-hidden published posts from Spaces where the user is the owner
+  or a member. It excludes suspended and deleted Spaces. `drafts=true` adds unpublished posts for the Space owner and,
+  in non-private Spaces, for authors and co-authors. With `scope=platform` (only `amministratore`/`super_admin`, otherwise `403`) it
   returns everything that is public and visible in the lists (never drafts, private Spaces, suspended or paused ones).
 - **Filters**: `blog` (slug; `404` if it is not in the set), `kind` (`blog`|`wiki`|`docs`), `limit` (1–800, default 300: the most
   recent posts; `truncated` says whether there are more). Invalid values → `400`.
