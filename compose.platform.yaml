@@ -35,7 +35,10 @@ services:
         condition: service_started
 
   worker:
-    environment: *platform-env
+    environment:
+      <<: *platform-env
+      # listener di health e metriche del worker (GET /health, GET /metrics con Bearer NOCT_MONITORING_TOKEN)
+      NOCT_WORKER_METRICS_ADDR: 0.0.0.0:9464
     depends_on:
       nats:
         condition: service_healthy

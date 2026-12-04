@@ -1,4 +1,4 @@
-use crate::{ApiError, AppState, Policy, RateKey, RouteSpec};
+use crate::{AccessRequirement, ApiError, AppState, Policy, RateKey, RouteSpec};
 use axum::http::HeaderMap;
 use chrono::{DateTime, Utc};
 use sqlx::Row;
@@ -176,6 +176,24 @@ async fn token_identity(st: &AppState, token: &str) -> Result<Identity, ApiError
     Ok(Identity::Token(TokenPrincipal { id, owner }))
 }
 
+/// Blog-scoped read routes that may answer `401 access_required` instead of `404` to an anonymous
+/// caller on a `members` blog. For these, `enforce` lets a gated request through and the handler
+/// must call `access_gate` (after checking the content exists) or return `404`.
+/// Every other scoped route keeps the `404`.
+const ACCESS_GATED_ROUTES: &[(&str, &str)] = &[("posts", "list_posts"), ("posts", "get_post_by_permalink")];
+
+/// The `401 access_required` decision, shared by all gated reads. It applies only to an
+/// anonymous caller on a `members` blog that is not suspended, paused or in deletion.
+/// `private` and every unavailable blog return `None`: the caller keeps the `404`.
+pub fn access_gate(blog: &BlogRef, is_authenticated: bool) -> Option<ApiError> {
+    let gated = !is_authenticated
+        && blog.visibility == "members"
+        && !blog.is_suspended
+        && !blog.is_paused
+        && blog.deleted_at.is_none();
+    gated.then(|| ApiError::access_required(AccessRequirement::Login))
+}
+
 /// Pipeline comune a ogni rotta: identità → rate limit → policy → blog nello
 /// scope (404) → visibilità/scrittura.
 pub async fn enforce(
@@ -254,8 +272,14 @@ pub async fn enforce(
             }
             _ => {
                 if !can_view_blog(st, actor.as_ref().map(|a| a.user_id), &b).await? {
-                    // un blog non visibile non rivela di esistere
-                    return Err(ApiError::not_found("Blog non trovato."));
+                    // These handlers decide between `401 access_required` and `404` themselves
+                    // (the 401 needs the content to exist) and MUST NOT return data.
+                    let deferred = ACCESS_GATED_ROUTES.contains(&(route.module, route.id))
+                        && access_gate(&b, actor.is_some()).is_some();
+                    if !deferred {
+                        // un blog non visibile non rivela di esistere
+                        return Err(ApiError::not_found("Blog non trovato."));
+                    }
                 }
             }
         }

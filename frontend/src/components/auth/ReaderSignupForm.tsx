@@ -73,12 +73,12 @@ export function ReaderSignupForm({ turnstileSiteKey }: { turnstileSiteKey: strin
 
   const legal = t.rich("legalNotice", {
     privacy: (chunks) => (
-      <Link href="/p/privacy" target="_blank" className="text-primary no-underline hover:underline">
+      <Link href="/p/privacy" target="_blank" className="text-primary underline underline-offset-2">
         {chunks}
       </Link>
     ),
     cookie: (chunks) => (
-      <Link href="/p/cookie-policy" target="_blank" className="text-primary no-underline hover:underline">
+      <Link href="/p/cookie-policy" target="_blank" className="text-primary underline underline-offset-2">
         {chunks}
       </Link>
     ),

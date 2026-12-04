@@ -44,6 +44,8 @@ and follow (`POST|DELETE /blogs/{slug}/follow`, `POST|DELETE /users/{username}/f
 | GET | `/health/ready` | public | Readiness: checks the database and infrastructure services before receiving traffic. |
 | GET | `/openapi.json` | public | OpenAPI document generated from the manifests of the active modules. |
 | GET | `/storage/{bucket}/…` (outside `/api/v1`) | public | Only with `NOCT_STORAGE_BACKEND=localstorage`: serves public buckets from the filesystem. |
+| GET | `/monitor/status` | Bearer `NOCT_MONITORING_TOKEN` (404 when unset) | Component, backlog and HTTP state as JSON. Outside the OpenAPI document. See [API.md](API.md#monitoring-endpoints). |
+| GET | `/monitor/metrics` | Bearer `NOCT_MONITORING_TOKEN` (404 when unset) | Prometheus text. Catalogue in [MONITORING.md](MONITORING.md#4-metric-catalogue). |
 
 
 ## admin  (core)

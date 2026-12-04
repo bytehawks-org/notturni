@@ -4,9 +4,12 @@ use std::sync::Arc;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .init();
+    // read before `bootstrap` so that start-up errors already use the chosen log format
+    let telemetry = noct_core::TelemetryConfig::from_env(&|k| std::env::var(k).ok()).unwrap_or_else(|e| {
+        eprintln!("warning: {e}; monitoring settings ignored");
+        Default::default()
+    });
+    let _telemetry_guard = noct_telemetry::init_tracing(&telemetry, "noct-api");
 
     let rt = noct_api::bootstrap(Arc::new(|k| std::env::var(k).ok())).await?;
     // con NATS i consumer girano nei processi `noct-worker`; altrimenti qui, nel processo API

@@ -5,7 +5,7 @@ use crate::{
 };
 use chrono::{DateTime, Utc};
 use noct_core::{
-    Actor, ApiError, AppState, BlogRef, Entity, ExtCtx, Op, RouteCtx, body_map,
+    Actor, ApiError, AppState, BlogRef, Entity, ExtCtx, Op, RouteCtx, access_gate, body_map,
     bus::{Kind, outbox},
     can_view_blog, can_write_blog, event_envelope, load_blog, map_db_error, membership_role, parse_uuid, revalidate,
 };
@@ -394,6 +394,10 @@ fn limit_offset(ctx: &RouteCtx) -> Result<(i64, i64), ApiError> {
 pub async fn list_posts(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let st = &ctx.state;
     let blog = scoped_blog(&ctx)?;
+    // `enforce` lets an anonymous caller on a `members` blog through to decide here
+    if let Some(gate) = access_gate(blog, ctx.actor.is_some()) {
+        return Err(gate);
+    }
     // chi può scrivere vede anche bozze, revisioni e pianificati; gli altri solo i pubblicati
     let writer = can_write_blog(st, ctx.actor.as_ref().map(|a| a.user_id), blog).await?;
     let mut qb = QueryBuilder::<Postgres>::new(format!("{} WHERE p.blog_id = ", PostRow::SELECT));
@@ -453,7 +457,10 @@ pub async fn get_post(ctx: RouteCtx) -> Result<Value, ApiError> {
     let row = row_or_404(st, path_uuid(&ctx, "post_id")?).await?;
     let blog = blog_of(st, &row).await?;
     if !can_view_blog(st, ctx.actor.as_ref().map(|a| a.user_id), &blog).await? {
-        return Err(not_found());
+        // anonymous on a `members` blog: 401 only for content that is public once logged in
+        return Err(access_gate(&blog, ctx.actor.is_some())
+            .filter(|_| row.is_publicly_visible())
+            .unwrap_or_else(not_found));
     }
     visible_to(st, &ctx, &row, &blog).await?;
     render_one(st, row).await
@@ -472,6 +479,11 @@ pub async fn get_post_by_permalink(ctx: RouteCtx) -> Result<Value, ApiError> {
     // lo slug è unico per (blog, lingua): se due traduzioni lo condividono vince la lingua principale
     let pos = candidates.iter().position(|p| p.locale == p.blog_default_locale).unwrap_or(0);
     let row = candidates.into_iter().nth(pos).ok_or_else(not_found)?;
+    // `enforce` lets an anonymous caller on a `members` blog through: 401 only for existing,
+    // published content; anything else stays 404
+    if let Some(gate) = access_gate(blog, ctx.actor.is_some()) {
+        return Err(if row.is_publicly_visible() { gate } else { not_found() });
+    }
     visible_to(st, &ctx, &row, blog).await?;
     render_one(st, row).await
 }

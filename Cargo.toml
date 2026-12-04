@@ -75,6 +75,7 @@ noct-platform = { path = "crates/noct-platform" }
 noct-admin = { path = "crates/noct-admin" }
 noct-posts = { path = "crates/noct-posts" }
 noct-media = { path = "crates/noct-media" }
+noct-telemetry = { path = "crates/noct-telemetry" }
 
 anyhow = "1"
 thiserror = "2"
@@ -127,3 +128,9 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 hickory-resolver = "0.26"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "multipart", "json"] }
 multer = "3"
+metrics = "0.25"
+metrics-exporter-prometheus = { version = "0.19", default-features = false }
+opentelemetry = "0.33"
+opentelemetry_sdk = { version = "0.33", features = ["rt-tokio"] }
+opentelemetry-otlp = { version = "0.33", default-features = false, features = ["grpc-tonic", "trace", "tls-ring", "tls-roots"] }
+tracing-opentelemetry = "0.34"

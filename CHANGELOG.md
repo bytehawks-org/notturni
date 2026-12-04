@@ -9,6 +9,71 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-03 (unreleased)
+
+### Added
+- GDPR export and erasure also cover the data of compiled modules that are disabled but whose migrations are applied. A disabled module with no applied migrations is skipped.
+- GDPR erasure: storage objects that could not be deleted at once are recorded in `gdpr_pending_object_deletions` (migration `0002`) and retried by the job `gdpr.retry_objects`, every 5 minutes. Backoff goes from 1 minute up to 1 day. Closed rows are removed after 7 days.
+- Members blogs: the frontend shows an access gate to anonymous visitors. A signed-in reader gets the post body from `GET /api/gated-post`. See [docs/API.md](docs/API.md#members-blogs-access_required).
+- Login accepts `?next=<same-site path>` and returns the reader to that page.
+- Helm default `resources` for the backend, frontend, worker and bundled PostgreSQL. See [docs/HELM.md](docs/HELM.md#resource-defaults).
+
+### Changed
+- Anonymous requests for existing, published content of a `members` blog get `401` with `code: access_required` and `requires: login`, instead of `404`. This applies to `GET /api/v1/blogs/{slug}`, `GET /api/v1/blogs/{slug}/posts`, `GET /api/v1/blogs/{slug}/posts/{post_slug}` and `GET /api/v1/posts/{post_id}`. Private, suspended, paused and deleted blogs, drafts and all other endpoints keep `404`.
+- Frontend pages of a `members` blog no longer render the post or the blog list in the HTML for anonymous visitors. They send `noindex, nofollow`.
+- `noct-worker` exits with an error when its supervisor stops before a shutdown signal. Before, it kept running without consumers.
+- NATS consumers no longer let the server drop a message after `max_deliver`. The application decides when a message goes to the dead letter stream.
+
+### Fixed
+- A failed dead-letter write no longer drops the message. The message is redelivered after 30 seconds.
+- GDPR export and erasure skipped the data of disabled modules, which left a gap for Art. 15, 17 and 20.
+- Storage objects of an erased account could stay in storage when the first delete failed. The retry job now deletes them.
+
+### Known limits
+- No test covers a DLQ stream that is unavailable. During a DLQ outage a message is redelivered every 30 seconds with no limit on the number of attempts.
+- The retry of a real pending deletion row is covered by integration tests only. It was not run on a live stack.
+- The worker exit on supervisor failure is covered by unit tests only. It was not forced on a live stack.
+- Gated content has no password protection. `requires` has only the value `login`.
+- `GET /api/gated-post` has no per-IP rate limit. Rate limiting is left to the ingress.
+- The `401` reveals that a `members` blog and its published posts exist.
+- The Helm resource defaults are starting points. They were not measured on a cluster.
+
+## 2026-12-02 (unreleased)
+
+### Added
+- Monitoring (E17): `GET /api/v1/monitor/status` (JSON: components, backlog, HTTP aggregates) and `GET /api/v1/monitor/metrics` (Prometheus text), both behind `NOCT_MONITORING_TOKEN`. CIDR allowlist with `NOCT_MONITORING_ALLOWED_CIDRS`. See [docs/MONITORING.md](docs/MONITORING.md).
+- Crate `noct-telemetry`: JSON or text logs (`NOCT_LOG_FORMAT`), Prometheus recorder, optional OTLP traces (`NOCT_OTEL_*`), request ids (`x-request-id`).
+- HTTP, database pool, job and outbox-relay metrics (`noct_http_*`, `noct_db_pool_connections`, `noct_worker_*`, `noct_outbox_relay_*`).
+- Worker listener on `NOCT_WORKER_METRICS_ADDR` (platform): `GET /health` and `GET /metrics`.
+- Frontend `GET /api/health` (shallow) and `GET /api/health?deep=1`.
+- `monitoring` object in `GET /api/v1/admin/overview`, shown in an admin card.
+- Probes for the worker and the frontend (`/api/health`) in compose, `k8s/` and Helm.
+- Optional compose profile `observability`: OpenTelemetry Collector, Prometheus and Grafana, bound to loopback.
+- Zabbix 7.0 templates in `monitoring/zabbix/`: "Notturni by HTTP" (API) and "Notturni Worker by HTTP" (platform).
+- Helm values `monitoring.publicPath`, `monitoring.allowedCIDRs`, `monitoring.tokenFrom` and `observability.podMonitor.enabled` (off by default).
+
+### Changed
+- `NOCT_MONITORING_TOKEN` must be at least 32 characters and not the placeholder; startup fails otherwise. Unset keeps monitoring off.
+- Compose publishes the backend on `127.0.0.1:8000` by default.
+- Helm and `k8s/` ingress route `/api/v1/monitor` to the frontend (404) unless `monitoring.publicPath` is set.
+- Frontend probes use `/api/health` instead of `/`.
+- Failed monitor authentication is logged and counted (`noct_monitor_auth_failures_total{reason}`). Throttle per IPv4 address and per IPv6 /64, with a global cap.
+- OTLP `https://` endpoints are supported (system root store).
+- Storage objects (`/storage` with `localstorage`, and objects written to S3) get `Cache-Control: public, max-age=31536000, immutable` on 2xx and 304 responses. Other statuses (404, 416, 5xx) get no `Cache-Control`. Previously the header was `public, max-age=3600`. See [docs/API.md](docs/API.md#media-and-backup).
+- New WebP variants are encoded at quality 72 (was 80). Existing variants and stored images are not re-encoded.
+
+### Fixed
+- Accessibility: in-text links to the privacy and cookie policies are underlined in the sign-up and newsletter forms. `SensitiveImage` uses the alt text as fallback and no longer sets an `aria-label`.
+
+### Known limits
+- Monitoring: the PodMonitor, the k8s and Helm probes, the ingress deny and the Traefik allowlist were rendered or dry-run only, not tested on a cluster. API trace export to the Collector was not asserted live. See [docs/MONITORING.md](docs/MONITORING.md#14-verification-status).
+- Monitoring: the Grafana admin password defaults to `admin` when `NOCT_GRAFANA_ADMIN_PASSWORD` is unset.
+- S3 objects written before this change keep their old metadata when served directly from S3.
+- Existing images keep variants at quality 80. There is no backfill.
+- The JavaScript size and polyfill saving were not measured. No `browserslist` was added.
+- The 500 font weight is unchanged, pending an owner decision.
+- The S3 storage path (object metadata and the S3 contract test) was not verified against a live S3 endpoint.
+
 ## 2026-12-01 (unreleased)
 
 ### Added

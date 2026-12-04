@@ -25,10 +25,15 @@ spec:
           envFrom:
             - configMapRef: {name: notturni-config}
             - secretRef: {name: notturni-secrets}
+          # /api/health does not call the backend: a backend outage does not restart or unready the frontend
           readinessProbe:
-            httpGet: {path: /, port: 3000}
+            httpGet: {path: /api/health, port: 3000}
             initialDelaySeconds: 5
             periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /api/health, port: 3000}
+            initialDelaySeconds: 15
+            periodSeconds: 20
 ---
 apiVersion: v1
 kind: Service

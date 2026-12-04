@@ -138,6 +138,16 @@ curl -s -X POST http://localhost:8000/api/v1/posts/$POST_ID/publish \
 curl -s http://localhost:8000/api/v1/blogs/blog-di-prova/posts
 ```
 
+## 6b. Monitoring (optional)
+
+With `NOCT_MONITORING_TOKEN` set (at least 32 characters) in `.env`, the status endpoint answers with the token:
+
+```bash
+curl -s -H "Authorization: Bearer $NOCT_MONITORING_TOKEN" http://127.0.0.1:8000/api/v1/monitor/status
+```
+
+To start Prometheus and Grafana as well: `podman compose --profile observability up -d`. Details in [docs/MONITORING.md](docs/MONITORING.md).
+
 ## 7. Stopping and cleaning up the environment
 
 ```bash

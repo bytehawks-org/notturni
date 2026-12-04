@@ -10,13 +10,14 @@
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
 mod handlers_impl;
+pub mod jobs;
 
 pub mod handlers {
     //! Handler delle rotte `custom` di api.toml.
     pub use crate::handlers_impl::*;
 }
 
-pub use handlers_impl::{anonymize_account, build_export};
+pub use handlers_impl::{anonymize_account, build_export, delete_objects};
 
 /// Art. 12: risposta entro un mese dalla ricezione.
 pub const DEADLINE_DAYS: i64 = 30;

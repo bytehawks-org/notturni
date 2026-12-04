@@ -21,15 +21,16 @@ mod state;
 mod step_up;
 
 pub use authz::{
-    Access, Actor, BlogRef, Identity, PEER_IP_HEADER, RequestMeta, TokenOwner, TokenPrincipal, authenticate,
-    can_view_blog, can_write_blog, client_ip, enforce, load_blog, membership_role, request_meta,
+    Access, Actor, BlogRef, Identity, PEER_IP_HEADER, RequestMeta, TokenOwner, TokenPrincipal, access_gate,
+    authenticate, can_view_blog, can_write_blog, client_ip, enforce, load_blog, membership_role, request_meta,
 };
 pub use config::{
-    Config, EXPERIMENTAL_FEATURES, FederationLimits, MIN_SECRETS_KEY_CHARS, MIN_SECRETS_SALT_CHARS, SecretsKeyError,
-    StorageBackend, StorageConfig, is_placeholder_secret, parse_experimental_features,
+    Cidr, Config, EXPERIMENTAL_FEATURES, FederationLimits, LogFormat, MIN_MONITORING_TOKEN_CHARS,
+    MIN_SECRETS_KEY_CHARS, MIN_SECRETS_SALT_CHARS, SecretsKeyError, StorageBackend, StorageConfig, TelemetryConfig,
+    is_placeholder_secret, parse_experimental_features,
 };
 pub use db::map_db_error;
-pub use error::ApiError;
+pub use error::{AccessRequirement, ApiError};
 pub use extension::{Entity, EntityExtension, ExtCtx, Extensions, JsonMap, Op};
 pub mod catalog;
 pub use catalog::ModuleInfo;

@@ -28,3 +28,20 @@ columns = [
   { name = "completed_at", type = "timestamptz", null = true },
 ]
 indexes = [{ columns = ["user_id"] }, { columns = ["status", "deadline_at"] }]
+
+# Storage objects of an erased account, still to delete. Written in the same transaction as the
+# anonymization, so a crash or a storage outage after the commit never loses the file. A job retries
+# until the object is gone. Bucket and key only: no personal data (the keys are random).
+[[table]]
+name = "gdpr_pending_object_deletions"
+columns = [
+  { name = "id", type = "uuid", pk = true, default = "gen_random_uuid()" },
+  { name = "bucket", type = "varchar(63)" },
+  { name = "key", type = "varchar(512)" },
+  { name = "attempts", type = "integer", default = "0" },
+  { name = "last_error", type = "text", null = true },
+  { name = "next_attempt_at", type = "timestamptz", default = "now()" },
+  { name = "created_at", type = "timestamptz", default = "now()" },
+  { name = "deleted_at", type = "timestamptz", null = true },
+]
+indexes = [{ columns = ["deleted_at", "next_attempt_at"] }]

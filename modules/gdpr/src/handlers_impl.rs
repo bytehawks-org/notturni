@@ -1,9 +1,10 @@
 //! Handler `custom` del modulo.
 
+use crate::jobs::{PendingObject, delete_pending};
 use crate::{ANONYMIZED_NAME, AccountDelete, DEADLINE_DAYS, GdprReject, GdprRequestCreate};
 use chrono::{DateTime, Utc};
 use noct_audit::{Entry, user_actor};
-use noct_core::{ApiError, AppState, JsonMap, RouteCtx, StoredObject, parse_uuid};
+use noct_core::{ApiError, AppState, JsonMap, RouteCtx, parse_uuid};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -68,13 +69,25 @@ pub async fn build_export(st: &AppState, user: Uuid) -> Result<Value, ApiError> 
 }
 
 /// Cancella i dati personali in ogni modulo e anonimizza la riga utente, nella transazione `conn`.
-/// Restituisce gli oggetti su storage da eliminare dopo il commit.
+/// Gli oggetti su storage si registrano in `gdpr_pending_object_deletions` nella stessa transazione:
+/// restituisce le righe da eliminare dopo il commit con [`delete_objects`]; se il tentativo fallisce
+/// o il processo cade, il job `gdpr.retry_objects` li elimina comunque.
 pub async fn anonymize_account(
     conn: &mut PgConnection,
     st: &AppState,
     user: Uuid,
-) -> Result<Vec<StoredObject>, ApiError> {
+) -> Result<Vec<PendingObject>, ApiError> {
     let objects = st.personal_data.erase(&mut *conn, st, user).await?;
+    let mut pending = Vec::with_capacity(objects.len());
+    for o in objects {
+        let id: Uuid =
+            sqlx::query_scalar("INSERT INTO gdpr_pending_object_deletions (bucket, key) VALUES ($1, $2) RETURNING id")
+                .bind(&o.bucket)
+                .bind(&o.key)
+                .fetch_one(&mut *conn)
+                .await?;
+        pending.push(PendingObject { id, bucket: o.bucket, key: o.key, attempts: 0 });
+    }
     sqlx::query(
         "UPDATE users SET username = 'utente-eliminato-' || substr(replace(id::text, '-', ''), 1, 12),
                 email = 'deleted-' || id::text || '@notturni.invalid', hashed_password = NULL,
@@ -86,16 +99,13 @@ pub async fn anonymize_account(
     .bind(ANONYMIZED_NAME)
     .execute(&mut *conn)
     .await?;
-    Ok(objects)
+    Ok(pending)
 }
 
-/// Cancella gli oggetti dopo il commit: la riga è già andata, un orfano non deve far fallire la richiesta.
-async fn delete_objects(st: &AppState, objects: Vec<StoredObject>) {
-    for o in objects {
-        if let Err(e) = st.services.storage.delete(&o.bucket, &o.key).await {
-            tracing::warn!(error = %e, bucket = o.bucket, key = o.key, "cancellazione dell'oggetto su storage non riuscita");
-        }
-    }
+/// Prima prova di cancellazione dopo il commit: la riga è già andata, un orfano non deve far fallire la
+/// richiesta. Un errore resta registrato e il job di ripetizione riprova.
+pub async fn delete_objects(st: &AppState, objects: Vec<PendingObject>) {
+    delete_pending(st, objects).await;
 }
 
 async fn log_request(

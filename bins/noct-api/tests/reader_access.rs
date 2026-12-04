@@ -201,7 +201,7 @@ async fn a_reader_sees_and_comments_members_spaces_but_not_private_ones() {
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, body) = env.post(&format!("/posts/{members}/comments"), Some(rita), comment.clone()).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
-    assert_eq!(env.get("/blogs/circolo", None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(env.get("/blogs/circolo", None).await.0, StatusCode::UNAUTHORIZED);
 
     assert_eq!(env.get("/blogs/segreto", Some(rita)).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.get(&format!("/posts/{private}/comments"), Some(rita)).await.0, StatusCode::NOT_FOUND);

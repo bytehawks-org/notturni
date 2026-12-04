@@ -125,6 +125,17 @@ accordingly. Then, in `configmap.yaml`, replace `NOCT_CORS_ORIGINS` and
 Also set `NOCT_SITE_URL=http://<node-ip>`. It is read at runtime, so no
 rebuild is needed (see the note below).
 
+## Probes and monitoring
+
+- Probes: backend `GET /api/v1/health` (liveness) and `/api/v1/health/ready` (readiness); frontend `GET /api/health`
+  (shallow, never calls the backend); worker `GET /health` on port 9464 (platform only, set by `NOCT_WORKER_METRICS_ADDR`).
+- `k8s/ingress.yaml` routes `/api/v1/monitor` to the frontend, which answers 404. Scrape the backend Service
+  inside the cluster instead. Plain Kubernetes scrape annotations cannot send the Bearer token, so none are set.
+- Optional Secret `notturni-monitoring` with the key `NOCT_MONITORING_TOKEN` (`openssl rand -hex 32`). The backend
+  and worker read it as optional; without it the monitor endpoints answer 404.
+- Full model, exposure rules and the Zabbix templates: [docs/MONITORING.md](../docs/MONITORING.md). The ingress deny
+  rule and the probes were not tested on a cluster.
+
 ## Notes
 
 - The images published to GHCR by the CI build/push flow (see the "Setup"

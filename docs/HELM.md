@@ -246,6 +246,17 @@ SMTP credentials are the Secret keys `NOCT_SMTP_USER` and `NOCT_SMTP_PASSWORD`; 
 
 The NATS and Garage claims have no `existingClaim` option. The PostgreSQL password is always the Secret key `NOCT_POSTGRES_PASSWORD`; the chart sets no TLS option for the database connection.
 
+### Monitoring and observability
+
+| Key | Default | Meaning |
+|---|---|---|
+| `monitoring.publicPath` | `false` | `false`: `/api/v1/monitor` is routed to the frontend, which answers 404, so only in-cluster scrapers reach the API. `true`: add a Traefik route with an `ipAllowList` built from `monitoring.allowedCIDRs`. |
+| `monitoring.allowedCIDRs` | `[]` | CIDRs for the public path. Required (the chart fails to render) when `publicPath` is `true`. Behind a load balancer, check the Traefik `ipStrategy`. |
+| `monitoring.tokenFrom.name` / `.key` | empty / `NOCT_MONITORING_TOKEN` | Existing Secret that holds the token, used by the API, the worker and the PodMonitor. Empty = monitoring off. Never inline the token in values. |
+| `observability.podMonitor.enabled` | `false` | Prometheus Operator `PodMonitor` for the API (`/api/v1/monitor/metrics`) and the worker (`/metrics`). Needs the `monitoring.coreos.com` CRDs. Rendered and dry-run only, not applied on a cluster. |
+
+Details: [MONITORING.md](MONITORING.md#10-exposure-model).
+
 ### Secrets, workloads and network
 
 | Key | Default | Meaning |
@@ -253,15 +264,21 @@ The NATS and Garage claims have no `existingClaim` option. The PostgreSQL passwo
 | `secrets.existingSecret` | empty | Name of a Secret you manage. See [section 5](#5-secrets). |
 | `secrets.extra` | `{}` | Extra keys added to the chart-created Secret. Ignored with `existingSecret`. |
 | `backend.replicaCount` | `1` | Must be 1 with local storage or without NATS. |
-| `backend.resources`, `.nodeSelector`, `.tolerations`, `.affinity` | empty | Passed through to the pod. No requests or limits are set by default. Image uploads and edits decode the whole picture in memory, at most 2 at a time per backend process. A 60 MP image can need about 1 GiB at worst (estimate from the code, not measured), so plan about 2 GiB of memory headroom for the backend if users upload large images. |
+| `backend.resources` | `requests: {cpu: 100m, memory: 128Mi}`, `limits: {cpu: "1", memory: 2Gi}` | Default requests and limits (see [Resource defaults](#resource-defaults)). Override them for your load. Image uploads and edits decode the whole picture in memory, at most 2 at a time per backend process. A 60 MP image can need about 1 GiB at worst, so the default memory limit is 2Gi (an estimate from the code, not measured). Lower it only if you do not accept large uploads, and raise it if you do. |
+| `backend.nodeSelector`, `.tolerations`, `.affinity` | empty | Passed through to the pod. |
 | `backend.extraEnv` | `[]` | Extra container `env` entries (a list of `name`/`value` or `valueFrom`). |
 | `frontend.replicaCount` | `1` | The frontend is stateless and can scale. |
-| `frontend.resources`, `.nodeSelector`, `.tolerations`, `.affinity`, `.extraEnv` | empty | As for the backend. |
+| `frontend.resources` | `requests: {cpu: 100m, memory: 192Mi}`, `limits: {cpu: "1", memory: 512Mi}` | Default requests and limits. Override as needed. |
+| `frontend.nodeSelector`, `.tolerations`, `.affinity`, `.extraEnv` | empty | As for the backend. |
 | `worker.replicaCount` | `1` | Only deployed when `nats.enabled=true`. |
-| `worker.resources` | `{}` | The worker has no `nodeSelector`, `tolerations`, `affinity` or `extraEnv`. |
-| `postgresPod.resources` | `{}` | Resources of the bundled PostgreSQL. |
+| `worker.resources` | `requests: {cpu: 50m, memory: 128Mi}`, `limits: {cpu: 500m, memory: 512Mi}` | Default requests and limits. The worker has no `nodeSelector`, `tolerations`, `affinity` or `extraEnv`. |
+| `postgresPod.resources` | `requests: {cpu: 100m, memory: 256Mi}`, `limits: {memory: 1Gi}` | Resources of the bundled PostgreSQL. No CPU limit, so Postgres is not throttled under load. |
 | `networkPolicy.enabled` | `false` | Default-deny ingress for the release pods. |
 | `networkPolicy.ingressControllerNamespace` | `kube-system` | Namespace allowed to reach the frontend, backend and `s3-public` (K3s Traefik runs in `kube-system`). |
+
+### Resource defaults
+
+The defaults above are starting points. They are not measured on a live cluster: adjust them from observed usage. Every default sets requests and limits, so each pod gets a QoS class and the scheduler can place it on a small node.
 
 There are no `resources` keys for Redis, NATS, moderation, Garage, `s3-public` or the SMTP relay; those pods run without requests or limits.
 
@@ -506,14 +523,15 @@ Do not use `migrate apply` against production by hand unless you know why the ba
 | Workload | Readiness | Liveness |
 |---|---|---|
 | backend | `GET /api/v1/health/ready` on 8000, 5 s delay, every 10 s | `GET /api/v1/health` on 8000, 10 s delay, every 20 s |
-| frontend | `GET /` on 3000, 5 s delay, every 10 s | none |
+| frontend | `GET /api/health` on 3000, 5 s delay, every 10 s | `GET /api/health` on 3000, 15 s delay, every 20 s |
+| worker (platform) | `GET /health` on 9464, 5 s delay, every 10 s | same, 15 s delay, every 20 s |
 | postgres | `pg_isready -U $(POSTGRES_USER)`, every 5 s | none |
 | nats | `GET /healthz` on 8222 | same, 10 s delay |
 | moderation | `GET /health` on 8100, 30 s delay | same, 45 s delay |
 | garage | TCP 3903 | TCP 3900 |
 | s3-public | `GET /healthz` on 8080 | same |
 
-Redis and the SMTP relay have no probes. Garage uses a TCP probe because its `/health` answers 503 until the layout is assigned by the bootstrap container.
+The frontend probes use the shallow `/api/health`, which never calls the backend. Do not point them at `/api/health?deep=1`. The worker probe needs the listener (`NOCT_WORKER_METRICS_ADDR`), which the chart sets. Redis and the SMTP relay have no probes. Garage uses a TCP probe because its `/health` answers 503 until the layout is assigned by the bootstrap container.
 
 ### Logs and shell commands
 

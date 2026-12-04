@@ -124,6 +124,28 @@ export default function AdminHomePage() {
             </ul>
           )}
         </Card>
+        <Card className="flex flex-col gap-3 text-sm">
+          <span className="font-mono text-[11px] uppercase tracking-[.08em] text-muted">{t("monitoring.title")}</span>
+          {overview === null ? (
+            <SkeletonRows rows={3} />
+          ) : (
+            <>
+              <ul className="flex flex-col">
+                {[
+                  { label: t("monitoring.outbox"), value: overview.monitoring.outbox_pending },
+                  { label: t("monitoring.oldest"), value: overview.monitoring.outbox_oldest_age_seconds },
+                  { label: t("monitoring.dlq"), value: overview.monitoring.dlq_messages },
+                ].map((row) => (
+                  <li key={row.label} className="flex items-center justify-between border-b border-border py-2 last:border-0">
+                    <span className="text-foreground">{row.label}</span>
+                    <span className="font-serif text-lg text-foreground">{row.value === null ? "—" : Math.round(row.value)}</span>
+                  </li>
+                ))}
+              </ul>
+              {!overview.monitoring.enabled && <p className="text-[13px] text-muted">{t("monitoring.disabledHint")}</p>}
+            </>
+          )}
+        </Card>
       </section>
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

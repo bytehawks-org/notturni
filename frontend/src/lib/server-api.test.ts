@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { SearchRateLimitedError, searchBlogPosts, searchPosts } from "@/lib/server-api";
+import { AccessRequiredError } from "@/lib/access-required";
+import { SearchRateLimitedError, getPublicBlog, getPublicBlogPosts, getPublicPostByPermalink, searchBlogPosts, searchPosts } from "@/lib/server-api";
 import { mockHeaders } from "@/test/next-mocks";
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -64,5 +65,47 @@ describe("searchBlogPosts", () => {
     respond(404);
 
     await expect(searchBlogPosts("bar", "foo")).resolves.toBeNull();
+  });
+});
+
+const gatedBody = () =>
+  new Response(JSON.stringify({ detail: "Accesso richiesto.", code: "access_required", requires: "login" }), { status: 401 });
+
+describe.each([
+  ["getPublicPostByPermalink", (gate?: boolean) => getPublicPostByPermalink("circolo", "ciao", { gate })],
+  ["getPublicBlog", (gate?: boolean) => getPublicBlog("circolo", { gate })],
+  ["getPublicBlogPosts", (gate?: boolean) => getPublicBlogPosts("circolo", { gate })],
+])("%s and access_required", (_name, read) => {
+  it("with gate: turns 401 access_required into AccessRequiredError", async () => {
+    fetchMock.mockResolvedValue(gatedBody());
+
+    await expect(read(true)).rejects.toBeInstanceOf(AccessRequiredError);
+  });
+
+  it("without gate: treats 401 access_required as not found, like before (feeds, sitemaps, search...)", async () => {
+    fetchMock.mockResolvedValue(gatedBody());
+
+    await expect(read()).resolves.toBeNull();
+  });
+
+  it("keeps a plain 401 a generic error", async () => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 401 }));
+
+    const error = await read(true).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(AccessRequiredError);
+  });
+
+  it("keeps the anonymous, cached public path: no session header, revalidate and tags", async () => {
+    fetchMock.mockResolvedValue(new Response("null", { status: 404 }));
+
+    await expect(read(true)).resolves.toBeNull();
+
+    const init = fetchMock.mock.calls[0][1] as RequestInit & { next?: { revalidate?: number; tags?: string[] } };
+    expect(new Headers(init.headers).has("authorization")).toBe(false);
+    expect(init.cache).toBeUndefined();
+    expect(init.next?.revalidate).toBeGreaterThan(0);
+    expect(init.next?.tags?.length).toBeGreaterThan(0);
   });
 });

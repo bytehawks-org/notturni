@@ -24,7 +24,9 @@ use std::io::Cursor;
 
 pub const MAX_BASE_WIDTH: u32 = 2560;
 pub const MIN_VARIANT_WIDTH: u32 = 320;
-pub const WEBP_QUALITY: f32 = 80.0;
+/// Qualità lossy WebP (0-100) delle varianti generate all'upload. 72 riduce il peso rispetto a 80 con
+/// un calo visivo accettabile per il web. Vale solo per i nuovi upload: le varianti esistenti restano.
+pub const WEBP_QUALITY: f32 = 72.0;
 /// Oltre questa area una piccola immagine compressa può occupare gigabyte da decodificata.
 pub const MAX_PIXELS: u64 = 60_000_000;
 /// Lato lungo massimo (dopo l'orientamento EXIF) di un'immagine salvata senza `keep_original`.
@@ -319,6 +321,19 @@ mod tests {
         assert_eq!((p.width, p.height), (800, 400));
         assert_eq!(p.variants.iter().map(|v| v.width).collect::<Vec<_>>(), [800, 600, 400]);
         assert!(p.variants.iter().all(|v| v.data.starts_with(b"RIFF") && &v.data[8..12] == b"WEBP"));
+    }
+
+    #[test]
+    fn lower_webp_quality_gives_smaller_variants_with_the_same_size() {
+        // pixel deterministici con dettaglio, generati qui: nessun file esterno
+        let img = DynamicImage::ImageRgb8(image::RgbImage::from_fn(640, 480, |x, y| {
+            image::Rgb([(x * 7 % 256) as u8, (y * 11 % 256) as u8, ((x ^ y) * 3 % 256) as u8])
+        }));
+        let old = encode_webp(&img, 80.0).unwrap();
+        let new = encode_webp(&img, WEBP_QUALITY).unwrap();
+        assert!(new.len() < old.len(), "old {} new {}", old.len(), new.len());
+        assert_eq!(dims(&new), (640, 480));
+        assert_eq!(dims(&old), (640, 480));
     }
 
     #[test]

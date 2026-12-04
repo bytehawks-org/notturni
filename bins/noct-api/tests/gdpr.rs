@@ -558,3 +558,175 @@ async fn deleting_the_account_erases_only_the_users_tenant_smtp() {
     assert_eq!(host, "smtp.altrui.example.com");
     w.env.teardown().await;
 }
+
+/// Wires the personal data providers of a module set that omits `auth_sso`, on the same database.
+fn without_sso(env: &Env, modules: &[&str]) -> noct_core::AppState {
+    let requested: Vec<String> = modules.iter().filter(|m| **m != "auth_sso").map(|m| m.to_string()).collect();
+    let enabled = env.registry.resolve_enabled(Some(&requested)).unwrap_or_else(|e| panic!("{e}"));
+    env.registry.wire(&enabled, env.state.clone()).unwrap()
+}
+
+#[tokio::test]
+async fn a_disabled_module_with_applied_migrations_is_still_exported_and_erased() {
+    let w = world().await;
+    let env = &w.env;
+    sqlx::query(
+        "INSERT INTO sso_identities (user_id, provider, provider_user_id, email) VALUES ($1, 'github', 'gh-1', 'anna@example.com')",
+    )
+    .bind(w.anna)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    // the module is now disabled, but its tables (and the row) are still there
+    let st = without_sso(env, MODULES);
+    assert!(!st.modules.contains("auth_sso"));
+
+    let data = st.personal_data.export(&st, w.anna).await.unwrap();
+    let emails: Vec<&str> =
+        data["sso_identities"].as_array().unwrap().iter().filter_map(|r| r["email"].as_str()).collect();
+    assert!(emails.contains(&"anna@example.com"), "{emails:?}");
+
+    let mut tx = env.pool.begin().await.unwrap();
+    st.personal_data.erase(&mut tx, &st, w.anna).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(count(env, "SELECT count(*) FROM sso_identities WHERE user_id = $1", w.anna).await, 0);
+    w.env.teardown().await;
+}
+
+#[tokio::test]
+async fn a_disabled_module_without_applied_migrations_is_skipped() {
+    let modules: Vec<&str> = MODULES.iter().copied().filter(|m| *m != "auth_sso").collect();
+    let env = setup(&modules, &[]).await;
+    let anna = env.user("anna", "utente").await;
+    // auth_sso was never enabled: no tables, so its provider must not run
+    let st = env.registry.wire(&env.enabled, env.state.clone()).unwrap();
+    let data = st.personal_data.export(&st, anna).await.unwrap();
+    assert!(data.get("sso_identities").is_none());
+    let mut tx = env.pool.begin().await.unwrap();
+    st.personal_data.erase(&mut tx, &st, anna).await.unwrap();
+    tx.commit().await.unwrap();
+    env.teardown().await;
+}
+
+/// Storage whose `delete` fails while `fail` is set. Everything else goes to the real local storage.
+struct FlakyStorage {
+    inner: std::sync::Arc<dyn noct_storage::Storage>,
+    fail: std::sync::atomic::AtomicBool,
+}
+
+#[async_trait::async_trait]
+impl noct_storage::Storage for FlakyStorage {
+    fn backend(&self) -> &'static str {
+        self.inner.backend()
+    }
+    async fn ensure_bucket(&self, bucket: &str) -> Result<(), noct_storage::StorageError> {
+        self.inner.ensure_bucket(bucket).await
+    }
+    async fn put(
+        &self,
+        bucket: &str,
+        key: &str,
+        data: noct_storage::Bytes,
+        content_type: &str,
+    ) -> Result<(), noct_storage::StorageError> {
+        self.inner.put(bucket, key, data, content_type).await
+    }
+    async fn get(&self, bucket: &str, key: &str) -> Result<Option<noct_storage::Object>, noct_storage::StorageError> {
+        self.inner.get(bucket, key).await
+    }
+    async fn delete(&self, bucket: &str, key: &str) -> Result<(), noct_storage::StorageError> {
+        if self.fail.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(noct_storage::StorageError::Backend("synthetic outage".into()));
+        }
+        self.inner.delete(bucket, key).await
+    }
+    async fn list(&self, bucket: &str, prefix: &str) -> Result<Vec<String>, noct_storage::StorageError> {
+        self.inner.list(bucket, prefix).await
+    }
+    async fn presigned_get(
+        &self,
+        bucket: &str,
+        key: &str,
+        ttl: std::time::Duration,
+    ) -> Result<Option<String>, noct_storage::StorageError> {
+        self.inner.presigned_get(bucket, key, ttl).await
+    }
+    fn public_url(&self, bucket: &str, key: &str) -> String {
+        self.inner.public_url(bucket, key)
+    }
+    async fn health(&self) -> Result<(), noct_storage::StorageError> {
+        self.inner.health().await
+    }
+}
+
+#[tokio::test]
+async fn failed_object_deletion_is_retried_until_the_object_is_gone() {
+    use std::sync::{Arc, atomic::Ordering};
+    use tower::ServiceExt;
+    let w = world().await;
+    let env = &w.env;
+    let flaky = Arc::new(FlakyStorage { inner: env.state.services.storage.clone(), fail: true.into() });
+    let mut st = env.state.clone();
+    st.services.storage = flaky.clone();
+    let app = noct_api::app(&env.registry, &env.enabled, st.clone());
+
+    let req = Request::builder()
+        .method(Method::DELETE)
+        .uri("/api/v1/users/me")
+        .header(header::AUTHORIZATION, format!("Bearer {}", env.access_token(w.anna)))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({"confirm_username": "anna"}).to_string()))
+        .unwrap();
+    assert_eq!(app.oneshot(req).await.unwrap().status(), StatusCode::NO_CONTENT);
+
+    // the erasure committed, the object is still there and the failure is on record
+    assert!(on_disk(env, &w.avatar).exists());
+    type Pending = (String, i32, Option<String>, bool);
+    let rows: Vec<Pending> =
+        sqlx::query_as("SELECT key, attempts, last_error, deleted_at IS NOT NULL FROM gdpr_pending_object_deletions")
+            .fetch_all(&env.pool)
+            .await
+            .unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!((rows[0].1, rows[0].3), (1, false));
+    assert!(rows[0].2.as_deref().unwrap().contains("synthetic outage"));
+    assert!(!rows[0].0.to_lowercase().contains("anna"), "the key holds no personal data");
+
+    // the backoff keeps the row out of the next run
+    noct_gdpr::jobs::run_retry(&st).await.unwrap();
+    let attempts: i32 =
+        sqlx::query_scalar("SELECT attempts FROM gdpr_pending_object_deletions").fetch_one(&env.pool).await.unwrap();
+    assert_eq!(attempts, 1, "not due yet");
+
+    // storage back, row due: the job deletes the object and closes the row
+    flaky.fail.store(false, Ordering::SeqCst);
+    sqlx::query("UPDATE gdpr_pending_object_deletions SET next_attempt_at = now()").execute(&env.pool).await.unwrap();
+    noct_gdpr::jobs::run_retry(&st).await.unwrap();
+    assert!(!on_disk(env, &w.avatar).exists(), "the avatar is gone");
+    let closed: bool = sqlx::query_scalar("SELECT deleted_at IS NOT NULL FROM gdpr_pending_object_deletions")
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+    assert!(closed);
+    w.env.teardown().await;
+}
+
+#[tokio::test]
+async fn an_object_that_is_already_missing_counts_as_deleted() {
+    let w = world().await;
+    let env = &w.env;
+    sqlx::query("INSERT INTO gdpr_pending_object_deletions (bucket, key) VALUES ($1, 'never-existed.png')")
+        .bind(&env.state.config.storage.bucket_avatars)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    noct_gdpr::jobs::run_retry(&env.state).await.unwrap();
+    let closed: bool = sqlx::query_scalar(
+        "SELECT deleted_at IS NOT NULL FROM gdpr_pending_object_deletions WHERE key = 'never-existed.png'",
+    )
+    .fetch_one(&env.pool)
+    .await
+    .unwrap();
+    assert!(closed);
+    w.env.teardown().await;
+}

@@ -111,6 +111,8 @@ audit_today = "int"
 # [{name, status: ok|down, detail}]
 services = "json"
 deployment_mode = "string"
+# {enabled, outbox_pending, outbox_oldest_age_seconds, dlq_messages}; the values are null when unavailable
+monitoring = "json"
 
 # I campi dei moduli attivi si aggiungono a quelli del core; un campo di un modulo spento è assente.
 [type.AdminConfigOut]

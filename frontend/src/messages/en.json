@@ -1580,6 +1580,13 @@
     "openQueues": "Open queues",
     "open": "Open →",
     "services": "Services",
+    "monitoring": {
+      "title": "Monitoring",
+      "outbox": "Outbox pending",
+      "oldest": "Oldest pending (s)",
+      "dlq": "Dead-letter messages",
+      "disabledHint": "Monitoring endpoints are off: set NOCT_MONITORING_TOKEN to enable them."
+    },
     "servicesNote": "Health of Postgres, Redis, NATS, the object storage and the moderation service will come with the platform overview endpoint.",
     "queue": {
       "comments": "Pending comments",
@@ -3066,5 +3073,15 @@
     "pagerLabel": "Pagination",
     "emptyFiltered": "No results for the active filters.",
     "filtersLabel": "Search and filters"
+  },
+  "AccessGate": {
+    "loading": "Loading…",
+    "title": "Members only",
+    "loginNotice": "This content is available to signed-in members. Sign in to read it.",
+    "signIn": "Sign in",
+    "loadError": "This content could not be loaded. Try again later.",
+    "postsHeading": "Posts",
+    "noPosts": "No posts yet.",
+    "author": "By {name}"
   }
 }

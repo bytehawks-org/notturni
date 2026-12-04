@@ -8,6 +8,7 @@
 //! (singolo processo, test). Lo scambio affidabile con il database passa
 //! dall'[`outbox`] transazionale.
 
+mod job_metrics;
 mod memory;
 mod nats;
 pub mod outbox;
@@ -138,6 +139,15 @@ impl Drop for Consumer {
     }
 }
 
+/// Messages waiting in the bus; `None` = the backend cannot tell. Read-only, for monitoring.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BusBacklog {
+    /// Messages in the dead-letter stream.
+    pub dlq_messages: Option<u64>,
+    /// Job messages not yet acknowledged (the job stream is a work queue).
+    pub jobs_pending: Option<u64>,
+}
+
 #[async_trait]
 pub trait Bus: Send + Sync {
     fn backend(&self) -> &'static str;
@@ -148,6 +158,10 @@ pub trait Bus: Send + Sync {
     /// Messaggi che hanno esaurito i tentativi o sono falliti in modo definitivo (max 1000).
     async fn dead_letters(&self) -> Result<Vec<DeadLetter>, BusError>;
     async fn health(&self) -> Result<(), BusError>;
+    /// Dead-letter and job counts for monitoring. The default reports nothing.
+    async fn backlog(&self) -> Result<BusBacklog, BusError> {
+        Ok(BusBacklog::default())
+    }
 }
 
 #[cfg(test)]

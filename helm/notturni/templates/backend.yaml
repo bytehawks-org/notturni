@@ -59,9 +59,16 @@ spec:
           envFrom:
             - configMapRef: {name: {{ $cfg }}}
             - secretRef: {name: {{ $secret }}}
-          {{- with .Values.backend.extraEnv }}
+          {{- if or .Values.backend.extraEnv .Values.monitoring.tokenFrom.name }}
           env:
+            {{- with .Values.backend.extraEnv }}
             {{- toYaml . | nindent 12 }}
+            {{- end }}
+            {{- if .Values.monitoring.tokenFrom.name }}
+            - name: NOCT_MONITORING_TOKEN
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.monitoring.tokenFrom.name | quote }}, key: {{ .Values.monitoring.tokenFrom.key | quote }}}
+            {{- end }}
           {{- end }}
           readinessProbe:
             httpGet: {path: /api/v1/health/ready, port: 8000}

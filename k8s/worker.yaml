@@ -33,6 +33,8 @@ spec:
             allowPrivilegeEscalation: false
             capabilities: {drop: ["ALL"]}
           command: ["noct-worker"]
+          ports:
+            - {name: metrics, containerPort: 9464}
           envFrom:
             - configMapRef: {name: notturni-config}
             - secretRef: {name: notturni-secrets}
@@ -40,3 +42,19 @@ spec:
           env:
             - name: NOCT_AUTO_MIGRATE
               value: "false"
+            # health (GET /health) and metrics (GET /metrics, Bearer NOCT_MONITORING_TOKEN) listener
+            - name: NOCT_WORKER_METRICS_ADDR
+              value: "0.0.0.0:9464"
+            # optional: without the Secret the worker /metrics stays off
+            - name: NOCT_MONITORING_TOKEN
+              valueFrom:
+                secretKeyRef: {name: notturni-monitoring, key: NOCT_MONITORING_TOKEN, optional: true}
+          readinessProbe:
+            httpGet: {path: /health, port: 9464}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: 9464}
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            failureThreshold: 3

@@ -44,15 +44,14 @@ export function SensitiveImage({
       <div className={`relative ${className}`}>
         <FillImage
           src={src}
-          alt={alt}
+          // Con `alt` vuoto l'immagine sarebbe presentazionale e il conflitto
+          // con `role="button"` violerebbe la regola axe `presentation-role-conflict`.
+          // Il fallback `expandLabel` dà un nome accessibile al controllo da
+          // tastiera, senza `aria-label` separato.
+          alt={alt || expandLabel}
           data-lightbox="1"
           tabIndex={0}
           role="button"
-          // Con `alt` vuoto (copertina senza testo alternativo) il controllo
-          // da tastiera resterebbe senza nome accessibile — riusa la stessa
-          // etichetta del pulsante di ingrandimento del ramo sensibile qui
-          // sotto (bug segnalato dalla review Copilot).
-          aria-label={alt || expandLabel}
           sizes={sizes}
           priority={priority}
           className="object-cover"
