@@ -256,11 +256,17 @@ async fn bibliographies_group_published_notes_and_personal_view_includes_drafts(
     let cites = bib[0]["citations"].as_array().unwrap();
     assert_eq!(cites.len(), 2);
     assert!(cites[0]["permalink"].as_str().unwrap().starts_with("/diario/"));
+    assert!(cites.iter().all(|c| c["used_at"].is_string()), "{cites:?}");
 
     assert_eq!(env.get("/users/me/bibliography", None).await.0, StatusCode::UNAUTHORIZED);
     let (_, mine) = env.get("/users/me/bibliography", Some(anna)).await;
     assert_eq!(mine.as_array().unwrap().len(), 2, "vista autore: anche la bozza");
     assert_eq!(mine[0]["citations"][0]["blog_slug"], "diario");
+    for entry in mine.as_array().unwrap() {
+        for cite in entry["citations"].as_array().unwrap() {
+            assert_eq!(cite["used_at"].is_null(), cite["post_slug"] == "bozza", "{cite}");
+        }
+    }
 
     // blog privato: la bibliografia pubblica non si legge
     env.patch("/blogs/diario", Some(anna), json!({"visibility": "private"})).await;
@@ -586,7 +592,8 @@ async fn moderation_report_block_list_and_unblock() {
     // segnalazione: nota obbligatoria, visibile solo a chi modera
     let report = format!("/comments/{}/report", id(&from_bruno));
     assert_eq!(env.post(&report, Some(anna), json!({"note": "  "})).await.0, StatusCode::BAD_REQUEST);
-    assert_eq!(env.post(&report, Some(bruno), json!({"note": "spam"})).await.0, StatusCode::FORBIDDEN);
+    // a signed-in user reports comments of others, never their own (bruno's comment: 400, not a moderator rule)
+    assert_eq!(env.post(&report, Some(bruno), json!({"note": "spam"})).await.0, StatusCode::BAD_REQUEST);
     let (s, r) = env.post(&report, Some(carla), json!({"note": "linguaggio offensivo"})).await;
     assert_eq!(
         (s, r["reported_to_platform"].clone(), r["report_note"].as_str()),

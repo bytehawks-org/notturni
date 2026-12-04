@@ -5,12 +5,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { ArchiveControls, ArchivePager, useArchiveView } from "@/components/archive/ArchiveControls";
 import { useSiteFlags } from "@/components/SiteConfigProvider";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState, SkeletonRows } from "@/components/ui/States";
 import { ApiClientError, api } from "@/lib/api";
+import { ARCHIVE_PAGE_SIZE, filterArchive, listArchiveYears, paginateArchive } from "@/lib/archive";
 import { useAuth } from "@/lib/auth-context";
 import { formatDate } from "@/lib/format";
 import type { FragmentCollectionEntry } from "@/lib/types";
@@ -41,10 +43,12 @@ export default function FragmentsPage() {
   const { authFetch } = useAuth();
   const t = useTranslations("FragmentsPage");
   const tc = useTranslations("Common");
+  const ta = useTranslations("DashboardArchive");
   const locale = useLocale();
   const [fragments, setFragments] = useState<FragmentCollectionEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [groupMode, setGroupMode] = useState<GroupMode>("none");
+  const view = useArchiveView();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const { isSolo } = useSiteFlags();
 
@@ -93,7 +97,18 @@ export default function FragmentsPage() {
     () => (fragments ? new Set(fragments.map((f) => f.author_display_name)).size : 0),
     [fragments]
   );
-  const groups = useMemo(() => groupFragments(fragments ?? [], groupMode), [fragments, groupMode]);
+  // Search over text, author and post title; period over created_at. Groups are built from the visible page.
+  const matched = filterArchive(
+    fragments ?? [],
+    {
+      text: (f) => [f.text, f.author_display_name, f.post_title],
+      dates: (f) => [f.created_at],
+    },
+    view,
+  );
+  const years = listArchiveYears(fragments ?? [], (f) => [f.created_at]);
+  const pageData = paginateArchive(matched, view.page, ARCHIVE_PAGE_SIZE);
+  const groups = groupFragments(pageData.items, groupMode);
 
   if (isSolo) notFound();
 
@@ -151,6 +166,17 @@ export default function FragmentsPage() {
         />
       ) : (
         <div className="flex flex-col gap-8">
+          <ArchiveControls
+            idPrefix="fragments"
+            q={view.q}
+            year={view.year}
+            month={view.month}
+            years={years}
+            onQChange={view.setQ}
+            onYearChange={view.setYear}
+            onMonthChange={view.setMonth}
+          />
+          {matched.length === 0 && <p className="text-sm text-muted">{ta("noMatch")}</p>}
           {groups.map((group) => (
             <div key={group.key} className="flex flex-col gap-3.5">
               {group.label && (
@@ -201,6 +227,7 @@ export default function FragmentsPage() {
               </ul>
             </div>
           ))}
+          <ArchivePager page={pageData.page} pageCount={pageData.pageCount} onPageChange={view.setPage} />
         </div>
       )}
     </div>

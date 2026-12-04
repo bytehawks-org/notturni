@@ -29,6 +29,11 @@
         "enabled": {"type": "boolean"},
         "className": {"type": "string"},
         "host": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$"},
+        "aliases": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$"}
+        },
         "annotations": {"type": "object"},
         "tls": {
           "type": "object",
@@ -143,7 +148,58 @@
       "type": "object",
       "properties": {"replicaCount": {"type": "integer", "minimum": 1}}
     },
+    "monitoring": {
+      "type": "object",
+      "properties": {
+        "publicPath": {"type": "boolean"},
+        "allowedCIDRs": {"type": "array", "items": {"type": "string"}},
+        "tokenFrom": {
+          "type": "object",
+          "properties": {"name": {"type": "string"}, "key": {"type": "string"}}
+        }
+      }
+    },
+    "observability": {
+      "type": "object",
+      "properties": {
+        "podMonitor": {
+          "type": "object",
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "interval": {"type": "string"},
+            "labels": {"type": "object"}
+          }
+        }
+      }
+    },
     "postgresPod": {"type": "object"},
+    "federation": {
+      "type": "object",
+      "properties": {
+        "dnsServer": {"type": "string"},
+        "maxFanout": {"type": "integer", "minimum": 0, "maximum": 25},
+        "limits": {
+          "type": "object",
+          "properties": {
+            "maxLinks": {"type": "integer", "minimum": 0},
+            "maxPlatformLinks": {"type": "integer", "minimum": 0},
+            "maxSoloLinks": {"type": "integer", "minimum": 0},
+            "maxJoins": {"type": "integer", "minimum": 0}
+          }
+        },
+        "directory": {
+          "type": "object",
+          "properties": {
+            "url": {"type": "string"},
+            "register": {"type": "boolean"},
+            "description": {"type": "string", "maxLength": 300},
+            "languages": {"type": "string"},
+            "authorityKey": {"type": "string"},
+            "maxPerDomain": {"type": "integer", "minimum": 0}
+          }
+        }
+      }
+    },
     "networkPolicy": {
       "type": "object",
       "properties": {"enabled": {"type": "boolean"}, "ingressControllerNamespace": {"type": "string"}}

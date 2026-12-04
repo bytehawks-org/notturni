@@ -106,24 +106,54 @@ pub async fn custom_smtp_allowed(st: &AppState, conn: &mut PgConnection) -> Resu
     Ok(st.is_solo() || stored_toggle(conn).await?)
 }
 
-/// Cambia l'interruttore; in audit solo se il valore cambia davvero.
-pub(crate) async fn set_toggle(ctx: &RouteCtx, allowed: bool) -> Result<(), ApiError> {
+/// `true` se il super admin consente `security = none` nell'SMTP di blog e utenti (senza riga: no).
+/// Vale in ogni modalità, `solo` compresa, e per salvataggio, prova e invio.
+pub async fn plaintext_allowed(conn: &mut PgConnection) -> Result<bool, sqlx::Error> {
+    let value: Option<bool> =
+        sqlx::query_scalar("SELECT custom_smtp_plaintext_allowed FROM newsletter_platform_settings WHERE id = 1")
+            .fetch_optional(conn)
+            .await?;
+    Ok(value.unwrap_or(false))
+}
+
+/// Un interruttore del super admin.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Toggle {
+    CustomSmtp,
+    Plaintext,
+}
+
+impl Toggle {
+    /// `(UPDATE, nome del campo, azione di audit)`.
+    fn parts(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Self::CustomSmtp => (
+                "UPDATE newsletter_platform_settings SET custom_smtp_allowed = $1, updated_at = now()
+                 WHERE id = 1 AND custom_smtp_allowed <> $1",
+                "custom_smtp_allowed",
+                "newsletter.custom_smtp_allowed_changed",
+            ),
+            Self::Plaintext => (
+                "UPDATE newsletter_platform_settings SET custom_smtp_plaintext_allowed = $1, updated_at = now()
+                 WHERE id = 1 AND custom_smtp_plaintext_allowed <> $1",
+                "custom_smtp_plaintext_allowed",
+                "newsletter.custom_smtp_plaintext_allowed_changed",
+            ),
+        }
+    }
+}
+
+/// Cambia un interruttore; in audit solo se il valore cambia davvero.
+pub(crate) async fn set_toggle(ctx: &RouteCtx, toggle: Toggle, allowed: bool) -> Result<(), ApiError> {
     let me = actor(ctx)?;
+    let (sql, field, action) = toggle.parts();
     let mut tx = ctx.state.db.begin().await?;
     sqlx::query("INSERT INTO newsletter_platform_settings (id) VALUES (1) ON CONFLICT DO NOTHING")
         .execute(&mut *tx)
         .await?;
-    let changed = sqlx::query(
-        "UPDATE newsletter_platform_settings SET custom_smtp_allowed = $1, updated_at = now()
-         WHERE id = 1 AND custom_smtp_allowed <> $1",
-    )
-    .bind(allowed)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
+    let changed = sqlx::query(sql).bind(allowed).execute(&mut *tx).await?.rows_affected();
     if changed > 0 {
-        let payload = json!({"custom_smtp_allowed": allowed});
-        audit(&mut tx, ctx, me, "newsletter.custom_smtp_allowed_changed", None, payload).await?;
+        audit(&mut tx, ctx, me, action, None, json!({field: allowed})).await?;
     }
     tx.commit().await?;
     Ok(())
@@ -223,7 +253,9 @@ fn decode(st: &AppState, scope: &str, id: Uuid, row: Option<Row>) -> Found {
     if !row.current {
         return Found::Stale;
     }
+    // `none` si legge sempre: se è consentito lo decide chi salva, prova o spedisce
     let security = match row.security.as_str() {
+        "none" => SmtpSecurity::None,
         "starttls" => SmtpSecurity::StartTls,
         "tls" => SmtpSecurity::Tls,
         _ => return Found::Invalid,
@@ -332,6 +364,7 @@ fn no_store(mut res: Response) -> Response {
 async fn view(st: &AppState, target: Target) -> Result<Response, ApiError> {
     let mut conn = st.db.acquire().await?;
     let allowed = custom_smtp_allowed(st, &mut conn).await?;
+    let plaintext = plaintext_allowed(&mut conn).await?;
     let found = find(st, &mut conn, target).await?;
     let stale = matches!(found, Found::Stale);
     let invalid = matches!(found, Found::Invalid);
@@ -348,6 +381,7 @@ async fn view(st: &AppState, target: Target) -> Result<Response, ApiError> {
             "configured": saved.is_some() || invalid,
             "stale": stale,
             "allowed": allowed,
+            "plaintext_allowed": plaintext,
             "host": config.map(|c| &c.host),
             "port": config.map(|c| c.port),
             "security": config.map(|c| security_name(c.security)),
@@ -378,8 +412,8 @@ fn required<'a>(body: &'a JsonMap, key: &str, max: usize) -> Result<&'a str, Api
     Ok(value)
 }
 
-/// Le impostazioni inviate, ancora senza password. TLS obbligatorio; porta e destinazione le controlla
-/// [`smtp_guard`].
+/// Le impostazioni inviate, ancora senza password. Porta, destinazione e permesso di usare `none` li
+/// controlla [`smtp_guard`].
 fn parse(body: &JsonMap) -> Result<(SmtpConfig, Password), ApiError> {
     let host = required(body, "host", MAX_HOST_CHARS)?.to_string();
     let port = body
@@ -388,9 +422,10 @@ fn parse(body: &JsonMap) -> Result<(SmtpConfig, Password), ApiError> {
         .and_then(|p| u16::try_from(p).ok())
         .ok_or_else(|| ApiError::bad_request("`port` non valida."))?;
     let security = match body.get("security").and_then(Value::as_str) {
+        Some("none") => SmtpSecurity::None,
         Some("starttls") => SmtpSecurity::StartTls,
         Some("tls") => SmtpSecurity::Tls,
-        _ => return Err(ApiError::bad_request("`security` deve essere `starttls` o `tls`.")),
+        _ => return Err(ApiError::bad_request("`security` deve essere `starttls`, `tls` o `none`.")),
     };
     let user = match body.get("user") {
         None | Some(Value::Null) => None,
@@ -411,16 +446,18 @@ fn parse(body: &JsonMap) -> Result<(SmtpConfig, Password), ApiError> {
     Ok((SmtpConfig { host, port, user, password: None, security, connect_addr: None, from }, password))
 }
 
-/// La password effettiva. Quella salvata vale solo per lo stesso host, porta e utente; `saved` è
-/// `None` per una riga di un altro proprietario.
+/// La password effettiva. Quella salvata vale solo per lo stesso host, porta e utente, e non passa da
+/// un canale cifrato a `none`; `saved` è `None` per una riga di un altro proprietario.
 fn resolve_password(new: &SmtpConfig, password: Password, saved: Option<&Saved>) -> Result<Option<String>, ApiError> {
     match password {
         Password::Set(p) => return Ok(Some(p)),
         Password::Clear => return Ok(None),
         Password::Keep => {}
     }
+    let downgrade = |old: &Saved| new.security == SmtpSecurity::None && old.config.security != SmtpSecurity::None;
     if let Some(old) = saved
         && (&old.config.host, old.config.port, &old.config.user) == (&new.host, new.port, &new.user)
+        && !downgrade(old)
     {
         if old.password_unreadable {
             return Err(ApiError::bad_request(
@@ -431,15 +468,18 @@ fn resolve_password(new: &SmtpConfig, password: Password, saved: Option<&Saved>)
     }
     if new.user.is_some() {
         return Err(ApiError::bad_request(
-            "Inserisci di nuovo la password (o `null` per non usarla): host, porta o utente sono cambiati.",
+            "Inserisci di nuovo la password (o `null` per non usarla): host, porta o utente sono cambiati, \
+             oppure la connessione passa in chiaro.",
         ));
     }
     Ok(None)
 }
 
-/// Il mailer di `config`; l'errore di costruzione non riporta i valori.
-fn build(config: &SmtpConfig) -> Result<SmtpMailer, ApiError> {
-    SmtpMailer::new(config).map_err(|e| match e {
+/// Il mailer di `config`; l'errore di costruzione non riporta i valori. `allow_plaintext` viene
+/// dall'interruttore del super admin.
+fn build(config: &SmtpConfig, allow_plaintext: bool) -> Result<SmtpMailer, ApiError> {
+    let mailer = if allow_plaintext { SmtpMailer::new_allowing_plaintext(config) } else { SmtpMailer::new(config) };
+    mailer.map_err(|e| match e {
         MailError::InvalidAddress(_) => ApiError::bad_request("`from` non è un indirizzo email valido."),
         _ => ApiError::bad_request("Impostazioni SMTP non valide."),
     })
@@ -471,8 +511,9 @@ async fn put(ctx: &RouteCtx, target: Target) -> Result<Response, ApiError> {
     require_allowed(st).await?;
     let (mut new, password) = parse(&body_map(&ctx.body))?;
     let key = st.config.web_settings_key().map_err(|e| ApiError::conflict(format!("Impossibile salvare: {e}.")))?;
+    let plaintext = plaintext_allowed(&mut *st.db.acquire().await?).await?;
     // a differenza dell'SMTP globale, una destinazione non verificabile non si salva
-    smtp_guard::resolve_destination(&new.host, new.port, new.security, smtp_guard::allow_private(st))
+    smtp_guard::resolve_destination(&new.host, new.port, new.security, smtp_guard::allow_private(st), plaintext)
         .await
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
 
@@ -480,7 +521,7 @@ async fn put(ctx: &RouteCtx, target: Target) -> Result<Response, ApiError> {
     target.lock(&mut tx).await?;
     let saved = find(st, &mut tx, target).await?.usable();
     new.password = resolve_password(&new, password, saved.as_ref())?;
-    build(&new)?;
+    build(&new, plaintext)?;
 
     let mut fields = Vec::new();
     let old = saved.as_ref().map(|s| &s.config);
@@ -592,7 +633,8 @@ async fn test(ctx: &RouteCtx, target: Target) -> Result<Response, ApiError> {
             }
         }
     };
-    build(&config)?;
+    let plaintext = plaintext_allowed(&mut conn).await?;
+    build(&config, plaintext)?;
     // il destinatario è sempre e solo l'indirizzo dell'account di chi chiede la prova
     let to: String =
         sqlx::query_scalar("SELECT email FROM users WHERE id = $1").bind(target.me).fetch_one(&mut *conn).await?;
@@ -605,7 +647,9 @@ async fn test(ctx: &RouteCtx, target: Target) -> Result<Response, ApiError> {
 
     let allow_private = smtp_guard::allow_private(st);
     let outcome: Result<(), &'static str> =
-        match smtp_guard::resolve_destination(&config.host, config.port, config.security, allow_private).await {
+        match smtp_guard::resolve_destination(&config.host, config.port, config.security, allow_private, plaintext)
+            .await
+        {
             Ok(ip) => {
                 config.connect_addr = Some(ip);
                 let email = Email::text(
@@ -613,7 +657,7 @@ async fn test(ctx: &RouteCtx, target: Target) -> Result<Response, ApiError> {
                     "Notturni: email di prova",
                     "Questa è una email di prova delle impostazioni SMTP di Notturni.",
                 );
-                build(&config)?.send(&email).await.map_err(|e| e.category().as_str())
+                build(&config, plaintext)?.send(&email).await.map_err(|e| e.category().as_str())
             }
             // un nome inesistente e uno interno danno la stessa risposta
             Err(smtp_guard::SmtpGuardError::Unresolvable | smtp_guard::SmtpGuardError::Blocked) => Err("dns"),

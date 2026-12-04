@@ -1,0 +1,28 @@
+[module]
+name = "directory"
+version = "0.3.0"
+kind = "optional"
+default_enabled = false
+requires = ["federation"]
+description = "Directory authority: registers platform instances and publishes a signed snapshot. Active in platform mode only."
+
+[config]
+# Most instances listed under one registrable domain
+max_per_domain = { type = "int", env = "NOCT_DIRECTORY_MAX_PER_DOMAIN", default = 5 }
+
+# Publishes a new snapshot when the entries changed or the latest one is older than one hour
+[jobs.snapshot]
+subject = "directory.snapshot"
+schedule = "5m"
+max_deliver = 3
+backoff = ["30s", "2m"]
+
+# Verifies again the entries not checked for a day, in small batches
+[jobs.housekeeping]
+subject = "directory.housekeeping"
+schedule = "5m"
+max_deliver = 3
+backoff = ["30s", "2m"]
+
+[lifecycle]
+startup = true

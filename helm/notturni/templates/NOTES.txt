@@ -2,6 +2,9 @@ Notturni {{ .Chart.AppVersion }} installed as release "{{ .Release.Name }}" in n
 
 Profile : {{ .Values.mode }} ({{ if include "notturni.isLocal" . }}local storage, 1 backend replica{{ else }}S3 storage{{ end }}{{ if .Values.nats.enabled }}, NATS + worker{{ end }}{{ if .Values.redis.enabled }}, Redis{{ end }}{{ if .Values.moderation.enabled }}, image moderation{{ end }})
 URL     : {{ include "notturni.baseUrl" . }}
+{{- if .Values.ingress.aliases }}
+Aliases : {{ join ", " .Values.ingress.aliases }} (permanent redirect to the URL above)
+{{- end }}
 {{- if include "notturni.isLocal" . }}
 Storage : {{ include "notturni.storagePublicUrl" . }} (served by the backend)
 {{- end }}

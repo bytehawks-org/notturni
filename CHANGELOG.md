@@ -9,6 +9,154 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-03 (0.3.0)
+
+### Added
+- GDPR export and erasure also cover the data of compiled modules that are disabled but whose migrations are applied. A disabled module with no applied migrations is skipped.
+- GDPR erasure: storage objects that could not be deleted at once are recorded in `gdpr_pending_object_deletions` (migration `0002`) and retried by the job `gdpr.retry_objects`, every 5 minutes. Backoff goes from 1 minute up to 1 day. Closed rows are removed after 7 days.
+- Members blogs: the frontend shows an access gate to anonymous visitors. A signed-in reader gets the post body from `GET /api/gated-post`. See [docs/API.md](docs/API.md#members-blogs-access_required).
+- Login accepts `?next=<same-site path>` and returns the reader to that page.
+- Helm default `resources` for the backend, frontend, worker and bundled PostgreSQL. See [docs/HELM.md](docs/HELM.md#resource-defaults).
+
+### Changed
+- Rust toolchain: the workspace sets `rust-version = "1.99"` (inherited by every crate), the `Dockerfile` builds with Rust 1.99 and `docs/INSTALL.md` installs 1.99.
+- CI runs the `test` job on PostgreSQL 16, 17 and 18. The `pg_dump` client matches the server major version (PGDG packages).
+- The personal graph shows non-hidden published posts in owned or member Spaces and excludes suspended and deleted Spaces. `drafts=true` also includes unpublished posts in Spaces where the caller can write.
+- Wiki page positions are calculated within the current Space. At the PostgreSQL `int32` maximum, automatic placement uses that maximum and breaks ties by creation time and post ID. The revision diff matrix holds at most 4,000,000 cells, including its boundary row and column. Larger diffs use the coarse delete/insert result.
+- Link preview retains at most 3 MiB of HTML and 64 KiB of YouTube oEmbed data while reading response chunks. DNS lookup has a 3-second timeout.
+- Anonymous requests for existing, published content of a `members` blog get `401` with `code: access_required` and `requires: login`, instead of `404`. This applies to `GET /api/v1/blogs/{slug}`, `GET /api/v1/blogs/{slug}/posts`, `GET /api/v1/blogs/{slug}/posts/{post_slug}` and `GET /api/v1/posts/{post_id}`. Private, suspended, paused and deleted blogs, drafts and all other endpoints keep `404`.
+- Frontend pages of a `members` blog no longer render the post or the blog list in the HTML for anonymous visitors. They send `noindex, nofollow`.
+- `noct-worker` exits with an error when its supervisor stops before a shutdown signal. Before, it kept running without consumers.
+- NATS consumers no longer let the server drop a message after `max_deliver`. The application decides when a message goes to the dead letter stream.
+
+### Fixed
+- A failed dead-letter write no longer drops the message. The message is redelivered after 30 seconds.
+- GDPR export and erasure skipped the data of disabled modules, which left a gap for Art. 15, 17 and 20.
+- Storage objects of an erased account could stay in storage when the first delete failed. The retry job now deletes them.
+
+### Known limits
+- No test covers a DLQ stream that is unavailable. During a DLQ outage a message is redelivered every 30 seconds with no limit on the number of attempts.
+- The retry of a real pending deletion row is covered by integration tests only. It was not run on a live stack.
+- The worker exit on supervisor failure is covered by unit tests only. It was not forced on a live stack.
+- Gated content has no password protection. `requires` has only the value `login`.
+- `GET /api/gated-post` has no per-IP rate limit. Rate limiting is left to the ingress.
+- The `401` reveals that a `members` blog and its published posts exist.
+- The Helm resource defaults are starting points. They were not measured on a cluster.
+
+## 2026-12-02 (unreleased)
+
+### Added
+- Monitoring (E17): `GET /api/v1/monitor/status` (JSON: components, backlog, HTTP aggregates) and `GET /api/v1/monitor/metrics` (Prometheus text), both behind `NOCT_MONITORING_TOKEN`. CIDR allowlist with `NOCT_MONITORING_ALLOWED_CIDRS`. See [docs/MONITORING.md](docs/MONITORING.md).
+- Crate `noct-telemetry`: JSON or text logs (`NOCT_LOG_FORMAT`), Prometheus recorder, optional OTLP traces (`NOCT_OTEL_*`), request ids (`x-request-id`).
+- HTTP, database pool, job and outbox-relay metrics (`noct_http_*`, `noct_db_pool_connections`, `noct_worker_*`, `noct_outbox_relay_*`).
+- Worker listener on `NOCT_WORKER_METRICS_ADDR` (platform): `GET /health` and `GET /metrics`.
+- Frontend `GET /api/health` (shallow) and `GET /api/health?deep=1`.
+- `monitoring` object in `GET /api/v1/admin/overview`, shown in an admin card.
+- Probes for the worker and the frontend (`/api/health`) in compose, `k8s/` and Helm.
+- Optional compose profile `observability`: OpenTelemetry Collector, Prometheus and Grafana, bound to loopback.
+- Zabbix 7.0 templates in `monitoring/zabbix/`: "Notturni by HTTP" (API) and "Notturni Worker by HTTP" (platform).
+- Helm values `monitoring.publicPath`, `monitoring.allowedCIDRs`, `monitoring.tokenFrom` and `observability.podMonitor.enabled` (off by default).
+
+### Changed
+- `NOCT_MONITORING_TOKEN` must be at least 32 characters and not the placeholder; startup fails otherwise. Unset keeps monitoring off.
+- Compose publishes the backend on `127.0.0.1:8000` by default.
+- Helm and `k8s/` ingress route `/api/v1/monitor` to the frontend (404) unless `monitoring.publicPath` is set.
+- Frontend probes use `/api/health` instead of `/`.
+- Failed monitor authentication is logged and counted (`noct_monitor_auth_failures_total{reason}`). Throttle per IPv4 address and per IPv6 /64, with a global cap.
+- OTLP `https://` endpoints are supported (system root store).
+- Storage objects (`/storage` with `localstorage`, and objects written to S3) get `Cache-Control: public, max-age=31536000, immutable` on 2xx and 304 responses. Other statuses (404, 416, 5xx) get no `Cache-Control`. Previously the header was `public, max-age=3600`. See [docs/API.md](docs/API.md#media-and-backup).
+- New WebP variants are encoded at quality 72 (was 80). Existing variants and stored images are not re-encoded.
+
+### Fixed
+- Accessibility: in-text links to the privacy and cookie policies are underlined in the sign-up and newsletter forms. `SensitiveImage` uses the alt text as fallback and no longer sets an `aria-label`.
+
+### Known limits
+- Monitoring: the PodMonitor, the k8s and Helm probes, the ingress deny and the Traefik allowlist were rendered or dry-run only, not tested on a cluster. API trace export to the Collector was not asserted live. See [docs/MONITORING.md](docs/MONITORING.md#14-verification-status).
+- Monitoring: the Grafana admin password defaults to `admin` when `NOCT_GRAFANA_ADMIN_PASSWORD` is unset.
+- S3 objects written before this change keep their old metadata when served directly from S3.
+- Existing images keep variants at quality 80. There is no backfill.
+- The JavaScript size and polyfill saving were not measured. No `browserslist` was added.
+- The 500 font weight is unchanged, pending an owner decision.
+- The S3 storage path (object metadata and the S3 contract test) was not verified against a live S3 endpoint.
+
+## 2026-12-01 (unreleased)
+
+### Added
+- Reader accounts on `solo` (off by default, `reader_signup_enabled` in `/admin/config`). Two-step sign-up: email and captcha, then a 6-digit code (valid 30 minutes) with username and password. It needs SMTP and the captcha secret. Routes `POST /api/v1/auth/reader/signup` and `/verify`; `is_reader` in `GET /api/v1/auth/me`. Readers reach only the account routes, reports, follow and social links, and can comment in `members` spaces; their comments wait for moderation until three are approved (5 comments per 10 minutes). Readers are not listed in the user directory and can delete the account and export their data. See [docs/API.md](docs/API.md#reader-accounts-solo-only) and [docs/CONFIGURATION.md](docs/CONFIGURATION.md#reader-accounts-in-solo-mode).
+- Comment reports open to any signed-in user on approved comments they can see, once per user and comment.
+- Solo federation: two-way links between solo instances, one-way links from solo to platforms (a platform never links to a solo instance). `accept_solo_joins` setting on solo, off by default. Federated search answers on solo (empty without links).
+- Default privacy notice (it/en) has a reader-account block, shown when reader sign-up is on.
+- Turnstile secret is a platform setting (`NOCT_TURNSTILE_SECRET_KEY`, also web-configurable). Sign-up uses it even with the `comments` module off.
+
+### Changed
+- Sharing of a space in federation is always an explicit choice of its owner. A solo instance that joins or accepts a link no longer shares its primary space by default. Audit entries of new sharing changes have source `owner`.
+- Social links on public profiles carry `rel="nofollow ugc noopener noreferrer"`.
+
+### Known limits
+- Instances that already share through the old solo default keep sharing until the owner turns sharing off.
+- A solo instance with solo links must publish its privacy page again to get the federated-search sentences. Existing published texts are not rewritten.
+- The reader sign-up widget needs the Turnstile site key (`NOCT_TURNSTILE_SITE_KEY` or the web section) as well as the secret. The backend checks only the secret.
+- Not verified on a live stack or in a browser.
+
+## 2026-11-30 (unreleased)
+
+### Added
+- Optional module `federation` (off by default; `/admin/modules`): search of the public posts of linked instances. Platforms and solo installations link to each other; remote content is linked, not stored or proxied. Operator guide: [docs/CONFIGURATION.md](docs/CONFIGURATION.md#federation); API: [docs/API.md](docs/API.md#federation-between-instances-federation-module).
+- Instance keys (Ed25519) with pending, active, retiring and compromised states, a rotation and a compromise procedure, and the DNS TXT record `_notturni-federation.<host>` to publish. Admin page `/admin/federazione`.
+- Signed requests between instances (HTTP Message Signatures with `Content-Digest`), with replay protection and per-peer limits.
+- Links one-way or two-way, with caps; block with notices to linked peers (applied only after confirmation); owner opt-in per space, public posts only.
+- Federated search on a platform, with `partial` results, a per-peer circuit breaker and a cache (15 minutes in memory, 60 minutes with Redis/Valkey). Search UI on `/search` with a source badge and external links.
+- Privacy notice: federation sections (processing, recipients, cache retention), shown only when the instance has an active federation link.
+- Environment variables: `NOCT_FEDERATION_ALLOW_PRIVATE` (development only), `NOCT_FEDERATION_MAX_FANOUT`, `NOCT_FEDERATION_MAX_LINKS`, `NOCT_FEDERATION_MAX_PLATFORM_LINKS`, `NOCT_FEDERATION_MAX_SOLO_LINKS`, `NOCT_FEDERATION_MAX_JOINS`.
+- Optional module `directory` (off by default, requires `federation`, platform mode only): a directory of platform instances. An authority registers platforms that opt in and publishes a signed snapshot (Ed25519, 7-day validity, 2000 entries, 2 MiB). Every platform with `federation` keeps a verified copy of it, shown on `/admin/federazione` with the registration state, the copy age and the entries. Entries can be searched and filtered, and "Request link" fills the link form. Operator guide and owner actions: [docs/CONFIGURATION.md](docs/CONFIGURATION.md#directory-of-instances-directory-module); API: [docs/API.md](docs/API.md#directory-of-instances).
+- Directory takeover: a super admin moves the authority role to a platform that keeps a copy (step-up; the copy must parse; blocked, local and listed instances are skipped; the per-domain cap applies).
+- Setup wizard (platform only): an opt-in question "list this platform in the directory", with optional description and languages, written as `NOCT_DIRECTORY_*`.
+- Environment variables: `NOCT_DIRECTORY_URL` (default `https://directory.notturni.eu`; empty disables the copy and the registration), `NOCT_DIRECTORY_REGISTER` (default `false`), `NOCT_DIRECTORY_DESCRIPTION`, `NOCT_DIRECTORY_LANGUAGES`, `NOCT_DIRECTORY_AUTHORITY_KEY` (optional key pin), `NOCT_DIRECTORY_MAX_PER_DOMAIN` (default 5).
+- Helm values `federation.directory.{url,register,description,languages,authorityKey,maxPerDomain}` (platform mode; defaults change nothing), and `federation.dnsServer`, `federation.limits.{maxLinks,maxPlatformLinks,maxSoloLinks,maxJoins}`, `federation.maxFanout`, each written only when set. The k8s `configmap.yaml` lists the directory and federation keys as comments.
+- Migration `federation` `0008_directory_replica` (copy, sync state and registration state tables); migrations `directory` `0001` and `0002` (entries, snapshots, block trigger).
+- Blog cover format (`panoramic`, `standard` or `tall`) and vertical focus (0 to 100), set in the blog settings under the cover. The public home uses the format ratio and the focus as `object-position`. `PATCH /api/v1/blogs/{slug}/cover-image` accepts `format` and `focus_y`; `BlogOut` returns `cover_image_format` and `cover_image_focus_y`. Migration `blogs` `0006_schema_update` (two additive columns). API: [docs/API.md](docs/API.md#blog).
+- Helm value `ingress.aliases`: alias host names answer with a permanent (301) redirect to `ingress.host`, and join the cert-manager certificate. Traefik only. The setup wizard collects the aliases. See [docs/HELM.md](docs/HELM.md#ingress-and-tls).
+- Lightbox: with more than one image, a strip of thumbnails below the image jumps to any image. The counter moves to the top.
+- Map page: the three selectors are boxes next to their labels (one stacked box on phones). The whole-platform selector is hidden in `solo`.
+- Image editor: "Edit image" in the media library and "Edit cover image" in the blog settings rotate, flip and crop a PNG, JPEG or WebP image (no crop, free, 1:1, 4:3, 16:9, 21:9). The result is saved as a copy; the original is unchanged. The cover action also sets the copy as the cover. Route `POST /api/v1/blogs/{slug}/media/{media_id}/edit` ([docs/API.md](docs/API.md#blog-media-library)).
+- Upload option `keep_original` (multipart field, default `false`): a "keep original" checkbox in the media library, the image picker and the blog cover settings. Post cover and newsletter uploads keep the default.
+- Frontend dependency `react-image-crop` 11.1.2 (ISC).
+- Image tags: up to 5 own tags per library image (`tags` in `PATCH /blogs/{slug}/media/{media_id}`), and `inherited_tags` from the posts that use the image. Shown in the media library, on the public media page (as search links), in `media.json` of the blog export, and in the media bibliography. Migration `noct-media` 0003 (additive).
+- Citation dates: `used_at` on the bibliography, link and media citations, the personal views included.
+- Search, filters and pagination on the public `/bibliografia`, `/link` and `/media` pages, and on the dashboard bibliography, links, fragments and media lists: text search (case and accent insensitive, all words must match), year and month filters, 20 items per page (24 for media). The filters run in the browser on the full list; the API is unchanged.
+- Upload option `keep_metadata` (multipart field, default `false`) for the user avatar, the blog favicon and the portal share image: private metadata is removed unless it is `true`.
+
+### Changed
+- `NOCT_DNS_SERVER` also applies to the federation TXT lookups.
+- Image uploads: limit 25 MiB (was 10 MiB) and 60 megapixels (was 40). A long side over 2500 px is stored resized, in the same format, unless `keep_original=true`. Without that option, EXIF (including GPS), XMP, IPTC and comments are also removed from JPEG, PNG and WebP files that need no resize, without re-encoding them (only the orientation tag is kept; GIF is unchanged). Animated WebP and APNG are stored unchanged and get no variants. The moderation service receives the largest WebP variant for stored files over 4 MiB.
+- Outbound requests (link preview, Git sync, tenant SMTP, federation) block more special-purpose address ranges (`192.88.99.0/24`, `100::/64`, `2001:2::/48`, `3fff::/20`, `5f00::/16`).
+- Admin sidebar: the link to the dashboard moves to the top; the footer keeps the theme and sign-out only.
+- Follow button: no follower count in `solo`.
+- Cover `PATCH`: `categories` is optional. A body without it returned `422` before. Changing only `format` or `focus_y` keeps the content warning. Upload and delete reset the focus to `50`; the format is kept.
+
+### Known limits
+- Image tags and archives: checked by unit, API and frontend tests only, with no browser check at 360 px and no check on a running stack. The blog export lists only images used in post content, so tags of unused or cover-only images are not exported. GIFs and images uploaded before the metadata rule keep their metadata.
+- Public archive lists have no server-side pagination: the API returns the full list.
+- Image editor and upload options: checked by unit and API tests and frontend tests only. No browser check at phone width, no drag or keyboard crop check, and no check on a running stack.
+- Edit copies and resized uploads are re-encoded and can be smaller or larger than the source. A resized 16-bit or palette PNG can grow (palette becomes RGB). The ICC profile is lost on WebP.
+- The cover layout, the alias redirects, the lightbox strip and the map toggles were checked by unit tests, rendering and `helm lint`/`helm_chart.rs` only. Not checked in a browser at phone width, and not on a running cluster.
+- The settings preview of the cover reuses the public reveal labels. Keyboard focus on the focus slider saves once per key press.
+- The fix that makes a newly accepted link searchable at once, and the TXT record name shown for a host with a port, are not verified on running stacks.
+- A blocked peer keeps its link active until the link is removed. Switching sharing off does not purge cached results, which expire after at most 60 minutes.
+- After a key compromise, search can stop for up to about 5 minutes.
+- The privacy text has no GDPR Art. 6 legal basis for the federation sentences and does not mention peers outside the EEA.
+- Solo-to-platform content migration is not built.
+- The reverse proxy access logs record the search text in the query string.
+- The directory is not verified on a running stack: only tests and rendering checks were run. The 10 s startup delay and the job schedule are not covered by tests.
+- The directory copy keeps one stored snapshot. Switching authority A -> B -> A loses the sequence floor of A.
+- Removals sent to an authority that is gone for good are retried every 15 minutes, stay in `pending_removals`, and cannot be discarded from the API. Switching to `solo` sends no removal.
+- A rotation of the authority key can delay copy updates for up to the verification cache lifetime (1 h).
+- A full snapshot is cut at 2 MiB, so fewer than 2000 large entries can be published. A registration with a display name over 120 characters gets 400.
+- After a block or a change, the authority's public snapshot route can serve the old snapshot for up to 5 minutes.
+- The admin directory answer returns all entries (up to 2000) without pagination. The "own entry" check compares hosts in the browser, and "already linked" counts any link not closed.
+- Registration and maintenance checks have separate global budgets but share the 5 per minute per-peer budget with inbound verification.
+- The owner actions for `directory.notturni.eu` (TXT record, DNSSEC) are not done by the code.
+
 ## 2026-11-29 (0.2.2)
 
 ### Added

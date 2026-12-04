@@ -114,6 +114,25 @@ impl AppState {
         }
     }
 
+    /// Chiave segreta del captcha Turnstile: quella di piattaforma (ambiente o impostazioni web), che vale
+    /// anche con il modulo `comments` spento; in mancanza, il valore del modulo (stessa origine).
+    pub fn captcha_secret(&self) -> Option<&str> {
+        self.config
+            .turnstile_secret_key
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .or_else(|| self.module_config_str("comments", "turnstile_secret_key"))
+    }
+
+    /// Endpoint di verifica del captcha (`None` = quello di Cloudflare).
+    pub fn captcha_verify_url(&self) -> Option<&str> {
+        self.config
+            .turnstile_verify_url
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .or_else(|| self.module_config_str("comments", "turnstile_verify_url"))
+    }
+
     /// Valore booleano della configurazione di un modulo.
     pub fn module_flag(&self, module: &str, key: &str) -> Option<bool> {
         match self.module_config.get(module)?.get(key)? {

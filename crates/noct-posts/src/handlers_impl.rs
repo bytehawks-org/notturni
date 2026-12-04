@@ -5,13 +5,13 @@ use crate::{
 };
 use chrono::{DateTime, Utc};
 use noct_core::{
-    Actor, ApiError, AppState, BlogRef, Entity, ExtCtx, Op, RouteCtx, body_map,
+    Actor, ApiError, AppState, BlogRef, Entity, ExtCtx, Op, RouteCtx, access_gate, body_map,
     bus::{Kind, outbox},
     can_view_blog, can_write_blog, event_envelope, load_blog, map_db_error, membership_role, parse_uuid, revalidate,
 };
 use serde_json::{Value, json};
 use sqlx::{PgConnection, Postgres, QueryBuilder};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use uuid::Uuid;
 
 /// Lunghezza massima di `q` nella ricerca, in caratteri Unicode (non in byte).
@@ -394,6 +394,10 @@ fn limit_offset(ctx: &RouteCtx) -> Result<(i64, i64), ApiError> {
 pub async fn list_posts(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let st = &ctx.state;
     let blog = scoped_blog(&ctx)?;
+    // `enforce` lets an anonymous caller on a `members` blog through to decide here
+    if let Some(gate) = access_gate(blog, ctx.actor.is_some()) {
+        return Err(gate);
+    }
     // chi può scrivere vede anche bozze, revisioni e pianificati; gli altri solo i pubblicati
     let writer = can_write_blog(st, ctx.actor.as_ref().map(|a| a.user_id), blog).await?;
     let mut qb = QueryBuilder::<Postgres>::new(format!("{} WHERE p.blog_id = ", PostRow::SELECT));
@@ -453,7 +457,10 @@ pub async fn get_post(ctx: RouteCtx) -> Result<Value, ApiError> {
     let row = row_or_404(st, path_uuid(&ctx, "post_id")?).await?;
     let blog = blog_of(st, &row).await?;
     if !can_view_blog(st, ctx.actor.as_ref().map(|a| a.user_id), &blog).await? {
-        return Err(not_found());
+        // anonymous on a `members` blog: 401 only for content that is public once logged in
+        return Err(access_gate(&blog, ctx.actor.is_some())
+            .filter(|_| row.is_publicly_visible())
+            .unwrap_or_else(not_found));
     }
     visible_to(st, &ctx, &row, &blog).await?;
     render_one(st, row).await
@@ -472,6 +479,11 @@ pub async fn get_post_by_permalink(ctx: RouteCtx) -> Result<Value, ApiError> {
     // lo slug è unico per (blog, lingua): se due traduzioni lo condividono vince la lingua principale
     let pos = candidates.iter().position(|p| p.locale == p.blog_default_locale).unwrap_or(0);
     let row = candidates.into_iter().nth(pos).ok_or_else(not_found)?;
+    // `enforce` lets an anonymous caller on a `members` blog through: 401 only for existing,
+    // published content; anything else stays 404
+    if let Some(gate) = access_gate(blog, ctx.actor.is_some()) {
+        return Err(if row.is_publicly_visible() { gate } else { not_found() });
+    }
     visible_to(st, &ctx, &row, blog).await?;
     render_one(st, row).await
 }
@@ -736,6 +748,7 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
     let blog = scoped_blog(&ctx)?;
     #[derive(sqlx::FromRow)]
     struct MediaRow {
+        post_id: Uuid,
         title: String,
         slug: String,
         locale: String,
@@ -746,7 +759,7 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
         url: String,
     }
     let rows: Vec<MediaRow> = sqlx::query_as(&format!(
-        "SELECT p.title, p.slug, p.locale, p.published_at, m.alt_text, m.categories, m.is_sensitive, m.url
+        "SELECT p.id AS post_id, p.title, p.slug, p.locale, p.published_at, m.alt_text, m.categories, m.is_sensitive, m.url
          FROM posts p JOIN post_media m ON m.post_id = p.id
          WHERE p.blog_id = $1 AND {VISIBLE_SQL}
          ORDER BY p.published_at DESC NULLS LAST, p.id, m.position"
@@ -757,9 +770,27 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
     let links = crate::permalink::Permalinks::load(&ctx.state).await?;
     let urls: Vec<String> = rows.iter().map(|r| r.url.clone()).collect();
     let library = noct_core::media_meta::for_urls(&ctx.state.db, Some(blog.id), &urls).await?;
+    let own_tags = noct_core::media_meta::tags_for_urls(&ctx.state.db, Some(blog.id), &urls).await?;
+    // only the posts returned above: a hidden post must never contribute a tag
+    let post_ids: Vec<Uuid> = rows.iter().map(|r| r.post_id).collect();
+    let tag_rows: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT pt.post_id, t.name::text FROM post_tags pt JOIN tags t ON t.id = pt.tag_id
+         WHERE pt.post_id = ANY($1)",
+    )
+    .bind(&post_ids)
+    .fetch_all(&ctx.state.db)
+    .await?;
+    let mut tags_of: HashMap<Uuid, Vec<String>> = HashMap::new();
+    for (post, tag) in tag_rows {
+        tags_of.entry(post).or_default().push(tag);
+    }
+    let mut inherited: HashMap<String, BTreeSet<String>> = HashMap::new();
     let mut order: Vec<String> = Vec::new();
     let mut entries: HashMap<String, MediaBibliographyEntry> = HashMap::new();
     for r in rows {
+        if let Some(tags) = tags_of.get(&r.post_id) {
+            inherited.entry(r.url.clone()).or_default().extend(tags.iter().cloned());
+        }
         let cite = json!({
             "post_title": r.title, "post_slug": r.slug, "permalink": links.of(&blog.slug, &r.slug),
             "locale": r.locale, "used_at": r.published_at,
@@ -774,6 +805,8 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
                 alt_text: r.alt_text.clone(),
                 categories: r.categories.clone(),
                 is_sensitive: r.is_sensitive,
+                tags: own_tags.get(&r.url).cloned().unwrap_or_default(),
+                inherited_tags: Vec::new(),
                 citations: json!([]),
             }
         });
@@ -782,6 +815,10 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
         if let Some(list) = entry.citations.as_array_mut() {
             list.push(cite);
         }
+    }
+    for (url, entry) in &mut entries {
+        let tags = inherited.remove(url).unwrap_or_default();
+        entry.inherited_tags = tags.into_iter().filter(|t| !entry.tags.contains(t)).collect();
     }
     // the alt written in the content wins; the library value is only a fallback
     for (url, entry) in &mut entries {

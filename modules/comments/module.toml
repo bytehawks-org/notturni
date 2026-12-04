@@ -1,10 +1,10 @@
 [module]
 name = "comments"
-version = "0.2.2"
+version = "0.3.0"
 kind = "optional"
 default_enabled = true
 requires = ["users", "blogs", "posts", "audit"]
-description = "Commenti ai post: registrati senza moderazione, anonimi (captcha) moderati, risposte, segnalazione, autori bloccati; modalità per blog e per post"
+description = "Commenti ai post: registrati senza moderazione (i lettori fino al primo approvato), anonimi (captcha) moderati, risposte, segnalazione, autori bloccati; modalità per blog e per post"
 
 [config]
 # Chiave segreta Cloudflare Turnstile: senza, i commenti aperti a tutti non si possono attivare.

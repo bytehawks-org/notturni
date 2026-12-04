@@ -206,6 +206,8 @@ export default function PlatformSettingsPage() {
           moderation_threshold: draft.moderation_threshold,
           max_blogs_per_user: draft.max_blogs_per_user,
           anonymous_comments_allowed: draft.anonymous_comments_allowed,
+          // Solo only: the backend rejects the field elsewhere (and true without SMTP).
+          ...(isSolo ? { reader_signup_enabled: draft.reader_signup_enabled ?? false } : {}),
           audit_retention_days: draft.audit_retention_days,
           footer_column1_markdown: draft.footer_column1_markdown ?? "",
           footer_column2_markdown: draft.footer_column2_markdown ?? "",
@@ -213,9 +215,14 @@ export default function PlatformSettingsPage() {
           footer_bottom_bar_markdown: draft.footer_bottom_bar_markdown ?? "",
           interests: draft.interests,
           max_blog_storage_mb: draft.max_blog_storage_mb ?? 0,
-          verification_gold_identifiers: draft.verification_gold_identifiers,
-          verification_silver_identifiers: draft.verification_silver_identifiers,
-          verification_blue_domains: draft.verification_blue_domains,
+          // In solo i campi di verifica non vanno inviati (come reserved_blog_names).
+          ...(isSolo
+            ? {}
+            : {
+                verification_gold_identifiers: draft.verification_gold_identifiers,
+                verification_silver_identifiers: draft.verification_silver_identifiers,
+                verification_blue_domains: draft.verification_blue_domains,
+              }),
         })
       );
       setConfig(updated);
@@ -391,6 +398,19 @@ export default function PlatformSettingsPage() {
           </div>
         </div>
         <Toggle checked={draft.anonymous_comments_allowed} onChange={(v) => patch({ anonymous_comments_allowed: v })} label={t("anonComments")} />
+        {isSolo && (
+          <div className="flex flex-col gap-2">
+            <Toggle
+              checked={draft.reader_signup_enabled ?? false}
+              onChange={(v) => patch({ reader_signup_enabled: v })}
+              label={t("readerSignup")}
+              disabled={(!config.infrastructure.smtp || !config.infrastructure.captcha) && !(draft.reader_signup_enabled ?? false)}
+            />
+            {!config.infrastructure.smtp && <Alert kind="info">{t("readerSignupNeedsSmtp")}</Alert>}
+            {!config.infrastructure.captcha && <Alert kind="info">{t("readerSignupNeedsCaptcha")}</Alert>}
+            <Alert kind="info">{t("readerSignupWarning")}</Alert>
+          </div>
+        )}
       </Card>
 
       {!isSolo && (
@@ -519,6 +539,8 @@ export default function PlatformSettingsPage() {
         </div>
       </Card>
 
+      {/* Solo: la verifica manuale non si usa (il backend non riceve i campi verification_*). */}
+      {!isSolo && (
       <Card className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
           <CardTitle>{t("verification")}</CardTitle>
@@ -558,6 +580,7 @@ export default function PlatformSettingsPage() {
           <span className="text-[13px] text-muted">{t("verificationBlueHint", { domain: String(config.infrastructure.instance_fqdn) })}</span>
         </div>
       </Card>
+      )}
 
       <AdminSmtpCard />
 

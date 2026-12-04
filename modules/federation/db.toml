@@ -1,0 +1,173 @@
+[[enum]]
+name = "federation_key_state"
+values = ["pending", "active", "retiring", "compromised"]
+
+# Instance signing keys. The private seed is stored sealed with NOCT_SECRETS_KEY and bound to `kid`.
+# At most one row can be `active`: migration 0002 adds the partial unique index, which db.toml cannot express.
+[[table]]
+name = "federation_keys"
+timestamps = true
+columns = [
+  { name = "kid", type = "varchar(16)", pk = true },
+  { name = "public_key", type = "varchar(43)" },
+  # null once the private material is erased
+  { name = "sealed_private_key", type = "text", null = true },
+  { name = "state", type = "enum:federation_key_state" },
+  { name = "not_after", type = "timestamptz", null = true },
+]
+
+[[enum]]
+name = "federation_peer_kind"
+values = ["solo", "platform"]
+
+# Remote instances. A row holds the keys of the last successful verification (trusted for one hour
+# after `verified_at`) and the local block flag. A blocked peer needs no verification data.
+[[table]]
+name = "federation_peers"
+timestamps = true
+columns = [
+  { name = "fqdn", type = "varchar(260)", pk = true },
+  { name = "kind", type = "enum:federation_peer_kind", null = true },
+  { name = "name", type = "varchar(256)", null = true },
+  # [{kid, pub, not_after}]
+  { name = "verified_keys", type = "jsonb", null = true },
+  { name = "verified_at", type = "timestamptz", null = true },
+  # signal only: the resolver reported the TXT records as DNSSEC validated (AD flag); null = unknown
+  { name = "dnssec", type = "boolean", null = true },
+  { name = "last_refresh_attempt", type = "timestamptz", null = true },
+  { name = "consecutive_failures", type = "integer", default = "0" },
+  { name = "last_failure_at", type = "timestamptz", null = true },
+  { name = "last_failure", type = "varchar(32)", null = true },
+  { name = "blocked", type = "boolean", default = "false" },
+  { name = "blocked_at", type = "timestamptz", null = true },
+  # bumped on every revoke and block: part of the key of cached remote results
+  { name = "cache_epoch", type = "bigint", default = "0" },
+]
+
+[[enum]]
+name = "federation_link_direction"
+values = ["outbound", "inbound"]
+
+[[enum]]
+name = "federation_link_mode"
+values = ["one_way", "two_way"]
+
+[[enum]]
+name = "federation_link_state"
+values = ["pending_out", "pending_in", "active", "rejected", "cancelled", "expired", "revoked"]
+
+# One row per link; both sides store the id chosen by the requester. `share_out`: this instance answers
+# the searches of the peer. `share_in`: this instance queries the peer. Migration 0005 adds what db.toml
+# cannot express: at most one open link per peer, and checks that tie the flags to state and direction.
+[[table]]
+name = "federation_links"
+timestamps = true
+columns = [
+  { name = "id", type = "uuid", pk = true },
+  { name = "peer_fqdn", type = "varchar(260)" },
+  # outbound = this instance sent the request
+  { name = "direction", type = "enum:federation_link_direction" },
+  { name = "requested_mode", type = "enum:federation_link_mode" },
+  # granted mode, set at activation
+  { name = "mode", type = "enum:federation_link_mode", null = true },
+  { name = "peer_kind", type = "enum:federation_peer_kind" },
+  { name = "state", type = "enum:federation_link_state" },
+  { name = "share_out", type = "boolean", default = "false" },
+  { name = "share_in", type = "boolean", default = "false" },
+  # plain text of the requester, untrusted when inbound
+  { name = "message", type = "varchar(500)", null = true },
+  { name = "decided_at", type = "timestamptz", null = true },
+  { name = "expires_at", type = "timestamptz" },
+  # after a rejection no new request of the peer is accepted until this instant
+  { name = "cooldown_until", type = "timestamptz", null = true },
+  # outbound: the peer has confirmed that it received the request
+  { name = "delivered", type = "boolean", default = "false" },
+  # a revocation notice still has to reach the peer
+  { name = "notice_due", type = "boolean", default = "false" },
+  { name = "notice_attempts", type = "integer", default = "0" },
+]
+indexes = [{ columns = ["peer_fqdn", "created_at"] }, { columns = ["state"] }]
+
+[[enum]]
+name = "federation_notice_state"
+values = ["proposed", "confirmed", "dismissed"]
+
+# Block notices received from direct peers: proposals that only a local administrator can apply.
+[[table]]
+name = "federation_block_notices"
+timestamps = true
+columns = [
+  { name = "id", type = "uuid", pk = true, default = "gen_random_uuid()" },
+  { name = "sender_fqdn", type = "varchar(260)" },
+  { name = "blocked_fqdn", type = "varchar(260)" },
+  { name = "state", type = "enum:federation_notice_state", default = "'proposed'" },
+  { name = "decided_at", type = "timestamptz", null = true },
+]
+uniques = [{ name = "uq_federation_block_notice", columns = ["sender_fqdn", "blocked_fqdn"] }]
+indexes = [{ columns = ["state", "created_at"] }]
+
+# Settings changed from the web. A single row with id 1; without it every value is the default.
+[[table]]
+name = "federation_settings"
+timestamps = true
+columns = [
+  { name = "id", type = "integer", pk = true, default = "1" },
+  { name = "accept_solo_joins", type = "boolean", default = "false" },
+]
+
+# Choice of a space owner to share the space with federated instances. Without a row the space is not
+# shared. The choice counts only while `owner_id` is still the owner of the space.
+[[table]]
+name = "federation_space_settings"
+timestamps = true
+columns = [
+  { name = "blog_id", type = "uuid", pk = true, ref = "blogs.id", on_delete = "cascade" },
+  { name = "shared", type = "boolean" },
+  # owner of the space at the time of the choice; no foreign key: it is only compared with the current owner
+  { name = "owner_id", type = "uuid" },
+  { name = "updated_by", type = "uuid", null = true, ref = "users.id", on_delete = "set_null" },
+]
+
+# Verified copy of the directory snapshot: a single row with id 1, with the exact signed bytes.
+[[table]]
+name = "federation_directory_replica"
+columns = [
+  { name = "id", type = "integer", pk = true, default = "1" },
+  { name = "authority", type = "varchar(260)" },
+  { name = "seq", type = "bigint" },
+  # the exact signed text
+  { name = "body", type = "text" },
+  { name = "signature", type = "varchar(86)" },
+  { name = "kid", type = "varchar(16)" },
+  { name = "generated_at", type = "timestamptz" },
+  { name = "expires_at", type = "timestamptz" },
+  # last successful fetch
+  { name = "fetched_at", type = "timestamptz", default = "now()" },
+]
+
+# Attempts to update the copy: a single row with id 1.
+[[table]]
+name = "federation_directory_sync"
+columns = [
+  { name = "id", type = "integer", pk = true, default = "1" },
+  { name = "last_attempt_at", type = "timestamptz" },
+  { name = "next_attempt_at", type = "timestamptz" },
+  # short reason code of the last attempt; null = success
+  { name = "last_error", type = "varchar(64)", null = true },
+]
+
+# Directory authorities that hold, or can hold, an entry of this instance. A row of another authority
+# than the configured one waits for the removal of that entry.
+[[table]]
+name = "federation_directory_registrations"
+timestamps = true
+columns = [
+  { name = "authority", type = "varchar(260)", pk = true },
+  # a request was sent: the authority can hold an entry
+  { name = "maybe_listed", type = "boolean", default = "false" },
+  # last accepted registration
+  { name = "registered_at", type = "timestamptz", null = true },
+  { name = "last_attempt_at", type = "timestamptz", null = true },
+  { name = "next_attempt_at", type = "timestamptz", default = "now()" },
+  { name = "last_error", type = "varchar(64)", null = true },
+]

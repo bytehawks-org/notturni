@@ -24,6 +24,10 @@ Copre i dati trattati dal Servizio. Non copre i siti raggiungibili tramite link 
 ## Quali dati trattiamo, perché e su quale base
 
 **Account e accesso.** Nome utente, indirizzo email, ruolo e lingua dell'interfaccia; la password è conservata soltanto come hash (Argon2id) e non è leggibile da nessuno. Servono a creare e gestire l'account e a farti accedere. Base giuridica: esecuzione del contratto (art. 6.1.b GDPR).
+{{#if reader_accounts}}
+
+**Account lettore.** Se ti iscrivi come lettore, prima trattiamo soltanto il tuo indirizzo email: ti inviamo un codice di conferma di 6 cifre, valido 30 minuti, per verificare che l'indirizzo sia tuo. Solo quando inserisci il codice, insieme al nome utente e alla password che scegli (conservata solo come hash), l'account viene creato; fino ad allora l'account non esiste e la richiesta in sospeso è cancellata alla scadenza. Un account lettore può commentare, segnalare contenuti, seguire blog e utenti, gestire il proprio profilo e i link social, esportare i propri dati e cancellare l'account. I tuoi commenti restano in attesa di moderazione finché tre di essi non sono stati approvati. Gli account lettore non compaiono mai nell'elenco pubblico degli utenti. Puoi cancellare l'account in qualsiasi momento dal tuo profilo. Base giuridica: esecuzione del contratto.
+{{/if}}
 
 **Profilo e firma.** Nome visualizzato, nome e cognome, biografia, avatar, paese, lingua madre, interessi e dominio personale verificato sono tutti facoltativi. Il nome con cui firmi i tuoi testi può essere diverso dal tuo nome reale: puoi usare un alias, anche diverso per ogni blog. Ciò che inserisci nel profilo pubblico è visibile a chiunque; puoi uscire dall'elenco pubblico degli utenti dalle impostazioni del profilo. Base giuridica: esecuzione del contratto e, per i campi facoltativi, il tuo consenso (art. 6.1.a).
 
@@ -73,6 +77,15 @@ Copre i dati trattati dal Servizio. Non copre i siti raggiungibili tramite link 
 **Anteprime dei link.** Quando incolli un indirizzo nell'editor, il nostro server lo visita per leggere titolo e immagine e mostrarne l'anteprima: la richiesta parte dal server del Servizio, non dal tuo dispositivo. Base giuridica: esecuzione del contratto.
 {{/if}}
 
+{{#if federation_hub}}
+
+**Ricerca federata: testo cercato.** Quando cerchi con la ricerca federata, il testo che scrivi viene inviato alle istanze collegate in federazione: {{federation_hub_peers}}. Non inviamo il tuo account, il tuo indirizzo IP né altri dati personali. I risultati ricevuti restano nella memoria temporanea del Servizio per un tempo limitato (vedi «Per quanto tempo conserviamo i dati») e non vengono salvati nel database. Aprire un risultato ti porta fuori da questo sito, sul sito dell'istanza che lo ospita. Il testo della ricerca fa parte dell'indirizzo della richiesta: i server web e i proxy di questo Servizio e delle istanze collegate possono registrarlo nei log di accesso.
+{{/if}}
+{{#if federation_origin}}
+
+**Ricerca federata: post pubblici.** Le istanze collegate in federazione che interrogano il Servizio ricevono, per ogni post pubblicato di uno spazio che l'autore ha scelto di condividere con la federazione: titolo, estratto del testo, nome visualizzato dell'autore, nome dello spazio, data di pubblicazione e link alla pagina. Non inviamo bozze, post non pubblici né dati del tuo account. Le istanze che ricevono i post sono: {{federation_origin_peers}}. Dopo che uno spazio esce dalla condivisione, che un post viene revocato o eliminato o che un collegamento viene revocato, quelle istanze possono continuare a mostrarlo per al massimo 60 minuti. Le ricerche ricevute da altre istanze possono essere registrate nei log di accesso di questo Servizio.
+{{/if}}
+
 **Dati di navigazione.** I server registrano tecnicamente gli accessi (indirizzo IP, data e ora, pagina richiesta, esito) per il funzionamento e la sicurezza; non li usiamo per profilarti. Il Servizio non usa strumenti di analisi del traffico né pubblicità. Per i cookie vedi la [Cookie policy](/p/cookie-policy).
 
 Il conferimento dei dati dell'account è necessario per usare il Servizio; i campi facoltativi del profilo no. Senza i dati dell'account non possiamo offrirti l'accesso.
@@ -83,7 +96,17 @@ Non vendiamo i dati e non li usiamo per pubblicità o profilazione. Possono acce
 
 - il personale autorizzato del Titolare (amministratori e moderatori), solo per quanto serve al ruolo; gli accessi di amministrazione sono registrati;
 - i fornitori che trattano i dati per nostro conto come responsabili del trattamento (art. 28 GDPR): {{hosting_description}}{{#if processors}}; {{processors}}{{/if}};
+{{#if federation_hub}}
+- le istanze collegate in federazione che interroghi, per il testo della ricerca: {{federation_hub_peers}};
+{{/if}}
+{{#if federation_origin}}
+- le istanze collegate in federazione che interrogano il Servizio, per i post pubblici descritti sopra: {{federation_origin_peers}};
+{{/if}}
 - le autorità, se la legge lo richiede.
+{{#if federation}}
+
+Ogni istanza collegata in federazione è un titolare autonomo: tratta i dati che riceve secondo la propria informativa, che il Titolare non controlla.
+{{/if}}
 
 **Altri soggetti coinvolti.**{{#if turnstile}} Nelle pagine dei post i cui commenti sono aperti anche a chi non è registrato, il tuo browser carica un controllo anti-abuso di Cloudflare (Turnstile), che riceve dati tecnici del dispositivo per distinguere persone e automatismi.{{/if}}{{#if sso}} Se accedi con un account esterno il relativo fornitore riceve i dati necessari all'accesso.{{/if}} I contenuti pubblici possono essere letti da chiunque, anche senza account, e indicizzati dai motori di ricerca secondo le impostazioni scelte dall'autore del blog.
 {{#if transfers}}
@@ -100,6 +123,9 @@ Alcuni dei soggetti indicati possono trattare dati fuori dallo SEE. In tal caso 
 - **Registro delle attività**: {{audit_days}} giorni nel database.{{#if audit_archive}} Prima della cancellazione gli eventi vengono copiati in un archivio protetto, conservato {{audit_archive_retention}}.{{/if}}
 - **Iscrizioni alla newsletter**: finché resti iscritto; puoi cancellare i tuoi dati in qualsiasi momento dal link in ogni email.
 - **Blog eliminati**: restano recuperabili per {{grace_days}} giorni, poi vengono eliminati definitivamente.
+{{#if federation_hub}}
+- **Risultati della ricerca federata**: nella memoria temporanea del Servizio per al massimo {{#if federation_cache_redis}}60{{/if}}{{#unless federation_cache_redis}}15{{/unless}} minuti; non sono salvati nel database.
+{{/if}}
 {{#if backup}}
 - **Copie di sicurezza**: {{backup_retention}}.
 {{/if}}

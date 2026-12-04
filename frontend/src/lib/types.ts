@@ -1,4 +1,5 @@
 import type { SensitivityCategory } from "./content-media";
+import type { CoverImageFormat } from "./cover-image";
 
 export type PlatformRole = "super_admin" | "amministratore" | "moderatore" | "utente";
 export type MfaMethod = "totp" | "email";
@@ -13,6 +14,8 @@ export interface CurrentUser {
   platform_role: PlatformRole;
   /** B6: lingua dell'interfaccia scelta (null = default di piattaforma). */
   ui_locale: string | null;
+  /** Reader account (solo): may only use its own profile, comments and reports. */
+  is_reader?: boolean;
 }
 
 /** cosa mostrare come nome autore sui propri post quando il
@@ -136,6 +139,10 @@ export interface Blog {
   cover_image_is_sensitive: boolean;
   cover_image_categories: SensitivityCategory[];
   cover_image_alt_text: string;
+  /** Formato della copertina (`panoramic|standard|tall`): proporzione sul sito pubblico. */
+  cover_image_format: CoverImageFormat;
+  /** Punto focale verticale della copertina, 0..100 (50 = centro). */
+  cover_image_focus_y: number;
   /** Favicon dedicata del blog (facoltativa): nessuna moderazione, icona di identità. */
   favicon_url: string | null;
   /** `null` per chiunque non sia il proprietario stesso (CLAUDE.md #8): non
@@ -274,25 +281,29 @@ export interface Post {
   permalink: string;
   /** Se il blog ha le @menzioni attive: il rendering le trasforma in link. */
   mentions_enabled: boolean;
-  /** Note a piè di pagina, ordinate per `idx`. */
-  notes: PostNote[];
+  /** Note a piè di pagina, ordinate per `idx`. Assenti se il modulo `notes` è disattivato. */
+  notes?: PostNote[];
   /** Solo i tag del campo dedicato (per ripresentarli in modifica). */
   manual_tags: string[];
   /** Insieme effettivo: manual_tags + hashtag nel testo. Massimo 5 in tutto. */
   tags: string[];
-  /** Tassonomia del blog: al più una per post, a differenza dei tag. */
-  category: Category | null;
-  /** B9: pubblicazione di appartenenza (al più una) e posizione esplicita del capitolo. */
-  publication: { id: string; name: string; title: string } | null;
-  chapter_order: number | null;
+  /** Tassonomia del blog: al più una per post, a differenza dei tag.
+   * Assente se il modulo `taxonomy` è disattivato. */
+  category?: Category | null;
+  /** B9: pubblicazione di appartenenza (al più una) e posizione esplicita del capitolo.
+   * Assenti se il modulo `publications` è disattivato. */
+  publication?: { id: string; name: string; title: string } | null;
+  chapter_order?: number | null;
   /** Modulo wiki (solo Spazi wiki/docs): pagina padre, posizione tra i fratelli, numero di revisioni. */
   parent_id?: string | null;
   position?: number;
   revisions?: number;
-  /** Override di Blog.comments_mode per questo post: `null` eredita dal blog. */
-  comments_mode: CommentsMode | null;
-  /** Sempre valorizzato: comments_mode se impostato, altrimenti quello del blog. */
-  effective_comments_mode: CommentsMode;
+  /** Override di Blog.comments_mode per questo post: `null` eredita dal blog.
+   * Assente se il modulo `comments` è disattivato. */
+  comments_mode?: CommentsMode | null;
+  /** comments_mode se impostato, altrimenti quello del blog. Assente se il modulo
+   * `comments` è disattivato: in quel caso non esiste la sezione commenti. */
+  effective_comments_mode?: CommentsMode;
   /** Override di Blog.search_indexing_enabled/ai_crawling_enabled per questo
    * post: `null` eredita dal blog. */
   search_indexing_enabled: boolean | null;
@@ -352,6 +363,8 @@ export interface BibliographyCitation {
   permalink: string;
   locale: string;
   idx: number;
+  /** `published_at` of the post; null if unpublished. */
+  used_at: string | null;
 }
 
 export interface BibliographyEntry extends StructuredNoteFields {
@@ -443,6 +456,10 @@ export interface MediaBibliographyEntry {
   caption?: string | null;
   categories: SensitivityCategory[];
   is_sensitive: boolean;
+  /** Own tags of the library image. */
+  tags: string[];
+  /** Tags of the visible posts cited here, without the own tags. */
+  inherited_tags: string[];
   citations: ContentCitation[];
 }
 
@@ -545,6 +562,10 @@ export interface MediaFile {
   title: string;
   caption: string | null;
   categories: SensitivityCategory[];
+  /** Own tags, sorted. */
+  tags: string[];
+  /** Tags of the posts that use the image (own blogs only), without the own tags. */
+  inherited_tags: string[];
   is_sensitive: boolean;
   uploader_username: string | null;
   created_at: string;
@@ -554,6 +575,31 @@ export interface MediaFile {
 export interface MediaLibrary {
   items: MediaFile[];
   total_bytes: number;
+}
+
+/** Crop area as fractions (0..1) of the image after rotation and flips. */
+export interface MediaCrop {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** POST /blogs/{slug}/media/{id}/edit. Every field is optional; at least one must change the image.
+ * Order on the server: EXIF orientation, rotate (clockwise), flip, crop. */
+export interface MediaEditPayload {
+  rotate?: 0 | 90 | 180 | 270;
+  flip_horizontal?: boolean;
+  flip_vertical?: boolean;
+  crop?: MediaCrop;
+  use_as_cover?: boolean;
+}
+
+/** The copy created by the edit. */
+export interface MediaEditResult {
+  url: string;
+  is_sensitive: boolean;
+  media_id: string | null;
 }
 
 /** POST /blogs/{slug}/media/delete: result per requested id. */
@@ -730,6 +776,13 @@ export interface AdminOverview {
   audit_today: number;
   services: ServiceStatus[];
   deployment_mode: "solo" | "platform";
+  /** Aggregates for the monitoring card; each value is null when unavailable. */
+  monitoring: {
+    enabled: boolean;
+    outbox_pending: number | null;
+    outbox_oldest_age_seconds: number | null;
+    dlq_messages: number | null;
+  };
 }
 
 /** `GET /users/{username}/comments`: commenti approvati firmati con lo username. */
@@ -756,6 +809,16 @@ export interface AdminBlog {
   created_at: string;
   posts_count: number;
   reports_open: number;
+}
+
+/** `POST /api/v1/admin/blogs`: a space that an administrator creates for a registered user. */
+export interface AdminBlogCreate {
+  slug: string;
+  title: string;
+  /** Email or username of an active account. */
+  owner: string;
+  kind?: SpaceKind;
+  visibility?: BlogVisibility;
 }
 
 export type ReportReason = "spam" | "abuse" | "illegal" | "other";
@@ -913,6 +976,8 @@ export interface InstanceConfig {
   sso_providers: string[];
   /** Slug del blog primario (solo, `NOCT_DEPLOYMENT_MODE=solo`): le sue pagine post stanno su `/post/{slug}`. `null` se non impostato o in platform. */
   primary_blog_slug: string | null;
+  /** Solo only: true when reader sign-up is on and SMTP and a captcha secret are set. */
+  reader_signup_enabled?: boolean;
 }
 
 export type SmtpSecurity = "none" | "starttls" | "tls";
@@ -954,6 +1019,8 @@ export interface TenantSmtpSettings extends SmtpSettingsView {
   stale: boolean;
   /** False when the platform switch is off: only read and delete work. */
   allowed: boolean;
+  /** True when `security: "none"` can be saved, tested and used. */
+  plaintext_allowed: boolean;
 }
 
 export interface SmtpTestResult {
@@ -1088,6 +1155,8 @@ export interface PlatformConfig {
   moderation_threshold: number;
   max_blogs_per_user: number;
   anonymous_comments_allowed: boolean;
+  /** Solo only: lets visitors sign up as readers (needs SMTP and a captcha). */
+  reader_signup_enabled?: boolean;
   /** Giorni di conservazione degli eventi in audit_log prima della
    * cancellazione periodica (app/workers/audit_maintenance.py::prune). */
   audit_retention_days: number;
@@ -1121,6 +1190,8 @@ export interface PlatformInfrastructure {
   s3_endpoint_url?: string | null;
   moderation_service: boolean;
   smtp: boolean;
+  /** A captcha secret key is set (the value is never returned). */
+  captcha?: boolean;
   nats: boolean;
   redis: boolean;
   subdomains_enabled: boolean;
@@ -1204,6 +1275,10 @@ export interface MyMediaFile {
   title: string;
   caption: string | null;
   categories: SensitivityCategory[];
+  /** Own tags, sorted. */
+  tags: string[];
+  /** Tags of the posts that use the image (own blogs only), without the own tags. */
+  inherited_tags: string[];
   is_sensitive: boolean;
   uploader_username: string | null;
   created_at: string;
@@ -1246,6 +1321,8 @@ export interface MyBibliographyCitation {
   permalink: string;
   locale: string;
   idx: number;
+  /** `published_at` of the post; null if unpublished. */
+  used_at: string | null;
   blog_slug: string;
   blog_title: string;
 }
@@ -1294,6 +1371,8 @@ export type NewsletterSettingsUpdate = Partial<{
 export interface AdminNewsletterSettings {
   /** Blogs and users can save their own SMTP (platform; super admin only to change). */
   custom_smtp_allowed: boolean;
+  /** Blog and personal SMTP may use no encryption (super admin only to change). */
+  custom_smtp_plaintext_allowed: boolean;
   newsletter_sender_name: string | null;
   newsletter_banner_url: string | null;
   newsletter_banner_alt_text: string;
@@ -1301,6 +1380,7 @@ export interface AdminNewsletterSettings {
 
 export type AdminNewsletterSettingsUpdate = Partial<{
   custom_smtp_allowed: boolean;
+  custom_smtp_plaintext_allowed: boolean;
   newsletter_sender_name: string | null;
   newsletter_banner_url: string | null;
   newsletter_banner_alt_text: string | null;
@@ -1550,4 +1630,211 @@ export interface SitemapPage {
 export interface SpaceSitemap {
   slug: string;
   entries: SitemapEntry[];
+}
+
+// ---- Federation (module `federation`, super admin) ---------------------------------------------------------------
+
+/** `peer_fqdn`, `message` and block names come from remote instances: render them as plain text only. */
+export type FederationMode = "one_way" | "two_way";
+export type FederationInstanceKind = "solo" | "platform";
+export type FederationLinkState =
+  | "pending_out"
+  | "pending_in"
+  | "active"
+  | "rejected"
+  | "cancelled"
+  | "expired"
+  | "revoked";
+
+export type FederationKeyState = "pending" | "active" | "retiring" | "compromised";
+
+export interface FederationKey {
+  kid: string;
+  state: FederationKeyState;
+  dns_name: string;
+  txt_value: string;
+  created_at: string;
+  /** Retiring keys: the day the private key is erased and the TXT can be removed. */
+  not_after: string | null;
+  /** False when the stored private key does not open with the current `NOCT_SECRETS_KEY`. */
+  usable: boolean;
+}
+
+export interface FederationSettings {
+  kind: FederationInstanceKind;
+  accept_solo_joins: boolean;
+  limits: {
+    max_links: number;
+    max_platform_links: number;
+    max_solo_links: number;
+    max_joins: number;
+  };
+}
+
+export interface FederationLink {
+  id: string;
+  peer_fqdn: string;
+  direction: "outbound" | "inbound";
+  requested_mode: FederationMode;
+  mode: FederationMode | null;
+  peer_kind: FederationInstanceKind;
+  state: FederationLinkState;
+  /** This instance answers the searches of the peer. */
+  share_out: boolean;
+  /** This instance queries the peer. */
+  share_in: boolean;
+  /** Active and allowed with the current instance kinds. */
+  effective: boolean;
+  /** This instance asked for two way and got one way. */
+  downgraded: boolean;
+  /** Outbound: the peer received the request. */
+  delivered: boolean;
+  message: string | null;
+  created_at: string;
+  expires_at: string;
+  decided_at: string | null;
+  /** Reported by the configured resolver (AD flag). Not a validation by Notturni; null when unknown. */
+  dnssec: boolean | null;
+}
+
+export interface FederationBlock {
+  fqdn: string;
+  blocked_at: string | null;
+}
+
+export interface FederationNotice {
+  id: string;
+  sender_fqdn: string;
+  blocked_fqdn: string;
+  state: "proposed" | "confirmed" | "dismissed";
+  created_at: string;
+  decided_at: string | null;
+}
+
+/** One result of `GET /api/v1/federation/search`. Every string comes from a remote instance: render it as plain
+ * text only, and check the scheme of `url` before linking it. */
+export interface FederationSearchItem {
+  /** Name of the instance that sent the item. */
+  source: string;
+  id: string;
+  space: { id: string; slug: string; title: string; kind: string };
+  title: string;
+  excerpt: string;
+  author_display_name: string;
+  locale: string;
+  published_at: string;
+  url: string;
+}
+
+export interface FederationSearchPage {
+  items: FederationSearchItem[];
+  next_cursor: string | null;
+  /** Instances that failed or were skipped. */
+  partial: string[];
+}
+
+export type FederationSharingReason =
+  | "deleted"
+  | "suspended"
+  | "paused"
+  | "not_public"
+  | "search_indexing_off"
+  | "experimental_kind"
+  | "owner_changed"
+  | "not_enabled";
+
+export interface FederationSpaceSharing {
+  /** Choice of the current owner. */
+  shared: boolean;
+  /** Federated searches can return the public posts of the space now. */
+  effective: boolean;
+  reason: FederationSharingReason | null;
+}
+
+// ---- Directory (module `directory` and the copy kept by module `federation`; super admin, platform only) ----------
+
+/** Registration state of this platform. `failed` can still carry `registered_at` of an earlier success. */
+export type DirectoryRegistrationStatus = "disabled" | "pending" | "registered" | "failed";
+
+/** Codes from the directory APIs. Shown through `AdminFederation.directory.codes`; unknown codes show as they are. */
+export type DirectoryErrorCode = string;
+
+export interface AdminDirectoryConfig {
+  /** Empty = copy and registration disabled. */
+  url: string;
+  url_error: "url_invalid" | "url_is_local" | null;
+  register: boolean;
+  description: string;
+  languages: string[];
+  authority_key: string | null;
+  /** True when module `directory` is active on this platform. */
+  is_authority: boolean;
+}
+
+export interface AdminDirectoryRegistration {
+  status: DirectoryRegistrationStatus;
+  authority: string | null;
+  registered_at: string | null;
+  last_attempt_at: string | null;
+  last_error: DirectoryErrorCode | null;
+}
+
+export interface AdminDirectoryRemoval {
+  authority: string;
+  last_attempt_at: string | null;
+  last_error: DirectoryErrorCode | null;
+}
+
+/** The stored copy of a directory snapshot. `age_seconds` counts from `generated_at`. */
+export interface AdminDirectoryReplica {
+  authority: string;
+  seq: number;
+  generated_at: string;
+  expires_at: string;
+  fetched_at: string;
+  age_seconds: number;
+  stale: boolean;
+  entries: number;
+}
+
+export interface AdminDirectorySync {
+  last_attempt_at: string | null;
+  next_attempt_at: string | null;
+  last_error: DirectoryErrorCode | null;
+}
+
+/** A directory entry. Every string comes from a remote instance: render it as plain text only. */
+export interface DirectoryEntry {
+  fqdn: string;
+  kind: "platform";
+  name: string;
+  description: string;
+  languages: string[];
+  protocol_versions: string[];
+  keys: { kid: string; pub: string; not_after: string | null }[];
+  dnssec: boolean | null;
+  software_version: string;
+  status: "active" | "unreachable";
+  last_verified_at: string | null;
+}
+
+export interface AdminDirectory {
+  config: AdminDirectoryConfig;
+  registration: AdminDirectoryRegistration;
+  pending_removals: AdminDirectoryRemoval[];
+  replica: AdminDirectoryReplica | null;
+  sync: AdminDirectorySync | null;
+  entries_source: "authority" | "replica" | null;
+  entries: DirectoryEntry[];
+}
+
+export interface DirectoryTakeover {
+  seq: number;
+  previous_authority: string;
+  previous_seq: number;
+  imported: number;
+  skipped_blocked: number;
+  skipped_domain_limit: number;
+  replica_age_seconds: number;
+  replica_expired: boolean;
 }

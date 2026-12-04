@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NewsletterTab } from "@/components/dashboard/blog/NewsletterTab";
-import { BlogSmtpCard, CustomSmtpToggle, PersonalSmtpCard } from "@/components/newsletter/TenantSmtp";
+import { BlogSmtpCard, CustomSmtpToggle, PersonalSmtpCard, PlaintextSmtpToggle } from "@/components/newsletter/TenantSmtp";
 import type { TenantSmtpSettings } from "@/lib/types";
 import { renderWithIntl } from "@/test/render";
 
@@ -38,6 +38,7 @@ function view(changes: Partial<TenantSmtpSettings> = {}): TenantSmtpSettings {
     configured: true,
     stale: false,
     allowed: true,
+    plaintext_allowed: false,
     host: "smtp.example.com",
     port: 587,
     security: "starttls",
@@ -97,7 +98,7 @@ describe("BlogSmtpCard", () => {
     expect(await screen.findByLabelText("Password")).toHaveValue("");
     expect(screen.getByText(/processes subscriber data on your behalf/)).toBeInTheDocument();
     expect(screen.getByText(/Account email keeps using the site SMTP/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "None" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "None" })).toBeNull();
   });
 
   it("empties the password after a save", async () => {
@@ -149,6 +150,40 @@ describe("BlogSmtpCard", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Delete SMTP settings" }).at(-1)!);
     await waitFor(() => expect(container).toBeEmptyDOMElement());
     expect(api.blog.remove).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("plaintext SMTP", () => {
+  it("offers None with the warning only when allowed", async () => {
+    api.me.get.mockResolvedValue(view({ plaintext_allowed: true }));
+    renderWithIntl(<PersonalSmtpCard />);
+    fireEvent.click(await screen.findByRole("radio", { name: "None" }));
+    expect(screen.getByText(/travel in clear text/)).toBeInTheDocument();
+  });
+
+  it("reports saved plaintext settings as failing when no longer allowed", async () => {
+    api.blog.get.mockResolvedValue(view({ security: "none" }));
+    renderWithIntl(<BlogSmtpCard blogSlug="demo" />);
+    expect(await screen.findByText("Sending fails: blog SMTP")).toBeInTheDocument();
+    expect(screen.getByText(/platform no longer allows it/)).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "None" })).toBeNull();
+    click("Save SMTP settings");
+    await waitFor(() => expect(api.blog.save).toHaveBeenCalled());
+    expect(api.blog.save.mock.calls[0][1].security).toBe("starttls");
+  });
+
+  it.each([false, true])("lets a super admin change the switch (solo %s)", (isSolo) => {
+    state.isSolo = isSolo;
+    const onChange = vi.fn().mockResolvedValue(undefined);
+    renderWithIntl(<PlaintextSmtpToggle allowed={false} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("switch", { name: "Allow SMTP without encryption" }));
+    expect(onChange).toHaveBeenCalledWith(true);
+  });
+
+  it("hides the switch from other roles", () => {
+    state.role = "admin";
+    const { container } = renderWithIntl(<PlaintextSmtpToggle allowed onChange={vi.fn()} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });
 

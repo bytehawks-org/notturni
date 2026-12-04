@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 
 import type { Metadata, ResolvingMetadata } from "next";
-import { withSiteOpenGraph } from "@/lib/metadata";
+import { spaceIcons, spaceTitleOf, withSiteOpenGraph } from "@/lib/metadata";
 import { getLocale, getTranslations } from "next-intl/server";
 import Image from "next/image";
 import Link from "next/link";
@@ -23,6 +23,8 @@ import { BlogHeader } from "@/components/shell/BlogHeader";
 import { TagPills } from "@/components/TagPills";
 import { formatDate, readingMinutes } from "@/lib/format";
 import { languageName } from "@/lib/languages";
+import { AccessGate } from "@/components/blog/AccessGate";
+import { AccessRequiredError } from "@/lib/access-required";
 import { excerpt, renderPost } from "@/lib/markdown";
 import { getPrimaryBlogSlug, getPublicBacklinks, getPublicBlog, getPublicOutline, getPublicBlogConfig, getPublicPostByPermalink, getPublicPostTranslations, getPublicPublication, getPublicPublications } from "@/lib/server-api";
 import { siteUrl, spaceHref } from "@/lib/site";
@@ -37,13 +39,27 @@ export interface PageParams {
   postSlug: string;
 }
 
-export async function generatePostMetadata({ params }: { params: Promise<PageParams> }, parent: ResolvingMetadata): Promise<Metadata> {
+/** Metadata di un post. `root`: post del blog primario servito su `/post/{slug}` (solo), dove il template del
+ * segmento dello Spazio non c'è: titolo assoluto e favicon dello Spazio messi qui. */
+export async function generatePostMetadata(
+  { params }: { params: Promise<PageParams> },
+  parent: ResolvingMetadata,
+  { root = false }: { root?: boolean } = {},
+): Promise<Metadata> {
   const { blogSlug, postSlug } = await params;
-  const post = await getPublicPostByPermalink(blogSlug, postSlug);
+  let post, blog;
+  try {
+    [post, blog] = await Promise.all([getPublicPostByPermalink(blogSlug, postSlug, { gate: true }), getPublicBlog(blogSlug, { gate: true })]);
+  } catch (e) {
+    // gated content: nothing to describe, and nothing to index
+    if (e instanceof AccessRequiredError) return { robots: { index: false, follow: false } };
+    throw e;
+  }
   if (!post) return {};
   const description = excerpt(post.content);
   return {
-    title: post.title,
+    title: await spaceTitleOf(blog ? { page: post.title, title: blog.title, subtitle: blog.subtitle } : { page: post.title }),
+    ...(root ? { icons: spaceIcons(blog?.favicon_url) } : {}),
     description,
     alternates: { canonical: post.permalink },
     // Opt-out per crawler (app/domain/seo.py::effective_search_indexing) —
@@ -69,14 +85,24 @@ export async function generatePostMetadata({ params }: { params: Promise<PagePar
 export async function PublicPostView({ params }: { params: Promise<PageParams> }) {
   const { blogSlug, postSlug } = await params;
   const primarySlug = await getPrimaryBlogSlug();
-  const [post, blog, config, t, locale, links] = await Promise.all([
-    getPublicPostByPermalink(blogSlug, postSlug),
-    getPublicBlog(blogSlug),
-    getPublicBlogConfig(blogSlug),
-    getTranslations("PostPage"),
-    getLocale(),
-    blogLinks(blogSlug, primarySlug),
-  ]);
+  let loaded;
+  try {
+    loaded = await Promise.all([
+      getPublicPostByPermalink(blogSlug, postSlug, { gate: true }),
+      getPublicBlog(blogSlug, { gate: true }),
+      getPublicBlogConfig(blogSlug),
+      getTranslations("PostPage"),
+      getLocale(),
+      blogLinks(blogSlug, primarySlug),
+    ]);
+  } catch (e) {
+    // members blog, anonymous caller: the server sends no content; the client gate loads it for a signed-in reader
+    if (e instanceof AccessRequiredError) {
+      return <AccessGate kind="post" blogSlug={blogSlug} postSlug={postSlug} basePath={(await blogLinks(blogSlug, primarySlug)).basePath} />;
+    }
+    throw e;
+  }
+  const [post, blog, config, t, locale, links] = loaded;
   const basePath = links.basePath;
   if (!post) notFound();
   const measure = blogMeasure(config);
@@ -131,7 +157,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
   const rail = (
     <div className="flex flex-col gap-6 text-[13px]">
       {/* L'elenco completo delle note è già a piè di corpo (renderFootnotes): qui solo il rimando */}
-      {post.notes.length > 0 && (
+      {(post.notes?.length ?? 0) > 0 && (
         <Link href={`${basePath}/bibliografia`} className="text-primary no-underline hover:underline">
           {tPost("blogBibliography")}
         </Link>
@@ -265,7 +291,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
               {mode === "docs" && (
                 <PrevNext prev={prev} next={next} hrefFor={hrefFor} prevLabel={tSpace("previous")} nextLabel={tSpace("next")} />
               )}
-              <CommentsSection postId={post.id} mode={post.effective_comments_mode} />
+              {post.effective_comments_mode && <CommentsSection postId={post.id} mode={post.effective_comments_mode} />}
               <ReadBeacon postId={post.id} />
             </article>
 
@@ -389,7 +415,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
               <ChapterNav prev={chapter.prev} next={chapter.next} index={{ title: publication.title, href: `${basePath}/pub/${publication.name}` }} resolvePermalink={links.fromPermalink} />
             )}
 
-            <CommentsSection postId={post.id} mode={post.effective_comments_mode} />
+            {post.effective_comments_mode && <CommentsSection postId={post.id} mode={post.effective_comments_mode} />}
             <ReadBeacon postId={post.id} />
 
             <p className="mt-10 text-[13px] leading-relaxed text-muted">{t("privacyNote")}</p>

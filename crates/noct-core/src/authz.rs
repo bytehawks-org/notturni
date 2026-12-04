@@ -1,4 +1,4 @@
-use crate::{ApiError, AppState, Policy, RateKey, RouteSpec};
+use crate::{AccessRequirement, ApiError, AppState, Policy, RateKey, RouteSpec};
 use axum::http::HeaderMap;
 use chrono::{DateTime, Utc};
 use sqlx::Row;
@@ -9,6 +9,8 @@ use uuid::Uuid;
 pub struct Actor {
     pub user_id: Uuid,
     pub platform_role: String,
+    /// Reader account: only routes flagged `reader` accept it among the authenticated ones.
+    pub is_reader: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,11 +120,12 @@ async fn jwt_identity(st: &AppState, token: &str) -> Result<Identity, ApiError> 
     let Ok(claims) = noct_security::jwt::decode(st.config.jwt_secret.as_bytes(), token, "access", now) else {
         return Ok(Identity::Invalid);
     };
-    let row =
-        sqlx::query("SELECT platform_role::text AS role, is_active, credentials_changed_at FROM users WHERE id = $1")
-            .bind(claims.sub)
-            .fetch_optional(&st.db)
-            .await?;
+    let row = sqlx::query(
+        "SELECT platform_role::text AS role, is_active, is_reader, credentials_changed_at FROM users WHERE id = $1",
+    )
+    .bind(claims.sub)
+    .fetch_optional(&st.db)
+    .await?;
     let Some(row) = row else { return Ok(Identity::Invalid) };
     if !row.get::<bool, _>("is_active") {
         return Ok(Identity::Invalid);
@@ -135,7 +138,7 @@ async fn jwt_identity(st: &AppState, token: &str) -> Result<Identity, ApiError> 
     {
         return Ok(Identity::Invalid);
     }
-    Ok(Identity::User(Actor { user_id: claims.sub, platform_role: row.get("role") }))
+    Ok(Identity::User(Actor { user_id: claims.sub, platform_role: row.get("role"), is_reader: row.get("is_reader") }))
 }
 
 async fn token_identity(st: &AppState, token: &str) -> Result<Identity, ApiError> {
@@ -144,7 +147,8 @@ async fn token_identity(st: &AppState, token: &str) -> Result<Identity, ApiError
         "SELECT t.id, t.owner_type::text AS owner_type, t.user_id,
                 (t.expires_at IS NOT NULL AND t.expires_at <= now()) AS expired,
                 (t.revoked_at IS NOT NULL) AS revoked,
-                COALESCE(u.is_active, true) AS owner_active
+                COALESCE(u.is_active, true) AS owner_active,
+                COALESCE(u.is_reader, false) AS owner_reader
          FROM api_tokens t LEFT JOIN users u ON u.id = t.user_id
          WHERE t.token_hash = $1",
     )
@@ -152,7 +156,10 @@ async fn token_identity(st: &AppState, token: &str) -> Result<Identity, ApiError
     .fetch_optional(&st.db)
     .await?;
     let Some(row) = row else { return Ok(Identity::Invalid) };
-    if row.get::<bool, _>("expired") || row.get::<bool, _>("revoked") || !row.get::<bool, _>("owner_active") {
+    if row.get::<bool, _>("expired") || row.get::<bool, _>("revoked") || !row.get::<bool, _>("owner_active")
+        // readers cannot use API tokens, including tokens issued before the account became a reader
+        || row.get::<bool, _>("owner_reader")
+    {
         return Ok(Identity::Invalid);
     }
     let id: Uuid = row.get("id");
@@ -167,6 +174,24 @@ async fn token_identity(st: &AppState, token: &str) -> Result<Identity, ApiError
         .execute(&st.db)
         .await?;
     Ok(Identity::Token(TokenPrincipal { id, owner }))
+}
+
+/// Blog-scoped read routes that may answer `401 access_required` instead of `404` to an anonymous
+/// caller on a `members` blog. For these, `enforce` lets a gated request through and the handler
+/// must call `access_gate` (after checking the content exists) or return `404`.
+/// Every other scoped route keeps the `404`.
+const ACCESS_GATED_ROUTES: &[(&str, &str)] = &[("posts", "list_posts"), ("posts", "get_post_by_permalink")];
+
+/// The `401 access_required` decision, shared by all gated reads. It applies only to an
+/// anonymous caller on a `members` blog that is not suspended, paused or in deletion.
+/// `private` and every unavailable blog return `None`: the caller keeps the `404`.
+pub fn access_gate(blog: &BlogRef, is_authenticated: bool) -> Option<ApiError> {
+    let gated = !is_authenticated
+        && blog.visibility == "members"
+        && !blog.is_suspended
+        && !blog.is_paused
+        && blog.deleted_at.is_none();
+    gated.then(|| ApiError::access_required(AccessRequirement::Login))
 }
 
 /// Pipeline comune a ogni rotta: identità → rate limit → policy → blog nello
@@ -206,6 +231,10 @@ pub async fn enforce(
     if !authenticated {
         return Err(ApiError::unauthorized("Not authenticated"));
     }
+    // deny by default: a reader uses an authenticated route only if the manifest allows it
+    if !matches!(route.policy, Policy::Public) && !route.reader && actor.as_ref().is_some_and(|a| a.is_reader) {
+        return Err(ApiError::forbidden("Funzione non disponibile per gli account lettore."));
+    }
     if let (Policy::PlatformRole(roles), Some(a)) = (&route.policy, &actor)
         && !roles.contains(&a.platform_role.as_str())
     {
@@ -243,8 +272,14 @@ pub async fn enforce(
             }
             _ => {
                 if !can_view_blog(st, actor.as_ref().map(|a| a.user_id), &b).await? {
-                    // un blog non visibile non rivela di esistere
-                    return Err(ApiError::not_found("Blog non trovato."));
+                    // These handlers decide between `401 access_required` and `404` themselves
+                    // (the 401 needs the content to exist) and MUST NOT return data.
+                    let deferred = ACCESS_GATED_ROUTES.contains(&(route.module, route.id))
+                        && access_gate(&b, actor.is_some()).is_some();
+                    if !deferred {
+                        // un blog non visibile non rivela di esistere
+                        return Err(ApiError::not_found("Blog non trovato."));
+                    }
                 }
             }
         }

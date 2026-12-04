@@ -93,6 +93,10 @@ title = "string"
 caption = { type = "string", nullable = true }
 categories = "string[]"
 is_sensitive = "bool"
+# own tags of the image in the library of this blog, sorted
+tags = "string[]"
+# tags of the visible posts cited here; sorted, distinct, without the own tags
+inherited_tags = "string[]"
 # [{post_title, post_slug, permalink, locale, used_at}]
 citations = "json"
 

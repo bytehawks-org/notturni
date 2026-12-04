@@ -7,7 +7,7 @@
 
 use crate::VISIBLE_SQL;
 use chrono::{DateTime, Utc};
-use noct_core::{ApiError, RouteCtx};
+use noct_core::{ApiError, AppState, RouteCtx};
 use serde_json::{Value, json};
 use sqlx::FromRow;
 
@@ -32,7 +32,8 @@ pub const AI_CRAWLER_USER_AGENTS: &[&str] = &[
     "FacebookBot",
 ];
 
-const LISTABLE_BLOG: &str =
+/// A space that anyone may list: public, not suspended, not paused, not deleted (alias `b`).
+pub const LISTABLE_BLOG: &str =
     "b.visibility = 'public' AND NOT b.is_suspended AND NOT b.is_paused AND b.deleted_at IS NULL";
 
 /// Esclusione dell'intero blog primario in modalità `solo`: il suo spazio è la radice del sito, quindi si
@@ -154,7 +155,8 @@ pub async fn sitemap_entries(ctx: RouteCtx) -> Result<Value, ApiError> {
 // ---- sitemap ---------------------------------------------------------------------------------------------------------
 
 const MAX_SITEMAP_LIMIT: i64 = 5000;
-const POST_INDEXABLE: &str = "b.search_indexing_enabled AND COALESCE(p.search_indexing_enabled, true)";
+/// Neither the space nor the post opts out of search indexing (aliases `b` and `p`).
+pub const POST_INDEXABLE: &str = "b.search_indexing_enabled AND COALESCE(p.search_indexing_enabled, true)";
 
 #[derive(FromRow)]
 struct EntryRow {
@@ -171,8 +173,8 @@ struct AltRow {
     path: String,
 }
 
-async fn table_exists(ctx: &RouteCtx, name: &str) -> Result<bool, ApiError> {
-    Ok(sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL").bind(name).fetch_one(&ctx.state.db).await?)
+async fn table_exists(st: &AppState, name: &str) -> Result<bool, ApiError> {
+    Ok(sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL").bind(name).fetch_one(&st.db).await?)
 }
 
 /// Le traduzioni indicizzabili dei post `groups`, come `{locale, path}` per gruppo.
@@ -208,12 +210,12 @@ fn entry(path: &str, updated_at: Option<DateTime<Utc>>, alternates: Vec<Value>) 
 }
 
 /// Il portale è chiuso agli indici dei motori di ricerca (impostazione del modulo `branding`, se presente).
-async fn portal_noindex(ctx: &RouteCtx) -> Result<bool, ApiError> {
-    if !table_exists(ctx, "site_branding").await? {
+pub async fn portal_noindex(st: &AppState) -> Result<bool, ApiError> {
+    if !table_exists(st, "site_branding").await? {
         return Ok(false);
     }
     Ok(sqlx::query_scalar("SELECT COALESCE((SELECT noindex FROM site_branding WHERE id = 1), false)")
-        .fetch_one(&ctx.state.db)
+        .fetch_one(&st.db)
         .await?)
 }
 
@@ -230,14 +232,14 @@ pub async fn sitemap_page(ctx: RouteCtx) -> Result<Value, ApiError> {
         }
     };
     let (offset, limit) = (int("offset", 0, i64::MAX / 2)?, int("limit", MAX_SITEMAP_LIMIT, MAX_SITEMAP_LIMIT)?.max(1));
-    let noindex = portal_noindex(&ctx).await?;
+    let noindex = portal_noindex(&ctx.state).await?;
     // solo: il blog primario è la radice del sito e i suoi post stanno su `/post/<slug>`
     let links = crate::permalink::Permalinks::load(&ctx.state).await?;
     let primary = links.primary_slug();
     if noindex {
         return Ok(json!({"total": 0, "noindex": true, "entries": []}));
     }
-    let pages = if table_exists(&ctx, "platform_pages").await? {
+    let pages = if table_exists(&ctx.state, "platform_pages").await? {
         "SELECT 1 AS ord, '/p/' || slug AS path, max(updated_at) AS updated_at, NULL::uuid AS grp FROM platform_pages
          WHERE is_published GROUP BY slug UNION ALL "
     } else {
@@ -300,7 +302,7 @@ pub async fn sitemap_page(ctx: RouteCtx) -> Result<Value, ApiError> {
 /// quelli che hanno escluso i motori di ricerca: per tutti loro non esiste (404).
 pub async fn space_sitemap(ctx: RouteCtx) -> Result<Value, ApiError> {
     let slug = ctx.path.get("slug").cloned().unwrap_or_default();
-    if portal_noindex(&ctx).await? {
+    if portal_noindex(&ctx.state).await? {
         return Err(ApiError::not_found("Spazio non trovato."));
     }
     let blog: Option<(uuid::Uuid, DateTime<Utc>)> = sqlx::query_as(&format!(
@@ -327,7 +329,7 @@ pub async fn space_sitemap(ctx: RouteCtx) -> Result<Value, ApiError> {
     for r in &posts {
         entries.push(entry(&r.path, r.updated_at, r.grp.and_then(|g| alts.get(&g).cloned()).unwrap_or_default()));
     }
-    if table_exists(&ctx, "blog_pages").await? {
+    if table_exists(&ctx.state, "blog_pages").await? {
         let pages: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
             "SELECT slug, max(updated_at) FROM blog_pages WHERE blog_id = $1 AND is_published GROUP BY slug ORDER BY slug",
         )
@@ -338,7 +340,7 @@ pub async fn space_sitemap(ctx: RouteCtx) -> Result<Value, ApiError> {
             pages.into_iter().map(|(s, at)| entry(&links.space(&slug, &format!("/pagina/{s}")), Some(at), Vec::new())),
         );
     }
-    if table_exists(&ctx, "publications").await? {
+    if table_exists(&ctx.state, "publications").await? {
         let pubs: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
             "SELECT pu.name, pu.updated_at FROM publications pu WHERE pu.blog_id = $1
                AND EXISTS (SELECT 1 FROM post_publications pp JOIN posts p ON p.id = pp.post_id

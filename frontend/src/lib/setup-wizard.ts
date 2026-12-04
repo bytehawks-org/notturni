@@ -13,7 +13,19 @@ export interface SetupAnswers {
   host: string;
   /** Optional upstream smarthost for the relay branch. Emitted only when set. */
   relayHost: string;
+  /** Optional alias host names, raw user input (comma, space or newline separated). Parsed by `parseAliases`;
+   * only the valid ones reach `ingress.aliases` in the Helm output. */
+  aliases: string;
+  /** Platform only: list this platform in the public directory (`NOCT_DIRECTORY_REGISTER`, default off). */
+  directoryRegister: boolean;
+  /** Platform only, with `directoryRegister`: at most DIRECTORY_DESCRIPTION_MAX characters. Empty = not emitted. */
+  directoryDescription: string;
+  /** Platform only, with `directoryRegister`: comma separated language tags, at most DIRECTORY_LANGUAGES_MAX. */
+  directoryLanguages: string;
 }
+
+export const DIRECTORY_DESCRIPTION_MAX = 300;
+export const DIRECTORY_LANGUAGES_MAX = 10;
 
 export const SOLO_DEFAULTS: SetupAnswers = {
   mode: "solo",
@@ -25,6 +37,10 @@ export const SOLO_DEFAULTS: SetupAnswers = {
   nats: false,
   host: "",
   relayHost: "",
+  aliases: "",
+  directoryRegister: false,
+  directoryDescription: "",
+  directoryLanguages: "",
 };
 
 export const PLATFORM_DEFAULTS: SetupAnswers = {
@@ -37,6 +53,10 @@ export const PLATFORM_DEFAULTS: SetupAnswers = {
   nats: true,
   host: "",
   relayHost: "",
+  aliases: "",
+  directoryRegister: false,
+  directoryDescription: "",
+  directoryLanguages: "",
 };
 
 /** Modules enabled without the optional `image_moderation` (same list as `.env.example`). */
@@ -50,7 +70,59 @@ export function modulesFor(answers: SetupAnswers): string[] {
   return answers.moderation ? [...BASE_MODULES, "image_moderation"] : BASE_MODULES;
 }
 
-const hostOf = (a: SetupAnswers) => a.host.trim() || "example.com";
+const hostOf = (a: Pick<SetupAnswers, "host">) => a.host.trim() || "example.com";
+
+/** DNS host name, lowercase: labels of 1-63 characters, no leading or trailing hyphen, at most 253 characters. */
+const HOST_NAME = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
+
+export interface AliasParse {
+  /** Accepted alias host names: lowercase, unique, in input order. */
+  valid: string[];
+  /** Input items refused: invalid host names, the canonical host, and the Garage S3 host. */
+  rejected: string[];
+}
+
+/** Parses the raw alias input. Items are split on comma, space or newline, trimmed and lowercased; empty items
+ * and duplicates are dropped. The canonical host and, with Garage, the S3 host are refused, because the chart
+ * fails to render when an alias repeats them. */
+export function parseAliases(raw: string, a: Pick<SetupAnswers, "host" | "storage">): AliasParse {
+  const canonical = hostOf(a).toLowerCase();
+  const s3Host = a.storage === "garage" ? `s3.${canonical}` : "";
+  const valid: string[] = [];
+  const rejected: string[] = [];
+  for (const item of raw.split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean)) {
+    if (valid.includes(item) || rejected.includes(item)) continue;
+    if (item === canonical || item === s3Host || !HOST_NAME.test(item)) rejected.push(item);
+    else valid.push(item);
+  }
+  return { valid, rejected };
+}
+
+/** Language tags as the backend reads them: trimmed, no empty items, at most DIRECTORY_LANGUAGES_MAX.
+ * Empty string = not emitted. */
+const languagesOf = (a: SetupAnswers) =>
+  a.directoryLanguages
+    .split(",")
+    .map((tag) => tag.trim())
+    .filter(Boolean)
+    .slice(0, DIRECTORY_LANGUAGES_MAX)
+    .join(",");
+
+/** Trimmed description, at most DIRECTORY_DESCRIPTION_MAX characters. Empty string = not emitted. */
+const descriptionOf = (a: SetupAnswers) => a.directoryDescription.trim().slice(0, DIRECTORY_DESCRIPTION_MAX);
+
+/** Directory variables of a platform. Solo has none. The opt-in is always written, so the choice is visible. */
+function directoryEnv(a: SetupAnswers): string[] {
+  if (a.mode !== "platform") return [];
+  const l = [`NOCT_DIRECTORY_REGISTER=${a.directoryRegister}`];
+  if (a.directoryRegister) {
+    const description = descriptionOf(a);
+    if (description) l.push(`NOCT_DIRECTORY_DESCRIPTION=${description}`);
+    const languages = languagesOf(a);
+    if (languages) l.push(`NOCT_DIRECTORY_LANGUAGES=${languages}`);
+  }
+  return l;
+}
 
 export function generateEnv(a: SetupAnswers): string {
   const host = hostOf(a);
@@ -103,6 +175,7 @@ export function generateEnv(a: SetupAnswers): string {
     l.push("NOCT_SMTP_HOST=");
   }
   l.push(a.moderation ? "NOCT_MODERATION_SERVICE_URL=http://moderation:8100" : "NOCT_MODERATION_SERVICE_URL=");
+  l.push(...directoryEnv(a));
   return l.join("\n") + "\n";
 }
 
@@ -110,7 +183,11 @@ export function generateEnv(a: SetupAnswers): string {
  * wizard list and `image_moderation` follows `moderation.enabled`. Credentials are never values: they go in the
  * Secret named by `secrets.existingSecret` (keys listed in the comments below). */
 export function generateValues(a: SetupAnswers): string {
-  const l: string[] = [`mode: ${a.mode}`, "", "ingress:", `  host: ${hostOf(a)}`];
+  const ingress = [`  host: ${hostOf(a)}`];
+  // Flow sequence of JSON strings: valid YAML, and only written when there is at least one valid alias.
+  const { valid: aliases } = parseAliases(a.aliases, a);
+  if (aliases.length) ingress.push(`  aliases: ${JSON.stringify(aliases)}`);
+  const l: string[] = [`mode: ${a.mode}`, "", "ingress:", ...ingress];
   if (a.mode === "platform") l.push("", "admin:", "  email: admin@example.com");
   l.push("", "storage:", `  type: ${a.storage === "local" ? "local" : "s3"}`);
   if (a.storage === "s3") {
@@ -126,6 +203,16 @@ export function generateValues(a: SetupAnswers): string {
     if (a.relayHost.trim()) l.push(`    host: ${a.relayHost.trim()}`);
   } else l.push("  host: \"\"", "  relay:", "    enabled: false");
   l.push("", "moderation:", `  enabled: ${a.moderation}`, "", "subdomains:", `  enabled: ${a.subdomains}`);
+  if (a.mode === "platform") {
+    // Strings are quoted as JSON, which is valid YAML: a description may contain quotes or colons.
+    l.push("", "federation:", "  directory:", `    register: ${a.directoryRegister}`);
+    if (a.directoryRegister) {
+      const description = descriptionOf(a);
+      if (description) l.push(`    description: ${JSON.stringify(description)}`);
+      const languages = languagesOf(a);
+      if (languages) l.push(`    languages: ${JSON.stringify(languages)}`);
+    }
+  }
   l.push("", "secrets:", "  existingSecret: <name-of-your-secret>");
   const keys = ["NOCT_POSTGRES_PASSWORD", "NOCT_JWT_SECRET", "NOCT_REVALIDATE_SECRET"];
   if (a.mode === "platform") keys.push("NOCT_SUPER_ADMIN_PASSWORD");

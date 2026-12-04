@@ -14,7 +14,14 @@ use noct_newsletter::{
     mailer::{Level, ResolveError, resolve_mailer},
 };
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    net::TcpListener,
+};
 use uuid::Uuid;
 
 const BLOG: &str = "/blogs/diario/newsletter/smtp";
@@ -243,6 +250,195 @@ async fn invalid_or_unsafe_destinations_are_refused() {
     env.teardown().await;
 }
 
+// ---- SMTP in chiaro -------------------------------------------------------------------------------------------------
+
+async fn allow_plaintext(env: &Env, root: Uuid, allowed: bool) {
+    let (status, out) = env.patch(ADMIN, Some(root), json!({"custom_smtp_plaintext_allowed": allowed})).await;
+    assert_eq!((status, &out["custom_smtp_plaintext_allowed"]), (StatusCode::OK, &json!(allowed)), "{out}");
+}
+
+fn plaintext() -> Value {
+    with(with(body(), "security", json!("none")), "port", json!(25))
+}
+
+#[tokio::test]
+async fn the_plaintext_switch_is_off_by_default_audited_and_for_the_super_admin_only() {
+    let env = smtp_env(&[PRIVATE], true).await;
+    let p = people(&env).await;
+    assert_eq!(env.get(ADMIN, Some(p.admin)).await.1["custom_smtp_plaintext_allowed"], json!(false));
+    for who in [p.admin, p.owner] {
+        let request = json!({"custom_smtp_plaintext_allowed": true, "newsletter_sender_name": "Intruso"});
+        assert_eq!(env.patch(ADMIN, Some(who), request).await.0, StatusCode::FORBIDDEN);
+    }
+    let (_, out) = env.get(ADMIN, Some(p.admin)).await;
+    assert_eq!((&out["custom_smtp_plaintext_allowed"], &out["newsletter_sender_name"]), (&json!(false), &Value::Null));
+    allow_plaintext(&env, p.root, true).await;
+    allow_plaintext(&env, p.root, true).await;
+    allow_plaintext(&env, p.root, false).await;
+    let rows = audit_rows(&env).await;
+    let expected = |v: bool| {
+        let action = "newsletter.custom_smtp_plaintext_allowed_changed".to_string();
+        (action, json!({"custom_smtp_plaintext_allowed": v}), None)
+    };
+    assert_eq!(rows, vec![expected(true), expected(false)]);
+    env.teardown().await;
+}
+
+#[tokio::test]
+async fn plaintext_is_refused_when_off_for_save_test_and_send() {
+    for solo in [false, true] {
+        let mut vars = vec![PRIVATE];
+        if solo {
+            vars.push(SOLO);
+        }
+        let env = smtp_env(&vars, true).await;
+        let owner = env.user("anna", "super_admin").await;
+        let blog = env.blog("diario", owner, "public").await;
+        allow(&env, owner, true).await;
+        for path in [BLOG, ME] {
+            assert_eq!(env.put(path, Some(owner), plaintext()).await.0, StatusCode::BAD_REQUEST);
+            let test = format!("{path}/test");
+            assert_eq!(env.post(&test, Some(owner), plaintext()).await.0, StatusCode::BAD_REQUEST);
+        }
+        assert!(sealed(&env, "newsletter_smtp_blog").await.is_empty());
+
+        // salvata a interruttore acceso, poi spento
+        allow_plaintext(&env, owner, true).await;
+        let (status, out) = env.put(BLOG, Some(owner), plaintext()).await;
+        assert_eq!(
+            (status, &out["security"], &out["plaintext_allowed"]),
+            (StatusCode::OK, &json!("none"), &json!(true)),
+            "{out}"
+        );
+        let resolved = resolve_mailer(&env.state, Some(blog)).await.unwrap();
+        assert_eq!((resolved.level, resolved.plaintext), (Level::Blog, true));
+        allow_plaintext(&env, owner, false).await;
+
+        let (_, out) = env.get(BLOG, Some(owner)).await;
+        assert_eq!((&out["security"], &out["plaintext_allowed"]), (&json!("none"), &json!(false)), "{out}");
+        assert_eq!(env.post(BLOG_TEST, Some(owner), json!({})).await.0, StatusCode::BAD_REQUEST);
+        assert_eq!(env.put(BLOG, Some(owner), plaintext()).await.0, StatusCode::BAD_REQUEST);
+        subscriber(&env, blog, "confirmed").await;
+        let id = campaign(&env, blog).await;
+        let result = jobs::send_campaign(env.state.clone(), job("campaign_id", id, 1)).await;
+        assert!(matches!(result, Err(HandlerError::Permanent(_))), "{result:?}");
+        assert_eq!(outcome(&env, id).await.0, "failed");
+        assert!(env.mailer.sent().is_empty());
+        env.teardown().await;
+    }
+}
+
+#[tokio::test]
+async fn plaintext_when_on_keeps_the_address_and_port_checks() {
+    // senza il flag: gli indirizzi privati restano bloccati
+    let env = smtp_env(&[], true).await;
+    let p = people(&env).await;
+    allow(&env, p.root, true).await;
+    allow_plaintext(&env, p.root, true).await;
+    for (key, value) in [("host", "127.0.0.1"), ("host", "10.0.0.5"), ("host", "localhost")] {
+        let request = with(plaintext(), key, json!(value));
+        assert_eq!(env.put(ME, Some(p.owner), request).await.0, StatusCode::BAD_REQUEST, "{value}");
+    }
+    let (_, out) = env.post(ME_TEST, Some(p.owner), with(plaintext(), "host", json!("localhost"))).await;
+    assert_eq!(out, json!({"ok": false, "error": "dns"}));
+    let request = with(plaintext(), "port", json!(1025));
+    assert_eq!(env.put(ME, Some(p.owner), request).await.0, StatusCode::BAD_REQUEST);
+    assert!(sealed(&env, "newsletter_smtp_user").await.is_empty());
+    env.teardown().await;
+}
+
+/// Server SMTP finto sulla porta 2525 del loopback (l'unica ammessa non privilegiata). Conta i messaggi
+/// ricevuti e spegne l'interruttore del testo in chiaro prima di confermare il secondo.
+async fn loopback_smtp(pool: sqlx::PgPool) -> Arc<AtomicUsize> {
+    let listener = TcpListener::bind("127.0.0.1:2525").await.unwrap();
+    let messages = Arc::new(AtomicUsize::new(0));
+    let count = messages.clone();
+    tokio::spawn(async move {
+        loop {
+            let (sock, _) = listener.accept().await.unwrap();
+            let (read, mut write) = sock.into_split();
+            let mut lines = BufReader::new(read).lines();
+            write.write_all(b"220 fake\r\n").await.unwrap();
+            let mut in_data = false;
+            while let Ok(Some(line)) = lines.next_line().await {
+                let reply: &[u8] = match line.as_str() {
+                    "." if in_data => {
+                        in_data = false;
+                        if count.fetch_add(1, Ordering::SeqCst) == 1 {
+                            sqlx::query(
+                                "UPDATE newsletter_platform_settings SET custom_smtp_plaintext_allowed = false",
+                            )
+                            .execute(&pool)
+                            .await
+                            .unwrap();
+                        }
+                        b"250 queued\r\n"
+                    }
+                    _ if in_data => continue,
+                    "DATA" => {
+                        in_data = true;
+                        b"354 go\r\n"
+                    }
+                    _ => b"250 ok\r\n",
+                };
+                if write.write_all(reply).await.is_err() {
+                    break;
+                }
+            }
+        }
+    });
+    messages
+}
+
+#[tokio::test]
+async fn allowed_plaintext_is_sent_until_the_switch_goes_off() {
+    let env = smtp_env(&[PRIVATE], true).await;
+    let p = people(&env).await;
+    allow(&env, p.root, true).await;
+    allow_plaintext(&env, p.root, true).await;
+    let messages = loopback_smtp(env.pool.clone()).await;
+    let request = with(with(plaintext(), "port", json!(2525)), "user", Value::Null);
+    let request = without_password(request);
+    assert_eq!(env.put(BLOG, Some(p.owner), request).await.0, StatusCode::OK);
+    let (status, out) = env.post(BLOG_TEST, Some(p.owner), json!({})).await;
+    assert_eq!((status, out), (StatusCode::OK, json!({"ok": true, "error": null})));
+
+    subscriber(&env, p.blog, "confirmed").await;
+    sql(&env, "UPDATE newsletter_subscribers SET email = 'primo@example.com'").await;
+    subscriber(&env, p.blog, "confirmed").await;
+    let id = campaign(&env, p.blog).await;
+    let result = jobs::send_campaign(env.state.clone(), job("campaign_id", id, 1)).await;
+    assert!(matches!(result, Err(HandlerError::Permanent(_))), "{result:?}");
+    assert_eq!(outcome(&env, id).await.0, "failed");
+    // la prova e il primo destinatario; il secondo non parte
+    assert_eq!(messages.load(Ordering::SeqCst), 2);
+    env.teardown().await;
+}
+
+#[tokio::test]
+async fn moving_to_plaintext_needs_the_password_again() {
+    let env = smtp_env(&[PRIVATE], true).await;
+    let p = people(&env).await;
+    allow(&env, p.root, true).await;
+    allow_plaintext(&env, p.root, true).await;
+    for path in [BLOG, ME] {
+        let encrypted = with(plaintext(), "security", json!("tls"));
+        assert_eq!(env.put(path, Some(p.owner), encrypted.clone()).await.0, StatusCode::OK);
+        let downgrade = without_password(plaintext());
+        assert_eq!(env.put(path, Some(p.owner), downgrade.clone()).await.0, StatusCode::BAD_REQUEST);
+        let test = format!("{path}/test");
+        assert_eq!(env.post(&test, Some(p.owner), downgrade.clone()).await.0, StatusCode::BAD_REQUEST);
+        let (status, out) = env.put(path, Some(p.owner), plaintext()).await;
+        assert_eq!((status, &out["password_set"]), (StatusCode::OK, &json!(true)), "{out}");
+        // già in chiaro, o di ritorno a TLS: la password salvata resta valida
+        for request in [downgrade, without_password(encrypted)] {
+            let (status, out) = env.put(path, Some(p.owner), request).await;
+            assert_eq!((status, &out["password_set"]), (StatusCode::OK, &json!(true)), "{out}");
+        }
+    }
+    env.teardown().await;
+}
+
 #[tokio::test]
 async fn saving_needs_the_dedicated_key_and_unreadable_passwords_are_reported() {
     let env = smtp_env(&[PRIVATE], false).await;
@@ -331,7 +527,7 @@ async fn a_transferred_blog_never_exposes_or_uses_the_previous_owners_settings()
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         out,
-        json!({"configured": false, "stale": true, "allowed": true, "host": null, "port": null,
+        json!({"configured": false, "stale": true, "allowed": true, "plaintext_allowed": false, "host": null, "port": null,
                "security": null, "user": null, "from": null, "password_set": false, "can_save": true,
                "problem": null, "updated_at": null})
     );
@@ -541,7 +737,7 @@ async fn a_broken_row_fails_without_falling_back() {
     subscriber(&env, p.blog, "confirmed").await;
 
     for (change, category) in [
-        ("security = 'none'", "invalid_data"),
+        ("security = 'ssl'", "invalid_data"),
         ("port = 70000", "invalid_data"),
         ("password_sealed = 'synthetic-plaintext'", "secrets_unreadable"),
         ("port = 22", "secrets_unreadable"),

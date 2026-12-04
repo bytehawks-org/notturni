@@ -70,6 +70,9 @@ ingress:
   className: traefik
   # Public host (required). It becomes NOCT_INSTANCE_FQDN and the base of the public URLs.
   host: ""
+  # Alias host names. Each one 301-redirects to `host` (path and query kept). Traefik only (className must be
+  # traefik). With cert-manager, aliases are added to the certificate unless a wildcard already covers them.
+  aliases: []
   annotations: {}
   tls:
     enabled: true
@@ -219,6 +222,35 @@ postgres:
   user: admin
   database: notturni
 
+# ---- federation (module federation; directory settings are read by backend and worker) --------
+federation:
+  # Optional keys, not rendered unless set (the module defaults apply). Names and defaults:
+  # dnsServer -> NOCT_DNS_SERVER (ip or ip:port; unset = system resolver), used by solo and platform.
+  # limits -> NOCT_FEDERATION_MAX_LINKS=10, _MAX_PLATFORM_LINKS=5, _MAX_SOLO_LINKS=5, _MAX_JOINS=5.
+  #   maxJoins applies in solo and platform; the other three are rendered in platform mode only.
+  # maxFanout -> NOCT_FEDERATION_MAX_FANOUT=25 (0-25), platform mode only.
+  # dnsServer: ""
+  # limits:
+  #   maxLinks: 10
+  #   maxPlatformLinks: 5
+  #   maxSoloLinks: 5
+  #   maxJoins: 5
+  # maxFanout: 25
+  directory:
+    # The directory URL is NOT set here on purpose: when the key is absent, the module default
+    # (https://directory.notturni.eu) applies. Set `url: ""` to disable the copy and the registration,
+    # or `url: https://directory.example.com` for another directory. An empty string is a value, not "unset".
+    # Opt-in: list this platform in the directory. Platform mode only. Default off.
+    register: false
+    # Up to 300 characters. Only used with register: true.
+    description: ""
+    # Comma separated language tags, up to 10. Only used with register: true.
+    languages: ""
+    # Optional pin: the only directory authority key accepted (unpadded base64url, the `p=` value of the TXT record).
+    authorityKey: ""
+    # Maximum entries per domain in the directory. 0 = module default (5).
+    maxPerDomain: 0
+
 # ---- secrets -----------------------------------------------------------------------------------
 secrets:
   # Name of a user-managed Secret (recommended). Mandatory keys: NOCT_POSTGRES_PASSWORD, NOCT_JWT_SECRET
@@ -239,10 +271,15 @@ secrets:
   extra: {}
 
 # ---- workloads ---------------------------------------------------------------------------------
+# Resource defaults below are starting points, not measured on a live cluster. Adjust them from observed
+# usage. Limits are set so every pod gets a QoS class and the scheduler can place it on a small node.
 backend:
   # solo / local storage: must be 1 (the chart refuses more). RWO volume + in-process bus.
   replicaCount: 1
-  resources: {}
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    # 2Gi: image uploads and edits decode the whole picture in memory, at most 2 at a time (see docs/HELM.md)
+    limits: {cpu: "1", memory: 2Gi}
   nodeSelector: {}
   tolerations: []
   affinity: {}
@@ -250,7 +287,9 @@ backend:
 
 frontend:
   replicaCount: 1
-  resources: {}
+  resources:
+    requests: {cpu: 100m, memory: 192Mi}
+    limits: {cpu: "1", memory: 512Mi}
   nodeSelector: {}
   tolerations: []
   affinity: {}
@@ -259,12 +298,38 @@ frontend:
 worker:
   # deployed only when nats.enabled=true
   replicaCount: 1
-  resources: {}
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 512Mi}
 
 postgresPod:
-  resources: {}
+  # Memory limit only: a CPU limit throttles Postgres under load.
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 1Gi}
 
 # Default-deny ingress + allow same release + allow the ingress controller (needs a CNI that enforces them).
 networkPolicy:
   enabled: false
   ingressControllerNamespace: kube-system
+
+# Exposure of /api/v1/monitor. Default: blocked at the ingress (answered by the frontend with 404); scrapers use
+# the backend Service inside the cluster. publicPath: true adds a Traefik route limited to allowedCIDRs.
+monitoring:
+  publicPath: false
+  allowedCIDRs: []
+  # Bearer token for the monitor endpoints and the worker /metrics. Off by default (endpoints answer 404).
+  # Name of an existing Secret holding the key; never put the token in values. Create it with e.g.
+  # `kubectl create secret generic notturni-monitoring --from-literal=NOCT_MONITORING_TOKEN=$(openssl rand -hex 32)`.
+  tokenFrom:
+    name: ""
+    key: NOCT_MONITORING_TOKEN
+
+# Optional metrics scraping (off by default). Set monitoring.tokenFrom (the PodMonitor reads the same Secret).
+# HPA is not shipped: scale on noct_http_in_flight, request rate or p95 latency via
+# your metrics adapter.
+observability:
+  podMonitor:
+    enabled: false      # needs the Prometheus Operator CRDs
+    interval: 30s
+    labels: {}          # for example the `release` label your Prometheus selects on

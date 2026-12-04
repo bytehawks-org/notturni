@@ -208,8 +208,9 @@ pub async fn upload_avatar(ctx: RouteCtx) -> Result<Value, ApiError> {
     let st = &ctx.state;
     let me = user_id(&ctx)?;
     let ct = ctx.headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok());
-    let up = upload::read_file(ct, ctx.body.clone()).await?;
+    let (up, keep_metadata) = upload::read_identity_file(ct, ctx.body.clone()).await?;
     let ext = upload::check_image(&up, upload::FAVICON_TYPES, MAX_AVATAR_BYTES, "PNG, JPEG o WEBP", "2 MiB")?;
+    let up = up.cleaned(keep_metadata);
     let key = format!("{me}/{}.{ext}", Uuid::new_v4());
     let bucket = &st.config.storage.bucket_avatars;
     st.services.storage.put(bucket, &key, up.data.clone(), &up.content_type).await.map_err(ApiError::internal)?;
@@ -459,7 +460,7 @@ pub async fn list_users(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     // il Super Admin non compare mai nella directory, qualunque sia la sua impostazione
     let mut qb = QueryBuilder::<Postgres>::new(format!(
         "SELECT {USER_COLUMNS}, {followers_sql} AS follower_count FROM users u
-         WHERE u.is_active AND u.directory_listed AND u.platform_role <> 'super_admin'"
+         WHERE u.is_active AND u.directory_listed AND NOT u.is_reader AND u.platform_role <> 'super_admin'"
     ));
     if let Some(q) = ctx.query.get("q").map(|q| q.trim()).filter(|q| !q.is_empty()) {
         let needle = format!("%{}%", like_escape(q));

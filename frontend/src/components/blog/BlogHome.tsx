@@ -1,10 +1,12 @@
 import type { Metadata, ResolvingMetadata } from "next";
-import { withSiteOpenGraph } from "@/lib/metadata";
+import { spaceIcons, spaceTitleOf, withSiteOpenGraph } from "@/lib/metadata";
 import { getTranslations } from "next-intl/server";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { AccessGate } from "@/components/blog/AccessGate";
+import { AccessRequiredError } from "@/lib/access-required";
 import { BlogPageShell, blogLayout } from "@/components/blog/BlogPageShell";
 import { BlogStateNotice, blogIsOffline } from "@/components/blog/BlogStateNotice";
 import { BlogHeaderActions } from "@/components/blog/PostHeaderActions";
@@ -15,6 +17,7 @@ import { BlogHeader } from "@/components/shell/BlogHeader";
 import { FilterChip } from "@/components/ui/Pill";
 import { blogAddress, isPrimaryBlog, siteHost, siteUrl, subdomainsEnabled } from "@/lib/site";
 import { currentBlogLinks } from "@/lib/blog-links";
+import { coverFrameClass, coverObjectPosition } from "@/lib/cover-image";
 import { childrenOf } from "@/lib/outline-tree";
 import { effectiveDisplayMode } from "@/lib/space-mode";
 import { getPrimaryBlogSlug, getPublicOutline, getPublicPublications, getPublicBlog, getPublicBlogCategories, getPublicBlogConfig, getPublicBlogPosts } from "@/lib/server-api";
@@ -30,12 +33,20 @@ export async function blogHomeMetadata(
   { blogSlug, root = false }: { blogSlug: string; root?: boolean },
   parent: ResolvingMetadata,
 ): Promise<Metadata> {
-  const blog = await getPublicBlog(blogSlug);
+  let blog;
+  try {
+    blog = await getPublicBlog(blogSlug, { gate: true });
+  } catch (e) {
+    // gated content: nothing to describe, and nothing to index
+    if (e instanceof AccessRequiredError) return { robots: { index: false, follow: false } };
+    throw e;
+  }
   if (!blog) return {};
   const description = blog.description ?? blog.subtitle ?? undefined;
   const url = root ? "/" : `/${blogSlug}`;
   return {
-    title: blog.title,
+    title: await spaceTitleOf({ title: blog.title, subtitle: blog.subtitle }),
+    icons: spaceIcons(blog.favicon_url),
     description,
     alternates: {
       canonical: url,
@@ -54,15 +65,25 @@ const hue = (s: string) => `oklch(0.55 0.06 ${[...s].reduce((a, c) => a + c.char
  * descrizione, chip delle categorie e feed dei post, palette custom via
  * BlogPageShell. Autori, pubblicazioni e newsletter arrivano con B1/B9. */
 export async function BlogHome({ blogSlug, category }: BlogHomeProps) {
-  const [blog, posts, categories, config, t, links, primarySlug] = await Promise.all([
-    getPublicBlog(blogSlug),
-    getPublicBlogPosts(blogSlug),
-    getPublicBlogCategories(blogSlug),
-    getPublicBlogConfig(blogSlug),
-    getTranslations("BlogPage"),
-    currentBlogLinks(blogSlug),
-    getPrimaryBlogSlug(),
-  ]);
+  let loaded;
+  try {
+    loaded = await Promise.all([
+      getPublicBlog(blogSlug, { gate: true }),
+      getPublicBlogPosts(blogSlug, { gate: true }),
+      getPublicBlogCategories(blogSlug),
+      getPublicBlogConfig(blogSlug),
+      getTranslations("BlogPage"),
+      currentBlogLinks(blogSlug),
+      getPrimaryBlogSlug(),
+    ]);
+  } catch (e) {
+    // members blog, anonymous caller: the server sends no content; the client gate loads it for a signed-in reader
+    if (e instanceof AccessRequiredError) {
+      return <AccessGate kind="blog" blogSlug={blogSlug} basePath={(await currentBlogLinks(blogSlug)).basePath} />;
+    }
+    throw e;
+  }
+  const [blog, posts, categories, config, t, links, primarySlug] = loaded;
   const basePath = links.basePath;
   if (!blog) notFound();
   const hasPublications = (await getPublicPublications(blogSlug).catch(() => [])).length > 0;
@@ -129,7 +150,8 @@ export async function BlogHome({ blogSlug, category }: BlogHomeProps) {
             src={blog.cover_image_url}
             sensitive={blog.cover_image_is_sensitive}
             priority
-            className="mb-8 block aspect-[21/6] w-full overflow-hidden rounded-xl object-cover"
+            className={`mb-8 block ${coverFrameClass(blog.cover_image_format)} w-full overflow-hidden rounded-xl object-cover`}
+            objectPosition={coverObjectPosition(blog.cover_image_focus_y)}
             revealLabel={t("revealCover")}
             sensitiveLabel={t("sensitiveCover")}
             expandLabel={t("expandImage")}

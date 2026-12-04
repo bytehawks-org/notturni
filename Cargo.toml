@@ -3,8 +3,9 @@ resolver = "3"
 members = ["crates/*", "modules/*", "bins/*"]
 
 [workspace.package]
-version = "0.2.2"
+version = "0.3.0"
 edition = "2024"
+rust-version = "1.99"
 license = "AGPL-3.0-only"
 publish = false
 
@@ -62,6 +63,8 @@ noct-image-moderation = { path = "modules/image_moderation" }
 noct-auth-mfa = { path = "modules/auth_mfa" }
 noct-auth-sso = { path = "modules/auth_sso" }
 noct-sandbox = { path = "modules/sandbox" }
+noct-federation = { path = "modules/federation" }
+noct-directory = { path = "modules/directory" }
 noct-bundle = { path = "crates/noct-bundle" }
 noct-storage = { path = "crates/noct-storage" }
 noct-cache = { path = "crates/noct-cache" }
@@ -73,6 +76,7 @@ noct-platform = { path = "crates/noct-platform" }
 noct-admin = { path = "crates/noct-admin" }
 noct-posts = { path = "crates/noct-posts" }
 noct-media = { path = "crates/noct-media" }
+noct-telemetry = { path = "crates/noct-telemetry" }
 
 anyhow = "1"
 thiserror = "2"
@@ -85,6 +89,8 @@ hex = "0.4"
 chacha20poly1305 = "0.10"
 flate2 = "1"
 url = "2"
+# Public Suffix List (compiled in): registrable domain of a host name
+psl = "2"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 percent-encoding = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
@@ -113,6 +119,7 @@ pulldown-cmark = { version = "0.13", default-features = false, features = ["html
 ammonia = "4"
 tower-http = { version = "0.7", features = ["fs", "cors"] }
 argon2 = "0.6"
+ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast", "zeroize"] }
 hmac = "0.13"
 subtle = "2"
 base64 = "0.23"
@@ -122,3 +129,9 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 hickory-resolver = "0.26"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "multipart", "json"] }
 multer = "3"
+metrics = "0.25"
+metrics-exporter-prometheus = { version = "0.19", default-features = false }
+opentelemetry = "0.33"
+opentelemetry_sdk = { version = "0.33", features = ["rt-tokio"] }
+opentelemetry-otlp = { version = "0.33", default-features = false, features = ["grpc-tonic", "trace", "tls-ring", "tls-roots"] }
+tracing-opentelemetry = "0.34"

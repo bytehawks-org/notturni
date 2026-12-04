@@ -21,3 +21,4 @@ pub mod handlers {
 }
 
 pub use out::{PostRow, VISIBLE_SQL, render};
+pub use seo::{LISTABLE_BLOG, POST_INDEXABLE, portal_noindex};

@@ -17,8 +17,10 @@ use std::{
 
 const TIMEOUT: Duration = Duration::from_secs(8);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const DNS_TIMEOUT: Duration = Duration::from_secs(3);
 /// Tetto di sicurezza per pagine senza `</head>`: alcuni siti mettono molti dati prima dei meta tag.
 const MAX_BYTES: usize = 3 * 1024 * 1024;
+const MAX_OEMBED_BYTES: usize = 64 * 1024;
 const USER_AGENT: &str = "NotturniLinkPreview/1.0";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -54,12 +56,36 @@ pub async fn resolve_public(url: &Url, allow_private: bool) -> Option<SocketAddr
     let port = url.port_or_known_default()?;
     let addrs: Vec<SocketAddr> = match host.trim_matches(['[', ']']).parse::<IpAddr>() {
         Ok(ip) => vec![SocketAddr::new(ip, port)],
-        Err(_) => tokio::net::lookup_host((host, port)).await.ok()?.collect(),
+        Err(_) => timeout_lookup(DNS_TIMEOUT, tokio::net::lookup_host((host, port))).await?.collect(),
     };
     if addrs.is_empty() || (!allow_private && addrs.iter().any(|a| is_blocked(a.ip()))) {
         return None;
     }
     addrs.into_iter().next()
+}
+
+async fn timeout_lookup<F, T>(duration: Duration, lookup: F) -> Option<T>
+where
+    F: std::future::Future<Output = std::io::Result<T>>,
+{
+    tokio::time::timeout(duration, lookup).await.ok()?.ok()
+}
+
+/// Appends up to `limit` retained bytes and reports whether the entire chunk fit.
+fn append_bounded(body: &mut Vec<u8>, chunk: &[u8], limit: usize) -> bool {
+    let remaining = limit.saturating_sub(body.len());
+    let accepted = chunk.len().min(remaining);
+    body.extend_from_slice(&chunk[..accepted]);
+    accepted == chunk.len()
+}
+
+/// Retains at most the HTML cap and reports a closing head delimiter, including one split
+/// between chunks. The delimiter check scans only the previous suffix and new bytes.
+fn append_html_chunk(body: &mut Vec<u8>, chunk: &[u8]) -> bool {
+    let old_len = body.len();
+    append_bounded(body, chunk, MAX_BYTES);
+    let scan_from = old_len.saturating_sub(5);
+    body[scan_from..].windows(6).any(|w| w.eq_ignore_ascii_case(b"</head")) || body.len() == MAX_BYTES
 }
 
 static META: LazyLock<Regex> = LazyLock::new(|| {
@@ -128,11 +154,16 @@ fn is_youtube(url: &Url) -> bool {
 async fn fetch_youtube(raw: &str, allow_private: bool) -> Option<Preview> {
     let mut endpoint = Url::parse("https://www.youtube.com/oembed").ok()?;
     endpoint.query_pairs_mut().append_pair("format", "json").append_pair("url", raw);
-    let resp = get(endpoint, allow_private).await?;
+    let mut resp = get(endpoint, allow_private).await?;
     if !resp.status().is_success() {
         return None;
     }
-    let bytes = resp.bytes().await.ok().filter(|b| b.len() <= 64 * 1024)?;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = resp.chunk().await.ok()? {
+        if !append_bounded(&mut bytes, &chunk, MAX_OEMBED_BYTES) {
+            return None;
+        }
+    }
     let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
     let field =
         |k: &str| v.get(k).and_then(|x| x.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
@@ -167,10 +198,8 @@ pub async fn fetch(raw: &str, allow_private: bool) -> Preview {
     }
     let mut body: Vec<u8> = Vec::new();
     while let Ok(Some(chunk)) = resp.chunk().await {
-        body.extend_from_slice(&chunk);
         // ci si ferma alla chiusura dell'<head>: i meta tag sono tutti lì
-        let tail_from = body.len().saturating_sub(chunk.len() + 8);
-        if body.len() >= MAX_BYTES || body[tail_from..].windows(6).any(|w| w.eq_ignore_ascii_case(b"</head")) {
+        if append_html_chunk(&mut body, &chunk) {
             break;
         }
     }
@@ -230,5 +259,38 @@ mod tests {
         let started = std::time::Instant::now();
         let _ = parse_html("u", &html);
         assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn bounded_append_handles_multiple_chunks_and_caps() {
+        let mut bytes = Vec::new();
+        assert!(append_bounded(&mut bytes, b"abc", 5));
+        assert!(!append_bounded(&mut bytes, b"defgh", 5));
+        assert_eq!(bytes, b"abcde");
+        assert!(append_bounded(&mut bytes, b"", 5));
+
+        let mut exact = Vec::new();
+        assert!(append_bounded(&mut exact, b"abcde", 5));
+        assert_eq!(exact, b"abcde");
+    }
+
+    #[test]
+    fn html_retention_is_capped_and_head_detection_crosses_chunks() {
+        let mut bytes = Vec::new();
+        assert!(!append_html_chunk(&mut bytes, b"<HEAD>hello</he"));
+        assert!(append_html_chunk(&mut bytes, b"Ad>rest"));
+        assert_eq!(bytes, b"<HEAD>hello</heAd>rest");
+
+        let mut capped = vec![b'x'; MAX_BYTES - 1];
+        assert!(append_html_chunk(&mut capped, &[0xc3, 0xa9, b'z']));
+        assert_eq!(capped.len(), MAX_BYTES);
+        let parsed = parse_html("u", &String::from_utf8_lossy(&capped));
+        assert!(parsed.is_empty());
+    }
+
+    #[tokio::test]
+    async fn lookup_timeout_returns_without_waiting_for_external_dns() {
+        let pending = std::future::pending::<std::io::Result<Vec<SocketAddr>>>();
+        assert!(timeout_lookup(Duration::from_millis(1), pending).await.is_none());
     }
 }

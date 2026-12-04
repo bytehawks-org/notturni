@@ -9,7 +9,15 @@ import { Card, CardTitle, SectionLabel } from "@/components/ui/Card";
 import { SegmentedControl, Toggle } from "@/components/ui/Controls";
 import { useAuth } from "@/lib/auth-context";
 import { isSolo } from "@/lib/site";
-import { generateEnv, generateValues, PLATFORM_DEFAULTS, SOLO_DEFAULTS, type SetupAnswers } from "@/lib/setup-wizard";
+import {
+  DIRECTORY_DESCRIPTION_MAX,
+  generateEnv,
+  generateValues,
+  parseAliases,
+  PLATFORM_DEFAULTS,
+  SOLO_DEFAULTS,
+  type SetupAnswers,
+} from "@/lib/setup-wizard";
 
 function CopyBlock({ title, text, copyLabel, copiedLabel }: { title: string; text: string; copyLabel: string; copiedLabel: string }) {
   const [copied, setCopied] = useState(false);
@@ -40,6 +48,7 @@ export default function SetupWizardPage() {
   const t = useTranslations("AdminSetup");
   const [answers, setAnswers] = useState<SetupAnswers>(isSolo() ? SOLO_DEFAULTS : PLATFORM_DEFAULTS);
   const set = <K extends keyof SetupAnswers>(key: K, value: SetupAnswers[K]) => setAnswers((a) => ({ ...a, [key]: value }));
+  const aliasInput = parseAliases(answers.aliases, answers);
 
   if (user && user.platform_role !== "super_admin") return <Alert kind="error">{t("superAdminOnly")}</Alert>;
 
@@ -63,6 +72,20 @@ export default function SetupWizardPage() {
               onChange={(e) => set("host", e.target.value)}
               className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
             />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <SectionLabel>{t("aliases")}</SectionLabel>
+            <input
+              type="text"
+              value={answers.aliases}
+              placeholder="www.example.com"
+              onChange={(e) => set("aliases", e.target.value)}
+              className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+            />
+            <span className="text-[13px] text-muted">{t("aliasesHint")}</span>
+            {aliasInput.rejected.length > 0 && (
+              <span className="text-[13px] text-danger">{t("aliasesRejected", { names: aliasInput.rejected.join(", ") })}</span>
+            )}
           </label>
           {answers.smtp === "relay" && (
             <label className="flex flex-col gap-1.5">
@@ -116,6 +139,36 @@ export default function SetupWizardPage() {
         <Toggle checked={answers.subdomains} onChange={(v) => set("subdomains", v)} label={t("subdomains")} />
         <Toggle checked={answers.moderation} onChange={(v) => set("moderation", v)} label={t("moderation")} />
         <Toggle checked={answers.nats} onChange={(v) => set("nats", v)} label={t("nats")} />
+        {answers.mode === "platform" && (
+          <div className="flex flex-col gap-3 border-t border-border pt-5">
+            <Toggle checked={answers.directoryRegister} onChange={(v) => set("directoryRegister", v)} label={t("directoryRegister")} />
+            <p className="text-[13px] text-muted">{t("directoryHint")}</p>
+            {answers.directoryRegister && (
+              <div className="grid gap-5 md:grid-cols-2">
+                <label className="flex flex-col gap-1.5">
+                  <SectionLabel>{t("directoryDescription")}</SectionLabel>
+                  <input
+                    type="text"
+                    value={answers.directoryDescription}
+                    maxLength={DIRECTORY_DESCRIPTION_MAX}
+                    onChange={(e) => set("directoryDescription", e.target.value)}
+                    className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+                  />
+                </label>
+                <label className="flex flex-col gap-1.5">
+                  <SectionLabel>{t("directoryLanguages")}</SectionLabel>
+                  <input
+                    type="text"
+                    value={answers.directoryLanguages}
+                    placeholder="it,en"
+                    onChange={(e) => set("directoryLanguages", e.target.value)}
+                    className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+        )}
       </Card>
 
       <p className="text-[13px] text-muted">{t("secretsNote")}</p>

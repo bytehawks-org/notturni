@@ -41,3 +41,15 @@ describe("FeedPostCardClient links in solo mode", () => {
     expect(screen.getByRole("link", { name: "Titolo client" })).toHaveAttribute("href", "/post/prova-client");
   });
 });
+
+// Placed last: usePrimaryBlogSlug caches its request at module level, so this test must not run first.
+describe("FeedPostCardClient with optional modules disabled", () => {
+  it("renders when the notes module is off: the backend omits `notes` and `category`", () => {
+    // Synthetic payload as the API sends it when `notes` and `taxonomy` are disabled.
+    const withoutModules: Record<string, unknown> = { ...post };
+    delete withoutModules.notes;
+    delete withoutModules.category;
+    renderWithIntl(<FeedPostCardClient post={withoutModules as unknown as Post} blogTitle="Blog di prova" />);
+    expect(screen.getByRole("link", { name: "Titolo client" })).toBeInTheDocument();
+  });
+});

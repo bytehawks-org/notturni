@@ -1,6 +1,6 @@
 # API reference — endpoints by module
 
-List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module (241 routes in 27 modules).
+List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module (242 routes in 27 modules).
 This page complements [API.md](API.md), which describes payloads, domain rules and examples of the main flows. Here the goal is to
 know **which routes exist, with which verb, who can access them, and why they exist**. The complete machine-readable schema
 (request/response types) is served by `GET /api/v1/openapi.json` of the running backend.
@@ -29,6 +29,13 @@ know **which routes exist, with which verb, who can access them, and why they ex
 The **Notes** column reports the status when it differs from the default, the **rate limit** (`maximum / window`, per `ip` or per `user`),
 and any flags: *raw* = handler that manages the response directly (cookie, download, stream); *upload* = multipart.
 
+**Reader accounts** (`solo` only, see [API.md](API.md#reader-accounts-solo-only)): a reader gets `403` on every authenticated route
+not listed here, whatever its role, and `401` with an API token. Routes open to readers: `GET /auth/me`, `POST /users/me/password`,
+`GET|PATCH /users/me`, avatar (`POST|DELETE /users/me/avatar`), social links (`POST|DELETE /users/me/social-links…`), email change
+(`/users/me/email/…`), MFA setup, confirm and disable (`/auth/mfa/…` except `verify`), `GET /users/me/export-data`,
+`DELETE /users/me`, reports (`POST /blogs/{slug}/report`, `POST /posts/{post_id}/report`, `POST /comments/{comment_id}/report`),
+and follow (`POST|DELETE /blogs/{slug}/follow`, `POST|DELETE /users/{username}/follow`, `GET /users/me/follow-stats`).
+
 ## Platform (server routes, not a module)
 
 | Verb | Path | Access | Description |
@@ -37,6 +44,8 @@ and any flags: *raw* = handler that manages the response directly (cookie, downl
 | GET | `/health/ready` | public | Readiness: checks the database and infrastructure services before receiving traffic. |
 | GET | `/openapi.json` | public | OpenAPI document generated from the manifests of the active modules. |
 | GET | `/storage/{bucket}/…` (outside `/api/v1`) | public | Only with `NOCT_STORAGE_BACKEND=localstorage`: serves public buckets from the filesystem. |
+| GET | `/monitor/status` | Bearer `NOCT_MONITORING_TOKEN` (404 when unset) | Component, backlog and HTTP state as JSON. Outside the OpenAPI document. See [API.md](API.md#monitoring-endpoints). |
+| GET | `/monitor/metrics` | Bearer `NOCT_MONITORING_TOKEN` (404 when unset) | Prometheus text. Catalogue in [MONITORING.md](MONITORING.md#4-metric-catalogue). |
 
 
 ## admin  (core)
@@ -51,12 +60,13 @@ Platform administration: overview, users, blogs, posts, audit log and settings. 
 | PATCH | `/admin/users/{user_id}` | role: super admin, administrator | Role and activation (note required; administration roles only by the Super Admin) |  |
 | POST | `/admin/users/{user_id}/reset-password` | role: super admin, administrator | Starts for the user the same email cycle as forgotten password | 202; rate limit 20/5 min per user |
 | GET | `/admin/blogs` | role: super admin, administrator | All blogs with counters; filters `q`, `visibility`, `state` (active\|suspended\|paused\|deleted\|reported) |  |
+| POST | `/admin/blogs` | role: super admin, administrator | Creates a Space and assigns it to an active user (`owner` = email or username). Short or reserved names allowed, site routes and infrastructure names refused. Platform mode only (400 in solo); counts toward `max_blogs_per_user` | 201 |
 | PATCH | `/admin/blogs/{blog_id}` | role: super admin, administrator | Suspends or reactivates a blog (note required if it changes) |  |
 | GET | `/admin/posts` | role: super admin, administrator | All posts with open reports (`q`) |  |
 | PATCH | `/admin/posts/{post_id}` | role: super admin, administrator | Hides or shows a post (note required if it changes) |  |
 | GET | `/admin/audit-log` | role: super admin, administrator | Audit log, newest first; filters action, actor_id, target_id, blog_id, channel, since, until, limit (max 500), offset |  |
-| GET | `/admin/config` | role: super admin | Platform settings, including those of the active modules |  |
-| PATCH | `/admin/config` | role: super admin | Updates the settings; every change goes to the audit log with the previous values. In solo, a non-empty `reserved_blog_names` is rejected (400) | |
+| GET | `/admin/config` | role: super admin | Platform settings, including those of the active modules; `reader_signup_enabled` in solo |  |
+| PATCH | `/admin/config` | role: super admin | Updates `reader_signup_enabled` too (solo only; `true` needs SMTP and the captcha secret, else 400). Updates the settings; every change goes to the audit log with the previous values. In solo, a non-empty `reserved_blog_names` is rejected (400) | |
 | GET | `/admin/modules` | role: super admin | Modules compiled into the binary, with desired and running state |  |
 | POST | `/admin/modules/{name}/enable` | role: super admin | Enables an optional module (hot: migrates the schema, mounts the routes, starts the consumers) |  |
 | POST | `/admin/modules/{name}/disable` | role: super admin | Disables an optional module (routes unmounted, data and tables intact; rejected if another active module requires it) |  |
@@ -91,9 +101,11 @@ Registration, session login (access JWT + refresh with rotation), forgotten pass
 | POST | `/auth/login` | public | Login with email and password; the refresh token travels in an httpOnly cookie | raw |
 | POST | `/auth/refresh` | public | Renews the session from the refresh cookie (rotation); requires X-CSRF-Token | raw |
 | POST | `/auth/logout` | public | Revokes the current session; requires X-CSRF-Token | 204; raw |
-| GET | `/auth/me` | user | The user of the current session |  |
+| GET | `/auth/me` | user | The user of the current session, with `is_reader` | reader allowed |
 | POST | `/auth/password/forgot` | public | Sends a reset code (always responds 202, so the email cannot be enumerated) | 202 |
 | POST | `/auth/password/reset` | public | Sets a new password with the received code | 204 |
+| POST | `/auth/reader/signup` | public | `solo` only. Reader sign-up, step 1: email and captcha; mails a 6-digit code (valid 30 min). Same answer for registered addresses | 202; 403 while off, 404 in platform; 10/10 min per ip and 3/10 min per email |
+| POST | `/auth/reader/verify` | public | `solo` only. Reader sign-up, step 2: email, code, username and password; creates the reader account (no session) | 201; 400 generic failure; 409 username taken; 20/10 min per ip and 5/10 min per email+ip |
 | POST | `/users/me/password` | user | Changes the password by providing the current one; revokes all sessions | rate limit 10/5 min per user |
 | POST | `/tokens` | user or API token | Issues an API token (shown only once) | 201 |
 | GET | `/tokens` | user or API token | The tokens of the same owner |  |
@@ -132,16 +144,17 @@ Blog images: upload for the editor with media library, blog cover and favicon, s
 
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
-| POST | `/blogs/{slug}/media` | write on the Space | Image to embed in the Markdown (PNG, JPEG, WEBP, GIF; max 10 MiB) | 201; upload |
+| POST | `/blogs/{slug}/media` | write on the Space | Image to embed in the Markdown (PNG, JPEG, WEBP, GIF; max 25 MiB; metadata removed and resized to 2500 px on the long side unless `keep_original=true`) | 201; upload |
 | GET | `/blogs/{slug}/media` | user | Blog media library (owner and collaborators) |  |
 | POST | `/blogs/{slug}/media/sync` | write on the Space | Imports into the library the images cited in posts that do not yet have a row |  |
-| PATCH | `/blogs/{slug}/media/{media_id}` | write on the Space | Title, alt text, caption and content warning |  |
+| PATCH | `/blogs/{slug}/media/{media_id}` | write on the Space | Title, alt text, caption, tags and content warning |  |
+| POST | `/blogs/{slug}/media/{media_id}/edit` | write on the Space | Modified copy of an image (rotation, flip, crop); the original is unchanged. `use_as_cover` is owner only | 201 |
 | DELETE | `/blogs/{slug}/media/{media_id}` | write on the Space | Deletes an image that no reference uses (any Space, post, page, revision, comment, newsletter, legal or profile text; 409 otherwise) | 204 |
 | POST | `/blogs/{slug}/media/delete` | write on the Space | Bulk delete of unused images (`{ids}`, 1 to 100); returns `deleted` and `blocked` (`in_use` or `not_found`) |  |
 | POST | `/blogs/{slug}/cover-image` | user | Blog cover (owner only) | 201; upload |
-| PATCH | `/blogs/{slug}/cover-image` | user | Content warning and alt text of the already uploaded cover |  |
+| PATCH | `/blogs/{slug}/cover-image` | user | Content warning, alt text, format and vertical focus of the already uploaded cover |  |
 | DELETE | `/blogs/{slug}/cover-image` | user | Removes the cover (the object in storage remains) |  |
-| POST | `/blogs/{slug}/favicon` | user | Blog favicon (PNG, JPEG, WEBP; max 512 KiB; no moderation) | 201; upload |
+| POST | `/blogs/{slug}/favicon` | user | Blog favicon (PNG, JPEG, WEBP; max 512 KiB; no moderation; metadata removed unless `keep_metadata=true`) | 201; upload |
 | DELETE | `/blogs/{slug}/favicon` | user | Removes the favicon and deletes the object from storage |  |
 | GET | `/users/me/media` | user | Media libraries of all my blogs (owner or collaborator), with the blog each belongs to |  |
 
@@ -151,7 +164,7 @@ Platform settings (single row): limits, reserved names, moderation threshold, fo
 
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
-| GET | `/config` | public | Public instance configuration: language, registrations, captcha, access providers, deployment mode, `primary_blog_slug` (solo) | |
+| GET | `/config` | public | Public instance configuration: language, registrations, captcha, access providers, deployment mode, `primary_blog_slug` (solo), `reader_signup_enabled` (effective) | |
 | GET | `/footer` | public | Platform footer in raw Markdown (columns 1-2 can be overridden per blog) |  |
 | GET | `/site-texts` | public | UI texts overridden by administrators for the language `?locale=` (empty if none); the frontend merges them with the defaults |  |
 
@@ -194,7 +207,7 @@ User profile: public and private personal details, avatar, social links, three-s
 | GET | `/users/me` | user | Private profile of the owner (with the email) |  |
 | PATCH | `/users/me` | user | Updates the profile; absent fields stay unchanged, "" clears text fields. In solo, a non-empty `interests` list is rejected (400) | |
 | GET | `/users/{username}` | public | Public profile, by username or by verified personal domain |  |
-| POST | `/users/me/avatar` | user | Avatar (PNG, JPEG, WEBP; max 2 MiB) | rate limit 20/10 min per user; upload |
+| POST | `/users/me/avatar` | user | Avatar (PNG, JPEG, WEBP; max 2 MiB; metadata removed unless `keep_metadata=true`) | rate limit 20/10 min per user; upload |
 | DELETE | `/users/me/avatar` | user | Removes the avatar | 204 |
 | POST | `/users/me/social-links` | user | Adds a social link (max 5) | 201 |
 | DELETE | `/users/me/social-links/{link_id}` | user | Removes a social link | 204 |
@@ -238,7 +251,7 @@ Portal identity and SEO: icon and favicon (from a single image), share image, ti
 | PUT | `/admin/seo` | role: super admin, administrator | Sets the site name, texts per language, search engine verifications, additional meta tags and indexing block (replaces the whole set; absent fields are cleared) |  |
 | POST | `/admin/branding/icon` | role: super admin, administrator | Portal icon and favicon from a single square image (PNG, JPEG, WEBP; max 2 MiB; at least 128 px): 16, 32, 48, 180, 192 and 512 px versions are derived, as far as the source size allows | 201; upload |
 | DELETE | `/admin/branding/icon` | role: super admin, administrator | Removes the portal icon (defaults are restored) and deletes the files from storage |  |
-| POST | `/admin/branding/social` | role: super admin, administrator | Image for share previews (PNG, JPEG, WEBP; max 2 MiB; at least 600 px wide; recommended 1200×630) | 201; upload |
+| POST | `/admin/branding/social` | role: super admin, administrator | Image for share previews (PNG, JPEG, WEBP; max 2 MiB; at least 600 px wide; recommended 1200×630; metadata removed unless `keep_metadata=true`) | 201; upload |
 | DELETE | `/admin/branding/social` | role: super admin, administrator | Removes the share image and deletes the file from storage |  |
 
 ## comments  (optional)
@@ -254,7 +267,7 @@ Post comments: registered users without moderation, anonymous users (captcha) wi
 | GET | `/blogs/{slug}/comments` | user | Comments on all the blog's posts (`?status=` default pending, `?reported=true`) |  |
 | POST | `/comments/{comment_id}/approve` | user | Approves a comment |  |
 | POST | `/comments/{comment_id}/reject` | user | Rejects a comment |  |
-| POST | `/comments/{comment_id}/report` | user | Reports the comment to the platform moderators, with a note |  |
+| POST | `/comments/{comment_id}/report` | user | Reports the comment to the platform moderators, with a note. Any signed-in user (readers included) can report an approved comment they can see, once; owners and mediators any comment of their blog | reader allowed; 10/1 h per user |
 | POST | `/comments/{comment_id}/block-author` | user | Blocks the comment's author in the blog and rejects the comment |  |
 | GET | `/blogs/{slug}/blocked` | user | Authors blocked by the blog |  |
 | DELETE | `/blogs/{slug}/blocked/{block_id}` | user | Unblocks an author | 204 |
@@ -292,6 +305,50 @@ Discovery: portal feed, trends, global search, Space directory, following blogs 
 | GET | `/blogs/{slug}/overview` | user | Overview (counts, reads over the last 30 days, storage): owner and members |  |
 | GET | `/blogs/{slug}/mentionable-users` | write on the Space | Suggestions for @mentions: owner, collaborators and followers (`q`, `limit` max 25) |  |
 | POST | `/posts/{post_id}/read` | public | Counts a read (aggregated per day, no reader data) | 204 |
+
+## federation  (optional)
+
+Federation between instances (see [API.md](API.md#federation-between-instances-federation-module)). Routes marked *signed* are
+called by other instances and must carry the HTTP Signature of the caller (`Signature-Input`, `Signature`, and `Content-Digest`
+when there is a body) and the `notturni-federation-version` header. They are listed as `public` because no user session applies.
+All `/admin/federation` routes need the `super_admin` role. Routes marked *step-up* need the `X-Noct-Step-Up` header.
+
+| Verb | Path | Access | Description | Notes |
+|---|---|---|---|---|
+| GET | `/federation/search` | public | Public posts of linked instances (`q` 1-200, `cursor`); not stored, `no-store`. On solo, empty without active links | 200; 20/1 min per ip |
+| GET | `/federation/search/posts` | public, signed | Signed: search the public posts of shared spaces (`q` 1-200, `limit` max 20, `offset` max 1000; 403 link_inactive) | 120/1 min per ip |
+| GET | `/federation/spaces` | public, signed | Signed: spaces shared with linked instances (`limit` max 50, `offset`; 403 link_inactive) | 60/1 min per ip |
+| GET | `/blogs/{slug}/federation` | user | Federation sharing of a space (owner only) | Alias `/spaces/{slug}/federation` |
+| PUT | `/blogs/{slug}/federation` | user | Share a space with federated instances or stop (owner only; 409 space_not_shareable) | 30/1 min per user |
+| GET | `/federation/instance` | public | Public instance document: identity, protocol versions and public keys (409 without NOCT_SECRETS_KEY) | 60/1 min per ip |
+| GET | `/admin/federation/keys` | role: super admin | Instance keys with their state and the DNS TXT record to publish; no private material | 409 without the secrets key |
+| POST | `/admin/federation/keys/rotate` | role: super admin | Create a pending instance key and return its TXT record (step-up; 409 rotation_pending) | 201; step-up |
+| POST | `/admin/federation/keys/activate` | role: super admin | Activate the pending key now if its TXT record is visible (step-up; 409 txt_not_visible) | 10/1 min per user; step-up |
+| POST | `/admin/federation/keys/compromise` | role: super admin | Revoke a key at once and erase its private part; an active key gets a replacement (step-up, irreversible) | step-up |
+| POST | `/federation/links` | public, signed | Signed: a remote instance requests a link | 202; 10/1 min per ip |
+| GET | `/federation/links/{id}` | public, signed | Signed: state of a link with the calling instance (403 link_inactive for unknown ids) | 120/1 min per ip |
+| POST | `/federation/links/{id}/revoke` | public, signed | Signed: the calling instance revokes or cancels a link | 30/1 min per ip |
+| POST | `/federation/notices/block` | public, signed | Signed: a linked instance reports a block; stored as a proposal | 202; 30/1 min per ip |
+| GET | `/admin/federation/settings` | role: super admin | Federation settings and link limits | |
+| PATCH | `/admin/federation/settings` | role: super admin | Change the federation settings (step-up) | step-up |
+| GET | `/admin/federation/links` | role: super admin | Federation links | |
+| POST | `/admin/federation/links` | role: super admin | Request a link with another instance (step-up) | 201; step-up |
+| POST | `/admin/federation/links/{id}/accept` | role: super admin | Accept a received request with the given mode (step-up) | step-up |
+| POST | `/admin/federation/links/{id}/reject` | role: super admin | Reject a received request | |
+| POST | `/admin/federation/links/{id}/revoke` | role: super admin | Revoke an active link or cancel an own request | |
+| DELETE | `/admin/federation/links/{id}` | role: super admin | Revoke and delete a link (step-up, irreversible) | 204; step-up |
+| GET | `/admin/federation/blocks` | role: super admin | Blocked instances | |
+| POST | `/admin/federation/blocks` | role: super admin | Block an instance and tell the linked peers (step-up) | 201; step-up |
+| DELETE | `/admin/federation/blocks/{fqdn}` | role: super admin | Remove a block (step-up) | 204; step-up |
+| GET | `/admin/federation/notices` | role: super admin | Block notices received from linked instances | |
+| POST | `/admin/federation/notices/{id}/confirm` | role: super admin | Apply a block notice (step-up) | step-up |
+| POST | `/admin/federation/notices/{id}/dismiss` | role: super admin | Dismiss a block notice | |
+| GET | `/federation/directory/snapshot` | public | Platform only: stored copy of the directory snapshot (`authority`, `stale`) | 60/1 min per ip; 404 on solo |
+| GET | `/admin/federation/directory` | role: super admin | Platform only: directory configuration, registration state, copy status and entries | 404 on solo |
+| POST | `/federation/authority/registrations` | public, signed | Directory authority (module `directory`): a platform registers or updates its entry | 10/1 min per ip |
+| DELETE | `/federation/authority/registrations/self` | public, signed | Directory authority: the calling platform removes its entry | 204; 10/1 min per ip |
+| GET | `/federation/authority/snapshot` | public | Directory authority: latest signed snapshot | 60/1 min per ip; 503 before the first |
+| POST | `/admin/federation/directory/takeover` | role: super admin | Directory module: become the authority from the stored copy | 200; step-up; 5/1 min per user |
 
 ## fragments  (optional)
 
@@ -340,7 +397,7 @@ Link map: graph of posts, Spaces, tags, categories and links between posts, comp
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
 | GET | `/blogs/{slug}/graph` | public | Map of one Space, only if the owner enabled it (`public_map_enabled`); `404` otherwise. Published posts only; `limit` (max 800); rate limit 120/min per ip | |
-| GET | `/graph` | user | Graph of links between posts, Spaces, tags, categories and links: of your own Spaces (`scope=mine`, including drafts if `drafts=true`) or, for administrators, of everything public (`scope=platform`); filters `blog`, `kind`, `limit` (max 800) |  |
+| GET | `/graph` | user | Graph of non-hidden published posts in owned or member Spaces (`scope=mine`, excluding suspended and deleted Spaces). `drafts=true` adds unpublished posts in Spaces where the user can write. Administrators can request public content with `scope=platform`. Filters `blog`, `kind`, `limit` (max 800) |  |
 
 ## interests  (optional)
 
@@ -401,7 +458,7 @@ Newsletters per blog and platform digest: double opt-in subscription, unsubscrip
 | POST | `/me/newsletter/smtp/test` | user | Sends a test email to the caller with the saved or submitted settings | 3/1 h per user, shared |
 | GET | `/admin/newsletter/stats` | role: super admin, administrator | Digest subscribers by status |  |
 | GET | `/admin/newsletter/settings` | role: super admin, administrator | Digest sender name and banner |  |
-| PATCH | `/admin/newsletter/settings` | role: super admin, administrator | Updates the digest settings |  |
+| PATCH | `/admin/newsletter/settings` | role: super admin, administrator | Updates the digest settings; `custom_smtp_allowed` and `custom_smtp_plaintext_allowed` are super admin only | |
 | GET | `/admin/newsletter/campaigns` | role: super admin, administrator | Digest campaigns |  |
 | POST | `/admin/newsletter/campaigns` | role: super admin, administrator | Creates a digest campaign | 201 |
 | PATCH | `/admin/newsletter/campaigns/{campaign_id}` | role: super admin, administrator | Edits a digest campaign that is still scheduled |  |

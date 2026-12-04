@@ -92,6 +92,15 @@ curl -s https://example.com/api/v1/health/ready
 Then sign in at `https://example.com` with `superadmin` and the password printed by `gen-env.sh`
 (**sign-in is by email**: `POST /api/v1/auth/login` with `{"email": …}`).
 
+### 1.5 Federation (optional)
+
+Federation is off by default. To use it, enable the `federation` module in `/admin/modules`, keep `NOCT_SECRETS_KEY` set, and
+publish the DNS `TXT` record of the instance key at `_notturni-federation.<NOCT_INSTANCE_FQDN>`. The reverse proxy must forward
+the `Host` header unchanged, and its access logs record the search text. Steps, variables and limits:
+[CONFIGURATION.md](CONFIGURATION.md#federation). The optional `directory` module (a directory of platform instances) is also
+off by default; it is covered in [CONFIGURATION.md](CONFIGURATION.md#directory-of-instances-directory-module), with the
+owner actions for the official directory.
+
 ---
 
 ## 2. Podman and Docker Compose
@@ -227,7 +236,7 @@ kubectl -n cert-manager rollout status deploy/cert-manager-webhook
 
 ### 3.4 Images
 
-The manifests point to `ghcr.io/bytehawks-org/notturni-{backend,frontend,moderation}` with the tag `0.2.2`
+The manifests point to `ghcr.io/bytehawks-org/notturni-{backend,frontend,moderation}` with the tag `0.3.0`
 (`images:` in `k8s/kustomization.yaml`), published by the `publish-images` workflow when a `vX.Y.Z` git tag is pushed. Pushes to `develop` publish the mutable `develop` tag and `sha-<commit>`; pushes to `main` publish `main` and `latest`. The earlier images (tags `sha-…` from before the Rust rewrite) are the Python ones and must not be used.
 
 **A. GitHub CI** (recommended): the frontend image does not depend on the domain (URL and name are set at runtime
@@ -398,7 +407,7 @@ several minutes).
 **A. Build from source**
 
 ```bash
-curl -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.97 && . ~/.cargo/env
+curl -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.99 && . ~/.cargo/env
 git clone https://github.com/bytehawks-org/notturni.git ~/notturni && cd ~/notturni
 cargo build --release --locked -p noct-api -p noct-worker -p noct-ctl
 sudo install -m755 target/release/{noct-api,noct-worker,noct-ctl} /usr/local/bin/
@@ -634,7 +643,7 @@ sudo restorecon -v /usr/local/bin/nats-server /usr/local/bin/noct-*
 
 ### 5.3 Binaries, frontend, services
 
-* Build: `curl -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.97` and `cargo build --release --locked …`
+* Build: `curl -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.99` and `cargo build --release --locked …`
   as in 4.6-A (the build packages are already installed in 5.1). The binaries taken from the image (4.6-B) are
   built on Debian: they work only if the VM's glibc is recent enough (Rocky/Alma 9 has 2.34:
   **build from source**).
@@ -690,6 +699,18 @@ curl -s $B/config                                                               
 Then, in the browser: sign in, create a blog, publish a post, and open the public page. From
 `/dashboard` (administration), check **Panoramica** (Overview): the `postgres`, `cache`, `bus` and `storage` services must
 be `ok`. Verify that a test email (password reset) arrives. If it does not, run `journalctl -u noct-worker`.
+
+### 6.1 Monitoring (optional)
+
+Set `NOCT_MONITORING_TOKEN` (at least 32 characters, `openssl rand -hex 32`) and restart the API. Then check the status
+endpoint with the token; without the token the endpoint answers 404:
+
+```bash
+curl -s -H "Authorization: Bearer $NOCT_MONITORING_TOKEN" http://127.0.0.1:8000/api/v1/monitor/status
+```
+
+The compose ports are bound to `127.0.0.1`. For the observability profile, the worker listener and the Zabbix
+templates see [MONITORING.md](MONITORING.md).
 
 ## 7. Common problems
 

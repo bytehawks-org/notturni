@@ -1,0 +1,138 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { GET } from "@/app/api/gated-post/route";
+
+vi.mock("server-only", () => ({}));
+vi.mock("next-intl/server", () => ({ getTranslations: () => Promise.resolve((key: string) => key) }));
+
+const url = (query = "blog=circolo&post=ciao") => `http://localhost:3000/api/gated-post?${query}`;
+const bearer = (token = "secret-token-123") => ({ headers: { authorization: `Bearer ${token}` } });
+
+const upstreamPost = {
+  id: "p1",
+  title: "Titolo",
+  author_display_name: "Ada",
+  published_at: "2026-01-02T00:00:00Z",
+  content: "Corpo **riservato** <script>alert(1)</script>",
+  mentions_enabled: false,
+  tags: [],
+  notes: [],
+};
+
+beforeEach(() => {
+  vi.stubEnv("NOCT_BACKEND_INTERNAL_URL", "http://backend.test:8000");
+  vi.stubGlobal("fetch", vi.fn());
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+const me = () => Response.json({ id: "u1" });
+
+describe("GET /api/gated-post", () => {
+  it("answers 401 without calling the backend when there is no Bearer token", async () => {
+    const res = await GET(new Request(url()));
+
+    expect(res.status).toBe(401);
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 when a parameter is missing", async () => {
+    const res = await GET(new Request(url("blog=circolo"), bearer()));
+
+    expect(res.status).toBe(400);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("reads the post with the caller's token, never from the cache, and answers private, no-store", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(me()).mockResolvedValueOnce(Response.json(upstreamPost));
+
+    const res = await GET(new Request(url(), bearer()));
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(res.headers.get("Vary")).toBe("Authorization");
+    const [target, init] = vi.mocked(fetch).mock.calls[1];
+    expect(String(target)).toBe("http://backend.test:8000/api/v1/blogs/circolo/posts/ciao");
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer secret-token-123");
+    expect(init?.cache).toBe("no-store");
+    const body = (await res.json()) as { title: string; html: string };
+    expect(body.title).toBe("Titolo");
+    expect(body.html).toContain("<strong>riservato</strong>");
+    expect(body.html).not.toContain("<script");
+  });
+
+  it("encodes the slugs it forwards", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(me()).mockResolvedValueOnce(Response.json(upstreamPost));
+
+    await GET(new Request(url("blog=a%2F..%2Fb&post=c%3Fd"), bearer()));
+
+    expect(String(vi.mocked(fetch).mock.calls[1][0])).toBe("http://backend.test:8000/api/v1/blogs/a%2F..%2Fb/posts/c%3Fd");
+  });
+
+  it.each([
+    [401, 401],
+    [404, 404],
+    [500, 502],
+  ])("maps backend %i to %i, with no-store", async (backend, expected) => {
+    vi.mocked(fetch).mockResolvedValueOnce(me()).mockResolvedValueOnce(new Response("{}", { status: backend }));
+
+    const res = await GET(new Request(url(), bearer()));
+
+    expect(res.status).toBe(expected);
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+
+  it("answers 502 when the backend is unreachable", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(me()).mockRejectedValueOnce(new Error("connect ECONNREFUSED"));
+
+    const res = await GET(new Request(url(), bearer()));
+
+    expect(res.status).toBe(502);
+  });
+
+  it("never logs the token", async () => {
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
+    vi.mocked(fetch).mockResolvedValueOnce(me()).mockResolvedValueOnce(Response.json(upstreamPost));
+    await GET(new Request(url(), bearer()));
+    vi.mocked(fetch).mockResolvedValueOnce(me()).mockRejectedValueOnce(new Error("boom"));
+    await GET(new Request(url(), bearer()));
+    vi.mocked(fetch).mockResolvedValueOnce(me()).mockResolvedValueOnce(new Response("{}", { status: 500 }));
+    await GET(new Request(url(), bearer()));
+
+    for (const spy of spies) {
+      expect(JSON.stringify(spy.mock.calls)).not.toContain("secret-token-123");
+    }
+  });
+
+  it("rejects a token the backend does not accept, before reading or rendering any post", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response("{}", { status: 401 }));
+
+    const res = await GET(new Request(url(), bearer("x")));
+
+    expect(res.status).toBe(401);
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(String(vi.mocked(fetch).mock.calls[0][0])).toBe("http://backend.test:8000/api/v1/auth/me");
+  });
+
+  it("answers 502 when the session check cannot be done", async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("connect ECONNREFUSED"));
+
+    const res = await GET(new Request(url(), bearer()));
+
+    expect(res.status).toBe(502);
+  });
+
+  it.each([".", "..", "a\u0000b", "x".repeat(201)])("rejects the slug %j with 400 and no backend call", async (bad) => {
+    const res = await GET(new Request(url(`blog=circolo&post=${encodeURIComponent(bad)}`), bearer()));
+    const res2 = await GET(new Request(url(`blog=${encodeURIComponent(bad)}&post=ciao`), bearer()));
+
+    expect(res.status).toBe(400);
+    expect(res2.status).toBe(400);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

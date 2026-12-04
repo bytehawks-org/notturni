@@ -20,7 +20,7 @@ async function resolvePrimary(slug: string) {
 export async function generateMetadata({ params }: { params: Promise<PageParams> }, parent: ResolvingMetadata): Promise<Metadata> {
   const { slug } = await params;
   const resolved = await resolvePrimary(slug);
-  return generatePostMetadata({ params: Promise.resolve(resolved) }, parent);
+  return generatePostMetadata({ params: Promise.resolve(resolved) }, parent, { root: true });
 }
 
 export default async function PostBySlugPage({ params }: { params: Promise<PageParams> }) {

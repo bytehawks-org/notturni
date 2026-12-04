@@ -2,6 +2,7 @@
 name = "noct-security"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
@@ -10,6 +11,7 @@ workspace = true
 
 [dependencies]
 argon2.workspace = true
+ed25519-dalek.workspace = true
 hmac.workspace = true
 sha2.workspace = true
 hex.workspace = true

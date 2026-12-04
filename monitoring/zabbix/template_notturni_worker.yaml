@@ -1,0 +1,428 @@
+# Notturni Worker by HTTP - Zabbix template.
+# Polls the worker listener of a platform installation (/health and /metrics). No hostnames or tokens inside.
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: c198d76bcf124efaaf9c7a5f9359039b
+    name: Templates/Applications
+  templates:
+  - uuid: ba3cd6845f9447b19ec449a29b4a2667
+    template: Notturni Worker by HTTP
+    name: Notturni Worker by HTTP
+    description: Notturni worker (platform mode) over the listener on port 9464. Set {$NOTT.WORKER.URL} and {$NOTT.TOKEN} on the host.
+    groups:
+    - name: Templates/Applications
+    items:
+    - uuid: 0c9858c795c2452cb1e9e695074fcd8f
+      name: 'Worker: raw Prometheus text'
+      type: HTTP_AGENT
+      key: notturni.worker.metrics.raw
+      delay: '{$NOTT.POLL}'
+      history: '0'
+      trends: '0'
+      value_type: TEXT
+      url: '{$NOTT.WORKER.URL}/metrics'
+      timeout: 5s
+      headers:
+      - name: Authorization
+        value: Bearer {$NOTT.TOKEN}
+      status_codes: '200'
+      follow_redirects: 'NO'
+      description: 'Master item: GET /metrics on the worker listener (platform mode).'
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: worker
+    - uuid: 692bd9091f6d4cad8e40695c7340c31f
+      name: 'Worker: health HTTP response code'
+      type: HTTP_AGENT
+      key: notturni.worker.health_code
+      delay: '{$NOTT.POLL}'
+      history: 7d
+      value_type: UNSIGNED
+      url: '{$NOTT.WORKER.URL}/health'
+      timeout: 5s
+      retrieve_mode: HEADERS
+      follow_redirects: 'NO'
+      preprocessing:
+      - type: REGEX
+        parameters:
+        - ^HTTP/[0-9.]+ +([0-9]{3})
+        - \1
+        error_handler: CUSTOM_VALUE
+        error_handler_params: '0'
+      description: 'GET /health on the worker listener. 200 = heartbeat fresh, 503 = stale, 0 = no response.'
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: worker
+      triggers:
+      - uuid: 512df48aed3942d29b951265883b077d
+        expression: count(/Notturni Worker by HTTP/notturni.worker.health_code,#3,"ne","200")=3
+        name: 'Notturni worker: health endpoint not 200'
+        priority: HIGH
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: worker
+        description: Three consecutive checks without HTTP 200. 0 = unreachable, 503 = heartbeat stale.
+    - uuid: 4693d92c05d0454b9fb4a01c886e616f
+      name: 'Worker: jobs ok per second'
+      type: DEPENDENT
+      key: notturni.worker.jobs.ok_rate
+      delay: '0'
+      value_type: FLOAT
+      units: rps
+      preprocessing:
+      - type: PROMETHEUS_PATTERN
+        parameters:
+        - noct_worker_jobs_total{result="ok"}
+        - function
+        - sum
+        error_handler: DISCARD_VALUE
+      - type: CHANGE_PER_SECOND
+        parameters:
+        - ''
+      master_item:
+        key: notturni.worker.metrics.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: worker
+      description: Handler succeeded. Summed over all jobs.
+    - uuid: 3ce5210c94414c92a9d32d940a6713fe
+      name: 'Worker: jobs retry per second'
+      type: DEPENDENT
+      key: notturni.worker.jobs.retry_rate
+      delay: '0'
+      value_type: FLOAT
+      units: rps
+      preprocessing:
+      - type: PROMETHEUS_PATTERN
+        parameters:
+        - noct_worker_jobs_total{result="retry"}
+        - function
+        - sum
+        error_handler: DISCARD_VALUE
+      - type: CHANGE_PER_SECOND
+        parameters:
+        - ''
+      master_item:
+        key: notturni.worker.metrics.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: worker
+      description: Transient failure, a new delivery follows. Summed over all jobs.
+    - uuid: d58dab63d26143cdbb21767777f85e4d
+      name: 'Worker: jobs error per second'
+      type: DEPENDENT
+      key: notturni.worker.jobs.error_rate
+      delay: '0'
+      value_type: FLOAT
+      units: rps
+      preprocessing:
+      - type: PROMETHEUS_PATTERN
+        parameters:
+        - noct_worker_jobs_total{result="error"}
+        - function
+        - sum
+        error_handler: DISCARD_VALUE
+      - type: CHANGE_PER_SECOND
+        parameters:
+        - ''
+      master_item:
+        key: notturni.worker.metrics.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: worker
+      description: Permanent failure, dead-lettered at once. Summed over all jobs.
+      triggers:
+      - uuid: 056db9ca48c44a3b8ab32ca31f62f8bf
+        expression: min(/Notturni Worker by HTTP/notturni.worker.jobs.error_rate,5m)>{$NOTT.WORKER.ERR.MAX}
+        name: 'Notturni worker: error rate above {$NOTT.WORKER.ERR.MAX}/s'
+        priority: WARNING
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: worker
+        description: Permanent job failures per second above the macro for 5 minutes.
+        dependencies:
+        - name: 'Notturni worker: health endpoint not 200'
+          expression: count(/Notturni Worker by HTTP/notturni.worker.health_code,#3,"ne","200")=3
+    - uuid: 198de2f565bb4587b6aef26bd4d41468
+      name: 'Worker: jobs dead per second'
+      type: DEPENDENT
+      key: notturni.worker.jobs.dead_rate
+      delay: '0'
+      value_type: FLOAT
+      units: rps
+      preprocessing:
+      - type: PROMETHEUS_PATTERN
+        parameters:
+        - noct_worker_jobs_total{result="dead"}
+        - function
+        - sum
+        error_handler: DISCARD_VALUE
+      - type: CHANGE_PER_SECOND
+        parameters:
+        - ''
+      master_item:
+        key: notturni.worker.metrics.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: worker
+      description: Transient failure with retries exhausted. Summed over all jobs.
+    - uuid: 16e5f1f730fe4e14a9ffbe3f0b4fd378
+      name: 'Worker: jobs dead (counter)'
+      type: DEPENDENT
+      key: notturni.worker.jobs.dead_total
+      delay: '0'
+      value_type: FLOAT
+      preprocessing:
+      - type: PROMETHEUS_PATTERN
+        parameters:
+        - noct_worker_jobs_total{result="dead"}
+        - function
+        - sum
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.worker.metrics.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: worker
+      description: Monotonic counter of dead jobs.
+      triggers:
+      - uuid: 3b318974f441454388584aafd1fae77a
+        expression: last(/Notturni Worker by HTTP/notturni.worker.jobs.dead_total)-min(/Notturni Worker by HTTP/notturni.worker.jobs.dead_total,15m)>0
+        name: 'Notturni worker: jobs died in the last 15 minutes'
+        priority: AVERAGE
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: worker
+        description: Retries exhausted for at least one job in 15 minutes.
+        dependencies:
+        - name: 'Notturni worker: health endpoint not 200'
+          expression: count(/Notturni Worker by HTTP/notturni.worker.health_code,#3,"ne","200")=3
+    - uuid: 6867bf1b62044b7caaa5dd492ac3faea
+      name: 'Worker: job duration sum rate'
+      type: DEPENDENT
+      key: notturni.worker.duration_sum_rate
+      delay: '0'
+      value_type: FLOAT
+      units: s
+      preprocessing:
+      - type: PROMETHEUS_PATTERN
+        parameters:
+        - noct_worker_job_duration_seconds_sum
+        - function
+        - sum
+        error_handler: DISCARD_VALUE
+      - type: CHANGE_PER_SECOND
+        parameters:
+        - ''
+      master_item:
+        key: notturni.worker.metrics.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: worker
+      description: Seconds of job time per second.
+    - uuid: ed05e2dd664f4fa4a21c2378b769a970
+      name: 'Worker: job duration count rate'
+      type: DEPENDENT
+      key: notturni.worker.duration_count_rate
+      delay: '0'
+      value_type: FLOAT
+      units: rps
+      preprocessing:
+      - type: PROMETHEUS_PATTERN
+        parameters:
+        - noct_worker_job_duration_seconds_count
+        - function
+        - sum
+        error_handler: DISCARD_VALUE
+      - type: CHANGE_PER_SECOND
+        parameters:
+        - ''
+      master_item:
+        key: notturni.worker.metrics.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: worker
+      description: Deliveries per second.
+    - uuid: f8ed6353e1364bb19c176650a94a4445
+      name: 'Worker: average job duration'
+      type: CALCULATED
+      key: notturni.worker.duration_avg
+      delay: '{$NOTT.POLL}'
+      value_type: FLOAT
+      units: s
+      params: last(//notturni.worker.duration_sum_rate) / max(last(//notturni.worker.duration_count_rate), 0.000001)
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: worker
+      description: Average job duration (rate of sum divided by rate of count).
+    - uuid: d847dca1de584f39aab77c248bf7b563
+      name: 'Worker: last tick timestamp'
+      type: DEPENDENT
+      key: notturni.worker.last_tick
+      delay: '0'
+      value_type: FLOAT
+      units: unixtime
+      preprocessing:
+      - type: PROMETHEUS_PATTERN
+        parameters:
+        - noct_worker_last_tick_timestamp_seconds
+        - value
+        - ''
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.worker.metrics.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: worker
+    - uuid: 3838e8d730994b909f22d14fbec03168
+      name: 'Worker: last tick age'
+      type: CALCULATED
+      key: notturni.worker.last_tick_age
+      delay: '{$NOTT.POLL}'
+      value_type: FLOAT
+      units: s
+      params: now() - last(//notturni.worker.last_tick)
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: worker
+      description: Seconds since the worker heartbeat ticked.
+      triggers:
+      - uuid: 862fa2f14c6c4b7d9b358f29c79b256e
+        expression: last(/Notturni Worker by HTTP/notturni.worker.last_tick_age)>60
+        name: 'Notturni worker: last tick older than 60 s'
+        priority: HIGH
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: worker
+        description: The worker heartbeat is stale.
+    - uuid: e295b7bae0ae4d13ac05d83c24638990
+      name: 'Worker: outbox relay published per second'
+      type: DEPENDENT
+      key: notturni.worker.relay_published_rate
+      delay: '0'
+      value_type: FLOAT
+      units: rps
+      preprocessing:
+      - type: PROMETHEUS_PATTERN
+        parameters:
+        - noct_outbox_relay_published_total
+        - function
+        - sum
+        error_handler: DISCARD_VALUE
+      - type: CHANGE_PER_SECOND
+        parameters:
+        - ''
+      master_item:
+        key: notturni.worker.metrics.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: worker
+    - uuid: 386086d7407f48ceb88f7f7edbd02fad
+      name: 'Worker: outbox relay failed per second'
+      type: DEPENDENT
+      key: notturni.worker.relay_failed_rate
+      delay: '0'
+      value_type: FLOAT
+      units: rps
+      preprocessing:
+      - type: PROMETHEUS_PATTERN
+        parameters:
+        - noct_outbox_relay_failed_total
+        - function
+        - sum
+        error_handler: DISCARD_VALUE
+      - type: CHANGE_PER_SECOND
+        parameters:
+        - ''
+      master_item:
+        key: notturni.worker.metrics.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: worker
+    - uuid: 893626bcd55640ea9c11b2f1442e4e5e
+      name: 'Worker: outbox relay failed (counter)'
+      type: DEPENDENT
+      key: notturni.worker.relay_failed_total
+      delay: '0'
+      value_type: FLOAT
+      preprocessing:
+      - type: PROMETHEUS_PATTERN
+        parameters:
+        - noct_outbox_relay_failed_total
+        - function
+        - sum
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: notturni.worker.metrics.raw
+      tags:
+      - tag: service
+        value: notturni
+      - tag: component
+        value: worker
+      triggers:
+      - uuid: 18b42b916fa740e49a94d3489c5177c4
+        expression: last(/Notturni Worker by HTTP/notturni.worker.relay_failed_total)-min(/Notturni Worker by HTTP/notturni.worker.relay_failed_total,15m)>0
+        name: 'Notturni worker: outbox relay failures increased'
+        priority: WARNING
+        tags:
+        - tag: service
+          value: notturni
+        - tag: component
+          value: worker
+        description: The outbox relay failed at least once in 15 minutes.
+        dependencies:
+        - name: 'Notturni worker: health endpoint not 200'
+          expression: count(/Notturni Worker by HTTP/notturni.worker.health_code,#3,"ne","200")=3
+    macros:
+    - macro: '{$NOTT.WORKER.URL}'
+      description: Worker listener base URL, no trailing slash.
+      value: http://worker:9464
+    - macro: '{$NOTT.TOKEN}'
+      description: Monitoring bearer token (NOCT_MONITORING_TOKEN). Set at host level.
+      type: SECRET_TEXT
+    - macro: '{$NOTT.POLL}'
+      description: Poll interval.
+      value: 30s
+    - macro: '{$NOTT.WORKER.ERR.MAX}'
+      description: Permanent job failures per second.
+      value: '0.1'
+    tags:
+    - tag: service
+      value: notturni

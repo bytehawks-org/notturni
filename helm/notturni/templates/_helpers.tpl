@@ -129,6 +129,13 @@ imagePullSecrets:
 {{- if and .Values.ingress.tls.certManager.createIssuer.enabled (not .Values.ingress.tls.certManager.createIssuer.email) -}}
 {{- fail "ingress.tls.certManager.createIssuer.email is required to create an Issuer" -}}
 {{- end -}}
+{{- if .Values.ingress.aliases -}}
+{{- if ne .Values.ingress.className "traefik" -}}{{- fail "ingress.aliases use Traefik objects: ingress.className must be `traefik`" -}}{{- end -}}
+{{- range .Values.ingress.aliases -}}
+{{- if eq . $.Values.ingress.host -}}{{- fail (printf "ingress.aliases must not repeat ingress.host (%s)" .) -}}{{- end -}}
+{{- if and (include "notturni.garage" $) (eq . (include "notturni.s3Host" $)) -}}{{- fail (printf "ingress.aliases must not use the s3 host (%s)" .) -}}{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 
 {{/* base64 of the value kept from the existing Secret, or of a fresh one: (list $old key fresh) */}}

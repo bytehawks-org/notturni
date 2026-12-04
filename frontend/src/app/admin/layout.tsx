@@ -15,7 +15,7 @@ import { PLATFORM_ADMIN_ROLES, PLATFORM_MODERATION_ROLES } from "@/lib/types";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const { user, loading, logout } = useAuth();
+  const { user, loading, logout, authFetch } = useAuth();
   const t = useTranslations("Nav");
   const tc = useTranslations("Common");
   const [deploymentMode, setDeploymentMode] = useState<"solo" | "platform" | null>(null);
@@ -34,6 +34,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }, []);
 
   const isAdmin = !!user && PLATFORM_ADMIN_ROLES.includes(user.platform_role);
+  const isSuperAdmin = user?.platform_role === "super_admin";
+  const [federationEnabled, setFederationEnabled] = useState(false);
+
+  // The list of active modules is part of the super admin configuration only.
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    authFetch((token) => api.admin.getConfig(token))
+      .then((config) => setFederationEnabled(config.infrastructure.modules.includes("federation")))
+      .catch(() => setFederationEnabled(false));
+  }, [isSuperAdmin, authFetch]);
   const isModerator = !!user && PLATFORM_MODERATION_ROLES.includes(user.platform_role);
 
   useEffect(() => {
@@ -76,6 +86,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     ...(user.platform_role === "super_admin"
       ? [{ href: "/admin/git-sync", label: t("gitSync"), icon: "⑂", mobile: false, section: t("sectionSystem") } as NavItem]
       : []),
+    ...(isSuperAdmin && federationEnabled
+      ? [{ href: "/admin/federazione", label: t("federation"), icon: "⇄", mobile: false, section: t("sectionSystem") } as NavItem]
+      : []),
     ...(isAdmin ? [{ href: "/admin/registro", label: t("register"), icon: "≡", mobile: true, section: t("sectionSystem") } as NavItem] : []),
     ...(isAdmin ? [{ href: "/admin/gdpr", label: t("gdprRequests"), icon: "⚖", mobile: false, section: t("sectionSystem") } as NavItem] : []),
     ...(user.platform_role === "super_admin" && deploymentMode === "solo"
@@ -83,6 +96,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       : []),
   ];
 
+  // La dashboard personale va in cima alla sidebar (blogLink), non nel footer:
+  // il footer resta per tema e logout. La top bar mobile mantiene il suo link.
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-center justify-between border-b border-border px-5 py-3 text-sm lg:hidden">
@@ -101,17 +116,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         eyebrow={t("administration")}
         homeHref="/admin"
         platformLink={{ href: "/", label: t("backToPlatform") }}
+        blogLink={{ href: "/dashboard", label: tc("myDashboard"), icon: "✎" }}
         footer={(collapsed) =>
           collapsed ? (
             <div className="flex flex-col items-center gap-2 px-1">
-              <Link
-                href="/dashboard"
-                title={tc("myDashboard")}
-                aria-label={tc("myDashboard")}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-foreground/5 hover:text-foreground"
-              >
-                <span aria-hidden="true">✎</span>
-              </Link>
               <div className="flex flex-wrap justify-center gap-1">
                 <ThemeToggle />
               </div>
@@ -127,9 +135,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </div>
           ) : (
             <div className="flex flex-col gap-3 px-3 text-sm">
-              <Link href="/dashboard" className="text-muted hover:text-foreground">
-                {tc("myDashboard")}
-              </Link>
               <div className="flex items-center justify-between">
                 <span className="truncate text-muted">{user.username}</span>
                 <ThemeToggle />

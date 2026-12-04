@@ -10,7 +10,7 @@ use axum::{
 use common::*;
 use http_body_util::BodyExt;
 use noct_core::{Config, Registry};
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -196,6 +196,42 @@ async fn blog_visibility_rules_apply_to_generated_routes() {
     assert_eq!((s, detail(&j)), (StatusCode::NOT_FOUND, "Blog non trovato."));
     // un bearer non valido su una rotta pubblica equivale a un anonimo
     assert_eq!(env.get("/blogs/segreto/categories", Some(Uuid::new_v4())).await.0, StatusCode::NOT_FOUND);
+    env.teardown().await;
+}
+
+// ---- RouteCtx: method and original URI ----------------------------------------------------
+
+#[tokio::test]
+async fn route_ctx_exposes_the_method_and_the_original_uri() {
+    let env = setup(&["sandbox"], &[]).await;
+    let owner = env.user("owner", "utente").await;
+    env.blog("lab", owner, "public").await;
+    // the production server wraps the application router in a `LiveRouter`
+    let live = noct_api::LiveRouter::new(env.app.clone()).service();
+
+    // the `spaces` alias is rewritten before routing: the handler still sees the received path
+    for prefix in ["/api/v1/blogs", "/api/v1/spaces"] {
+        for app in [&env.app, &live] {
+            let uri = format!("{prefix}/lab/sandbox/request?b=%20x+y&a=%2F&a=2");
+            let req = Request::builder().method(Method::GET).uri(&uri).body(Body::empty()).unwrap();
+            let res = app.clone().oneshot(req).await.unwrap();
+            assert_eq!(res.status(), StatusCode::OK, "{uri}");
+            let bytes = res.into_body().collect().await.unwrap().to_bytes();
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(
+                body,
+                json!({
+                    "method": "GET",
+                    "path": format!("{prefix}/lab/sandbox/request"),
+                    "query": "b=%20x+y&a=%2F&a=2",
+                    "slug": "lab",
+                })
+            );
+        }
+    }
+
+    let (status, body) = env.get("/blogs/lab/sandbox/request", None).await;
+    assert_eq!((status, &body["query"]), (StatusCode::OK, &Value::Null));
     env.teardown().await;
 }
 
@@ -402,8 +438,8 @@ async fn outbox_event_and_job_flow(env: Env) {
     let background = env.registry.start_background(&env.enabled, &env.state).await.unwrap();
     assert_eq!(
         background.consumer_count(),
-        6,
-        "job cleanup + evento note.created + job di reset password + job del cambio email + manutenzione dell'audit + pulizia dei blog"
+        8,
+        "job cleanup + evento note.created + job di reset password + job del cambio email + manutenzione dell'audit + pulizia dei blog + invio e pulizia della registrazione lettori"
     );
     let cache = env.state.services.cache.clone();
     eventually("evento consegnato all'handler", || async {

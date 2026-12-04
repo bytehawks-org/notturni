@@ -5,6 +5,22 @@ use axum::{
 };
 use serde_json::json;
 
+/// What an anonymous caller must do to read content that exists but is gated.
+/// Serialized as `requires` in the `access_required` body. Only `Login` exists today;
+/// a later value (for example a password) extends this enum, not the response shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccessRequirement {
+    Login,
+}
+
+impl AccessRequirement {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Login => "login",
+        }
+    }
+}
+
 /// Errore restituito al client come `{"detail": "..."}` (stessa forma dell'API v1).
 #[derive(Debug, Clone)]
 pub struct ApiError {
@@ -13,6 +29,8 @@ pub struct ApiError {
     pub retry_after: Option<u64>,
     /// Marcatore stabile per il client, nel corpo come `code` (assente se non impostato).
     pub code: Option<&'static str>,
+    /// Set only by `access_required`: emitted as `requires` in the body.
+    pub requires: Option<AccessRequirement>,
 }
 
 impl ApiError {
@@ -22,6 +40,7 @@ impl ApiError {
             detail: detail.into(),
             retry_after: None,
             code: None,
+            requires: None,
         }
     }
     pub fn with_code(mut self, code: &'static str) -> Self {
@@ -52,7 +71,15 @@ impl ApiError {
             detail: "Troppe richieste, riprova più tardi.".into(),
             retry_after: Some(retry_after),
             code: None,
+            requires: None,
         }
+    }
+    /// The one response shape for "this exists, but you need access": `401` with
+    /// `{"code": "access_required", "requires": ...}`.
+    pub fn access_required(requires: AccessRequirement) -> Self {
+        let mut e = Self::unauthorized("Accesso richiesto.").with_code("access_required");
+        e.requires = Some(requires);
+        e
     }
     /// Il dettaglio reale va nei log, mai al client.
     pub fn internal(err: impl std::fmt::Display) -> Self {
@@ -72,6 +99,9 @@ impl IntoResponse for ApiError {
         let mut body = json!({ "detail": self.detail });
         if let Some(code) = self.code {
             body["code"] = code.into();
+        }
+        if let Some(requires) = self.requires {
+            body["requires"] = requires.as_str().into();
         }
         let mut res = (self.status, Json(body)).into_response();
         if let Some(secs) = self.retry_after

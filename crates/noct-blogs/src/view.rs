@@ -12,6 +12,7 @@ pub const BLOG_COLUMNS: &str = "b.id, b.slug, b.title, b.subtitle, b.description
     b.default_locale, b.extra_locales, b.mentions_enabled, b.search_indexing_enabled, b.ai_crawling_enabled, \
     b.is_paused, b.is_suspended, b.public_map_enabled, b.deleted_at, b.default_author_display_name, b.cover_image_url, \
     b.cover_image_is_sensitive, b.cover_image_categories, b.cover_image_alt_text, \
+    b.cover_image_format, b.cover_image_focus_y::bigint AS cover_image_focus_y, \
     b.favicon_object_key AS favicon_url, b.owner_id, b.created_at";
 
 /// I blog `ids`, nello stesso ordine (gli id mancanti sono omessi).

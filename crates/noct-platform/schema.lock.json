@@ -269,6 +269,14 @@
           "default": null,
           "references": null,
           "renamed_from": null
+        },
+        {
+          "name": "reader_signup_enabled",
+          "type": "boolean",
+          "null": false,
+          "default": "false",
+          "references": null,
+          "renamed_from": null
         }
       ],
       "primary_key": [

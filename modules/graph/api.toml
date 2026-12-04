@@ -18,7 +18,7 @@ auth = "user"
 kind = "custom"
 handler = "get_graph"
 response = "GraphOut"
-summary = "Grafo dei collegamenti tra post, Spazi, tag, categorie e link: dei propri Spazi (`scope=mine`, anche con bozze se `drafts=true`) o, agli amministratori, di tutto ciò che è pubblico (`scope=platform`); filtri `blog`, `kind`, `limit` (max 800)"
+summary = "Grafo dei collegamenti tra post, Spazi, tag, categorie e link: dei propri Spazi (`scope=mine`, con bozze solo negli Spazi in cui si può scrivere e se `drafts=true`) o, agli amministratori, di tutto ciò che è pubblico (`scope=platform`); filtri `blog`, `kind`, `limit` (max 800)"
 
 # Pubblica solo se il proprietario l'ha abilitata (`public_map_enabled`); `scope` applica la visibilità dello Spazio
 [[route]]

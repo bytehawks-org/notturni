@@ -165,7 +165,7 @@ if the session was already revoked or the cookie is absent. `403` without a
 valid `X-CSRF-Token`.
 
 **`GET /api/v1/auth/me`** — requires a session. Returns
-`{id, username, email, mfa_enabled}`.
+`{id, username, email, mfa_enabled, is_reader, ...}`. `is_reader` is `true` for a [reader account](#reader-accounts-solo-only).
 
 **`GET /api/v1/auth/username-available?username=...`** — public, no
 session required. Rate limit 30 requests/minute per IP. Checks the format
@@ -182,6 +182,41 @@ It is meant for the live check while the user types during
 registration. It does not replace the uniqueness validation done anyway at
 `POST /auth/register` (a race condition between the check and the submit is always
 possible, and is handled there).
+
+### Reader sign-up (`solo` only)
+
+Visitors can create a **reader account** in two steps. It is off by default and needs SMTP, a captcha secret and an existing
+owner. The rules of reader accounts are in [Reader accounts](#reader-accounts-solo-only).
+
+**Step 1: `POST /api/v1/auth/reader/signup`**
+
+```json
+{"email": "reader@example.com", "captcha_token": "..."}
+```
+
+→ `202` with no body. The server mails a 6-digit code, valid for 30 minutes. The answer is the same for a new address and
+for an address that already has an account: no mail is sent to a registered address, and nothing reveals the account.
+- A repeated request for an open sign-up mails the same code again at most once every 3 minutes; otherwise it does nothing.
+- `400` for an invalid email or a failed captcha (`captcha_token` is required when the instance has a captcha secret).
+- `403` while the feature is off (`reader_signup_enabled` false), without SMTP, without a captcha secret, or before the owner
+  exists. `404` in `platform`.
+- `429`: 10 requests per 10 minutes per IP, and 3 per 10 minutes per email (checked after the captcha, so a bot cannot use up
+  the allowance of someone else's address).
+
+**Step 2: `POST /api/v1/auth/reader/verify`**
+
+```json
+{"email": "reader@example.com", "code": "123456", "username": "mario", "password": "..."}
+```
+
+→ `201` with the `UserOut` of the new account (`is_reader: true`). The request does not start a session: sign in with
+`POST /api/v1/auth/login`. The password is required again, so a code alone cannot activate a request made by someone else.
+- The username and password are checked first (`400`, and they do not count as a code attempt).
+- `400` with the same generic message for every failure: wrong or expired code, no open request, or too many attempts.
+  Each wrong code counts as an attempt; a request closes after 50 attempts or when it expires.
+- `409` if the username is taken. The request stays open until it expires, so the reader can retry with another username.
+- `429`: 20 verifications per 10 minutes per IP, and 5 per 10 minutes per email and IP pair.
+- An open request is stored in `reader_signups` (purged every 15 minutes). Erasing the account deletes its data too.
 
 ### Password change while logged in
 
@@ -325,6 +360,50 @@ set, the OTP is only logged by the consumer (convenient for development without
 an SMTP server available, never the production case). A genuine SMTP error
 (host unreachable, wrong credentials) nacks/requeues the message.
 
+## Monitoring endpoints
+
+Token-protected endpoints for monitoring systems. They are not in the OpenAPI document. The access model, the metric
+names and the Zabbix templates are described in [MONITORING.md](MONITORING.md).
+
+### `GET /api/v1/monitor/status`
+
+Header `Authorization: Bearer <NOCT_MONITORING_TOKEN>`. Returns `200` with the component, backlog and HTTP state as JSON.
+The probes run on each call (2 s timeout each). A failing component gives `"state": "down"` and still `200`.
+The response has `status` (`ok`, `degraded` or `down`), `version`, `mode`, `uptime_seconds`, `checked_at`,
+`components`, `backlog` and `http`. Field meanings and `null` rules: [MONITORING.md](MONITORING.md#2-endpoints-and-json-contract).
+
+```bash
+curl -s -H "Authorization: Bearer $NOCT_MONITORING_TOKEN" http://127.0.0.1:8000/api/v1/monitor/status
+```
+
+### `GET /api/v1/monitor/metrics`
+
+Same header. Returns the Prometheus text format (`text/plain`). The catalogue is in
+[MONITORING.md](MONITORING.md#4-metric-catalogue).
+
+### Errors on both endpoints
+
+| Status | Cause |
+|---|---|
+| `404` | `NOCT_MONITORING_TOKEN` is not set. |
+| `401` | Header missing, not `Bearer`, or wrong token (`WWW-Authenticate: Bearer`). |
+| `403` | Valid token, but the client address is outside `NOCT_MONITORING_ALLOWED_CIDRS`. |
+| `429` | Failure throttle active (`Retry-After` in seconds). Applies even with the right token. |
+
+Every response has `Cache-Control: no-store`.
+
+### Frontend health: `GET /api/health`
+
+Served by the Next.js frontend, not by the API. `GET /api/health` is a shallow liveness check (`200 {"status":"ok"}`,
+no backend call). `GET /api/health?deep=1` also calls the backend `/api/v1/health` with a 2 s timeout and answers
+`503 {"status":"unavailable"}` when it fails. Both send `Cache-Control: no-store`.
+
+### Admin overview: `monitoring` object
+
+`GET /api/v1/admin/overview` (roles super admin, administrator, moderator) returns a `monitoring` object:
+`enabled` (true when `NOCT_MONITORING_TOKEN` is set), `outbox_pending`, `outbox_oldest_age_seconds` and `dlq_messages`.
+The three numbers are `null` when the database or NATS is unavailable. The token and the CIDRs are never returned.
+
 ## Blog
 
 **`POST /api/v1/blogs`** — requires a session.
@@ -381,6 +460,9 @@ different (see "Solo mode" above): only the format and the collisions with site 
 `mentions_enabled` (bool, default `true`). If active, the frontend turns
 the `@username` mentions in post content into links to the mentioned profile. See
 "Mentions `@username`" in the Post section.
+It also includes `cover_image_format` (`panoramic`, `standard` or `tall`, default
+`panoramic`) and `cover_image_focus_y` (integer 0 to 100, default `50`): the layout of the
+cover on the public home. See the cover endpoints below.
 
 **`GET /api/v1/blogs`** — public, no session required. Directory of the
 public blogs that can be indexed: `visibility=public`, not suspended
@@ -435,7 +517,9 @@ the user has an active membership (after accepting an invitation). Each entry:
 
 **`GET /api/v1/blogs/{slug}`** — optional token. Blog detail. It follows
 the `visibility`: a `members`/`private` blog not visible to the
-current user (or anonymous) returns `404` as if it did not exist. The same applies to
+current user (or anonymous) returns `404` as if it did not exist. Exception: an anonymous
+request on a `members` blog gets `401` with `code: access_required` (see
+[Members blogs](#members-blogs-access_required)). The same applies to
 `GET .../config`, `GET .../categories` and to the endpoints that read the posts
 of the blog (see the Post section). The `owner_id` field of the response is
 `null` for anyone who is not the owner: it is the only field that
@@ -488,8 +572,9 @@ new owner is removed. Recorded in the audit log
 **`GET /api/v1/blogs/{slug}/export`**: owner only. Downloads a
 ZIP (`application/zip`) with all the content of the blog: `blog.json`, one
 Markdown file per post at `posts/{locale}-{slug}.md` (front matter with title,
-slug, language, status, date, author, tags), `media.json` (URL and alt of the
-cited images. The binaries stay on the storage) and `links.json`. The active modules
+slug, language, status, date, author, tags), `media.json` (URL, alt and the image's own `tags`
+of the cited images. The binaries stay on the storage; images used only as a cover, or unused,
+are not listed) and `links.json`. The active modules
 add their files: `pages/{locale}-{slug}.md` (static pages),
 `comments.json` (all states), `categories.json` and `notes.json` (library
 and cited notes). Generated on the fly, no expiring link.
@@ -566,12 +651,13 @@ Other keys remain free.
 
 **`POST /api/v1/blogs/{slug}/cover-image`**: requires a session, owner only
 (`403` otherwise). `multipart/form-data`, field `file`.
-Cover image of the blog (banner of the public home, optional). It has the same formats and size limit, and the same automatic moderation as
+Cover image of the blog (banner of the public home, optional). It has the same formats, size limit, optional `keep_original` field and automatic moderation as
 `POST .../media` below (including the check on the maximum space per blog,
 `413` if exceeded. See `platform_config.max_blog_storage_mb`). The upload
 updates `cover_image_url` and
 `cover_image_is_sensitive` (moderation result), and clears
-`cover_image_categories`/`cover_image_alt_text`. Replacing an existing cover
+`cover_image_categories`/`cover_image_alt_text`, and resets
+`cover_image_focus_y` to `50`. It keeps `cover_image_format`. Replacing an existing cover
 does not delete the previous object on storage (same choice as
 `Post.cover_image_url`). Returns the updated `Blog` (`BlogOut`).
 It also creates a row in the blog's media library (`GET .../media` below,
@@ -581,17 +667,27 @@ endpoint as `POST .../media`).
 
 
 **`PATCH /api/v1/blogs/{slug}/cover-image`**: owner only, `400`
-if the blog does not have a cover yet. `{"categories": ["nudity", ...],
-"alt_text"?}` (category vocabulary: `nudity`, `explicit`, `other`). It updates
-the manual warning on the content without re-uploading the image, following the same
-principle as `PATCH /posts/{id}` when only `cover_image_categories` changes.
-Non-empty categories force `cover_image_is_sensitive=true`. An absent `alt_text`
-leaves it unchanged. A present one (including `null`/`""`) clears it or
-replaces it. Returns the updated `Blog`.
+if the blog does not have a cover yet. Every key is optional; an absent key leaves
+its value unchanged. Body fields:
+
+- `categories` (`["nudity", ...]`, vocabulary: `nudity`, `explicit`, `other`). It updates
+  the manual warning on the content without re-uploading the image, following the same
+  principle as `PATCH /posts/{id}` when only `cover_image_categories` changes.
+  Non-empty categories force `cover_image_is_sensitive=true`. A body with only `format`
+  or `focus_y` leaves the warning unchanged.
+- `alt_text`. A present one (including `null`/`""`) clears it or replaces it.
+- `format`: `panoramic`, `standard` or `tall`. Any other value, including `null`, gives `400`.
+- `focus_y`: integer from 0 to 100, the vertical focal point of the cover. Any other value,
+  including `null`, gives `400`. It sets `object-position: 50% <focus_y>%` on the public home.
+
+Returns the updated `Blog`. Ratios on the public home: `panoramic` 16:9 on phones and 21:6
+from `sm`; `standard` 4:3 and 21:9; `tall` 1:1 and 16:9. The owner sets format and focus in
+the blog settings, under the cover (format is saved on change, focus when the slider is released).
 
 **`DELETE /api/v1/blogs/{slug}/cover-image`**: owner only. Clears
-cover, warning, categories and alt text (the object on storage is not deleted,
-same choice as above). Returns the updated `Blog`.
+cover, warning, categories, alt text and resets `cover_image_focus_y` to `50` (the
+object on storage is not deleted, same choice as above). It keeps `cover_image_format`.
+Returns the updated `Blog`.
 
 **`POST /api/v1/blogs/{slug}/favicon`**: requires a session, owner only.
 `multipart/form-data`, field `file`. Dedicated favicon of the blog
@@ -599,7 +695,10 @@ same choice as above). Returns the updated `Blog`.
 PNG/JPEG/WEBP, max 512 KiB (`400` otherwise). **No automatic
 moderation**, unlike cover/media: it is an identity icon, not
 content, same principle as the user avatar (`POST /users/me/avatar`).
-Replacing an existing favicon **deletes** the previous object on
+Private metadata (EXIF, GPS, XMP, IPTC, comments) is removed unless the optional
+multipart field `keep_metadata` is `true`; `false` or absent removes it, any other value
+gives `400`. Only the EXIF orientation is kept. The same rule applies to the avatar and to
+the share image of the portal (`POST /admin/branding/social`). Replacing an existing favicon **deletes** the previous object on
 storage (unlike the cover, here the object is small and dedicated, like
 the avatar). Public avatar bucket, prefix `favicons/{blog_id}/`.
 Returns the updated `Blog`.
@@ -609,8 +708,9 @@ object on storage and clears `favicon_url`. Returns the updated `Blog`.
 
 **`POST /api/v1/blogs/{slug}/media`**: requires a session and write access to the
 blog (owner/author/co-author). `multipart/form-data`, field `file`.
-Allowed formats: PNG, JPEG, WEBP, GIF. Max 10 MiB (`400`
-otherwise). Image to embed in the Markdown of a post (e.g.
+Allowed formats: PNG, JPEG, WEBP, GIF. Max 25 MiB (`400`
+otherwise). Optional multipart field `keep_original` (`true` or `false`, default `false`;
+any other value gives `400`), see "Resizing" below. Image to embed in the Markdown of a post (e.g.
 `![alt](url)`). See "Media and backups" below for the S3 path. If a Super
 Admin has set a maximum space per blog
 (`platform_config.max_blog_storage_mb`, `PATCH /admin/config`), an upload
@@ -624,17 +724,33 @@ check (unchanged behavior) if the limit is not set.
 **Responsive variants.** For PNG, JPEG and WEBP (not for GIFs, which may be
 animated), the upload, both `media` and `cover-image`, also generates
 **WebP** versions at 100% (max 2560 px wide), 75%, 50% and 25%
-of the original, discarding those below 320 px. The original stays as it is. The sizes
+of the stored file (the resized copy, if the upload was resized), discarding those below
+320 px. The sizes
 are in the name (`{uuid}-{W}x{H}.{ext}`), and a variant is
 `{uuid}-{W}x{H}-{w}.webp`. The frontend computes the widths `w` from `W`
 (`frontend/src/lib/responsive-image.ts`, same rule as
 `crates/noct-media/src/variants.rs`) and derives `srcset`, `width` and `height`
-without extra calls. Images uploaded before this feature, GIFs and
-images from other sites have no variants and are served as before. Decoding
-applies the EXIF orientation. The variants carry no metadata (the original does:
-it is kept as uploaded). Images over 40 megapixels → `400`. The space
-used by the variants counts toward the blog quota, and `DELETE
+without extra calls. Variants are encoded as WebP at quality 72 (lossy, 0-100 scale).
+Variants made before 2026-12-02 were encoded at quality 80 and are not re-encoded. Images uploaded before this feature, GIFs, animated WebP and
+APNG, and images from other sites have no variants and are served as before. Decoding
+applies the EXIF orientation. The variants carry no metadata. Images over 60 megapixels → `400`.
+The space used by the variants counts toward the blog quota, and `DELETE
 .../media/{id}` deletes them together with the original.
+
+**Resizing.** If the longer side is over 2500 px after EXIF orientation, the stored file is
+a copy resized to 2500 px on the longer side, in the same format (JPEG quality 88, WebP 90,
+PNG). The copy has no EXIF or GPS metadata. With `keep_original=true` the file is stored as
+uploaded. GIF, animated WebP and APNG are never resized or re-encoded. An image that cannot be
+re-encoded, or whose variants fail, is stored unchanged without variants. The ICC profile is
+kept on a resized PNG or JPEG when its colour space matches the pixels, and is lost on a resized
+WebP.
+
+**Metadata.** Unless `keep_original=true`, stored JPEG, PNG and WebP files carry no private
+metadata. A file that needs no resize is cleaned without re-encoding: EXIF (including GPS), XMP,
+IPTC, text comments and data appended after the image are removed, while the pixels, the
+animation and the ICC profile are unchanged. Only the EXIF orientation tag is kept, so the image
+displays the same way. Resized copies and edit copies (below) carry no metadata. GIF files are
+stored as uploaded. Images uploaded before this rule keep their metadata.
 
 **`GET /api/v1/blogs/{slug}/mentionable-users?q=<prefix>&limit=8`**:
 requires a session and write access to the blog. Suggestions for
@@ -654,11 +770,18 @@ grouped by identical text (comparison ignoring case and spacing) and sorted by t
   {
     "content": "Text of the note, inline Markdown.",
     "citations": [
-      {"post_title": "...", "post_slug": "...", "permalink": "/{blog}/{slug}", "locale": "it", "idx": 1}
+      {"post_title": "...", "post_slug": "...", "permalink": "/{blog}/{slug}", "locale": "it", "idx": 1, "used_at": "2026-01-01T00:00:00Z"}
     ]
   }
 ]
 ```
+
+`used_at` is the `published_at` of the post that cites the note (always set here, because only
+published posts are listed). The personal view (`GET /api/v1/users/me/bibliography`) returns
+the same field, which is `null` for unpublished posts.
+
+The public pages `/bibliografia`, `/link` and `/media`, and the matching dashboard lists, search,
+filter and paginate in the browser. These endpoints take no query parameters and return the full list.
 
 **`GET /api/v1/blogs/{slug}/media-bibliography`**: same authorization and
 same principle as the bibliography above, for the media (today only images)
@@ -678,8 +801,9 @@ cited in the body of the **published** posts, grouped by identical URL:
 ]
 ```
 
-Each entry also carries the library `title` and `caption` of the image (`caption` is
-`null` if empty). `alt_text` is the alt written in the content, or the library alt when
+Each entry also carries the library `title`, `caption` and `tags` of the image (`caption` is
+`null` if empty; `tags` are the image's own tags, see "Blog media library"), and `inherited_tags`
+(tags of the visible posts that cite it). `alt_text` is the alt written in the content, or the library alt when
 the content has none.
 
 `categories` is the subset of `suggestive`/`nudity`/`explicit`/`other`
@@ -833,6 +957,55 @@ Invitee side (on the current user, path without slug to avoid a clash with
 - **`POST /api/v1/blogs/received-invitations/{invitation_id}/decline`**:
   marks it `declined`.
 
+## Members blogs: `access_required`
+
+A blog with `visibility: members` is readable only by a signed-in user. An anonymous request for one of
+the endpoints below gets one of two answers:
+
+- **`401`** when the content exists and is published for a signed-in reader: the blog itself, or a post
+  that is publicly visible:
+
+  ```json
+  {"detail": "Accesso richiesto.", "code": "access_required", "requires": "login"}
+  ```
+
+- **`404`** otherwise, as before (for example an unknown slug, a draft or a scheduled post).
+
+Endpoints that can answer `401 access_required`: `GET /api/v1/blogs/{slug}`,
+`GET /api/v1/blogs/{slug}/posts`, `GET /api/v1/blogs/{slug}/posts/{post_slug}` and `GET /api/v1/posts/{post_id}`.
+
+Anonymous requests keep `404` in every other case:
+
+- `private` blogs, and `members` blogs that are suspended, paused or deleted, or that do not exist;
+- every other blog endpoint, for example `config`, `categories`, `search`, `bibliography`, `media`, `links`,
+  `map`, `publications`, the feeds and the sitemap.
+
+Rules for clients:
+
+- `requires` is an enum. Only `login` is defined today. A future value (for example a password) would reuse
+  this response shape. Password protection is **not implemented**.
+- The response has no `WWW-Authenticate` header. The `401` is not a Bearer challenge.
+- The `401` reveals that a `members` blog and its published posts exist. This was accepted in E18.
+
+### Gated post in the frontend (`GET /api/gated-post`)
+
+This route is served by the Next.js frontend, not by the API. The public server pages of a `members` blog
+(`/{blog}`, `/{blog}/{post}`, and `/post/{slug}` in `solo`) render a client-side access gate. A signed-in
+reader gets the post body from the browser:
+
+- `GET /api/gated-post?blog={slug}&post={slug}` with `Authorization: Bearer <access token>`.
+  The route first calls `GET /api/v1/auth/me` with the same token. It returns `401` if the backend does
+  not accept the token as a session. It then reads the post from the API.
+- Response `200`: `{id, title, author_display_name, published_at, html}`. The `html` is sanitized with the same
+  renderer as the public post page. The v1 gated layout shows only the title, author, date and body.
+- Errors: `401 {"code": "unauthenticated"}` (no valid Bearer, or no session), `404 {"code": "not_found"}`,
+  `400 {"code": "bad_request"}`, `502 {"code": "unavailable"}`.
+- Headers: `Cache-Control: private, no-store` and `Vary: Authorization`.
+- No per-IP rate limit is applied in the route. Rate limiting is left to the ingress.
+
+The login page accepts `?next=<path>`. It redirects there after sign-in only when the path is on the same site
+(a relative path that starts with `/`, not `//`).
+
 ## Solo mode: primary blog and personal-site routes
 
 In `solo` mode (`NOCT_DEPLOYMENT_MODE=solo`) the instance is one personal site. The
@@ -923,6 +1096,34 @@ site route: `admin`, `api`, `bibliografia`, `blogs`, `dashboard`, `forgot-passwo
 There is no minimum length and no list of reserved names. A failed check returns `400`.
 In `platform`, the rules are the ones described in the Blog section (minimum of 4 characters,
 platform blacklist).
+
+## Reader accounts (`solo` only)
+
+A **reader** is a signed-in visitor of a `solo` instance who signed up through
+[Reader sign-up](#reader-sign-up-solo-only). Readers are separate from the members of the instance: they have
+`users.is_reader = true`, shown as `is_reader` in `GET /api/v1/auth/me` and in the register response. There is no
+configuration for the flag itself; the sign-up switch is `reader_signup_enabled` (see [Platform administration](#platform-administration)).
+
+**What a reader can use.** The authorization is deny by default. A reader gets `403` on every authenticated route that is not
+in the list below, whatever its platform role. API tokens of a reader get `401`.
+
+- Account: `GET /auth/me`, `POST /users/me/password`, the own profile (`GET|PATCH /users/me`), avatar, email change, MFA
+  setup, confirmation and disable, `GET /users/me/export-data` and `DELETE /users/me` (account deletion and data export).
+- Reports: `POST /blogs/{slug}/report`, `POST /posts/{post_id}/report` and `POST /comments/{comment_id}/report`
+  (see [Comments](#comments)).
+- Follow: `POST|DELETE /blogs/{slug}/follow`, `POST|DELETE /users/{username}/follow`, `GET /users/me/follow-stats`.
+- Social links on the own profile (add and remove).
+
+Public routes are open to readers as to anyone else. Readers cannot accept invitations to a space. A reader who is added
+directly as owner or member of a space (outside the normal flows) keeps the rights of that membership on public routes.
+
+**Comments.** A reader can comment on posts of `members` spaces. Comments stay `pending` until the reader has 3 approved
+comments, and a reader can create at most 5 comments per 10 minutes. See [Comments](#comments).
+
+**Directory.** Reader accounts are not listed in the public user directory (`GET /users`).
+
+**Not available to readers.** Everything else, including comment moderation, the post and blog editor, the dashboard
+pages other than the profile, and the admin routes. The web interface sends a reader to `/dashboard/profile`.
 
 ## Post
 
@@ -1103,14 +1304,18 @@ write access (owner, author, or co-author), it returns all posts, including
 drafts, posts under review, and scheduled posts. The author dashboard needs
 this. Optional query parameter `?locale=it` filters a single language. If
 omitted, all languages are returned. It also respects the blog's `visibility`:
-`404` if the caller cannot see a `members` or `private` blog (see the Blog
-section). The same rule applies to `GET /posts/{post_id}` and to the permalink
-below.
+`404` if the caller cannot see a `private` blog, or an anonymous caller cannot
+see a `members` blog and the request is not for an existing published post
+(for a published post it is `401 access_required`, see
+[Members blogs](#members-blogs-access_required)). The same rule applies to
+`GET /posts/{post_id}` and to the permalink below.
 
 **`GET /api/v1/posts/{post_id}`**: public if the post is publicly visible.
 Otherwise it requires write access to the blog (same rule as creation). If not
 authorized, it returns `404` (not `403`, so the existence of the post is not
-revealed). Internal use (dashboard and editor): it identifies the post by
+revealed). The exception is an anonymous caller on a `members` blog: an existing
+published post returns `401 access_required` (see
+[Members blogs](#members-blogs-access_required)). Internal use (dashboard and editor): it identifies the post by
 UUID, not by its public permalink.
 
 **`GET /api/v1/blogs/{blog_slug}/posts/{post_slug}`**: public (optional
@@ -1119,7 +1324,9 @@ resolves the readable permalink (see above) to the post. It is the endpoint
 for the public post page (for example
 `https://notturni.eu/{blog_slug}/{post_slug}`), so the UUID never has to appear
 in the URL. It returns `404` if the blog and slug match no post, or a post not
-visible to the caller.
+visible to the caller. For an anonymous caller on a `members` blog, an existing
+published post returns `401 access_required` (see
+[Members blogs](#members-blogs-access_required)).
 
 **`PATCH /api/v1/posts/{post_id}`**: same authorization as creation. Updates
 `title`/`content`/`cover_image_url`/`cover_image_is_sensitive`/`cover_image_categories`/`cover_image_alt_text`/`tags`/`category_id`/`notes`
@@ -1297,8 +1504,9 @@ A cycle, a parent from another Space, or more than 8 levels of subpages returns
 
 **`GET /api/v1/blogs/{slug}/outline`**: public (`?locale=` optional). A flat list
 in reading order (depth-first): `{id, slug, title, locale, status, parent_id,
-position, depth, is_visible}`. Users who can write see all posts. Others see only
-published posts. A page whose parent is not visible moves up to the root. Each
+position, depth, is_visible}`. Equal stored positions are ordered by creation time and then
+post ID. Pages without outline metadata appear last among the roots and return position `0`.
+Users who can write see all posts. Others see only published posts. A page whose parent is not visible moves up to the root. Each
 translation is a node of its own.
 
 **`PUT /api/v1/blogs/{slug}/outline`**: requires a session with write access. Body:
@@ -1321,6 +1529,9 @@ is created. At most 200 revisions are kept per post. A restore is a normal
 - `GET /api/v1/posts/{id}/revisions/{n}/diff?against=m`: line-based differences.
   `against` defaults to `n-1`. For revision 1, the comparison is with an empty
   text. Returns `{from, to, hunks: [{op: "equal"|"insert"|"delete", text}]}`.
+  The fine diff uses at most 4,000,000 matrix cells, including boundary cells.
+  If the trimmed comparison exceeds that budget, its changed section is returned
+  as deletions followed by insertions.
 
 **Internal links**: `[[page]]` and `[[page|text]]` in the Markdown (ignored in code)
 point to a post in the same Space by its slug, normalized (lowercase, no accents,
@@ -1452,11 +1663,13 @@ for the meta tags of every page. If the module is off, the defaults apply.
   MiB): from **one nearly square image** (short side ≥ 128 px, aspect ratio within
   1.1; it is cropped at the center), it generates PNGs of 16, 32, 48, 180, 192, and
   512 px. None is ever larger than the original. They serve as favicon, iOS and
-  Android shortcuts, and manifest. It replaces and deletes the previous set. It
+  Android shortcuts, and manifest. They are re-encoded, so the icon has no `keep_metadata`
+  option. It replaces and deletes the previous set. It
   returns `400` with the reason if the image is too small, not square, or
   unreadable. `DELETE` removes it.
 - **`POST|DELETE /api/v1/admin/branding/social`**: image for the sharing previews
-  (Open Graph and Twitter card), width ≥ 600 px, stored as is. The frontend uses it
+  (Open Graph and Twitter card), width ≥ 600 px. Private metadata is removed unless the
+  multipart field `keep_metadata=true` is sent (see the favicon section). The frontend uses it
   as a fallback when a page has no image of its own. The cover of a post, if it
   exists and is not sensitive, takes precedence.
 - The images are stored in the public avatar bucket under `branding/`. Audit:
@@ -1646,6 +1859,12 @@ namespace (`NOCT_S3_BUCKET_CONTENT`), under the prefix
 installations or purposes share the same physical bucket (or the same directory,
 with the `localstorage` backend) without collisions.
 
+**Cache.** Responses with status 2xx or 304 for stored files carry
+`Cache-Control: public, max-age=31536000, immutable`. Other statuses (404, 416, 5xx)
+carry no `Cache-Control`, so a missing file is not cached. This is safe because object
+keys contain a fresh UUID and are not overwritten. Objects written to S3 before this
+change keep the metadata they were stored with; they are not rewritten.
+
 - **`.../media/{uuid}.{ext}`**: images uploaded via `POST /blogs/{slug}/media` (see
   the Blog section above). The same endpoint serves images embedded in the Markdown
   content (`![alt](url)`) and the cover image of a post (`Post.cover_image_url`,
@@ -1666,8 +1885,10 @@ worker starts.
 
 ### Automatic image moderation
 
-Every upload via `POST /blogs/{slug}/media` passes, synchronously and before the
-response, through a self-hosted NSFW classifier. It is a separate containerized
+Every upload via `POST /blogs/{slug}/media` (and every cover upload and image edit copy)
+passes, synchronously and before the response, through a self-hosted NSFW classifier. When
+the stored file is over 4 MiB, the classifier receives the largest WebP variant instead; if
+there is no variant (GIF, animated image, failed variants), it receives the stored file. It is a separate containerized
 service in `moderation/`. No image ever leaves the infrastructure. This matches the
 EU-focused, GDPR-oriented design (see `docs/ABSTRACT.md`). The backend calls it
 internally through `NOCT_MODERATION_SERVICE_URL` (set automatically by
@@ -1698,10 +1919,16 @@ meant as a legal safety barrier. It is only an automatic aid for the author.
 
 **`GET /api/v1/blogs/{slug}/media`**: owner and collaborators (`403` otherwise).
 Returns `{items: [{id, url, title, alt_text, caption, content_type, size_bytes,
-categories, is_sensitive, uploader_username, created_at, used_in: [{kind, title,
+categories, is_sensitive, tags, inherited_tags, uploader_username, created_at, used_in: [{kind, title,
 link, post_id, post_slug, post_title, permalink}], used_as_blog_cover}],
 total_bytes}`, newest first. `title` is the library title (max 200 characters, may be
 empty); the UI shows it, with the alt text as fallback.
+
+**Image tags.** `tags` are the image's own tags: sorted, at most 5, normalized with the same
+rules as post tags (`crates/noct-posts/src/rules.rs`). `inherited_tags` are the tags of the
+posts that use the image (content or cover), sorted and distinct, without the own tags. They
+count only posts in blogs the viewer belongs to, and any textual reference in the content counts
+(also a plain link). `GET /api/v1/users/me/media` returns the same two fields.
 
 `used_in` lists every reference to the image, in any Space, with its `kind` (`post`,
 `post_cover`, `revision`, `blog_cover`, `blog`, `blog_config`, `page`, `publication`,
@@ -1722,7 +1949,9 @@ the library existed): `size_bytes=0`, no uploader. Idempotent. Returns the same 
 `GET`.
 
 **`PATCH /api/v1/blogs/{slug}/media/{media_id}`**: `{title?, alt_text?, caption?,
-categories?}`. `title` is trimmed and at most 200 characters (longer is `400`). Categories must be among `SENSITIVITY_CATEGORIES`. Otherwise
+categories?, tags?}`. `tags` absent leaves the own tags unchanged, `[]` clears them, and
+`null`, a non-list value, an invalid tag or more than 5 tags give `400`. Edit copies (below)
+keep the tags of the source image. `title` is trimmed and at most 200 characters (longer is `400`). Categories must be among `SENSITIVITY_CATEGORIES`. Otherwise
 `400`. Posts already written keep their alt text and warning in their own Markdown.
 They are not rewritten. The library values are the default for future uses.
 
@@ -1744,6 +1973,40 @@ single delete. Audit event `media.deleted` for the images removed.
 (not `409`). The reference check reads URLs as substrings, so an external URL that
 contains an image URL blocks its deletion, and percent-encoded URLs are not found.
 
+**`POST /api/v1/blogs/{slug}/media/{media_id}/edit`**: requires write access to the blog
+(`403` otherwise). JSON body. It creates a modified copy of a library image and leaves the
+source unchanged. Every field is optional. A `null` value or a value of the wrong type gives `400`.
+
+- `rotate`: `0`, `90`, `180` or `270`, clockwise.
+- `flip_horizontal`, `flip_vertical`: `true` or `false`.
+- `crop`: `{"x", "y", "width", "height"}`, fractions from 0 to 1 of the image after rotation
+  and flips. The crop must stay inside the image, otherwise `400`.
+- `use_as_cover`: `true` or `false` (default `false`). `true` is for the blog owner only (`403`
+  otherwise). It makes the copy the blog cover.
+
+At least one change is required (`400`). The order is: EXIF orientation, rotation, flips, crop.
+The copy keeps the format of the source, has no EXIF or GPS metadata, and its longer side is at
+most 2500 px. It gets a new key and a new library row. Alt text, title, caption and categories are
+copied, and `is_sensitive` is `true` if the source was sensitive or the new moderation flags the copy.
+Quota (`413`), moderation and variants apply as for uploads. The response is `201` with
+`{url, is_sensitive, media_id}`. The route writes no audit event.
+
+With `use_as_cover=true`, the cover becomes the copy. The cover keeps its format, alt text and
+categories. `cover_image_focus_y` returns to `50`, and `cover_image_is_sensitive` is `true` if the
+copy is sensitive or the kept categories are not empty. The previous cover object stays on storage.
+
+Errors: `400` for an imported image (no stored file), a GIF, an animated WebP or APNG, an
+unreadable image, an image over 60 megapixels, a crop smaller than one pixel, or a copy over
+25 MiB. `404` for media of another blog, or when the stored file is missing. `413` over quota.
+
+```json
+{"rotate": 90, "flip_horizontal": false, "crop": {"x": 0.1, "y": 0, "width": 0.8, "height": 1}, "use_as_cover": false}
+```
+
+Edit copies are re-encoded: JPEG at quality 88, WebP at 90, PNG without loss. A lossless WebP
+becomes lossy. The ICC profile is lost on WebP. An edit shares the two image-job slots of the
+process with uploads (see the Resizing paragraph above) and holds one while it downloads the source.
+
 ## Link preview
 
 **`GET /api/v1/link-preview?url=<url>`** — public, no authentication (it also serves the rendering of the public post page, not only the editor). Fetches the Open Graph title, description and image of an external page:
@@ -1756,7 +2019,7 @@ contains an image URL blocks its deletion, and percent-encoded URLs are not foun
 
 For YouTube hosts (`youtube.com`, `youtu.be`, ...), which without a consent cookie serve the same generic page for every video, the title, channel (in `description`) and thumbnail come from YouTube's public oEmbed endpoint; if that fails, the endpoint falls back to the normal HTML fetch.
 
-**Two-level cache** (Redis and database), shared and deduplicated by URL — two posts, users or blogs that cite the same link make one real fetch, not one each: Redis as the hot cache (TTL 6h), and the table `link_preview_cache` (one row per URL, unique on `url_hash` = sha256 of the URL) as the persistent source that survives a Redis restart or flush. A preview with real Open Graph data stays valid for one week before it is checked live again. A failure (unreachable host, not HTML, no meta tags, ...) is cached for 6 hours only, so the endpoint does not stay blocked longer than needed but also does not keep hitting a host that never responds. The live fetch works as before (timeout 8s, body truncated at about 3 MB or at the closing `</head>`, redirects not followed).
+**Two-level cache** (Redis and database), shared and deduplicated by URL — two posts, users or blogs that cite the same link make one real fetch, not one each: Redis as the hot cache (TTL 6h), and the table `link_preview_cache` (one row per URL, unique on `url_hash` = sha256 of the URL) as the persistent source that survives a Redis restart or flush. A preview with real Open Graph data stays valid for one week before it is checked live again. A failure (unreachable host, not HTML, no meta tags, ...) is cached for 6 hours only, so the endpoint does not stay blocked longer than needed but also does not keep hitting a host that never responds. The live fetch has an 8-second HTTP timeout and a 3-second DNS lookup timeout. It retains at most 3 MiB of HTML and 64 KiB of YouTube oEmbed data while reading chunks. HTML reading also stops at the closing `</head>`, and redirects are not followed. The application caps retained bytes; reqwest may buffer network chunks internally.
 
 Used by the editor (`frontend/src/components/editor/LinkPreviewCard.tsx`) when a URL is pasted on its own: the link stays plain, deletable text, and the card is a separate block just below it, saved in the Markdown as a link with `title="card"` (`[url](url "card")`, same convention as "sensitive" on images) — without saving a snapshot of the title, description or image, which are requested again each time the editor is opened or the public page is rendered.
 
@@ -1782,6 +2045,11 @@ Who can comment is governed by `comments_mode` (`everyone` | `members` | `closed
   }
   ```
 
+**Reader accounts** (`solo` only, see [Reader accounts](#reader-accounts-solo-only)) are signed-in users with `is_reader = true`. A reader can comment on posts of `members` spaces like any member, but:
+
+- the comment is created as `pending` and stays so until the reader has **3 approved comments**;
+- a reader can create at most **5 comments per 10 minutes**, on top of the per-IP limit of the route (`429` above it).
+
 **`GET /api/v1/posts/{post_id}/comments`** — public. Only `approved` comments.
 
 **`GET /api/v1/posts/{post_id}/comments/pending`** — requires a session and either blog ownership, a membership with role `mediatore` (Mediator), or a `platform_role` of Amministratore (Administrator), Super Admin or Moderatore (Moderator) (`403` otherwise). The moderation queue of the single post.
@@ -1794,7 +2062,7 @@ Who can comment is governed by `comments_mode` (`everyone` | `members` | `closed
 
 `GET /api/v1/blogs/{blog_slug}/comments` also accepts `reported=true` (comments reported to the platform, in any status). Each comment exposes `reported_to_platform` and `report_note`. The `rejected` status is the "hidden" state of the queue (no new status).
 
-**`POST /api/v1/comments/{comment_id}/report`** — `{note}` is required (`400` if empty), same authorization as `approve`. Reports the comment to the platform moderators: it appears in `GET /api/v1/admin/comments?reported=true` with `report_note`/`reported_at`. Audit `comment.reported`.
+**`POST /api/v1/comments/{comment_id}/report`** — `{note}` is required (`400` if empty; the note is cut at 1000 characters). Blog owners and mediators can report any comment of their blog and replace the note. **Any other signed-in user, readers included,** can report an approved comment that they can see, and not their own: `404` for a comment they cannot see or that is not approved, `400` for their own comment. A repeated report by the same user has no further effect, and such users do not see the note. Route limit: 10 per hour per user. The report appears in `GET /api/v1/admin/comments?reported=true` with `report_note`/`reported_at`. Audit `comment.reported`.
 
 **`POST /api/v1/comments/{comment_id}/block-author`** — `{note?}`, same authorization. Adds the author to the blog's list of blocked authors and sets the comment to `rejected`. Registered user → `user_id`; anonymous comment → sha256 of the email (never the plain email or the IP). `400` if the author is the blog owner or cannot be identified. Audit `comment.author_blocked`. A blocked author receives `403` on `POST /posts/{id}/comments` for that blog.
 
@@ -2012,7 +2280,7 @@ One domain per user (`custom_domains`, unique `user_id`), verified by proving po
 
 Reserved for the owner: this is the only endpoint where the real identity and the blog aliases appear together. Publicly, `GET /api/v1/users/{username}/followers` and `GET /api/v1/blogs/{slug}/followers` continue to show only the count or list of the single entity, without ever linking them to each other.
 
-**`POST /api/v1/users/me/avatar`** — requires a session, `multipart/form-data` with field `file`. Accepted formats: PNG, JPEG, WEBP; maximum 2 MiB (`400` otherwise). Uploads to the configured storage backend (S3/Garage with a custom endpoint always injected, or the local filesystem; the `avatars` bucket/namespace is publicly readable). Replaces and deletes the previous avatar, if any. Returns `{"avatar_url": "..."}`.
+**`POST /api/v1/users/me/avatar`** — requires a session, `multipart/form-data` with field `file`. Accepted formats: PNG, JPEG, WEBP; maximum 2 MiB (`400` otherwise). Private metadata is removed unless the optional field `keep_metadata` is `true` (`false` or absent removes it; other values `400`). Uploads to the configured storage backend (S3/Garage with a custom endpoint always injected, or the local filesystem; the `avatars` bucket/namespace is publicly readable). Replaces and deletes the previous avatar, if any. Returns `{"avatar_url": "..."}`.
 
 **`DELETE /api/v1/users/me/avatar`** — requires a session. Removes the current avatar (idempotent).
 
@@ -2141,8 +2409,9 @@ table, no graph database: see ROADMAP).
   `[[page]]` of the same Space). The domain of internal links is `NOCT_INSTANCE_FQDN`: it must match the public domain (and
   `NOCT_SITE_URL`, which the editor uses for links inserted from the search). Duplicate links, self-links, external links and links
   to posts outside the set are discarded.
-- **What is visible**: with `scope=mine` (default), the posts of the user's own Spaces (owner or member), published only;
-  `drafts=true` adds drafts and posts under review. With `scope=platform` (only `amministratore`/`super_admin`, otherwise `403`) it
+- **What is visible**: `scope=mine` (default) includes non-hidden published posts from Spaces where the user is the owner
+  or a member. It excludes suspended and deleted Spaces. `drafts=true` adds unpublished posts for the Space owner and,
+  in non-private Spaces, for authors and co-authors. With `scope=platform` (only `amministratore`/`super_admin`, otherwise `403`) it
   returns everything that is public and visible in the lists (never drafts, private Spaces, suspended or paused ones).
 - **Filters**: `blog` (slug; `404` if it is not in the set), `kind` (`blog`|`wiki`|`docs`), `limit` (1–800, default 300: the most
   recent posts; `truncated` says whether there are more). Invalid values → `400`.
@@ -2181,6 +2450,11 @@ In `solo` mode `reserved_blog_names` is not available: `GET` returns `[]`, a `PA
 list answers `400` ("I nomi riservati non sono disponibili in modalità solo."), and an empty list is
 accepted without writing anything. A value saved earlier stays in the database and is not shown. The
 footer fields stay editable in `solo`.
+
+`reader_signup_enabled` (boolean, default `false`) switches the [reader sign-up](#reader-sign-up-solo-only) on or off. It
+is available in `solo` only: `GET` returns it there, and `PATCH` with `true` answers `400` in `platform`. Turning it on
+also needs SMTP and a captcha secret, otherwise `PATCH` answers `400`. The change is audited (`platform.config_updated`).
+`GET /api/v1/config` returns the effective value, which is `true` only when all three conditions hold.
 
 **`GET /api/v1/admin/config`** / **`PATCH /api/v1/admin/config`** — `super_admin`
 only (`403` otherwise). Single row `platform_config`, created on first access with the defaults (`NOCT_DEFAULT_LOCALE` for the language, 5 blogs,
@@ -2461,8 +2735,9 @@ the identity below is unchanged. Environment secrets are never copied.
 and the OAuth redirect base URL stay environment-only.
 
 Responses carry `source` (`web`, `env`, `none`), `secret_set`, `problem` (`null`, `secrets_unreadable`,
-`invalid_data`), `updated_at`, `can_save` and `module_enabled`. While the module (`comments`, `auth_sso`,
-`backup`) is disabled its environment values are not read; saved values apply when it is enabled. `GET` and
+`invalid_data`), `updated_at`, `can_save` and `module_enabled`. While the module (`auth_sso`,
+`backup`) is disabled its environment values are not read; saved values apply when it is enabled. The Turnstile section
+is read whether or not the `comments` module is on, because reader sign-up uses the captcha secret too. `GET` and
 `PUT` on SSO return `{"providers": [{"provider": "google", "source": "web", "client_id": "foo", ...}],
 "can_save": true, "module_enabled": true}`. A saved provider appears in `sso_providers` of `GET /config`
 (subject to the platform's allowed list).
@@ -2557,6 +2832,21 @@ There is no endpoint to create the first Super Admin (there is no session to aut
 the account is created automatically when the backend starts, if it does not already
 exist (startup hook of the `auth` module) — idempotent: a later restart neither recreates nor touches it. As alternatives, the first user's
 auto-promotion in `solo` mode and a manual `UPDATE` on the database in `platform` mode remain available.
+
+**`POST /api/v1/admin/blogs`** — creates a Space for another user. Roles: `super_admin` and
+`amministratore`. Platform mode only (`400` in `solo`). Body: `slug`, `title` (non-blank, max 255),
+`owner` (email or username of an active user, max 320), optional `kind` (`blog`, `wiki`, `docs`),
+`visibility` (`public`, `members`, `private`) and `default_locale`. Returns `201` with `AdminBlogOut`.
+The owner counts toward `max_blogs_per_user`: at the limit the request returns `400`. The check takes the
+same row lock as self-service creation. Errors: `400` malformed slug or forbidden name, `404` unknown or
+inactive owner, `409` duplicate slug, `422` invalid `kind` or `visibility`.
+
+Slug rules (`validate_slug_admin` in `crates/noct-blogs/src/rules.rs`): format and maximum length as for
+self-service, but no minimum length and no `reserved_blog_names` check. Refused: the `SOLO_ROUTE_COLLISIONS`
+list (site routes such as `admin`, `login`, `search`, `pub`) and `www`, `mail`, `api`, `admin`, `s3`,
+`monitor`, `stats`, `status`. Self-service creation, update and transfer keep the full rules.
+
+Audit: `blog.admin_created` with `slug`, `owner` and `owner_id`, in place of `blog.created`.
 
 **`GET /api/v1/admin/blogs`** — lists all platform blogs (id,
 slug, title, `owner_username`, `visibility`, `is_suspended`, `is_paused`,
@@ -2856,6 +3146,220 @@ Audit actions: `newsletter.smtp_blog_updated`, `_deleted`, `_tested` and the sam
 `newsletter.smtp_user_*` (field names only, the password only as `changed`),
 `newsletter.custom_smtp_allowed_changed`.
 
+## Federation between instances (`federation` module)
+
+Optional module, off by default (enable it in `/admin/modules`; `NOCT_MODULES` applies only at the first installation). It needs
+`NOCT_SECRETS_KEY` and a real `NOCT_INSTANCE_FQDN`. Scope of v1: search only. An instance asks its linked peers for matching
+public posts and shows links to the original pages. Nothing is copied into the database, and no remote content is proxied.
+Remote results live only in a short cache (see [Federated search](#federated-search-and-cache)).
+
+Two kinds of instance take part: `platform` (the full product) and `solo` (a personal install). The allowed link pairs are:
+
+| Requester | Receiver | Allowed modes |
+| --- | --- | --- |
+| platform | platform | one-way or two-way |
+| solo | platform | one-way only (the solo instance searches the platform) |
+| solo | solo | two-way only |
+| platform | solo | refused (`kind_not_allowed`) |
+
+A solo instance joins a platform by a link request. The platform accepts it only when `accept_solo_joins` is on
+(`GET|PATCH /admin/federation/settings`, step-up on change). A solo instance accepts a request from another solo instance
+only as two-way, and only when its own `accept_solo_joins` is on (`GET|PATCH /admin/federation/settings`, same route).
+`accepts.solo_joins` in the instance document reports this setting; `platform_links` is always `false` on a solo instance.
+
+A solo instance answers `GET /federation/search` (see [Search endpoints](#search-endpoints)) like a platform: it searches
+its active links, and with none the result is empty (`200`, not `404`). A solo instance is not listed in the directory of
+instances.
+
+### Instance identity and keys
+
+- Each instance has Ed25519 keys. The private part is sealed with `NOCT_SECRETS_KEY`; the public part is published in the
+  DNS TXT record `_notturni-federation.<host>` (host without port) and in `GET /federation/instance`.
+- TXT value: `v=nf1; k=ed25519; kid=<kid>; p=<public key>`. Unknown tags are ignored, repeated tags are rejected. The `kid` must
+  match the one in the instance document.
+- The first key is created at module startup (and on enable). `GET /admin/federation/keys` lists the keys with their state and
+  the TXT record to publish. No private material is returned.
+- A key has one of four states:
+  - `pending`: not published, never signs.
+  - `active`: published, signs.
+  - `retiring`: published with a `not_after` (7 days). Its private key is erased by the daily `keys_maintenance` job at expiry.
+  - `compromised`: erased at once, never published.
+- At most 8 live keys (active, pending and unexpired retiring).
+- `usable` is `false` when the stored private key does not open with the current `NOCT_SECRETS_KEY`. Keys then cannot sign; use
+  rotation (the old key stays trusted for 7 days) or compromise (immediate replacement).
+
+**Rotation.** `POST /admin/federation/keys/rotate` (step-up, 201) creates a pending key. Publish its TXT record next to the old one.
+The `reconcile` job (every 5 min) activates it once the TXT is visible, or call `POST .../keys/activate` (step-up, 10/min). Remove
+the old TXT record after its `not_after`. Use a low TXT TTL. A pending rotation can only be cancelled by compromising the pending
+`kid`.
+
+**Compromise (NIS2 procedure).** `POST /admin/federation/keys/compromise` with `{"kid": "..."}` (step-up, irreversible):
+1. Call compromise with the `kid`. If the active key is compromised, the pending key is discarded and a replacement is created.
+2. Remove the TXT record of the compromised key.
+3. Publish the TXT record of the replacement at once (the answer or `GET /admin/federation/keys` shows it).
+4. Tell the linked instances.
+
+Peers accept the old key until their next verification (up to 1 h). They cannot verify the new key until its TXT is visible to them,
+and a peer that refreshed less than 5 minutes ago waits for its next allowed refresh. Expect up to about 5 minutes without search
+on peers that verified the compromised key.
+
+**DNSSEC signal.** `dnssec` on a link is `true` only when the configured resolver set the AD flag on the TXT answer. Notturni does
+not validate DNSSEC. The signal is meaningful only with a validating resolver on a trusted path (`NOCT_DNS_SERVER`, or the first
+system resolver). It never changes trust. The probe uses UDP without EDNS, so a large TXT answer gives `null`.
+
+### Signed requests
+
+Instance-to-instance calls use a fixed subset of HTTP Message Signatures (RFC 9421) with `Content-Digest` (RFC 9530):
+
+- Label `nf`. Covered components: `@method`, `@authority`, `@path`, `@query`, and `content-digest` when the body is not empty
+  (`sha-256` only). `keyid="<fqdn>#<kid>"`, a 22-character base64url nonce, `created` and `expires`.
+- `created` must be within ±300 s of the receiver's clock. `expires` must be at most 300 s after `created`, and `now > expires`
+  fails. No clock tolerance is applied to `expires`.
+- The receiver keeps each `(keyid, nonce)` for 602 s. Replays fail.
+- Body limit 16 KiB, checked after the framework reads the body. Response limit 128 KiB. Only paths under
+  `/api/v1/federation/` are accepted.
+- Requests are rejected before the signature check when the FQDN is blocked (`403`). Anyone who claims a blocked name can learn
+  that it is blocked.
+- Peer keys come from the TXT record and the instance document. They are cached for 1 h. An unknown `kid` triggers at most one
+  refresh per 5 minutes. A failed lookup is cached for 60 s. Per peer: 5 fetches per minute. Globally: 60 per minute, counted
+  separately for known and new names. A forced refresh that fails keeps the still valid cached keys.
+- With Redis unavailable, an unverified or expired peer cannot be verified (fail closed). A cached GET is accepted without a
+  nonce or rate-limit check. With the in-memory cache, nonces are lost on restart, so a replay is possible for up to 600 s.
+
+Error codes on signed or peer-facing calls:
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `federation_version` | 400 | Missing or unsupported `notturni-federation-version` |
+| `federation_invalid` | 400 | Invalid request body or parameters |
+| `federation_unauthorized` | 401 | Signature not accepted (bad signature, digest, nonce, or `created`/`expires` outside the window) |
+| `federation_forbidden` | 403 | Request refused, for example from a blocked peer |
+| `federation_body_too_large` | 413 | Body over 16 KiB |
+| `federation_rate_limited` | 429 | Per-peer or per-IP limit |
+| `federation_unavailable` | 503 | Temporarily unavailable (for example Redis down with an unverified peer) |
+
+The admin routes add their own codes: `link_limit`, `link_exists`, `peer_refused`, `peer_unverified`, `peer_invalid`,
+`peer_blocked`, `peer_throttled`, `notice_decided`, `link_state`. The remote reason of `peer_refused` is carried in the `detail`
+text, not in a separate field.
+
+### Links
+
+A link is one-way or two-way. The requester shares with the receiver. Two-way means both sides search each other. A receiver
+that accepts a two-way request as one-way sees `downgraded: true`; the requester is notified and may revoke.
+
+Link states: `pending_out` (requested by this instance), `pending_in` (received), `active`, `rejected`, `cancelled`, `expired`,
+`revoked`. Pending requests expire. The `reconcile` job (every 5 minutes, sequential, up to 20 s per unreachable peer) fetches the
+decisions of peers, applies remote revocations, expires requests and retries revocation notices.
+
+- A new link can take about 5 minutes to become active and searchable. A request accepted by the receiver is searchable at the
+  receiver's first search: the requester asks the peer for the link state (waits at most 1 s). The check runs at most once per
+  link every 30 s.
+- Caps (`NOCT_FEDERATION_MAX_LINKS` and the related variables in [CONFIGURATION.md](CONFIGURATION.md#federation)). A link counts
+  whatever its direction. Codes: `link_limit`, `link_exists`, `link_cooldown`, `too_many_pending`, `kind_not_allowed`,
+  `solo_joins_closed`, `link_conflict`, `link_state`.
+- Deleting a link also removes its cooldown and its count for the 24-hour cap. Closed link rows have no retention.
+- A deleted link gets one revocation attempt. The peer learns of it at its next reconcile. Revocation notices stop after 5
+  attempts.
+
+### Blocks
+
+A block is local to the instance that makes it. Blocking removes the peer's entry on that instance, authority included. The
+linked peers of the blocking instance receive a block notice (`POST /federation/notices/block`). A notice is stored as a
+`proposal`. It applies only after a Super Admin confirms it (`POST .../notices/{id}/confirm`, step-up). Dismissing it
+(`POST .../notices/{id}/dismiss`) applies nothing.
+
+A blocked peer keeps its link `active` until the link is removed. Our `403 federation_forbidden` does not revoke the peer's side;
+only `link_inactive` does. Our side never uses the link. Until the link is removed, the peer's privacy text can still list the
+blocker and a rejoin gets `link_exists`.
+
+### Space sharing
+
+Sharing is opt-in per space, owner only: `GET|PUT /blogs/{slug}/federation` (alias `/spaces/{slug}/federation`), body
+`{"shared": true|false}`. The default is off on every instance: a solo instance that joins a peer or accepts a link shares
+nothing until the owner of the space switches sharing on, including the primary space. Only **public** posts are shared. A post with search indexing off, and every space of a portal
+with `noindex`, is never shared.
+
+The answer carries `effective` and `reason`: `deleted`, `suspended`, `paused`, `not_public`, `search_indexing_off`,
+`experimental_kind`, `owner_changed`, `not_enabled`. Switching on a space that is not shareable returns `409 space_not_shareable`.
+The owner's choice is stored with the owner's user id and the last editor's user id (see the privacy text). A transfer back to
+the recorded owner makes that owner's old choice valid again. A deactivated owner account does not stop sharing.
+
+Switching sharing off stops new results at once, but it does **not** purge cached results of the hub: they expire after at most
+60 minutes (see below). A changed or deleted post can also stay in hub results until the cache expires.
+
+### Search endpoints
+
+- Origin (signed, called by the hub): `GET /federation/search/posts?q&limit&offset` (`q` 1-200 characters after trim, `limit`
+  default and maximum 20, `offset` maximum 1000; beyond that the answer is empty) and `GET /federation/spaces?limit&offset`
+  (`limit` maximum 50, `offset` maximum 10000). Both answer JSON arrays. The query has a 1.5 s limit (`503 federation_unavailable`).
+  The shared fields are: title, plain-text excerpt (from the first 20000 characters of the post, at most 300 characters), public
+  author name, locale, date, a URL on the instance FQDN (`NOCT_INSTANCE_FQDN`), and the space id, slug, title and kind.
+- Hub (public, platform and solo; on solo the result is empty without active links): `GET /api/v1/federation/search?q&cursor` returns `{items, next_cursor, partial}`. `partial` lists the
+  instances that failed or were skipped. Items show the source instance. The response has `Cache-Control: no-store`. Rate limit
+  20 requests per minute per IP.
+
+### Federated search and cache
+
+The hub asks up to `NOCT_FEDERATION_MAX_FANOUT` linked peers (default and maximum 25) for each search. Fixed limits: 16 concurrent
+peers per search, 64 per process, connect timeout 1 s, 2 s per peer, 2.5 s in total, 128 KiB per answer. A peer that fails 3
+times in 5 minutes is skipped for 5 minutes. The hub sends at most 25 searches per minute to each peer. A `link_inactive` answer
+does not open the breaker; the hub reports the peer in `partial` and checks the link state in the background. The link is revoked
+only on a status answer, never on a search answer.
+
+Results are cached per peer, link, peer epoch, offset and a hash of the search text: 15 minutes in process memory, 60 minutes with Redis or Valkey. Revoke
+and block invalidate them. Concurrent identical misses are not coalesced. The in-process cache has no byte limit.
+
+Pagination is stable only while the data does not change. A peer that fails on one page can later add items newer than those
+already shown. Offsets stop at 1000.
+
+**Privacy.** The search text (trimmed, lowercased) is sent to linked peers. No user identity, IP or client header is sent. The
+application does not log the text. The cache key holds only a SHA-256 hash of it. A reverse proxy with access logs, or
+PostgreSQL parameter logging if enabled, records the query string, so the search text can appear there on both sides.
+
+### Directory of instances
+
+Module `directory` (authority, platform only, requires `federation`) and the copy kept by every platform with `federation`.
+Operator setup and the takeover procedure: [CONFIGURATION.md](CONFIGURATION.md#directory-of-instances-directory-module).
+
+**Authority routes** (module `directory`, all below `/api/v1`):
+
+| Method and path | Auth | Request and answer | Limits and errors |
+|---|---|---|---|
+| `POST /federation/authority/registrations` | public, signed | Body `{description?, languages?}` (description at most 300 characters, at most 10 language tags). Answer `{fqdn, status}`, status `active` or `unreachable` | 10/1 min per IP. `kind_not_allowed`, `federation_invalid`, `federation_forbidden` (blocked), `domain_limit` and `directory_full` (409), and the federation signature codes |
+| `DELETE /federation/authority/registrations/self` | public, signed | 204, idempotent | 10/1 min per IP |
+| `GET /federation/authority/snapshot` | public | `{snapshot, signature, kid}`: the exact signed JSON text of the latest snapshot | 60/1 min per IP. 503 `directory_unavailable` before the first snapshot |
+| `POST /admin/federation/directory/takeover` | super admin, step-up | No body. Answer `{seq, previous_authority, previous_seq, imported, skipped_blocked, skipped_domain_limit, replica_age_seconds, replica_expired}` | 5/1 min per user. 404 when the module is off or in `solo` (`directory_inactive`). 403 `step_up_required`. 409 `directory_no_replica`, `directory_replica_invalid`, `already_taken_over` |
+
+A registration updates the entry of an already listed instance and is never refused by a cap. Snapshots are published by the job
+`directory.snapshot` (every 5 min): a new one when the entries changed or the latest is older than 1 h. Entries are re-verified by
+`directory.housekeeping` (every 5 min, 20 entries per run).
+
+**Snapshot format** (`v` 1; the Rust definition is `modules/federation/src/directory_format.rs`):
+
+- Body fields: `v`, `authority`, `seq` (at least 1, increases with each snapshot), `generated_at`, `expires_at` (7 days after
+  generation), `previous_authority` (nullable), `previous_sha256` (nullable; SHA-256 of the previous snapshot text), `entries`.
+- Entry fields: `fqdn`, `kind` (`platform`), `name`, `description`, `languages`, `protocol_versions`, `keys` (`kid`, `pub`,
+  `not_after`), `dnssec`, `software_version`, `status` (`active` or `unreachable`), `last_verified_at`.
+- Caps: 2000 entries, 2 MiB body, name 120 characters, description 300, 10 languages, 16 protocol versions, 16 keys. A full
+  snapshot is cut at 2 MiB (the newest registrations are left out, a warning is logged).
+- Unknown fields are ignored.
+
+**Copy routes** (module `federation`, platform only):
+
+| Method and path | Auth | Answer | Limits and errors |
+|---|---|---|---|
+| `GET /federation/directory/snapshot` | public | 200 `{snapshot, signature, kid, authority, stale}`, the stored copy | 60/1 min per IP. 404 `directory_inactive` (solo), 404 `directory_disabled` (empty URL, or this instance is the authority), 503 `directory_unavailable` |
+| `GET /admin/federation/directory` | super admin, no step-up | `config` (URL, `url_error`, register flag, description, languages, pinned key, `is_authority`), `registration` (`status`: `disabled`, `pending`, `registered`, `failed`; `last_error`), `pending_removals`, `replica` (authority, `seq`, times, `age_seconds`, `stale`, `entries`), `sync`, `entries_source` (`authority` or `replica`), `entries` (up to 2000, no pagination) | 404 `directory_inactive` (solo). Blocked instances are not listed |
+
+Registration `last_error` values: `authority_blocked`, `authority_unverified`, `throttled`, `unavailable`, `invalid_request`,
+`local_key`, `unreachable`, `config_invalid`, `http_<status>`, or the `code` returned by the authority. Copy `last_error` values:
+`authority_blocked`, `authority_unverified`, `authority_not_platform`, `unknown_key`, `key_pin_mismatch`, `throttled`,
+`unavailable`, `url_invalid`, `unreachable`, `http_status`, `too_large`, `malformed`, `invalid`, `bad_signature`,
+`authority_mismatch`, `expired`, `rollback`, `seq_conflict`.
+
+**Takeover.** Needs a stored copy that still parses (`directory_no_replica`, `directory_replica_invalid`). The new authority
+signs with `seq` equal to the higher of the copy's sequence and its own, plus one, so the sequence continues.
+
 ## CORS
 
 The backend accepts browser calls from the origins in `NOCT_CORS_ORIGINS`
@@ -2874,7 +3378,8 @@ compose healthcheck).
 `{"deployment_mode": "solo"|"platform", "subdomains_enabled": true|false, "turnstile_site_key": "..."|null, "primary_blog_slug": "..."|null}`
 (`primary_blog_slug` is described in "Solo mode" above)
 (`NOCT_DEPLOYMENT_MODE`/`NOCT_SUBDOMAINS_ENABLED`/`NOCT_TURNSTILE_SITE_KEY`; `subdomains_enabled` defaults to `true` when unset and only informs the frontend, the backend rules do not change), plus `default_locale`,
-`registration_mode` and `sso_providers` (the enabled and configured providers; `[]` without the
+`registration_mode`, `reader_signup_enabled` (effective: `solo`, switched on, SMTP and captcha secret set; always `false` in
+`platform`) and `sso_providers` (the enabled and configured providers; `[]` without the
 `auth_sso` module). `deployment_mode` is
 used by `frontend/src/app/admin/layout.tsx` to hide the Users entry in
 `solo` mode; `turnstile_site_key` is used by `CommentsSection` to know whether

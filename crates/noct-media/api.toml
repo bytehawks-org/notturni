@@ -1,6 +1,7 @@
 # Contratto compatibile con gli endpoint immagine di /api/v1/blogs della v1: upload per
 # l'editor, libreria media, copertina e favicon del blog. Gli upload sono multipart/form-data
-# con un solo campo `file`.
+# con il campo `file`. Le immagini di contenuto (media e copertina) accettano anche il campo
+# testuale facoltativo `keep_original` ("true" | "false", default false).
 
 [type.MediaUploaded]
 url = "string"
@@ -17,6 +18,11 @@ alt_text = "string"
 title = "string"
 caption = { type = "string", nullable = true }
 categories = "string[]"
+# own tags of the image, sorted
+tags = "string[]"
+# tags of the posts (content or cover) that use the image, in blogs the viewer belongs to;
+# sorted, distinct, without the own tags
+inherited_tags = "string[]"
 is_sensitive = "bool"
 uploader_username = { type = "string", nullable = true }
 created_at = "timestamp"
@@ -37,6 +43,21 @@ alt_text = "string?"
 title = { type = "string", max = 200, optional = true }
 caption = "string?"
 categories = "string[]?"
+# absent: unchanged; present: replaces all tags ([] clears them). At most 5 after normalization
+# and dedup, same rules as post tags; null or a wrong type gives 400
+tags = "json?"
+
+# Every field is optional and validated from the raw body: null or a wrong type gives 400. At least
+# one operation must change the image. Order: EXIF orientation, rotate, flip, crop.
+[type.MediaEdit]
+# 0 | 90 | 180 | 270, clockwise
+rotate = "json?"
+flip_horizontal = "json?"
+flip_vertical = "json?"
+# {x, y, width, height}: fractions 0..1 of the image after rotation and flips
+crop = "json?"
+# default false; blog owner only
+use_as_cover = "json?"
 
 [type.MediaBulkDelete]
 # 1 to 100 media ids of the blog
@@ -49,9 +70,14 @@ deleted = "json"
 blocked = "json"
 
 [type.CoverImageUpdate]
-categories = "string[]"
+# assente: categorie e avviso invariati; presente: sostituisce entrambi
+categories = "string[]?"
 # assente: invariato; presente (anche null o ""): azzera o sostituisce
 alt_text = "string?"
+# assente: invariato. "panoramic" | "standard" | "tall"; altri valori danno 400
+format = "json?"
+# assente: invariato. intero da 0 a 100; altri valori danno 400
+focus_y = "json?"
 
 # Sottoinsieme di BlogOut con i campi che queste rotte modificano; la risposta è il BlogOut completo.
 [type.BlogImages]
@@ -61,6 +87,8 @@ cover_image_url = { type = "string", nullable = true }
 cover_image_is_sensitive = "bool"
 cover_image_categories = "string[]"
 cover_image_alt_text = "string"
+cover_image_format = "string"
+cover_image_focus_y = "int"
 favicon_url = { type = "string", nullable = true }
 
 [[route]]
@@ -71,10 +99,10 @@ auth = "blog_write"
 kind = "custom"
 handler = "upload_media"
 scope = { blog = "slug" }
-upload = 11534336
+upload = 27262976
 response = "MediaUploaded"
 status = 201
-summary = "Immagine da incorporare nel Markdown (PNG, JPEG, WEBP, GIF; max 10 MiB)"
+summary = "Immagine da incorporare nel Markdown (PNG, JPEG, WEBP, GIF; max 25 MiB; senza metadati e ridotta a 2500 px salvo keep_original=true)"
 
 [[route]]
 id = "list_media"
@@ -108,7 +136,20 @@ handler = "update_media"
 scope = { blog = "slug" }
 request = "MediaFileUpdate"
 response = "MediaFileOut"
-summary = "Titolo, testo alternativo, didascalia e avviso sui contenuti"
+summary = "Titolo, testo alternativo, didascalia, tag e avviso sui contenuti"
+
+[[route]]
+id = "edit_media"
+method = "POST"
+path = "/blogs/{slug}/media/{media_id}/edit"
+auth = "blog_write"
+kind = "custom"
+handler = "edit_media"
+scope = { blog = "slug" }
+request = "MediaEdit"
+response = "MediaUploaded"
+status = 201
+summary = "Copia modificata di un'immagine (rotazione, ribaltamento, ritaglio); l'originale resta invariato"
 
 [[route]]
 id = "delete_media"
@@ -141,10 +182,10 @@ auth = "user"
 kind = "custom"
 handler = "upload_cover"
 scope = { blog = "slug" }
-upload = 11534336
+upload = 27262976
 response = "BlogImages"
 status = 201
-summary = "Copertina del blog (solo il proprietario)"
+summary = "Copertina del blog (solo il proprietario; max 25 MiB; senza metadati e ridotta a 2500 px salvo keep_original=true)"
 
 [[route]]
 id = "update_cover"
@@ -156,7 +197,7 @@ handler = "update_cover"
 scope = { blog = "slug" }
 request = "CoverImageUpdate"
 response = "BlogImages"
-summary = "Avviso sui contenuti e testo alternativo della copertina già caricata"
+summary = "Avviso sui contenuti, testo alternativo, formato e punto focale della copertina già caricata"
 
 [[route]]
 id = "delete_cover"
@@ -180,7 +221,7 @@ scope = { blog = "slug" }
 upload = 786432
 response = "BlogImages"
 status = 201
-summary = "Favicon del blog (PNG, JPEG, WEBP; max 512 KiB; nessuna moderazione)"
+summary = "Favicon del blog (PNG, JPEG, WEBP; max 512 KiB; nessuna moderazione; metadati rimossi salvo keep_metadata=true)"
 
 [[route]]
 id = "delete_favicon"
@@ -203,6 +244,11 @@ alt_text = "string"
 title = "string"
 caption = { type = "string", nullable = true }
 categories = "string[]"
+# own tags of the image, sorted
+tags = "string[]"
+# tags of the posts (content or cover) that use the image, in blogs the viewer belongs to;
+# sorted, distinct, without the own tags
+inherited_tags = "string[]"
 is_sensitive = "bool"
 uploader_username = { type = "string", nullable = true }
 created_at = "timestamp"

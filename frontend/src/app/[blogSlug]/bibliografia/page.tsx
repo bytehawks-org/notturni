@@ -1,6 +1,6 @@
 import type { Metadata, ResolvingMetadata } from "next";
-import { withSiteOpenGraph } from "@/lib/metadata";
-import { getTranslations } from "next-intl/server";
+import { spaceTitleOf, withSiteOpenGraph } from "@/lib/metadata";
+import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
@@ -11,6 +11,8 @@ import { BlogHeaderActions } from "@/components/blog/PostHeaderActions";
 import { PublicIndexHeader } from "@/components/blog/PublicIndexHeader";
 import { BlogHeader } from "@/components/shell/BlogHeader";
 import { PublicEmptyState, PublicFilterGroup, PublicFilterLink, PublicToolbar } from "@/components/blog/PublicIndexParts";
+import { ArchivePager, ArchiveSearchForm, archiveControlLabels } from "@/components/blog/ArchiveControls";
+import { ARCHIVE_PAGE_SIZE, archiveHref, filterArchive, listArchiveYears, paginateArchive, parseArchiveQuery, type ArchiveParams } from "@/lib/archive";
 import { renderNoteInline } from "@/lib/markdown";
 import { currentBlogLinks } from "@/lib/blog-links";
 import { getBlogBibliography, getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPublications } from "@/lib/server-api";
@@ -25,8 +27,8 @@ interface PageParams {
 export async function generateMetadata({ params }: { params: Promise<PageParams> }, parent: ResolvingMetadata): Promise<Metadata> {
   const { blogSlug } = await params;
   const [blog, t, primary] = await Promise.all([getPublicBlog(blogSlug), getTranslations("BlogNav"), getPrimaryBlogSlug()]);
-  if (!blog) return { title: t("bibliography") };
-  const title = `${t("bibliography")} — ${blog.title}`;
+  if (!blog) return { title: await spaceTitleOf({ page: t("bibliography") }) };
+  const title = await spaceTitleOf({ page: t("bibliography"), title: blog.title, subtitle: blog.subtitle });
   const href = spaceHref(blogSlug, "/bibliografia", primary);
   return {
     title,
@@ -44,14 +46,18 @@ export default async function BlogBibliographyPage({
   searchParams,
 }: {
   params: Promise<PageParams>;
-  searchParams: Promise<{ sort?: string; kind?: string }>;
+  searchParams: Promise<ArchiveParams & { sort?: string; kind?: string }>;
 }) {
-  const [{ blogSlug }, { sort, kind }] = await Promise.all([params, searchParams]);
-  const [blog, entries, config, t, links] = await Promise.all([
+  const [{ blogSlug }, sp] = await Promise.all([params, searchParams]);
+  const { sort, kind } = sp;
+  const query = parseArchiveQuery(sp);
+  const [blog, entries, config, t, tf, locale, links] = await Promise.all([
     getPublicBlog(blogSlug),
     getBlogBibliography(blogSlug),
     getPublicBlogConfig(blogSlug),
     getTranslations("BibliographyPage"),
+    getTranslations("ArchiveControls"),
+    getLocale(),
     currentBlogLinks(blogSlug),
   ]);
   if (!blog) notFound();
@@ -66,18 +72,23 @@ export default async function BlogBibliographyPage({
   }
   if (!entries) notFound();
   const tb = await getTranslations("Bibliography");
+  const path = `${links.basePath}/bibliografia`;
   const filtered = kind ? entries.filter((e) => e.kind === kind) : entries;
-  const sorted = sort === "cited" ? [...filtered].sort((a, b) => b.citations.length - a.citations.length) : filtered;
+  const searched = filterArchive(
+    filtered,
+    {
+      text: (e) => [e.content, e.title, e.author, e.source, ...e.citations.map((c) => c.post_title)],
+      dates: (e) => e.citations.map((c) => c.used_at),
+    },
+    query,
+  );
+  const sorted = sort === "cited" ? [...searched].sort((a, b) => b.citations.length - a.citations.length) : searched;
+  const pageData = paginateArchive(sorted, query.page, ARCHIVE_PAGE_SIZE);
+  const years = listArchiveYears(filtered, (e) => e.citations.map((c) => c.used_at));
+  const filterActive = query.q !== "" || query.year !== null || query.month !== null;
+  const { form: formLabels, pager } = archiveControlLabels(tf);
   const kinds = (["book", "article", "web", "note"] as const).filter((k) => entries.some((e) => e.kind === k));
-  const href = (next: { kind?: string; sort?: string }) => {
-    const p = new URLSearchParams();
-    const k = next.kind ?? kind;
-    const so = next.sort ?? sort;
-    if (k) p.set("kind", k);
-    if (so) p.set("sort", so);
-    const qs = p.toString();
-    return `${links.basePath}/bibliografia${qs ? `?${qs}` : ""}`;
-  };
+  const href = (next: { kind?: string; sort?: string }) => archiveHref(path, sp, { kind: next.kind ?? kind, sort: next.sort ?? sort, page: "" });
   const postCount = new Set(entries.flatMap((e) => e.citations.map((c) => c.permalink))).size;
 
   return (
@@ -85,6 +96,15 @@ export default async function BlogBibliographyPage({
       <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasPublications={hasPublications} current="bibliography" actions={<BlogHeaderActions slug={blogSlug} />} />
       <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
         <PublicIndexHeader title={t("title")} description={t("subtitle", { notes: entries.length, posts: postCount })} />
+        <ArchiveSearchForm
+          action={path}
+          query={query}
+          years={years}
+          locale={locale}
+          hidden={{ kind, sort }}
+          resetHref={archiveHref(path, sp, { q: "", year: "", month: "", page: "" })}
+          labels={formLabels}
+        />
         <PublicToolbar>
           <PublicFilterGroup label={t("filterLabel")}>
             <PublicFilterLink href={href({ kind: "" })} active={!kind}>
@@ -106,10 +126,12 @@ export default async function BlogBibliographyPage({
           </PublicFilterGroup>
         </PublicToolbar>
         {sorted.length === 0 ? (
-          <PublicEmptyState>{t("empty")}</PublicEmptyState>
+          <PublicEmptyState>{filterActive ? tf("emptyFiltered") : t("empty")}</PublicEmptyState>
         ) : (
+          <>
           <ol className="mt-6 flex flex-col gap-3 md:gap-4">
-            {sorted.map((entry, i) => {
+            {pageData.items.map((entry, j) => {
+              const i = pageData.offset + j;
               const details = (
                 [
                   entry.source,
@@ -188,6 +210,14 @@ export default async function BlogBibliographyPage({
               );
             })}
           </ol>
+          <ArchivePager
+            page={pageData.page}
+            pageCount={pageData.pageCount}
+            prevHref={archiveHref(path, sp, { page: pageData.page - 1 })}
+            nextHref={archiveHref(path, sp, { page: pageData.page + 1 })}
+            labels={pager(pageData.page, pageData.pageCount)}
+          />
+          </>
         )}
       </main>
     </BlogPageShell>

@@ -326,9 +326,10 @@ fn emit_route(out: &mut String, m: &Manifest, r: &Route) -> Result<(), String> {
     };
     writeln!(
         out,
-        "const __R_{up}: noct_core::RouteSpec = noct_core::RouteSpec {{ module: MODULE_NAME, id: {}, policy: {}, rate: {rate} }};",
+        "const __R_{up}: noct_core::RouteSpec = noct_core::RouteSpec {{ module: MODULE_NAME, id: {}, policy: {}, rate: {rate}, reader: {} }};",
         lit(id),
-        policy_expr(&r.auth)
+        policy_expr(&r.auth),
+        r.reader
     )
     .unwrap();
 
@@ -338,6 +339,11 @@ fn emit_route(out: &mut String, m: &Manifest, r: &Route) -> Result<(), String> {
         writeln!(
             out,
             "    axum::extract::Query(query): axum::extract::Query<std::collections::HashMap<String, String>>,"
+        )
+        .unwrap();
+        writeln!(
+            out,
+            "    method: axum::http::Method,\n    axum::extract::OriginalUri(uri): axum::extract::OriginalUri,"
         )
         .unwrap();
     }
@@ -360,7 +366,7 @@ fn emit_route(out: &mut String, m: &Manifest, r: &Route) -> Result<(), String> {
         let handler = r.handler.as_deref().expect("validato");
         writeln!(
             out,
-            "    let ctx = noct_core::RouteCtx {{ state: st, actor: access.actor, token: access.token, blog: access.blog, path, query, headers, body: {}, meta: access.meta, module: MODULE_NAME }};",
+            "    let ctx = noct_core::RouteCtx {{ state: st, actor: access.actor, token: access.token, blog: access.blog, method, uri, path, query, headers, body: {}, meta: access.meta, module: MODULE_NAME }};",
             if has_body { "body.clone()" } else { "axum::body::Bytes::new()" }
         )
         .unwrap();

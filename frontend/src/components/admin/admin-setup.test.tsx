@@ -42,6 +42,13 @@ describe("InfrastructurePanel", () => {
   });
 });
 
+describe("InfrastructurePanel module labels", () => {
+  it("shows the label of the federation module", () => {
+    renderWithIntl(<InfrastructurePanel infrastructure={{ ...infra, modules: ["pages", "federation"] }} />);
+    expect(screen.getByText("pages, Federation")).toBeInTheDocument();
+  });
+});
+
 describe("SetupBanner", () => {
   it("shows in solo and can be dismissed", () => {
     renderWithIntl(<SetupBanner />);

@@ -45,6 +45,11 @@ impl PersonalData for Provider {
         for table in ["user_sessions", "api_tokens", "password_reset_codes"] {
             sqlx::query(&format!("DELETE FROM {table} WHERE user_id = $1")).bind(user).execute(&mut *conn).await?;
         }
+        // pending sign-ups are keyed by email: this runs before the account row is anonymized
+        sqlx::query("DELETE FROM reader_signups WHERE email = (SELECT email FROM users WHERE id = $1)")
+            .bind(user)
+            .execute(conn)
+            .await?;
         Ok(Vec::new())
     }
 }

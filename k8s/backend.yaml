@@ -23,7 +23,7 @@ spec:
       # repliche, attende da sé che Garage sia raggiungibile.
       initContainers:
         - name: garage-bootstrap
-          image: ghcr.io/bytehawks-org/notturni-backend:0.2.2
+          image: ghcr.io/bytehawks-org/notturni-backend:0.3.0
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -34,7 +34,7 @@ spec:
             - secretRef: {name: notturni-secrets}
       containers:
         - name: backend
-          image: ghcr.io/bytehawks-org/notturni-backend:0.2.2
+          image: ghcr.io/bytehawks-org/notturni-backend:0.3.0
           imagePullPolicy: Always
           securityContext:
             allowPrivilegeEscalation: false
@@ -44,6 +44,11 @@ spec:
           envFrom:
             - configMapRef: {name: notturni-config}
             - secretRef: {name: notturni-secrets}
+          env:
+            # optional: without the Secret the monitor endpoints stay off (404)
+            - name: NOCT_MONITORING_TOKEN
+              valueFrom:
+                secretKeyRef: {name: notturni-monitoring, key: NOCT_MONITORING_TOKEN, optional: true}
           readinessProbe:
             # database, cache, bus e storage raggiungibili: un pod con un servizio giù esce dal Service
             httpGet: {path: /api/v1/health/ready, port: 8000}

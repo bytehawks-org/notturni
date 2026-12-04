@@ -4,16 +4,22 @@ import DashboardLayout from "@/app/dashboard/layout";
 import type { NavItem } from "@/components/shell/DashboardShell";
 import { renderWithIntl } from "@/test/render";
 
-const state = vi.hoisted(() => ({ solo: false, nav: [] as NavItem[] }));
+const state = vi.hoisted(() => ({
+  solo: false,
+  nav: [] as NavItem[],
+  reader: false,
+  path: "/dashboard",
+  replace: vi.fn(),
+}));
 vi.mock("@/components/SiteConfigProvider", () => ({
   useSiteFlags: () => ({ isSolo: state.solo, subdomainsEnabled: false }),
 }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/dashboard",
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  usePathname: () => state.path,
+  useRouter: () => ({ replace: state.replace, push: vi.fn() }),
 }));
 vi.mock("@/lib/auth-context", () => ({
-  useAuth: () => ({ user: { username: "anna", platform_role: "user" }, loading: false, logout: vi.fn() }),
+  useAuth: () => ({ user: { username: "anna", platform_role: "user", is_reader: state.reader }, loading: false, logout: vi.fn() }),
 }));
 vi.mock("@/lib/primary-blog-client", () => ({ usePrimaryBlogSlug: () => null }));
 vi.mock("@/components/ThemeToggle", () => ({ ThemeToggle: () => null }));
@@ -30,6 +36,9 @@ const FRAGMENTS_HREF = "/dashboard/frammenti";
 describe("dashboard nav", () => {
   beforeEach(() => {
     state.nav = [];
+    state.reader = false;
+    state.path = "/dashboard";
+    state.replace.mockClear();
   });
 
   it("solo: no fragments item", () => {
@@ -43,5 +52,21 @@ describe("dashboard nav", () => {
     state.solo = false;
     renderWithIntl(<DashboardLayout>{null}</DashboardLayout>);
     expect(state.nav.map((i) => i.href)).toContain(FRAGMENTS_HREF);
+  });
+
+  it("reader: only the profile item", () => {
+    state.reader = true;
+    state.path = "/dashboard/profile";
+    renderWithIntl(<DashboardLayout>{null}</DashboardLayout>);
+    expect(state.nav.map((i) => i.href)).toEqual(["/dashboard/profile"]);
+    expect(state.replace).not.toHaveBeenCalled();
+  });
+
+  it("reader: other dashboard pages redirect to the profile", () => {
+    state.reader = true;
+    state.path = "/dashboard/post";
+    renderWithIntl(<DashboardLayout>{null}</DashboardLayout>);
+    expect(state.replace).toHaveBeenCalledWith("/dashboard/profile");
+    expect(state.nav).toEqual([]);
   });
 });

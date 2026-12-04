@@ -145,6 +145,41 @@ async fn the_graph_links_posts_through_tags_categories_urls_and_wiki_links() {
 }
 
 #[tokio::test]
+async fn personal_graph_limits_unpublished_posts_to_writable_spaces() {
+    let env = setup(&["graph"], &[]).await;
+    let owner = env.user("anna", "utente").await;
+    let collaborator = env.user("bruno", "utente").await;
+    let moderated = env.blog("moderato", owner, "members").await;
+    let writable = env.blog("condiviso", owner, "public").await;
+    let private = env.blog("diario", owner, "private").await;
+    env.member(moderated, collaborator, "mediatore").await;
+    env.member(writable, collaborator, "co_autore").await;
+    env.member(private, collaborator, "co_autore").await;
+
+    post(&env, owner, "moderato", "pubblico", "Post pubblicato", true, json!({})).await;
+    post(&env, owner, "moderato", "revisione", "Nota #riservato", false, json!({})).await;
+    post(&env, owner, "condiviso", "condivisa", "Nota #condiviso", false, json!({})).await;
+    post(&env, owner, "diario", "personale", "Nota #personale", false, json!({})).await;
+
+    let path = "/graph?drafts=true";
+    let (status, graph) = env.get(path, Some(collaborator)).await;
+    assert_eq!(status, StatusCode::OK, "{graph}");
+    assert_eq!(labels(&graph, "post"), ["Titolo condivisa", "Titolo pubblico"]);
+    assert_eq!(labels(&graph, "tag"), ["#condiviso"]);
+    assert_eq!(labels(&env.get(path, Some(owner)).await.1, "post").len(), 4);
+
+    sqlx::query("UPDATE blogs SET is_suspended = true WHERE id = $1").bind(moderated).execute(&env.pool).await.unwrap();
+    for (who, remaining) in [(owner, vec!["condiviso", "diario"]), (collaborator, vec!["condiviso"])] {
+        let (status, graph) = env.get(path, Some(who)).await;
+        assert_eq!(status, StatusCode::OK, "{graph}");
+        assert_eq!(labels(&graph, "blog"), remaining);
+        assert!(labels(&graph, "post").iter().all(|label| label != "Titolo pubblico"));
+        assert_eq!(env.get("/graph?blog=moderato", Some(who)).await.0, StatusCode::NOT_FOUND);
+    }
+    env.teardown().await;
+}
+
+#[tokio::test]
 async fn the_public_space_map_is_opt_in_and_leaks_nothing() {
     let env = setup(&["graph", "taxonomy", "wiki"], &[("NOCT_EXPERIMENTAL_FEATURES", "wiki")]).await;
     let anna = env.user("anna", "utente").await;

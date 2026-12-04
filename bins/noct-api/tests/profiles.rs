@@ -646,3 +646,19 @@ async fn public_comments_of_a_user_are_approved_visible_and_signed_with_the_user
     assert_eq!(env.get("/users/nessuno/comments", None).await.0, StatusCode::NOT_FOUND);
     env.teardown().await;
 }
+
+#[tokio::test]
+async fn avatar_metadata_is_removed_unless_requested() {
+    let (env, anna) = world(&[]).await;
+    let (dirty, clean) = jpeg_with_exif(&[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x07, b'J', b'F', b'I', b'F', 0, 0xFF, 0xD9]);
+    for (keep, expected) in [(None, &clean), (Some("false"), &clean), (Some("true"), &dirty)] {
+        let (s, out) = upload_jpeg(&env, "/users/me/avatar", anna, &dirty, keep).await;
+        assert_eq!(s, StatusCode::OK, "{keep:?}: {out}");
+        let url = out["avatar_url"].as_str().unwrap();
+        assert_eq!(&std::fs::read(on_disk(&env, url)).unwrap(), expected, "{keep:?}");
+    }
+    let (s, out) = upload_jpeg(&env, "/users/me/avatar", anna, &dirty, Some("yes")).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{out}");
+    assert!(detail(&out).contains("keep_metadata"), "{out}");
+    env.teardown().await;
+}

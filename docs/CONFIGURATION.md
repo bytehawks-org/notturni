@@ -18,7 +18,7 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 |---|---|---|---|---|---|
 | `NOCT_INSTANCE_FQDN` | core | `notturni.eu` | no | Public domain: base of the links in emails and of the federation identifiers, email domain of the verification seal, and the domain that the link map uses to recognize internal links between posts (must match `NOCT_SITE_URL`). | `notturni.example.com` |
 | `NOCT_SITE_SLUG` | core | `notturni` | no | Namespace of the paths on S3: prevents collisions between several installations on the same bucket. Lowercase letters, digits and `-` only. | `staging` |
-| `NOCT_DEPLOYMENT_MODE` | auth | `platform` | no | `platform` = multi-user. `solo` = one owner: the first user becomes Super Admin, and registration closes (further accounts: see [Collaborators in solo mode](#collaborators-in-solo-mode)). The frontend reads it at runtime too. `.env.example` and the Helm chart default to `solo`. See [Deployment profiles](#deployment-profiles-solo-and-platform). | `solo` |
+| `NOCT_DEPLOYMENT_MODE` | auth | `platform` | no | `platform` = multi-user. `solo` = one owner: the first user becomes Super Admin, and registration closes (further accounts: see [Collaborators in solo mode](#collaborators-in-solo-mode) and [Reader accounts in solo mode](#reader-accounts-in-solo-mode)). The frontend reads it at runtime too. `.env.example` and the Helm chart default to `solo`. See [Deployment profiles](#deployment-profiles-solo-and-platform). | `solo` |
 | `NOCT_SUBDOMAINS_ENABLED` | core + frontend | `true` | no | `true` = blogs are also served on `<slug>.<domain>` (platform behavior). `false` = path addresses only (`/<slug>`): the frontend drops the wildcard CSP origin and the subdomain rewrite, and shows path addresses. The backend only reports the flag (public config and admin infrastructure block); it does not enforce path-only routing. `.env.example` sets `false`; `k8s/configmap.yaml` sets `true`. | `false` |
 | `NOCT_REGISTRATION_MODE` | auth | `open` | no | **Initial** value (first installation) of `platform_config`: `open` · `invite` · `closed`. Change it later in `/admin/config`. | `invite` |
 | `NOCT_DEFAULT_LOCALE` | auth | `it` | no | Initial interface language (`it` · `en`). Change it later in `/admin/config`. | `en` |
@@ -44,7 +44,7 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 | `NOCT_JWT_SECRET` | core | — | **yes** | **Secret.** Signs JWTs, derived OTPs and signed links: at least 32 random bytes. The backend rejects short values or the placeholder. | `openssl rand -base64 48` |
 | `NOCT_JWT_ACCESS_TOKEN_TTL_MINUTES` | core | `15` | no | Lifetime of the access token. | `15` |
 | `NOCT_JWT_REFRESH_TOKEN_TTL_DAYS` | auth | `30` | no | Lifetime of the refresh token (session cookie). | `30` |
-| `NOCT_SECRETS_KEY` | core (read by auth_mfa, git_sync) | derived from `NOCT_JWT_SECRET` | recommended; **required** to save web settings | **Secret.** Dedicated key that encrypts at rest the TOTP secrets, the Git sync credentials (HTTPS tokens and SSH deploy keys) and every secret saved from the web. If empty, the TOTP and Git values use a key derived from the JWT secret, and rotating the JWT secret would make them unreadable. At least 32 characters; the `.env.example` placeholder is refused for web settings. See [Web settings](#web-settings-precedence-secrets-and-operations). | `openssl rand -base64 32` |
+| `NOCT_SECRETS_KEY` | core (read by auth_mfa, git_sync, federation) | derived from `NOCT_JWT_SECRET` | recommended; **required** to save web settings and by the `federation` module (instance signing key) | **Secret.** Dedicated key that encrypts at rest the TOTP secrets, the Git sync credentials (HTTPS tokens and SSH deploy keys) and every secret saved from the web. If empty, the TOTP and Git values use a key derived from the JWT secret, and rotating the JWT secret would make them unreadable. At least 32 characters; the `.env.example` placeholder is refused for web settings. See [Web settings](#web-settings-precedence-secrets-and-operations). | `openssl rand -base64 32` |
 | `NOCT_SECRETS_SALT` | core (read by noct-admin, auth_mfa, git_sync) | — | no | **Secret.** Optional salt of the dedicated key: at least 16 characters, not the placeholder, and only together with `NOCT_SECRETS_KEY` (startup fails otherwise). The key is derived from it with HKDF-SHA256. Values sealed after it is set use the salted key; older values stay readable. Changing or removing it makes the salted values unreadable: keep a copy with the key. | `openssl rand -base64 24` |
 | `NOCT_MFA_DISABLE_REQUIRES_CODE` | auth_mfa | `true` | no | Disabling MFA requires a valid code. `false` = the v1 behavior, **except for `super_admin`**: that role always needs the code. | `true` |
 | `NOCT_SESSION_COOKIE_SECURE` | auth | `true` | no | `Secure` attribute of the refresh cookie. Use `false` only in development over http. | `false` |
@@ -126,7 +126,7 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 
 | Variable | Scope | Default | Required | Description | Example |
 |---|---|---|---|---|---|
-| `NOCT_SMTP_HOST` | core | — (emails not sent) | no | SMTP server for MFA, password reset, newsletters and the digest. Empty = no emails are sent: no MFA or reset codes, no newsletter; password recovery then uses `noct-ctl` (see [below](#password-recovery-without-smtp)). A saved web setting (`smtp`) replaces the whole `NOCT_SMTP_*` group. | `smtp.example.com` |
+| `NOCT_SMTP_HOST` | core | — (emails not sent) | no | SMTP server for MFA, password reset, reader sign-up codes, newsletters and the digest. Empty = no emails are sent: no MFA or reset codes, no newsletter; password recovery then uses `noct-ctl` (see [below](#password-recovery-without-smtp)). A saved web setting (`smtp`) replaces the whole `NOCT_SMTP_*` group. | `smtp.example.com` |
 | `NOCT_SMTP_PORT` | core | `587` | no | SMTP port. | `587` |
 | `NOCT_SMTP_USER` | core | — | no | SMTP user. | `no-reply@example.com` |
 | `NOCT_SMTP_PASSWORD` | core | — | no | **Secret.** | `<password>` |
@@ -137,9 +137,9 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 | `NOCT_SMTP_RELAY_PASSWORD` | smtp-relay | — | no | **Secret.** | `<password>` |
 | `NOCT_SMTP_ALLOW_PRIVATE_HOSTS` | newsletter | `false` | no | Allows the SMTP of blogs and users (tenant SMTP) to private networks and IP literals. Ports (25, 465, 587, 2525) and TLS stay mandatory. Global SMTP is not affected. **Disables the SSRF protection**: development and tests only. | `false` |
 | `NOCT_MODERATION_SERVICE_URL` | core | — (no classification) | no | Image moderation service. Empty, or the `image_moderation` module off, means uploads are never classified: see [Image moderation off](#image-moderation-off). | `http://moderation:8100` |
-| `NOCT_TURNSTILE_SITE_KEY` | core | — | no | Public site key of Cloudflare Turnstile (read by the frontend from `GET /api/v1/config`). A saved web setting (`turnstile`) replaces both Turnstile keys. | `0x4AAAA…` |
-| `NOCT_TURNSTILE_SECRET_KEY` | comments | — | no | **Secret.** Without keys, the mode «commenti aperti a tutti» (comments open to everyone) cannot be selected. Also settable from the web (write-only). | `0x4AAAA…` |
-| `NOCT_TURNSTILE_VERIFY_URL` | comments | Cloudflare endpoint | no | Changes only in tests. | — |
+| `NOCT_TURNSTILE_SITE_KEY` | core | — | no | Public site key of Cloudflare Turnstile (read by the frontend from `GET /api/v1/config`). The comment widget and the reader sign-up widget both need it, next to the secret. A saved web setting (`turnstile`) replaces both Turnstile keys. | `0x4AAAA…` |
+| `NOCT_TURNSTILE_SECRET_KEY` | core | — | no | **Secret.** Read at platform level, so the reader sign-up uses it even with the `comments` module off. Without it, the mode «commenti aperti a tutti» (comments open to everyone) cannot be selected and the reader sign-up stays off. Also settable from the web (write-only). | `0x4AAAA…` |
+| `NOCT_TURNSTILE_VERIFY_URL` | core | Cloudflare endpoint | no | Verification endpoint of the captcha (comments and reader sign-up). Changes only in tests. | — |
 
 ## External identity providers (auth_sso)
 
@@ -157,13 +157,123 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 
 | Variable | Scope | Default | Required | Description | Example |
 |---|---|---|---|---|---|
-| `NOCT_DNS_SERVER` | custom_domains | — (system resolver) | no | DNS server for the TXT verification of personal domains. | `1.1.1.1:53` |
-| `NOCT_DNS_TIMEOUT_MS` | custom_domains | `5000` | no | DNS verification timeout. | `5000` |
+| `NOCT_DNS_SERVER` | custom_domains, federation | — (system resolver) | no | DNS server (`ip` or `ip:port`) for the TXT verification of personal domains and of federation peers. Read by the core, used by both. | `1.1.1.1:53` |
+| `NOCT_DNS_TIMEOUT_MS` | custom_domains | `5000` | no | DNS verification timeout. The federation lookups have a fixed 5 s timeout. | `5000` |
+| `NOCT_FEDERATION_ALLOW_PRIVATE` | federation | `false` | no | Allows private addresses, plain `http` and `host:port` peers (all peer traffic then uses `http`), and single-label or IPv4 peer names. A warning is logged at module startup. **Disables the SSRF protection**: development and tests only. | `false` |
+| `NOCT_FEDERATION_MAX_FANOUT` | federation | `25` | no | Most linked peers asked by one federated search. Values are clamped to 0-25; `0` sends no search. | `25` |
+| `NOCT_FEDERATION_MAX_LINKS` | core | `10` | no | Open links of a platform, whatever their direction (active links and own pending requests). `0` allows none. Invalid values stop the startup. | `10` |
+| `NOCT_FEDERATION_MAX_PLATFORM_LINKS` | core | `5` | no | Open links of a platform with other platforms. | `5` |
+| `NOCT_FEDERATION_MAX_SOLO_LINKS` | core | `5` | no | Open links of a platform with solo installations. | `5` |
+| `NOCT_FEDERATION_MAX_JOINS` | core | `5` | no | Platforms that a solo installation joins. | `5` |
+| `NOCT_DIRECTORY_URL` | federation | `https://directory.notturni.eu` | no | Directory authority for the copy and the registration. Empty disables both. Platform only. | `https://directory.notturni.eu` |
+| `NOCT_DIRECTORY_REGISTER` | federation | `false` | no | Lists this platform in the directory. Platform only. | `false` |
+| `NOCT_DIRECTORY_DESCRIPTION` | federation | empty | no | Public description sent with the registration (at most 300 characters). | `<description>` |
+| `NOCT_DIRECTORY_LANGUAGES` | federation | empty | no | Comma separated language tags sent with the registration (at most 10). | `it,en` |
+| `NOCT_DIRECTORY_AUTHORITY_KEY` | federation | empty | no | Pins the public key of the directory authority (unpadded base64url, the `p=` value of its TXT record). Applies to the copy only. | `<public key>` |
+| `NOCT_DIRECTORY_MAX_PER_DOMAIN` | directory | `5` | no | Most entries per registrable domain in the directory. Authority only. | `5` |
 | `NOCT_LINK_PREVIEW_ALLOW_PRIVATE` | link_preview | `false` | no | Allows previews to private networks. **Disables the SSRF protection**: development only. | `false` |
 | `NOCT_GIT_SYNC_ALLOW_PRIVATE` | git_sync | `false` | no | Allows repositories on private hosts (HTTPS and SSH) and `file://`. **Disables the SSRF protection**: development and tests only. | `false` |
 | `NOCT_GIT_SYNC_GIT_BIN` | git_sync | `git` | no | `git` executable (present in the image). | `/usr/bin/git` |
 | `NOCT_GIT_SYNC_SSH_BIN` | git_sync | `ssh` | no | SSH client used by `git` (package `openssh-client`, present in the image). Change it only for non-standard paths and in tests. | `/usr/bin/ssh` |
 | `NOCT_GIT_SYNC_KEYSCAN_BIN` | git_sync | `ssh-keyscan` | no | Scanner that detects the SSH host key during configuration, to pin it. Change it only for non-standard paths and in tests. | `/usr/bin/ssh-keyscan` |
+
+## Federation
+
+Operational requirements of the `federation` module. The protocol and the API are in [API.md](API.md#federation-between-instances-federation-module).
+
+- **Enable**: `federation` in `/admin/modules` (off by default). `NOCT_MODULES` applies only at the first installation. The
+  module needs `NOCT_SECRETS_KEY` (the instance key is sealed with it) and `NOCT_INSTANCE_FQDN`. Without a usable secrets key,
+  the instance document and the admin keys routes answer `409`.
+- **Identity**: `NOCT_INSTANCE_FQDN` is the public name of the instance and the base of every federated identifier. Changing it
+  changes the federated identifiers; the design accepts that breakage. Use a host name without port in production.
+- **DNS**: publish a `TXT` record at `_notturni-federation.<host>` with the value shown in the admin keys view
+  (`/admin/federazione`, Keys card, or `GET /api/v1/admin/federation/keys`). Use a low TTL when you plan a rotation. The
+  resolver can be set with `NOCT_DNS_SERVER`.
+- **Reverse proxy**: route `/api/v1/*` to the backend, as for the rest of the API. Forward the `Host` header unchanged: the
+  signature covers `@authority`. The repository has no reverse proxy for `compose.yaml`; the Caddy example in
+  [INSTALL.md](INSTALL.md#49-reverse-proxy-and-tls) is a starting point.
+- **Access logs**: the search text is in the query string of `GET /api/v1/federation/search` (and of the origin search
+  routes). A proxy with access logs records it, on both the hub and the origin side. Turn query logging off for that path,
+  or keep the logs short. The application itself does not log the text.
+- **URLs**: federated URLs use `NOCT_INSTANCE_FQDN`. A site served on another host (`NOCT_SITE_URL`) is not reflected in them.
+- **Production**: peers are reached over `https` on port 443 only, at public addresses, with no redirects and no system proxy.
+
+**Local two-stack test (development only).** `NOCT_FEDERATION_ALLOW_PRIVATE=true` is needed for `host:port` names and private
+addresses. Give each stack its own `NOCT_INSTANCE_FQDN` (for example `a.nfed.test:8080`) and a shared Podman network, with one
+reverse proxy per stack aliased to the instance host name. Each stack needs its own `NOCT_SITE_URL`, `NOCT_API_PUBLIC_URL`,
+`NOCT_CORS_ORIGINS`, `NOCT_FRONTEND_URL` and `NOCT_LOCAL_STORAGE_PUBLIC_URL` set to its origin. The repository's `compose.yaml`
+does not pass `NOCT_SITE_URL`, `NOCT_API_PUBLIC_URL`, `NOCT_SITE_NAME` or `NOCT_INSTANCE_FQDN` to the frontend, so an override is
+needed. A solo instance can join a platform only when the platform has `accept_solo_joins` on
+(`PATCH /api/v1/admin/federation/settings`; off by default). A platform never requests a link with a solo instance.
+On a solo instance the same setting (off by default) lets other solo instances request a link, which is accepted as two-way
+only. A solo instance links to a platform one way only. Joining does not share any space: the owner enables sharing per
+space (see [API.md](API.md#space-sharing)).
+
+### Directory of instances (`directory` module)
+
+The directory has two roles. Both work on platforms only; in `solo` they are inactive (routes answer 404 `directory_inactive`, no job runs).
+
+- **Copy and registration** (any platform with `federation`): the platform stores a verified copy of the signed snapshot of
+  the directory authority and, with the opt-in, registers itself with it.
+- **Authority** (module `directory`, off by default, requires `federation`): the platform accepts registrations from other
+  platforms and publishes a signed snapshot. Its routes and job are listed in [API.md](API.md#directory-of-instances).
+
+Operator notes:
+
+- **Copy URL**: `NOCT_DIRECTORY_URL` takes `https://host` (a trailing `/` is accepted). `http` and `host:port` need
+  `NOCT_FEDERATION_ALLOW_PRIVATE`. A bad value shows as `url_invalid` in the admin view and changes nothing. Naming the
+  instance itself gives `url_is_local`: it counts as no authority.
+- **Registration**: `NOCT_DIRECTORY_REGISTER=true` opts in. Invalid description or languages give `config_invalid` and nothing
+  is sent. The registration is renewed every 24 h and retried after 1 h on failure. Turning the opt-in off, or changing the
+  URL, sends a removal to the old authority at each run until it is accepted. Removals that the old authority never accepts
+  are retried every 15 minutes and stay listed under `pending_removals`.
+- **Pinning**: with `NOCT_DIRECTORY_AUTHORITY_KEY` set, a copy signed with any other key is refused (`key_pin_mismatch`) and
+  the stored copy is kept. The pin does not affect the registration.
+- **Copy refresh**: every 6 h, or 1 h after a failure, plus 0-30 min of jitter. A refused update keeps the stored copy. The
+  admin page shows its age and warns when it is stale.
+- **Per-domain cap** (`NOCT_DIRECTORY_MAX_PER_DOMAIN`, authority only): counted per registrable domain, using the Public
+  Suffix List compiled into the binary (updated only with a dependency update). With `NOCT_FEDERATION_ALLOW_PRIVATE`, IP
+  addresses and single-label names count as their own domain. Updates of an existing entry are never refused by a cap.
+- **Maintenance** (authority, every 5 min): 20 entries not checked for 24 h are verified again. An entry failing for 7 days
+  is listed as `unreachable`; after 30 days it is removed. A solo instance, a blocked instance or a display name over
+  120 characters is removed at once.
+- **Blocks**: a block of an instance on the authority marks its entry through a database trigger. Unblocking does not
+  restore the entry.
+- **Takeover** (authority role moves to another platform, super admin with step-up, `/admin/federazione` or
+  `POST /api/v1/admin/federation/directory/takeover`): (1) on the new platform, keep a copy with `federation` only; (2) enable
+  `directory` there; (3) take over. Then every other platform sets `NOCT_DIRECTORY_URL` to the new authority and restarts.
+  A platform that started with `directory` active has no copy and must run once with the module off before it can take
+  over. Takeover skips blocked, local and already listed instances. It keeps the first entries of the copy in snapshot order
+  (oldest registrations) when the per-domain cap is reached.
+- **Owner actions for `directory.notturni.eu`** (not done by the code):
+  1. Publish the TXT record `_notturni-federation.directory.notturni.eu` with the `p=` value of the active authority key.
+     Platforms verify the authority through that record and its instance document. Without it, the copy is refused as
+     `authority_unverified`.
+  2. Enable DNSSEC on the DNS zone that holds `directory.notturni.eu`. Notturni reads the resolver's AD flag only as a
+     signal; it does not validate DNSSEC.
+
+Audit events: `directory.registered`, `directory.delisted`, `directory.removed` and `directory.takeover` on the authority;
+`federation.directory_registered` (first accepted registration per authority) and `federation.directory_unregistered` on
+the registering platform.
+
+## Monitoring and telemetry
+
+These variables are read by `TelemetryConfig` in `crates/noct-core/src/config.rs`. Endpoints, the access model and the
+metric names are in [MONITORING.md](MONITORING.md). `NOCT_TRUSTED_PROXIES` also changes the client address used by the
+monitor allowlist (see [Security and GDPR/NIS2](#security-and-gdprnis2)).
+
+| Variable | Scope | Default | Required | Description | Example |
+|---|---|---|---|---|---|
+| `NOCT_MONITORING_TOKEN` | api, worker | unset (monitoring off) | no | **Secret.** Bearer token for `/api/v1/monitor/*` and for the worker `/metrics`. Trimmed. At least 32 characters; the `.env.example` placeholder is refused at startup. Unset: those endpoints answer 404. Never logged. | `openssl rand -hex 32` |
+| `NOCT_MONITORING_ALLOWED_CIDRS` | api, worker | unset (no restriction) | no | Comma-separated CIDRs allowed to call the monitor endpoints. Checked after the token: a client outside the list gets 403. The client address is the TCP peer, or the `X-Forwarded-For` address when `NOCT_TRUSTED_PROXIES` is set. | `192.168.0.0/16,10.0.0.0/8` |
+| `NOCT_LOG_FORMAT` | api, worker | `text` | no | Log output: `text` or `json` (for log shippers). Invalid values stop startup. | `json` |
+| `NOCT_OTEL_ENDPOINT` | api, worker | unset (no traces) | no | OTLP gRPC endpoint. `https://` works with the system root store (the image has `ca-certificates`). An invalid value is logged and the process starts without traces. | `http://otel-collector:4317` |
+| `NOCT_OTEL_SERVICE_NAME` | api, worker | `noct-api` / `noct-worker` | no | `service.name` on traces. | `noct-api` |
+| `NOCT_OTEL_SAMPLE_RATIO` | api, worker | `0.1` | no | Fraction of root traces sampled, from `0.0` to `1.0`. Invalid values stop startup. | `0.1` |
+| `NOCT_WORKER_METRICS_ADDR` | worker | unset (listener off) | no | Address of the worker listener: `GET /health` (no auth) and `GET /metrics` (Bearer token). Never publish it through an ingress. | `0.0.0.0:9464` |
+| `NOCT_GRAFANA_ADMIN_PASSWORD` | compose `observability` profile only | `admin` | **set it** | Password of the Grafana `admin` user. The default is used when the variable is unset. | `openssl rand -hex 16` |
+
+Startup fails when `NOCT_MONITORING_TOKEN` is shorter than 32 characters or is the placeholder.
 
 ## Deployment profiles: solo and platform
 
@@ -177,7 +287,7 @@ One code base, two ways to run it. Nothing is removed from the code: the profile
 | Cache and rate limits | In memory, per process | Redis |
 | Message bus | In memory (`MemoryBus`) | NATS JetStream, at-least-once |
 | Blog addresses | `/<slug>` only (`NOCT_SUBDOMAINS_ENABLED=false`); the primary blog is the home `/`, its posts are `/post/<slug>`, and its sub-pages (`/pagina/...`, `/pub/...`, `/bibliografia`, `/media`, `/link`, `/search`) are at the root (see [Solo personal site](#solo-personal-site)) | `<slug>.<domain>` and paths |
-| Verification seal and role labels | Hidden in the UI (the API still returns `verification_tier` and roles; permissions are unchanged) | Shown |
+| Verification seal and role labels, verification card in `/admin/impostazioni` | Hidden in the UI (the API still returns `verification_tier` and roles; permissions are unchanged; the `verification_*` fields are not sent) | Shown |
 | Email | An existing SMTP server, optionally through the `smtp-relay` container; none if unset | Same |
 | Image moderation | Off; sensitive images are marked by hand | On |
 | Scaling | One backend replica (RWO volume, in-process bus) | Several replicas |
@@ -205,7 +315,7 @@ In `solo` the instance is a personal site with one primary blog. The behaviour i
 
 - **Primary blog.** Created at the first registration and at backend startup (idempotent), for the first user or the oldest active Super Admin. Its title is `NOCT_SITE_NAME`, or the owner's username if unset. Its slug is derived from the title (`-2`, `-3`, ... on a collision). The site root `/` shows it, and its posts are at `/post/<slug>`, and its sub-pages (`/pagina/...`, `/pub/...`, `/bibliografia`, `/media`, `/link`, `/search`, and the feed files `/feed.xml`, `/atom.xml`) are at the root too. The old `/<slug>/...` addresses of those pages answer `308` to the root. `GET /api/v1/config` returns its slug as `primary_blog_slug`. If the blog was removed by the purge of deleted blogs, the next backend restart creates a new one.
 - **Spaces.** Other blogs are reached by path only (`/<slug>/`). Subdomains are off (`NOCT_SUBDOMAINS_ENABLED=false`, the `.env.example` default).
-- **Off in solo:** the reserved-names list (`reserved_blog_names`), the minimum slug length, the user interests (selector, filter and profile values; stored values stay in the database), and the editing of site texts (`PUT /api/v1/admin/site-texts/{locale}` returns `403`; the admin page is hidden). Footer texts stay editable in the admin settings page (`/admin/impostazioni`).
+- **Off in solo:** the creation of Spaces for other users (`POST /api/v1/admin/blogs` returns `400`; the admin form is hidden), the reserved-names list (`reserved_blog_names`), the minimum slug length, the user interests (selector, filter and profile values; stored values stay in the database), and the editing of site texts (`PUT /api/v1/admin/site-texts/{locale}` returns `403`; the admin page is hidden). Footer texts stay editable in the admin settings page (`/admin/impostazioni`).
 
 The full list of routes and rules is in [API.md](API.md#solo-mode-primary-blog-and-personal-site-routes).
 
@@ -237,6 +347,27 @@ Registration stays closed after the first user, and invitations need an existing
 
 The table comes from reading `authz.rs` and the call sites of `can_write_blog`; only the invite and accept flow was run end to end. Roles are not displayed in the solo UI (the invitation sentence in the dashboard still names the role).
 
+### Reader accounts in solo mode
+
+Readers are visitors who sign up on a `solo` instance and can comment, report, follow and manage their own profile. The
+feature is **off by default**. The API and the rules are in [API.md](API.md#reader-accounts-solo-only).
+
+- **Switch on**: `reader_signup_enabled` in `/admin/config` (the admin settings page "Reader sign-up", or `PATCH /api/v1/admin/config`).
+  The switch is refused unless all of these are set; the effective value is shown by `GET /api/v1/config`:
+  - SMTP (`NOCT_SMTP_*` or the web `smtp` section): sign-up sends a 6-digit code by email, valid for 30 minutes.
+  - A captcha secret: `NOCT_TURNSTILE_SECRET_KEY` or the web `turnstile` section. Sign-up checks every request against it.
+  - The site key `NOCT_TURNSTILE_SITE_KEY` (or the web `turnstile` section) for the widget in the browser. The widget needs
+    it too; the backend checks only the secret.
+- **Limits**: sign-up 10 requests per 10 minutes per IP and 3 per 10 minutes per email; code checks 20 per 10 minutes per IP and
+  5 per 10 minutes per email and IP pair; 50 wrong codes close a request. With Redis the limits are shared by all replicas;
+  without it they are per process. If the cache does not answer, the limits are not applied (fail open). See
+  [Message bus and cache](#message-bus-and-cache).
+- **Platform**: the feature does not exist there (the sign-up routes answer `404`, the setting is always `false`).
+- **Moderation**: a reader's comments wait for approval until three of them are approved. Readers can report comments; the
+  reports go to the platform moderators.
+- **Data**: pending sign-ups are kept in the `reader_signups` table for at most 30 minutes (purged every 15 minutes). Accounts
+  follow the usual GDPR routes (export and erasure).
+
 ### Password recovery without SMTP
 
 Without `NOCT_SMTP_HOST` no reset email leaves the server. The recovery path needs shell access to the deployment:
@@ -267,7 +398,7 @@ The super admin can save some infrastructure settings from the web (`/admin/impo
 | `turnstile` | `NOCT_TURNSTILE_SITE_KEY`, `NOCT_TURNSTILE_SECRET_KEY` | super admin | yes | yes |
 | `sso_google`, `sso_microsoft`, `sso_github`, `sso_linkedin` | `NOCT_OAUTH_<PROVIDER>_CLIENT_ID`, `_CLIENT_SECRET` | super admin | yes | yes |
 | `backup_s3` | `NOCT_BACKUP_S3_*` | super admin | yes | yes |
-| Tenant SMTP of a blog or a user | none: new tables `newsletter_smtp_blog`, `newsletter_smtp_user` | blog owner, own user | yes | only if `custom_smtp_allowed` is on (default off) |
+| Tenant SMTP of a blog or a user | none: new tables `newsletter_smtp_blog`, `newsletter_smtp_user` | blog owner, own user | yes | only if `custom_smtp_allowed` is on (default off); `security = none` only if `custom_smtp_plaintext_allowed` is on (default off) |
 
 Not web-configurable (environment only): `NOCT_LOCAL_STORAGE_*` (server filesystem path and URL), the Turnstile
 verify URL, `NOCT_OAUTH_REDIRECT_BASE_URL`, `NOCT_FRONTEND_URL`, the public URLs and every boot-critical variable.

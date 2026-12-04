@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 
 import { FeedPostCard } from "@/components/FeedPostCard";
 import { SiteHeader } from "@/components/SiteHeader";
+import { FederatedResults } from "@/components/search/FederatedResults";
 import { SearchForm } from "@/components/search/SearchForm";
 import { SearchPager } from "@/components/search/SearchPager";
 import { SiteFooter } from "@/components/shell/SiteFooter";
@@ -83,6 +84,8 @@ export default async function SearchPage({
             }}
           />
         )}
+        {/* Loaded by the browser after the local results. The key drops the state of an older query. */}
+        {query && <FederatedResults key={query} query={query} />}
       </main>
       <SiteFooter />
     </>

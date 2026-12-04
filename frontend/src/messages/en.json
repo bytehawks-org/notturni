@@ -1,4 +1,8 @@
 {
+  "KeepMetadata": {
+    "label": "Keep metadata",
+    "help": "Without this option, image metadata, including the GPS position, is removed."
+  },
   "Common": {
     "retry": "Retry",
     "dismiss": "Dismiss",
@@ -30,6 +34,7 @@
     "no": "No"
   },
   "Nav": {
+    "federation": "Federation",
     "overview": "Overview",
     "myBlogs": "My spaces",
     "posts": "Posts",
@@ -73,7 +78,8 @@
     "sectionSite": "Site",
     "sectionSystem": "System",
     "moreMenu": "More",
-    "closeMenu": "Close menu"
+    "closeMenu": "Close menu",
+    "readerArea": "My profile"
   },
   "BlogNav": {
     "posts": "Posts",
@@ -368,12 +374,22 @@
     "policyOffSub": "Existing comments stay visible."
   },
   "Settings": {
+    "coverEdit": "Edit cover image",
+    "coverEdited": "Cover updated",
     "title": "Title",
     "slugHint": "min 4 chars · reserved names blocked",
     "subtitle": "Subtitle",
     "description": "Short description",
     "coverImage": "Cover image",
     "coverImageHint": "Optional, shown as a banner on the space's public home page.",
+    "coverFormat": "Cover format",
+    "coverFormatPanoramic": "Panoramic",
+    "coverFormatStandard": "Standard",
+    "coverFormatTall": "Tall",
+    "coverFocus": "Vertical focus",
+    "coverFocusHint": "Part of the image to keep visible when it is cropped.",
+    "coverPreview": "Preview",
+    "coverPreviewEmpty": "Upload a cover to see the preview.",
     "favicon": "Favicon",
     "faviconHint": "Optional, a dedicated icon shown in the browser tab on the space's public pages.",
     "defaultAuthor": "Default author name on this space",
@@ -473,7 +489,10 @@
       "wikiSub": "Page tree, breadcrumbs and pages that link to the current one.",
       "docs": "Documentation",
       "docsSub": "Side index, on-page contents on the right and previous/next page."
-    }
+    },
+    "coverKeepOriginal": "Keep original",
+    "coverKeepOriginalHelp": "Without this option, metadata (including the GPS position) is removed and images larger than 2500 px on the long side are resized. Keeping the original stores the file as it is.",
+    "uploadLimit": "Maximum 25 MiB per image."
   },
   "Admin": {
     "openQueues": "Open queues",
@@ -485,6 +504,22 @@
     "operational": "operational"
   },
   "AdminBlogs": {
+    "create": {
+      "title": "Create a space for a user",
+      "slug": "Address (slug)",
+      "slugHint": "Short and reserved names are allowed. Site pages and infrastructure names are not.",
+      "name": "Space title",
+      "owner": "Owner (email or username)",
+      "visibility": "Visibility",
+      "kind": "Type",
+      "kinds": {
+        "blog": "Blog",
+        "wiki": "Wiki",
+        "docs": "Documentation"
+      },
+      "submit": "Create space",
+      "done": "Space “{slug}” assigned to @{owner}."
+    },
     "reportsTitle": "{count} reports · space “{slug}”",
     "close": "Close",
     "blogMeta": "@{owner} · created {date} · {count} posts",
@@ -625,6 +660,9 @@
     "removeTitle": "Delete the SMTP settings?",
     "removeBody": "The saved settings are deleted, password included. Type {text} to confirm.",
     "removed": "SMTP settings deleted",
+    "plaintextRefused": "The saved SMTP uses no encryption and the platform no longer allows it: sending fails. Save it with STARTTLS or TLS, or delete it.",
+    "plaintextLabel": "Allow SMTP without encryption",
+    "plaintextHint": "Blogs and users can use their own SMTP without encryption: credentials, subscriber addresses and messages travel in clear text. When off, plaintext sends stop.",
     "toggleLabel": "Allow blog and personal SMTP",
     "toggleHint": "Authors and owners can use their own SMTP for newsletters. When off, all newsletters use the site SMTP; saved settings are kept and can be deleted."
   },
@@ -739,6 +777,9 @@
     }
   },
   "PlatformSettings": {
+    "moduleNames": {
+      "federation": "Federation"
+    },
     "title": "Platform settings",
     "subtitle": "Super admin only · every change is written to the audit register",
     "save": "Save",
@@ -815,7 +856,11 @@
       "modules": "Active modules",
       "bus": "Message bus",
       "cache": "Cache"
-    }
+    },
+    "readerSignup": "Reader sign-up",
+    "readerSignupNeedsSmtp": "An SMTP server is required to send confirmation codes: set it in the SMTP section, then turn this option on.",
+    "readerSignupNeedsCaptcha": "A captcha is required against abuse: set the Turnstile keys (site key and secret key) in the integrations section, then turn this option on.",
+    "readerSignupWarning": "Note: signed-up readers can see members-only content and can comment (their comments stay in moderation until three of them are approved)."
   },
   "Theme": {
     "light": "Light",
@@ -871,7 +916,17 @@
     "usernameAvailable": "Username available.",
     "usernameTaken": "Username already taken.",
     "usernameInvalidFormat": "Invalid username.",
-    "legalNotice": "By signing up you confirm you have read the <privacy>privacy policy</privacy> and the <cookie>cookie policy</cookie>."
+    "legalNotice": "By signing up you confirm you have read the <privacy>privacy policy</privacy> and the <cookie>cookie policy</cookie>.",
+    "readerSignupIntro": "Create a reader account to comment on and follow this site. Enter your email: we send you a confirmation code, then you choose a username and a password.",
+    "readerSendCode": "Send the code",
+    "readerSending": "Sending…",
+    "readerCodeSent": "If the address is valid, we sent a 6-digit code to {email}. It is valid for 30 minutes. Enter it with the username and password you want.",
+    "readerCode": "6-digit code",
+    "readerConfirm": "Confirm and create the account",
+    "readerConfirming": "Confirming…",
+    "readerBack": "Use a different email",
+    "readerSignupOff": "Reader sign-up is not enabled on this site.",
+    "readerCaptchaMissing": "Complete the anti-abuse check."
   },
   "FragmentsPage": {
     "title": "Fragments",
@@ -1045,7 +1100,14 @@
     "name": "Name",
     "emailNotPublished": "Email (not published)",
     "placeholder": "Write a comment…",
-    "replyPlaceholder": "Write a reply…"
+    "replyPlaceholder": "Write a reply…",
+    "signUp": "Sign up",
+    "orSignUp": "or",
+    "pendingNotice": "Comment sent: it will be visible after moderation.",
+    "report": "Report",
+    "reportNote": "Why do you report this comment?",
+    "reportSend": "Send report",
+    "reportSent": "Report sent. Thank you."
   },
   "BibliographyPage": {
     "filterLabel": "Filter by type",
@@ -1285,7 +1347,10 @@
     "loadFailed": "Couldn't load the library.",
     "loading": "Loading…",
     "empty": "No images here yet.",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "keepOriginal": "Keep original",
+    "keepOriginalHelp": "Without this option, metadata (including the GPS position) is removed and images larger than 2500 px on the long side are resized. Keeping the original stores the file as it is.",
+    "uploadLimit": "Maximum 25 MiB per image."
   },
   "Gallery": {
     "label": "Image gallery",
@@ -1305,7 +1370,9 @@
     "prev": "Previous image",
     "next": "Next image",
     "close": "Close",
-    "counter": "{current} / {total}"
+    "counter": "{current} / {total}",
+    "thumbnails": "Image thumbnails",
+    "thumbnail": "Image {current} of {total}"
   },
   "Editor": {
     "status": "Status",
@@ -1513,6 +1580,13 @@
     "openQueues": "Open queues",
     "open": "Open →",
     "services": "Services",
+    "monitoring": {
+      "title": "Monitoring",
+      "outbox": "Outbox pending",
+      "oldest": "Oldest pending (s)",
+      "dlq": "Dead-letter messages",
+      "disabledHint": "Monitoring endpoints are off: set NOCT_MONITORING_TOKEN to enable them."
+    },
     "servicesNote": "Health of Postgres, Redis, NATS, the object storage and the moderation service will come with the platform overview endpoint.",
     "queue": {
       "comments": "Pending comments",
@@ -1761,7 +1835,46 @@
       }
     }
   },
+  "ImageEditor": {
+    "title": "Edit image",
+    "copyNote": "Saving creates a new copy in the library. The original does not change.",
+    "coverNote": "Saving creates a new copy and sets it as the cover. The original does not change.",
+    "loadError": "The image cannot be loaded.",
+    "transform": "Rotate and flip",
+    "rotateLeft": "Rotate left",
+    "rotateRight": "Rotate right",
+    "flipHorizontal": "Flip horizontally",
+    "flipVertical": "Flip vertically",
+    "crop": "Crop",
+    "none": "No crop",
+    "free": "Free",
+    "keyboardHelp": "With the keyboard: focus the crop area or a handle, then use the arrow keys.",
+    "save": "Save copy",
+    "saving": "Saving…"
+  },
+  "DashboardArchive": {
+    "search": "Search",
+    "searchPlaceholder": "Text to search…",
+    "year": "Year",
+    "allYears": "All years",
+    "month": "Month",
+    "allMonths": "All months",
+    "pagination": "Pagination",
+    "previous": "‹ Previous",
+    "next": "Next ›",
+    "pageOf": "Page {page} of {pages}",
+    "noMatch": "No results for the active search and filters."
+  },
   "MediaManager": {
+    "tags": "Tags",
+    "tagsHint": "Optional, up to {max}: unaccented letters, digits and hyphens, 30 characters at most. Press Enter or comma to add.",
+    "tagsPlaceholder": "Add a tag…",
+    "tagsLimit": "Limit of {max} tags reached",
+    "tagsList": "Image tags",
+    "removeTag": "Remove the tag {tag}",
+    "inheritedTags": "Tags of the posts that use it (read-only)",
+    "editImage": "Edit image",
+    "edited": "Edited copy saved",
     "summary": "{count, plural, one {# file} other {# files}} · {size}",
     "storedNote": "Images uploaded from the editor or here, stored on the instance storage (S3-compatible or local).",
     "sync": "Import from posts",
@@ -1854,7 +1967,10 @@
       "site_text": "Site text",
       "avatar": "Avatar",
       "profile": "Profile"
-    }
+    },
+    "keepOriginal": "Keep original",
+    "keepOriginalHelp": "Without this option, metadata (including the GPS position) is removed and images larger than 2500 px on the long side are resized. Keeping the original stores the file as it is.",
+    "uploadLimit": "Maximum 25 MiB per image."
   },
   "NotesTab": {
     "search": "Search notes…",
@@ -2494,6 +2610,9 @@
     "storage": "Storage",
     "host": "Public host (ingress.host)",
     "relayHost": "Upstream SMTP host (optional)",
+    "aliases": "Domain aliases (optional)",
+    "aliasesHint": "Comma, space or newline separated. Each alias redirects permanently to the public host (Helm, Traefik only).",
+    "aliasesRejected": "Ignored (invalid name, the public host, or the S3 host): {names}",
     "storageLocal": "Local filesystem",
     "cache": "Cache",
     "cacheNone": "None (in-memory)",
@@ -2512,7 +2631,11 @@
     "superAdminOnly": "Only a Super Admin can open the setup wizard.",
     "bannerText": "First run? The setup wizard generates the .env and Helm values for your install.",
     "bannerOpen": "Open the wizard",
-    "bannerDismiss": "Dismiss"
+    "bannerDismiss": "Dismiss",
+    "directoryRegister": "List this platform in the public directory",
+    "directoryDescription": "Directory description (optional, up to 300 characters)",
+    "directoryLanguages": "Directory languages (optional, comma separated, up to 10)",
+    "directoryHint": "Off by default. When on, the platform sends its registration to the directory; nothing is sent in solo mode."
   },
   "AdminUserCreate": {
     "title": "New collaborator account",
@@ -2611,5 +2734,354 @@
     "noPassword": "Your account has no password (SSO sign-in only). Set one with the “forgot password” procedure.",
     "factorUnavailable": "Your account uses two-factor authentication, but it cannot be verified: the auth_mfa module is disabled.",
     "rateLimited": "Too many attempts. Wait a few minutes and try again."
+  },
+  "AdminFederation": {
+    "title": "Federation",
+    "intro": "Link this installation with other Notturni installations. Blocks are local to this instance.",
+    "superAdminOnly": "Only a super admin can manage federation.",
+    "disabled": "The federation module is not enabled on this installation.",
+    "keys": {
+      "title": "Instance keys",
+      "publish": "Publish this TXT record in the DNS of your domain. Other instances cannot verify this one until the record is published.",
+      "name": "DNS record name",
+      "value": "TXT value",
+      "state": "State",
+      "states": {
+        "active": "Active",
+        "pending": "Pending",
+        "retiring": "Retiring",
+        "compromised": "Compromised"
+      },
+      "copyName": "Copy record name",
+      "copyValue": "Copy TXT value",
+      "copyFailed": "Copy failed: select the text and copy it by hand.",
+      "noSecretsKey": "Federation keys are not available. The server needs a valid NOCT_SECRETS_KEY: set it and restart.",
+      "empty": "No key.",
+      "rotate": "Start rotation",
+      "activate": "Check DNS and activate",
+      "rotated": "Key rotation started. Publish the TXT record, then check DNS and activate.",
+      "activated": "Key activated. Peers can verify it now.",
+      "unusable": "This key cannot be used: its private key does not open with the current NOCT_SECRETS_KEY. Rotate to replace it, or compromise it for an immediate replacement.",
+      "pendingHint": "Publish this TXT record, wait until it is visible in DNS, then check DNS and activate.",
+      "retiringUntil": "Still trusted. Remove its TXT record after {date}.",
+      "compromisedNote": "This key is erased and never published. Remove any TXT record of it from DNS.",
+      "compromise": {
+        "button": "Compromise",
+        "title": "Compromise key {kid}?",
+        "body": "This cannot be undone. The private key is erased at once. Peers cannot verify the new key until its TXT record is visible to them, and they accept the old key until their next verification (up to 1 hour). A pending key is discarded when the active key is compromised.",
+        "confirm": "Compromise key",
+        "stepsTitle": "Replace the compromised key",
+        "step1": "Remove the TXT record of the compromised key from DNS.",
+        "step2": "Publish the TXT record below at once.",
+        "step3": "Tell the linked instances.",
+        "noReplacement": "No key is active or pending. Start a rotation."
+      }
+    },
+    "settings": {
+      "title": "Settings",
+      "soloJoins": "Accept joins from solo installations",
+      "soloPeerJoins": "Accept requests from other solo installations",
+      "soloPeerJoinsHelp": "You still have to accept each request. Platforms cannot send you requests.",
+      "limits": "Limits (read only)",
+      "maxLinks": "Open links, total",
+      "maxPlatformLinks": "Links with platforms",
+      "maxSoloLinks": "Links with solo installations",
+      "maxJoins": "Open links, sent and received",
+      "saved": "Settings saved."
+    },
+    "create": {
+      "title": "New link request",
+      "fqdn": "Instance domain (FQDN)",
+      "mode": "Mode",
+      "message": "Message (optional)",
+      "submit": "Send request",
+      "oneWayHelp": "One way: the other instance can search the content of this instance.",
+      "twoWayHelp": "Two way: each instance can search the content of the other.",
+      "sent": "Request saved.",
+      "peer": "Type of instance to link",
+      "soloPlatform": "Platform (one way)",
+      "soloPeer": "Solo (two way)",
+      "soloPlatformHelp": "The platform can search the content of the spaces you choose to share. A link to a platform is one way only.",
+      "soloPeerHelp": "Each installation can search the content that the other chooses to share. The other solo installation must accept requests."
+    },
+    "links": {
+      "pendingIn": "Requests received",
+      "outgoing": "Requests sent",
+      "active": "Active links",
+      "closed": "Closed links",
+      "empty": "None.",
+      "requested": "Requested mode: {mode}",
+      "granted": "Granted mode: {mode}",
+      "kindLabel": "Type: {kind}",
+      "created": "Created: {date}",
+      "expires": "Expires: {date}",
+      "decided": "Decided: {date}",
+      "message": "Message from the request",
+      "downgraded": "Downgraded to one way",
+      "undelivered": "Not delivered yet",
+      "ineffective": "Not effective with the current instance types: nothing is shared.",
+      "accept": "Accept",
+      "acceptTwoWay": "Accept two way",
+      "acceptOneWay": "Accept one way only",
+      "reject": "Reject",
+      "revoke": "Revoke",
+      "cancel": "Cancel request",
+      "delete": "Delete",
+      "dnssec": "DNSSEC: reported by the resolver"
+    },
+    "sharing": {
+      "both": "Each instance can search the content of the other.",
+      "out": "The other instance can search the content of this instance.",
+      "in": "This instance can search the content of the other instance.",
+      "none": "Nothing is shared.",
+      "ifAccepted": "If accepted: {text}"
+    },
+    "mode": {
+      "one_way": "One way",
+      "two_way": "Two way"
+    },
+    "kind": {
+      "solo": "Solo",
+      "platform": "Platform"
+    },
+    "state": {
+      "pending_out": "Waiting for the other instance",
+      "pending_in": "Waiting for your decision",
+      "active": "Active",
+      "rejected": "Rejected",
+      "cancelled": "Cancelled",
+      "expired": "Expired",
+      "revoked": "Revoked"
+    },
+    "confirm": {
+      "revokeTitle": "Revoke the link with {fqdn}?",
+      "revokeBody": "Sharing stops. A closed link cannot be reopened. Type the domain to confirm.",
+      "cancelTitle": "Cancel the request to {fqdn}?",
+      "cancelBody": "The request is withdrawn. Type the domain to confirm.",
+      "deleteTitle": "Delete the link with {fqdn}?",
+      "deleteBody": "The link ends and its record is erased. This cannot be undone. Type the domain to confirm."
+    },
+    "blocks": {
+      "title": "Blocked instances",
+      "note": "Blocking ends the open link and sends a notice to the linked instances.",
+      "fqdn": "Domain to block",
+      "submit": "Block",
+      "unblock": "Unblock",
+      "since": "Blocked: {date}",
+      "empty": "No blocked instance."
+    },
+    "notices": {
+      "title": "Block notices",
+      "note": "A linked instance reports a block. It is only a proposal: you decide.",
+      "proposal": "Reported by {sender}",
+      "blocked": "Blocked instance: {fqdn}",
+      "confirm": "Block it too",
+      "dismiss": "Dismiss notice",
+      "empty": "No notice.",
+      "state": {
+        "proposed": "To decide",
+        "confirmed": "Confirmed",
+        "dismissed": "Dismissed"
+      }
+    },
+    "directory": {
+      "title": "Directory",
+      "intro": "The public directory lists platforms that opted in. This instance keeps a verified copy of it and can list itself.",
+      "config": {
+        "title": "Configuration",
+        "url": "Directory URL: {url}",
+        "urlEmpty": "disabled (no URL set)",
+        "urlInvalid": "invalid URL: use https://host (http and host:port need NOCT_FEDERATION_ALLOW_PRIVATE)",
+        "urlLocal": "invalid: the URL points to this instance",
+        "registerOn": "Registration: on (NOCT_DIRECTORY_REGISTER)",
+        "registerOff": "Registration: off",
+        "pinned": "Authority key: pinned (NOCT_DIRECTORY_AUTHORITY_KEY)",
+        "notPinned": "Authority key: not pinned",
+        "isAuthority": "This instance is the directory authority (module directory active). The copy is no longer updated."
+      },
+      "registration": {
+        "title": "Registration",
+        "disabled": "Not listed. Registration is off.",
+        "pending": "Registration with {authority} is pending: the first attempt has not completed.",
+        "registered": "Listed at {authority} since {date}.",
+        "failed": "The last registration attempt failed: {error}. It is retried automatically.",
+        "lastAttempt": "Last attempt: {date}",
+        "removalsTitle": "Pending removals",
+        "removalsNote": "Old directory entries that still have to be removed. Retried every 15 minutes until the authority accepts.",
+        "removalRow": "{authority}: {error}"
+      },
+      "copy": {
+        "title": "Copy of the directory",
+        "disabled": "No copy: the directory URL is empty.",
+        "none": "No copy yet. It is fetched in the background.",
+        "summary": "Authority: {authority}. Sequence {seq}, {entries} entries.",
+        "age": "Generated {age} ago.",
+        "stale": "This copy has expired. Its entries may be out of date.",
+        "syncError": "The last update failed: {error}. The stored copy is kept.",
+        "next": "Next update: {date}",
+        "source": {
+          "authority": "The entries below come from this instance, as authority.",
+          "replica": "The entries below come from the copy."
+        }
+      },
+      "takeover": {
+        "title": "Take over the directory",
+        "off": "To become the directory authority, do these steps in order. 1. Keep a copy: leave module directory off until a copy from the current authority is stored. 2. Enable module directory and restart. 3. Take over here.",
+        "noCopy": "No copy from another authority is stored yet, so there is nothing to take over.",
+        "note": "Manual only. No other node follows this change automatically.",
+        "action": "Take over as authority",
+        "confirmTitle": "Take over as directory authority?",
+        "confirmBody": "This instance signs a new directory snapshot with the entries of the copy. Other nodes do not follow it by themselves: each must set NOCT_DIRECTORY_URL to this instance and restart.",
+        "confirmStale": "The copy has expired ({age} old). Its entries may be out of date.",
+        "confirmLabel": "Take over",
+        "done": "Done: snapshot {seq} is signed by this instance. The previous authority was {previous} (sequence {previousSeq}).",
+        "counts": "Imported {imported} entries. Skipped {blocked} blocked and {limit} over the domain limit.",
+        "replicaExpired": "The copy used was expired ({age} old).",
+        "instruction": "Next: on every other node set NOCT_DIRECTORY_URL to this instance's URL and restart it."
+      },
+      "entries": {
+        "title": "Entries",
+        "empty": "The directory has no entries.",
+        "search": "Search by host, name or description",
+        "filter": {
+          "all": "All",
+          "active": "Active",
+          "unreachable": "Unreachable"
+        },
+        "count": "Showing {shown} of {total}",
+        "noMatch": "No entry matches the search.",
+        "showMore": "Show more",
+        "status": {
+          "active": "active",
+          "unreachable": "unreachable"
+        },
+        "languages": "Languages: {languages}",
+        "verified": "Last verified: {date}",
+        "visit": "Open site",
+        "self": "This instance",
+        "linked": "Already linked",
+        "request": "Request link",
+        "requestHint": "Request link fills in the form below. Nothing is sent until you submit it."
+      },
+      "age": {
+        "minutes": "{count} min",
+        "hours": "{count} h",
+        "days": "{count} d"
+      },
+      "codes": {
+        "http": "HTTP {status}",
+        "unknown": "error {code}",
+        "authority_blocked": "the authority is blocked on this instance",
+        "authority_unverified": "the authority could not be verified",
+        "authority_not_platform": "the authority is not a platform",
+        "unknown_key": "the signing key is not published in DNS",
+        "key_pin_mismatch": "the authority key does not match NOCT_DIRECTORY_AUTHORITY_KEY; updates are refused",
+        "throttled": "too many requests, retried later",
+        "unavailable": "the service is unavailable",
+        "url_invalid": "the URL is invalid",
+        "url_is_local": "the URL points to this instance",
+        "unreachable": "the directory cannot be reached",
+        "too_large": "the response is too large",
+        "malformed": "the response is malformed",
+        "invalid": "the response is invalid",
+        "bad_signature": "the signature does not verify",
+        "authority_mismatch": "the response comes from another authority than the configured one",
+        "expired": "the snapshot has expired",
+        "rollback": "the snapshot is older than the stored copy; refused",
+        "seq_conflict": "same sequence number with other content; refused",
+        "local_key": "the key of this instance cannot be used",
+        "config_invalid": "the configuration is invalid; nothing was sent",
+        "invalid_request": "the directory refused the request",
+        "domain_limit": "the domain already has the maximum number of entries",
+        "directory_full": "the directory is full",
+        "kind_not_allowed": "this kind of instance cannot be listed",
+        "directory_inactive": "the directory is not active on the directory server"
+      }
+    },
+    "errors": {
+      "peer_invalid": "Invalid instance domain.",
+      "peer_blocked": "The instance is blocked.",
+      "peer_throttled": "Too many verifications. Retry later.",
+      "peer_unverified": "The instance could not be verified. Check the domain and its DNS record.",
+      "peer_refused": "The instance refused the request ({reason}).",
+      "link_limit": "Link limit reached.",
+      "link_exists": "An open link with this instance already exists.",
+      "link_state": "This action is not allowed in the current state of the link.",
+      "kind_not_allowed": "This kind of link is not allowed.",
+      "solo_joins_closed": "Joins from solo installations are turned off.",
+      "notice_decided": "The notice was already decided.",
+      "step_up_required": "Identity confirmation is required. Nothing was changed.",
+      "rate_limited": "Too many attempts. Retry in a minute.",
+      "rotation_pending": "A key rotation is already pending. Check DNS and activate it, or compromise the active key.",
+      "too_many_keys": "Too many live keys (maximum 8). Wait for retiring keys to expire, or compromise one.",
+      "no_pending_key": "No pending key. Start a rotation first.",
+      "txt_not_visible": "The TXT record is not visible yet. Publish it, wait for DNS propagation, then retry.",
+      "key_unusable": "The pending key cannot be used: its private key does not open with the current NOCT_SECRETS_KEY. Start a new rotation.",
+      "key_already_compromised": "This key is already compromised.",
+      "dns_unavailable": "DNS is unavailable. Retry later.",
+      "directory_inactive": "The directory is not active on this instance.",
+      "directory_no_replica": "No verified copy of the directory is stored. Keep a copy first.",
+      "directory_replica_invalid": "The stored copy of the directory is not valid. Wait for a new copy.",
+      "already_taken_over": "This instance already is the directory authority."
+    },
+    "sharingHint": {
+      "text": "Your primary space is not shared: linked instances cannot find its posts.",
+      "link": "Choose sharing in the space settings"
+    }
+  },
+  "FederatedSearch": {
+    "title": "From other instances",
+    "hint": "Your search text is also sent to the linked instances.",
+    "partial": "Some instances did not answer: {instances}",
+    "source": "Source: {source}",
+    "by": "by {author}",
+    "loadMore": "Load more",
+    "loading": "Loading…",
+    "loadError": "Could not load more results."
+  },
+  "FederationSharing": {
+    "title": "Federation",
+    "toggle": "Share with linked instances",
+    "note": "Only public posts are shared. After you switch sharing off, search results may remain visible on other instances for up to 60 minutes.",
+    "effective": "Active: linked instances can find the public posts of this space.",
+    "inactive": "Not shared.",
+    "notShareable": "This space cannot be shared now.",
+    "error": "Could not read or change the sharing state.",
+    "reasons": {
+      "deleted": "The space is deleted.",
+      "suspended": "The space is suspended.",
+      "paused": "The space is paused.",
+      "not_public": "The space is not public.",
+      "search_indexing_off": "Search engine indexing is off for this space or for the portal.",
+      "experimental_kind": "This type of space is experimental and not enabled on this instance.",
+      "owner_changed": "The owner changed. Switch sharing on again to confirm.",
+      "not_enabled": "Sharing is off."
+    }
+  },
+  "ArchiveControls": {
+    "searchLabel": "Search",
+    "searchPlaceholder": "Keywords",
+    "yearLabel": "Year",
+    "yearAll": "All years",
+    "monthLabel": "Month",
+    "monthAll": "All months",
+    "submit": "Filter",
+    "reset": "Clear filters",
+    "previous": "Previous",
+    "next": "Next",
+    "pageStatus": "Page {page} of {total}",
+    "pagerLabel": "Pagination",
+    "emptyFiltered": "No results for the active filters.",
+    "filtersLabel": "Search and filters"
+  },
+  "AccessGate": {
+    "loading": "Loading…",
+    "title": "Members only",
+    "loginNotice": "This content is available to signed-in members. Sign in to read it.",
+    "signIn": "Sign in",
+    "loadError": "This content could not be loaded. Try again later.",
+    "postsHeading": "Posts",
+    "noPosts": "No posts yet.",
+    "author": "By {name}"
   }
 }

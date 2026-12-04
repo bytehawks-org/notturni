@@ -81,7 +81,7 @@ struct Row {
     locale: String,
     status: String,
     parent_id: Option<Uuid>,
-    position: i32,
+    position: Option<i32>,
     visible: bool,
 }
 
@@ -89,18 +89,16 @@ struct Row {
 /// pubblicati; una pagina il cui padre non è visibile sale alla radice.
 async fn outline(st: &AppState, blog: Uuid, locale: Option<&str>, writer: bool) -> Result<Vec<Value>, ApiError> {
     let rows: Vec<Row> = sqlx::query_as(&format!(
-        "SELECT p.id, p.slug, p.title, p.locale, p.status::text AS status, o.parent_id, COALESCE(o.position, 2147483647) AS position, ({VISIBLE_SQL}) AS visible
+        "SELECT p.id, p.slug, p.title, p.locale, p.status::text AS status, o.parent_id, o.position, ({VISIBLE_SQL}) AS visible
          FROM posts p LEFT JOIN post_outline o ON o.post_id = p.id
          WHERE p.blog_id = $1 AND ($2::text IS NULL OR p.locale = $2) AND ($3 OR ({VISIBLE_SQL}))
-         ORDER BY COALESCE(o.position, 2147483647), p.created_at, p.id"
+         ORDER BY o.position NULLS LAST, p.created_at, p.id"
     ))
     .bind(blog)
     .bind(locale)
     .bind(writer)
     .fetch_all(&st.db)
     .await?;
-    let rows: Vec<Row> =
-        rows.into_iter().map(|r| Row { position: if r.position == i32::MAX { 0 } else { r.position }, ..r }).collect();
     let present: HashSet<Uuid> = rows.iter().map(|r| r.id).collect();
     let mut children: HashMap<Option<Uuid>, Vec<usize>> = HashMap::new();
     for (i, r) in rows.iter().enumerate() {
@@ -118,7 +116,7 @@ async fn outline(st: &AppState, blog: Uuid, locale: Option<&str>, writer: bool) 
             let r = &rows[i];
             out.push(json!({
                 "id": r.id, "slug": r.slug, "title": r.title, "locale": r.locale, "status": r.status,
-                "parent_id": r.parent_id.filter(|p| present.contains(p)), "position": r.position, "depth": depth,
+                "parent_id": r.parent_id.filter(|p| present.contains(p)), "position": r.position.unwrap_or(0), "depth": depth,
                 "is_visible": r.visible,
             }));
             stack.extend(children.get(&Some(r.id)).into_iter().flatten().rev().map(|c| (*c, depth + 1)));

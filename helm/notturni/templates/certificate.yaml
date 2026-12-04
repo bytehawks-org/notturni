@@ -25,6 +25,13 @@ spec:
     {{- else if include "notturni.garage" . }}
     - {{ include "notturni.s3Host" . | quote }}
     {{- end }}
+    {{- /* aliases, except names already covered by *.host (one extra label, when subdomains are on) */}}
+    {{- range .Values.ingress.aliases }}
+    {{- $wild := printf ".%s" $.Values.ingress.host }}
+    {{- if not (and $.Values.subdomains.enabled (hasSuffix $wild .) (not (contains "." (trimSuffix $wild .)))) }}
+    - {{ . | quote }}
+    {{- end }}
+    {{- end }}
 {{- if $cm.createIssuer.enabled }}
 ---
 apiVersion: cert-manager.io/v1

@@ -1,0 +1,10 @@
+# Prometheus for the optional `observability` compose profile. It scrapes the Collector, which in turn
+# scrapes the API and the worker. To scrape them directly instead, add jobs with
+# `authorization: {type: Bearer, credentials_file: ...}` and the paths /api/v1/monitor/metrics (API)
+# and /metrics (worker, port from NOCT_WORKER_METRICS_ADDR).
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: otel-collector
+    static_configs:
+      - targets: ["otel-collector:8889"]

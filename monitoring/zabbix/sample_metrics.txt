@@ -1,0 +1,10 @@
+# TYPE noct_http_request_duration_seconds histogram
+noct_http_request_duration_seconds_bucket{method="GET",route="/a",le="0.01"} 60
+noct_http_request_duration_seconds_bucket{method="GET",route="/a",le="+Inf"} 100
+noct_http_request_duration_seconds_sum{method="GET",route="/a"} 2.0
+noct_http_request_duration_seconds_count{method="GET",route="/a"} 100
+# TYPE noct_db_pool_connections gauge
+noct_db_pool_connections{state="idle"} 4
+noct_db_pool_connections{state="used"} 1
+noct_db_pool_connections{state="max"} 5
+noct_db_query_probe_seconds 0.002

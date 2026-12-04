@@ -1,9 +1,18 @@
-//! Chiamate HTTP in uscita verso servizi ausiliari. Entrambe sono *fail open*: il
+//! Chiamate di rete in uscita.
+//!
+//! Verso host scelti da utenti o da altre istanze: [`outbound`] (client HTTPS protetto da
+//! SSRF) e [`dns`] (record TXT). Entrambi sono *fail closed*.
+//!
+//! Verso i servizi ausiliari, con due client *fail open*: il
 //! database resta la fonte di verità, un servizio ausiliario spento non deve mai
 //! far fallire la richiesta che ha già modificato i dati.
 //!
 //! * [`Revalidator`]: invalida la cache dei Server Component del frontend.
 //! * [`Moderation`]: classificazione automatica delle immagini (servizio `moderation/`).
+
+pub mod dns;
+pub mod outbound;
+pub mod turnstile;
 
 use bytes::Bytes;
 use std::time::Duration;

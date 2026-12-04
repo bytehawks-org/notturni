@@ -1,6 +1,6 @@
 # Deploying with the Helm chart
 
-This guide describes how to install, configure, operate and troubleshoot Notturni with the Helm chart in [`helm/notturni/`](../helm/notturni/README.md). It is written against the chart as it is in the repository (chart `0.2.2`, `appVersion` `0.2.2`); every key, default and object name below comes from `values.yaml` and `templates/`.
+This guide describes how to install, configure, operate and troubleshoot Notturni with the Helm chart in [`helm/notturni/`](../helm/notturni/README.md). It is written against the chart as it is in the repository (chart `0.3.0`, `appVersion` `0.3.0`); every key, default and object name below comes from `values.yaml` and `templates/`.
 
 **Status.** The chart passes `helm lint` and `helm template` for the three value sets in `helm/notturni/ci/` and the tests in `bins/noct-api/tests/helm_chart.rs`, with Helm 3.19.0 in CI. It has **not yet been installed on a real cluster**: the smoke test (task T019) is pending. Statements about runtime behavior that rely on a live cluster are marked "not yet verified on a cluster".
 
@@ -27,7 +27,7 @@ The chart installs Notturni on Kubernetes with one set of templates and two prof
 |---|---|
 | Helm | Helm 3. CI uses 3.19.0 (pinned, checksum verified); older 3.x versions are not tested. |
 | Kubernetes | `kubeVersion: ">=1.27.0-0"` in `Chart.yaml`. K3s on a single node is the target. |
-| Ingress controller | Traefik, the K3s default (`ingress.className: traefik`). The security-headers `Middleware` and the wildcard `IngressRoute` use the Traefik CRDs (`traefik.io/v1alpha1`). On another controller set `ingress.traefik.securityHeaders=false` and do not enable subdomains or Garage (the Garage proxy route is also an `IngressRoute`). |
+| Ingress controller | Traefik, the K3s default (`ingress.className: traefik`). The security-headers `Middleware` and the wildcard `IngressRoute` use the Traefik CRDs (`traefik.io/v1alpha1`). On another controller set `ingress.traefik.securityHeaders=false` and do not enable subdomains, Garage or `ingress.aliases` (the Garage proxy route and the alias redirects are also `IngressRoute`s). |
 | Storage class | A default `StorageClass` (K3s: `local-path`), or set `persistence.*.storageClass`. |
 | DNS and TLS | A public host name for `ingress.host` pointing at the node. TLS needs a Secret with the certificate or cert-manager, which is not part of K3s ([k8s/README.md](../k8s/README.md#tls-certificates-cert-manager)). |
 | Architecture | The chart pins no architecture. Images are multi-arch tags, and a chart test rejects `arm64v8` and `amd64/` references, so the same values work on x86_64 and ARM64. |
@@ -101,11 +101,11 @@ kubectl -n notturni rollout status deploy/notturni-backend
 The workflow `publish-chart.yml` publishes the chart to `oci://ghcr.io/bytehawks-org/charts/notturni` (Helm 3.8 or later). A push to `develop` publishes `<chart version>-develop` (moving tag) and `<chart version>-develop.<sha7>` (fixed), with `appVersion: develop`. With no `image.*.tag` in your values, the chart then uses the images tagged `develop` from `publish-images.yml`. A `vX.Y.Z` tag publishes version and appVersion `X.Y.Z`.
 
 ```bash
-helm install notturni oci://ghcr.io/bytehawks-org/charts/notturni --version 0.2.2-develop \
+helm install notturni oci://ghcr.io/bytehawks-org/charts/notturni --version 0.3.0-develop \
   -n notturni -f my-solo.yaml --set image.pullPolicy=Always
 ```
 
-The `develop` image tag is mutable. `image.pullPolicy=Always` makes a pod restart pull the current image. For a reproducible install, pin `--version 0.2.2-develop.<sha7>` and set `image.backend.tag` and `image.frontend.tag` to `sha-<sha7>`. A package created by a workflow starts private on GHCR: make it public once in the package settings, or run `helm registry login ghcr.io` with a `read:packages` token. Upgrades use `helm upgrade` with the same reference and `-f` file.
+The `develop` image tag is mutable. `image.pullPolicy=Always` makes a pod restart pull the current image. For a reproducible install, pin `--version 0.3.0-develop.<sha7>` and set `image.backend.tag` and `image.frontend.tag` to `sha-<sha7>`. A package created by a workflow starts private on GHCR: make it public once in the package settings, or run `helm registry login ghcr.io` with a `read:packages` token. Upgrades use `helm upgrade` with the same reference and `-f` file.
 
 ### First login and the admin account
 
@@ -158,7 +158,7 @@ The schema in `values.schema.json` rejects wrong types, an invalid `mode` or `st
 |---|---|---|
 | `image.pullPolicy` | `IfNotPresent` | Applied to every container. |
 | `image.imagePullSecrets` | `[]` | List of `{name: ...}` for a private registry. |
-| `image.backend`, `image.frontend`, `image.moderation` | `ghcr.io/bytehawks-org/notturni-{backend,frontend,moderation}`, tag empty | Empty `tag` means the chart `appVersion` (`0.2.2`). The worker and the `garage-bootstrap` init container use the backend image. |
+| `image.backend`, `image.frontend`, `image.moderation` | `ghcr.io/bytehawks-org/notturni-{backend,frontend,moderation}`, tag empty | Empty `tag` means the chart `appVersion` (`0.3.0`). The worker and the `garage-bootstrap` init container use the backend image. |
 | `image.postgres` | `docker.io/library/postgres:16-alpine` | |
 | `image.redis` | `docker.io/library/redis:7-alpine` | |
 | `image.nats` | `docker.io/library/nats:2-alpine` | |
@@ -175,10 +175,11 @@ Each image has `repository` and `tag`. To mirror images, change `repository`.
 | `ingress.enabled` | `true` | Creates the `Ingress`, the `Middleware`, the subdomain and Garage `IngressRoute`s and the `Certificate`. Off means no external routing at all. |
 | `ingress.className` | `traefik` | `ingressClassName`. |
 | `ingress.host` | empty, required | Public host. Becomes `NOCT_INSTANCE_FQDN` and the base of every public URL (`NOCT_SITE_URL`, CORS origin, OAuth redirect base). |
+| `ingress.aliases` | `[]` | Alias host names (for example the bare domain next to `www`). Each one answers with a permanent (301) redirect to `ingress.host`, keeping path and query. Only with `ingress.className: traefik`. Must not repeat `ingress.host` or the Garage s3 host. Names follow the `ingress.host` pattern (no scheme, no port). Uses the Middleware `<release>-alias-redirect` and the IngressRoutes `<release>-alias-redirect-http` and `<release>-alias-redirect-tls` (TLS only). |
 | `ingress.annotations` | `{}` | Extra annotations on the `Ingress`. |
 | `ingress.tls.enabled` | `true` | TLS on the Ingress. Off switches the scheme to `http` everywhere and sets `NOCT_SESSION_COOKIE_SECURE=false`. |
 | `ingress.tls.secretName` | empty | Certificate Secret. Empty means `<fullname>-tls`. |
-| `ingress.tls.certManager.enabled` | `false` | Creates a cert-manager `Certificate` named `<fullname>-tls` for the host, plus `*.<host>` with subdomains, or `s3.<host>` with Garage. cert-manager must be installed separately. Needs `ingress.tls.enabled=true`. |
+| `ingress.tls.certManager.enabled` | `false` | Creates a cert-manager `Certificate` named `<fullname>-tls` for the host, plus `*.<host>` with subdomains, or `s3.<host>` with Garage, and the `ingress.aliases` (except names that `*.<host>` already covers). cert-manager must be installed separately. Needs `ingress.tls.enabled=true`. |
 | `ingress.tls.certManager.issuerRef` | `{name: letsencrypt-prod, kind: ClusterIssuer}` | Existing issuer to use. Ignored when `createIssuer.enabled`. |
 | `ingress.tls.certManager.createIssuer.enabled` | `false` | Creates a namespaced `Issuer` with a Cloudflare DNS-01 solver (needed for the wildcard). The API token is read from the Secret key `NOCT_CLOUDFLARE_API_TOKEN`. |
 | `ingress.tls.certManager.createIssuer.email` | empty | ACME account email. Required when `createIssuer.enabled`. |
@@ -245,6 +246,17 @@ SMTP credentials are the Secret keys `NOCT_SMTP_USER` and `NOCT_SMTP_PASSWORD`; 
 
 The NATS and Garage claims have no `existingClaim` option. The PostgreSQL password is always the Secret key `NOCT_POSTGRES_PASSWORD`; the chart sets no TLS option for the database connection.
 
+### Monitoring and observability
+
+| Key | Default | Meaning |
+|---|---|---|
+| `monitoring.publicPath` | `false` | `false`: `/api/v1/monitor` is routed to the frontend, which answers 404, so only in-cluster scrapers reach the API. `true`: add a Traefik route with an `ipAllowList` built from `monitoring.allowedCIDRs`. |
+| `monitoring.allowedCIDRs` | `[]` | CIDRs for the public path. Required (the chart fails to render) when `publicPath` is `true`. Behind a load balancer, check the Traefik `ipStrategy`. |
+| `monitoring.tokenFrom.name` / `.key` | empty / `NOCT_MONITORING_TOKEN` | Existing Secret that holds the token, used by the API, the worker and the PodMonitor. Empty = monitoring off. Never inline the token in values. |
+| `observability.podMonitor.enabled` | `false` | Prometheus Operator `PodMonitor` for the API (`/api/v1/monitor/metrics`) and the worker (`/metrics`). Needs the `monitoring.coreos.com` CRDs. Rendered and dry-run only, not applied on a cluster. |
+
+Details: [MONITORING.md](MONITORING.md#10-exposure-model).
+
 ### Secrets, workloads and network
 
 | Key | Default | Meaning |
@@ -252,15 +264,21 @@ The NATS and Garage claims have no `existingClaim` option. The PostgreSQL passwo
 | `secrets.existingSecret` | empty | Name of a Secret you manage. See [section 5](#5-secrets). |
 | `secrets.extra` | `{}` | Extra keys added to the chart-created Secret. Ignored with `existingSecret`. |
 | `backend.replicaCount` | `1` | Must be 1 with local storage or without NATS. |
-| `backend.resources`, `.nodeSelector`, `.tolerations`, `.affinity` | empty | Passed through to the pod. No requests or limits are set by default. |
+| `backend.resources` | `requests: {cpu: 100m, memory: 128Mi}`, `limits: {cpu: "1", memory: 2Gi}` | Default requests and limits (see [Resource defaults](#resource-defaults)). Override them for your load. Image uploads and edits decode the whole picture in memory, at most 2 at a time per backend process. A 60 MP image can need about 1 GiB at worst, so the default memory limit is 2Gi (an estimate from the code, not measured). Lower it only if you do not accept large uploads, and raise it if you do. |
+| `backend.nodeSelector`, `.tolerations`, `.affinity` | empty | Passed through to the pod. |
 | `backend.extraEnv` | `[]` | Extra container `env` entries (a list of `name`/`value` or `valueFrom`). |
 | `frontend.replicaCount` | `1` | The frontend is stateless and can scale. |
-| `frontend.resources`, `.nodeSelector`, `.tolerations`, `.affinity`, `.extraEnv` | empty | As for the backend. |
+| `frontend.resources` | `requests: {cpu: 100m, memory: 192Mi}`, `limits: {cpu: "1", memory: 512Mi}` | Default requests and limits. Override as needed. |
+| `frontend.nodeSelector`, `.tolerations`, `.affinity`, `.extraEnv` | empty | As for the backend. |
 | `worker.replicaCount` | `1` | Only deployed when `nats.enabled=true`. |
-| `worker.resources` | `{}` | The worker has no `nodeSelector`, `tolerations`, `affinity` or `extraEnv`. |
-| `postgresPod.resources` | `{}` | Resources of the bundled PostgreSQL. |
+| `worker.resources` | `requests: {cpu: 50m, memory: 128Mi}`, `limits: {cpu: 500m, memory: 512Mi}` | Default requests and limits. The worker has no `nodeSelector`, `tolerations`, `affinity` or `extraEnv`. |
+| `postgresPod.resources` | `requests: {cpu: 100m, memory: 256Mi}`, `limits: {memory: 1Gi}` | Resources of the bundled PostgreSQL. No CPU limit, so Postgres is not throttled under load. |
 | `networkPolicy.enabled` | `false` | Default-deny ingress for the release pods. |
 | `networkPolicy.ingressControllerNamespace` | `kube-system` | Namespace allowed to reach the frontend, backend and `s3-public` (K3s Traefik runs in `kube-system`). |
+
+### Resource defaults
+
+The defaults above are starting points. They are not measured on a live cluster: adjust them from observed usage. Every default sets requests and limits, so each pod gets a QoS class and the scheduler can place it on a small node.
 
 There are no `resources` keys for Redis, NATS, moderation, Garage, `s3-public` or the SMTP relay; those pods run without requests or limits.
 
@@ -505,14 +523,15 @@ Do not use `migrate apply` against production by hand unless you know why the ba
 | Workload | Readiness | Liveness |
 |---|---|---|
 | backend | `GET /api/v1/health/ready` on 8000, 5 s delay, every 10 s | `GET /api/v1/health` on 8000, 10 s delay, every 20 s |
-| frontend | `GET /` on 3000, 5 s delay, every 10 s | none |
+| frontend | `GET /api/health` on 3000, 5 s delay, every 10 s | `GET /api/health` on 3000, 15 s delay, every 20 s |
+| worker (platform) | `GET /health` on 9464, 5 s delay, every 10 s | same, 15 s delay, every 20 s |
 | postgres | `pg_isready -U $(POSTGRES_USER)`, every 5 s | none |
 | nats | `GET /healthz` on 8222 | same, 10 s delay |
 | moderation | `GET /health` on 8100, 30 s delay | same, 45 s delay |
 | garage | TCP 3903 | TCP 3900 |
 | s3-public | `GET /healthz` on 8080 | same |
 
-Redis and the SMTP relay have no probes. Garage uses a TCP probe because its `/health` answers 503 until the layout is assigned by the bootstrap container.
+The frontend probes use the shallow `/api/health`, which never calls the backend. Do not point them at `/api/health?deep=1`. The worker probe needs the listener (`NOCT_WORKER_METRICS_ADDR`), which the chart sets. Redis and the SMTP relay have no probes. Garage uses a TCP probe because its `/health` answers 503 until the layout is assigned by the bootstrap container.
 
 ### Logs and shell commands
 

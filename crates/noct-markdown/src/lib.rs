@@ -3,7 +3,7 @@
 //! whitelist di tag, attributi e schemi di URL.
 
 use ammonia::Builder;
-use pulldown_cmark::{Event, Options, Parser, Tag, html};
+use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, html};
 use std::collections::{HashMap, HashSet};
 
 const TAGS: &[&str] = &[
@@ -91,6 +91,39 @@ pub fn image_urls(markdown: &str) -> Vec<String> {
             _ => None,
         })
         .collect()
+}
+
+/// The text that the Markdown shows, without markup: raw HTML (with the content of `script` and
+/// `style`) and images (with their alternative text) are left out. Entities are decoded, so the
+/// result is untrusted text and may contain `<`.
+pub fn plain_text(markdown: &str) -> String {
+    let mut options = Options::empty();
+    options.insert(Options::ENABLE_TABLES);
+    options.insert(Options::ENABLE_STRIKETHROUGH);
+    let expanded = expand_gallery_fences(markdown);
+    let mut out = String::new();
+    let (mut images, mut hidden) = (0usize, false);
+    for event in Parser::new_ext(&expanded, options) {
+        match event {
+            Event::Start(Tag::Image { .. }) => images += 1,
+            Event::End(TagEnd::Image) => images = images.saturating_sub(1),
+            Event::InlineHtml(tag) => {
+                let tag = tag.to_ascii_lowercase();
+                if tag.starts_with("<script") || tag.starts_with("<style") {
+                    hidden = true;
+                } else if tag.starts_with("</script") || tag.starts_with("</style") {
+                    hidden = false;
+                }
+            }
+            Event::Text(text) | Event::Code(text) if images == 0 && !hidden => out.push_str(&text),
+            // inline markup does not split words; blocks and line breaks do
+            Event::Start(Tag::Emphasis | Tag::Strong | Tag::Strikethrough | Tag::Link { .. })
+            | Event::End(TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough | TagEnd::Link) => {}
+            Event::Start(_) | Event::End(_) | Event::SoftBreak | Event::HardBreak | Event::Rule => out.push(' '),
+            _ => {}
+        }
+    }
+    out
 }
 
 /// Converte Markdown in HTML e lo sanifica.

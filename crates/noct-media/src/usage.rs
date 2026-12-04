@@ -215,7 +215,7 @@ pub struct Usage {
     pub blog_id: Option<Uuid>,
     blog_slug: Option<String>,
     title: Option<String>,
-    post_id: Option<Uuid>,
+    pub post_id: Option<Uuid>,
     post_slug: Option<String>,
     path: String,
 }

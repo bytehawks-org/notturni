@@ -1,0 +1,526 @@
+[type.InstanceKeyDoc]
+kid = "string"
+pub = "string"
+not_after = { type = "timestamp", nullable = true }
+
+[type.InstanceDocument]
+fqdn = "string"
+# solo | platform
+kind = "string"
+name = "string"
+protocol_versions = "json"
+software_version = "string"
+# [InstanceKeyDoc]
+keys = "json"
+# {platform_links: bool, solo_joins: bool}; solo_joins: requests of solo instances are accepted. A solo
+# instance accepts only those (two way) and always reports platform_links false
+accepts = "json"
+
+[type.AdminFederationKey]
+kid = "string"
+state = "string"
+dns_name = "string"
+txt_value = "string"
+created_at = "timestamp"
+not_after = { type = "timestamp", nullable = true }
+# the private key is stored and opens with the current NOCT_SECRETS_KEY
+usable = "bool"
+
+[type.AdminFederationCompromiseIn]
+kid = "string"
+
+# Signed request bodies: every field is optional so that the generated parser does not answer before
+# the signature is verified. The handlers validate them.
+[type.FederationLinkRequest]
+link_id = { type = "json", optional = true }
+mode = { type = "json", optional = true }
+kind = { type = "json", optional = true }
+message = { type = "json", optional = true }
+
+[type.FederationBlockNotice]
+fqdn = { type = "json", optional = true }
+
+# State of a link as the answering instance sees it
+[type.FederationLinkStatus]
+id = "uuid"
+# pending | active | rejected | cancelled | expired | revoked
+state = "string"
+mode = { type = "string", nullable = true }
+
+[type.AdminFederationSettings]
+# solo | platform
+kind = "string"
+accept_solo_joins = "bool"
+# {max_links, max_platform_links, max_solo_links, max_joins}
+limits = "json"
+
+[type.AdminFederationSettingsIn]
+accept_solo_joins = "bool"
+
+[type.AdminFederationLink]
+id = "uuid"
+peer_fqdn = "string"
+# outbound | inbound
+direction = "string"
+requested_mode = "string"
+mode = { type = "string", nullable = true }
+peer_kind = "string"
+# DNSSEC signal of the last verification: true = the resolver reported the TXT records as validated
+# (AD flag, not verified by Notturni); false = no such report; null = unknown. Never changes trust.
+dnssec = { type = "bool", nullable = true }
+state = "string"
+share_out = "bool"
+share_in = "bool"
+# active and allowed with the current instance kinds
+effective = "bool"
+# this instance asked for two_way and got one_way
+downgraded = "bool"
+# outbound: the peer received the request
+delivered = "bool"
+message = { type = "string", nullable = true }
+created_at = "timestamp"
+expires_at = "timestamp"
+decided_at = { type = "timestamp", nullable = true }
+
+[type.AdminFederationLinkIn]
+fqdn = "string"
+# one_way | two_way
+mode = "string"
+message = { type = "string", optional = true }
+
+[type.AdminFederationAccept]
+# one_way | two_way
+mode = "string"
+
+[type.AdminFederationBlock]
+fqdn = "string"
+blocked_at = { type = "timestamp", nullable = true }
+
+[type.AdminFederationBlockIn]
+fqdn = "string"
+
+[type.AdminFederationNotice]
+id = "uuid"
+sender_fqdn = "string"
+blocked_fqdn = "string"
+# proposed | confirmed | dismissed
+state = "string"
+created_at = "timestamp"
+decided_at = { type = "timestamp", nullable = true }
+
+[type.FederationSpaceSharing]
+# the current owner of the space chose to share it
+shared = "bool"
+# federated searches can return the public posts of the space now
+effective = "bool"
+# why not effective: deleted | suspended | paused | not_public | search_indexing_off | experimental_kind |
+# owner_changed | not_enabled
+reason = { type = "string", nullable = true }
+
+[type.FederationSpaceSharingIn]
+shared = "bool"
+
+# Answers to linked instances. The Rust definitions, shared with the receiving side, are in src/wire.rs.
+[type.FederationRemoteSpace]
+# canonical federated URL
+id = "string"
+slug = "string"
+title = "string"
+# blog | wiki | docs
+kind = "string"
+
+[type.FederationRemotePost]
+# canonical federated URL
+id = "string"
+# FederationRemoteSpace
+space = "json"
+title = "string"
+# plain text, at most 300 characters
+excerpt = "string"
+author_display_name = "string"
+locale = "string"
+published_at = "timestamp"
+url = "string"
+
+# Public federated search. The Rust definitions are in src/aggregate.rs.
+[type.FederationSearchItem]
+# name of the instance that sent the item
+source = "string"
+# canonical federated URL
+id = "string"
+# FederationRemoteSpace
+space = "json"
+title = "string"
+excerpt = "string"
+author_display_name = "string"
+locale = "string"
+published_at = "timestamp"
+url = "string"
+
+[type.FederationSearchPage]
+# [FederationSearchItem]
+items = "json"
+next_cursor = { type = "string", nullable = true }
+# names of the instances that failed or were skipped
+partial = "json"
+
+# Copy of the signed directory snapshot, or the latest own one on an authority
+[type.FederationDirectorySnapshot]
+# the exact signed JSON text
+snapshot = "string"
+signature = "string"
+kid = "string"
+authority = "string"
+# the snapshot is expired
+stale = "bool"
+
+# The Rust definitions are in src/directory_admin.rs.
+[type.AdminFederationDirectory]
+# {url, url_error, register, description, languages, authority_key, is_authority}
+config = "json"
+# {status, authority, registered_at, last_attempt_at, last_error}
+registration = "json"
+# [{authority, last_attempt_at, last_error}]
+pending_removals = "json"
+# {authority, seq, generated_at, expires_at, fetched_at, age_seconds, stale, entries}
+replica = { type = "json", nullable = true }
+# {last_attempt_at, next_attempt_at, last_error}
+sync = { type = "json", nullable = true }
+# authority | replica
+entries_source = { type = "string", nullable = true }
+# [directory entry], without the instances blocked here
+entries = "json"
+
+[[route]]
+id = "replica_snapshot"
+method = "GET"
+path = "/federation/directory/snapshot"
+auth = "public"
+kind = "custom"
+handler = "replica_snapshot"
+response = "FederationDirectorySnapshot"
+rate_limit = { key = "ip", max = 60, window = "1m" }
+summary = "Platform only: verified copy of the signed directory snapshot (own one on an authority)"
+
+[[route]]
+id = "admin_directory"
+method = "GET"
+path = "/admin/federation/directory"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "admin_directory"
+response = "AdminFederationDirectory"
+summary = "Platform only: directory configuration, registration, copy status and entries"
+
+[[route]]
+id = "federated_search"
+method = "GET"
+path = "/federation/search"
+auth = "public"
+kind = "custom"
+raw = true
+handler = "federated_search"
+response = "FederationSearchPage"
+rate_limit = { key = "ip", max = 20, window = "1m" }
+summary = "Public posts of linked instances (`q` 1-200, `cursor`); not stored, `no-store`"
+
+[[route]]
+id = "search_shared_posts"
+method = "GET"
+path = "/federation/search/posts"
+auth = "public"
+kind = "custom"
+handler = "search_shared_posts"
+response = "FederationRemotePost[]"
+rate_limit = { key = "ip", max = 120, window = "1m" }
+summary = "Signed: search the public posts of shared spaces (`q` 1-200, `limit` max 20, `offset` max 1000; 403 link_inactive)"
+
+[[route]]
+id = "shared_space_list"
+method = "GET"
+path = "/federation/spaces"
+auth = "public"
+kind = "custom"
+handler = "shared_space_list"
+response = "FederationRemoteSpace[]"
+rate_limit = { key = "ip", max = 60, window = "1m" }
+summary = "Signed: spaces shared with linked instances (`limit` max 50, `offset`; 403 link_inactive)"
+
+# No `scope`: the owner must reach a suspended or deleted space to switch sharing off.
+[[route]]
+id = "space_sharing"
+method = "GET"
+path = "/blogs/{slug}/federation"
+auth = "user"
+kind = "custom"
+handler = "space_sharing"
+response = "FederationSpaceSharing"
+summary = "Federation sharing of a space (owner only)"
+
+[[route]]
+id = "update_space_sharing"
+method = "PUT"
+path = "/blogs/{slug}/federation"
+auth = "user"
+kind = "custom"
+handler = "update_space_sharing"
+request = "FederationSpaceSharingIn"
+response = "FederationSpaceSharing"
+status = 200
+rate_limit = { key = "user", max = 30, window = "1m" }
+summary = "Share a space with federated instances or stop (owner only; 409 space_not_shareable)"
+
+[[route]]
+id = "instance_document"
+method = "GET"
+path = "/federation/instance"
+auth = "public"
+kind = "custom"
+handler = "instance_document"
+response = "InstanceDocument"
+rate_limit = { key = "ip", max = 60, window = "1m" }
+summary = "Public instance document: identity, protocol versions and public keys (409 without NOCT_SECRETS_KEY)"
+
+[[route]]
+id = "admin_keys"
+method = "GET"
+path = "/admin/federation/keys"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "admin_keys"
+response = "AdminFederationKey[]"
+summary = "Instance keys with their state and the DNS TXT record to publish; no private material"
+
+[[route]]
+id = "rotate_federation_key"
+method = "POST"
+path = "/admin/federation/keys/rotate"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "rotate_federation_key"
+response = "AdminFederationKey"
+status = 201
+summary = "Create a pending instance key and return its TXT record (step-up; 409 rotation_pending)"
+
+[[route]]
+id = "activate_federation_key"
+method = "POST"
+path = "/admin/federation/keys/activate"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "activate_federation_key"
+response = "AdminFederationKey[]"
+status = 200
+rate_limit = { key = "user", max = 10, window = "1m" }
+summary = "Activate the pending key now if its TXT record is visible (step-up; 409 txt_not_visible)"
+
+[[route]]
+id = "compromise_federation_key"
+method = "POST"
+path = "/admin/federation/keys/compromise"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "compromise_federation_key"
+request = "AdminFederationCompromiseIn"
+response = "AdminFederationKey[]"
+status = 200
+summary = "Revoke a key at once and erase its private part; an active key gets a replacement (step-up, irreversible)"
+
+[[route]]
+id = "receive_link_request"
+method = "POST"
+path = "/federation/links"
+auth = "public"
+kind = "custom"
+handler = "receive_link_request"
+request = "FederationLinkRequest"
+response = "FederationLinkStatus"
+status = 202
+rate_limit = { key = "ip", max = 10, window = "1m" }
+summary = "Signed: a remote instance requests a link"
+
+[[route]]
+id = "get_link_status"
+method = "GET"
+path = "/federation/links/{id}"
+auth = "public"
+kind = "custom"
+handler = "get_link_status"
+response = "FederationLinkStatus"
+rate_limit = { key = "ip", max = 120, window = "1m" }
+summary = "Signed: state of a link with the calling instance (403 link_inactive for unknown ids)"
+
+[[route]]
+id = "receive_link_revoke"
+method = "POST"
+path = "/federation/links/{id}/revoke"
+auth = "public"
+kind = "custom"
+handler = "receive_link_revoke"
+response = "FederationLinkStatus"
+status = 200
+rate_limit = { key = "ip", max = 30, window = "1m" }
+summary = "Signed: the calling instance revokes or cancels a link"
+
+[[route]]
+id = "receive_block_notice"
+method = "POST"
+path = "/federation/notices/block"
+auth = "public"
+kind = "custom"
+handler = "receive_block_notice"
+request = "FederationBlockNotice"
+status = 202
+rate_limit = { key = "ip", max = 30, window = "1m" }
+summary = "Signed: a linked instance reports a block; stored as a proposal"
+
+[[route]]
+id = "get_federation_settings"
+method = "GET"
+path = "/admin/federation/settings"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "get_federation_settings"
+response = "AdminFederationSettings"
+summary = "Federation settings and link limits"
+
+[[route]]
+id = "update_federation_settings"
+method = "PATCH"
+path = "/admin/federation/settings"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "update_federation_settings"
+request = "AdminFederationSettingsIn"
+response = "AdminFederationSettings"
+summary = "Change the federation settings (step-up)"
+
+[[route]]
+id = "list_federation_links"
+method = "GET"
+path = "/admin/federation/links"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "list_federation_links"
+response = "AdminFederationLink[]"
+summary = "Federation links"
+
+[[route]]
+id = "create_federation_link"
+method = "POST"
+path = "/admin/federation/links"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "create_federation_link"
+request = "AdminFederationLinkIn"
+response = "AdminFederationLink"
+status = 201
+summary = "Request a link with another instance (step-up)"
+
+[[route]]
+id = "accept_federation_link"
+method = "POST"
+path = "/admin/federation/links/{id}/accept"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "accept_federation_link"
+request = "AdminFederationAccept"
+response = "AdminFederationLink"
+status = 200
+summary = "Accept a received request with the given mode (step-up)"
+
+[[route]]
+id = "reject_federation_link"
+method = "POST"
+path = "/admin/federation/links/{id}/reject"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "reject_federation_link"
+response = "AdminFederationLink"
+status = 200
+summary = "Reject a received request"
+
+[[route]]
+id = "revoke_federation_link"
+method = "POST"
+path = "/admin/federation/links/{id}/revoke"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "revoke_federation_link"
+response = "AdminFederationLink"
+status = 200
+summary = "Revoke an active link or cancel an own request"
+
+[[route]]
+id = "delete_federation_link"
+method = "DELETE"
+path = "/admin/federation/links/{id}"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "delete_federation_link"
+status = 204
+summary = "Revoke and delete a link (step-up, irreversible)"
+
+[[route]]
+id = "list_federation_blocks"
+method = "GET"
+path = "/admin/federation/blocks"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "list_federation_blocks"
+response = "AdminFederationBlock[]"
+summary = "Blocked instances"
+
+[[route]]
+id = "create_federation_block"
+method = "POST"
+path = "/admin/federation/blocks"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "create_federation_block"
+request = "AdminFederationBlockIn"
+response = "AdminFederationBlock"
+status = 201
+summary = "Block an instance and tell the linked peers (step-up)"
+
+[[route]]
+id = "delete_federation_block"
+method = "DELETE"
+path = "/admin/federation/blocks/{fqdn}"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "delete_federation_block"
+status = 204
+summary = "Remove a block (step-up)"
+
+[[route]]
+id = "list_federation_notices"
+method = "GET"
+path = "/admin/federation/notices"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "list_federation_notices"
+response = "AdminFederationNotice[]"
+summary = "Block notices received from linked instances"
+
+[[route]]
+id = "confirm_federation_notice"
+method = "POST"
+path = "/admin/federation/notices/{id}/confirm"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "confirm_federation_notice"
+response = "AdminFederationNotice"
+status = 200
+summary = "Apply a block notice (step-up)"
+
+[[route]]
+id = "dismiss_federation_notice"
+method = "POST"
+path = "/admin/federation/notices/{id}/dismiss"
+auth = "platform_role:super_admin"
+kind = "custom"
+handler = "dismiss_federation_notice"
+response = "AdminFederationNotice"
+status = 200
+summary = "Dismiss a block notice"

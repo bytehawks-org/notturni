@@ -359,6 +359,7 @@ struct CitationRow {
     locale: String,
     blog_slug: String,
     blog_title: String,
+    published_at: Option<DateTime<Utc>>,
     idx: i32,
     content: String,
     title: Option<String>,
@@ -386,7 +387,7 @@ fn group(rows: Vec<CitationRow>, links: &Permalinks, with_blog: bool) -> Vec<Val
         let mut cite = json!({
             "post_title": r.post_title, "post_slug": r.post_slug,
             "permalink": links.of(&r.blog_slug, &r.post_slug),
-            "locale": r.locale, "idx": r.idx,
+            "locale": r.locale, "idx": r.idx, "used_at": r.published_at,
         });
         if with_blog {
             cite["blog_slug"] = json!(r.blog_slug);
@@ -409,7 +410,7 @@ fn group(rows: Vec<CitationRow>, links: &Permalinks, with_blog: bool) -> Vec<Val
 
 const CITATION_SELECT: &str =
     "SELECT p.title AS post_title, p.slug AS post_slug, p.locale, b.slug AS blog_slug, b.title AS blog_title,
-        pn.idx, pn.content, pn.title, pn.author, pn.isbn, pn.doi, pn.page, pn.source, pn.issued, bn.kind, bn.url
+        p.published_at, pn.idx, pn.content, pn.title, pn.author, pn.isbn, pn.doi, pn.page, pn.source, pn.issued, bn.kind, bn.url
      FROM posts p JOIN blogs b ON b.id = p.blog_id JOIN post_notes pn ON pn.post_id = p.id
      LEFT JOIN blog_notes bn ON bn.id = pn.note_id";
 

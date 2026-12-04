@@ -320,3 +320,213 @@ async fn tenant_smtp_sentence_in_solo_needs_a_saved_row() {
     assert_eq!(ov["flags"]["tenant_smtp"], json!(true), "{ov}");
     env.teardown().await;
 }
+
+async fn reader_flag(env: &Env, root: uuid::Uuid) -> Value {
+    env.get("/admin/legal", Some(root)).await.1["flags"]["reader_accounts"].clone()
+}
+
+/// `reader_accounts` follows the effective sign-up: `solo`, enabled by the admin, with SMTP and a captcha secret.
+/// The notice describes the two-step flow and says that readers are not in the directory.
+#[tokio::test]
+async fn reader_accounts_sentence_follows_the_effective_signup() {
+    use noct_core::{
+        Config,
+        mail::{SmtpConfig, SmtpSecurity},
+    };
+    let full = |c: &mut Config| {
+        c.smtp = Some(SmtpConfig {
+            host: "smtp.example.com".into(),
+            connect_addr: None,
+            port: 25,
+            security: SmtpSecurity::None,
+            user: None,
+            password: None,
+            from: "noct@example.com".into(),
+        });
+        c.turnstile_secret_key = Some("s3cret".into());
+    };
+    let env = setup_configured(&["legal", "pages"], &[("NOCT_DEPLOYMENT_MODE", "solo")], &full).await;
+    let root = env.user("root", "super_admin").await;
+    env.put("/admin/legal/settings", Some(root), complete()).await;
+    assert_eq!(reader_flag(&env, root).await, json!(false));
+    sqlx::query("UPDATE platform_config SET reader_signup_enabled = TRUE").execute(&env.pool).await.unwrap();
+    assert_eq!(reader_flag(&env, root).await, json!(true));
+    env.post("/admin/legal/privacy/en/publish", Some(root), json!({})).await;
+    let text = env.get("/pages/privacy?locale=en", None).await.1["content"].as_str().unwrap().to_string();
+    assert!(text.contains("never listed in the public user directory"), "{text}");
+    assert!(text.contains("we first process only your email address"), "{text}");
+    env.teardown().await;
+
+    // SMTP without a captcha secret: the sign-up is off, the notice does not mention it
+    let no_captcha = |c: &mut Config| {
+        full(c);
+        c.turnstile_secret_key = None;
+    };
+    let env = setup_configured(&["legal", "pages"], &[("NOCT_DEPLOYMENT_MODE", "solo")], &no_captcha).await;
+    let root = env.user("root", "super_admin").await;
+    sqlx::query("UPDATE platform_config SET reader_signup_enabled = TRUE").execute(&env.pool).await.unwrap();
+    assert_eq!(env.get("/admin/legal", Some(root)).await.1["flags"]["reader_accounts"], json!(false));
+    env.teardown().await;
+}
+
+const HUB_IT: &str = "Ricerca federata: testo cercato";
+const HUB_EN: &str = "Federated search: text searched";
+const ORIGIN_IT: &str = "Ricerca federata: post pubblici";
+const ORIGIN_EN: &str = "Federated search: public posts";
+
+/// Inserts a link of the synthetic peer `peer`. One-way links follow `noct-federation` `links::shares`:
+/// the requester (outbound) answers the peer, the receiver (inbound) queries it.
+async fn federation_link(env: &Env, peer: &str, direction: &str) {
+    let (share_out, share_in) = (direction == "outbound", direction == "inbound");
+    sqlx::query(
+        "INSERT INTO federation_links (id, peer_fqdn, direction, requested_mode, mode, peer_kind, state,
+                                       share_out, share_in, expires_at)
+         VALUES (gen_random_uuid(), $1, $2::federation_link_direction, 'one_way', 'one_way', 'platform',
+                 'active', $3, $4, now() + interval '1 day')",
+    )
+    .bind(peer)
+    .bind(direction)
+    .bind(share_out)
+    .bind(share_in)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+}
+
+/// Marks one public space of `owner` as shared with the federation.
+async fn share_space(env: &Env, owner: uuid::Uuid) {
+    let blog = env.blog("cronache", owner, "public").await;
+    sqlx::query("INSERT INTO federation_space_settings (blog_id, shared, owner_id) VALUES ($1, true, $2)")
+        .bind(blog)
+        .bind(owner)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+}
+
+async fn federation_flags(env: &Env, root: uuid::Uuid) -> Value {
+    env.get("/admin/legal", Some(root)).await.1["flags"].clone()
+}
+
+/// Checks the three flags of the federation: hub, origin and the module as a whole.
+fn assert_roles(flags: &Value, hub: bool, origin: bool) {
+    assert_eq!(flags["federation_hub"], json!(hub), "{flags}");
+    assert_eq!(flags["federation_origin"], json!(origin), "{flags}");
+    assert_eq!(flags["federation"], json!(hub || origin), "{flags}");
+}
+
+/// Publishes the privacy page in `locale` and returns its text.
+async fn published_privacy(env: &Env, root: uuid::Uuid, locale: &str) -> String {
+    let (s, b) = env.post(&format!("/admin/legal/privacy/{locale}/publish"), Some(root), json!({})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    env.get(&format!("/pages/privacy?locale={locale}"), None).await.1["content"].as_str().unwrap().to_string()
+}
+
+/// The federation sentences follow the active links, the block of a peer and the shared spaces.
+#[tokio::test]
+async fn federation_sentences_follow_links_blocks_and_shared_spaces() {
+    let env = setup(&["legal", "pages", "federation"], &[]).await;
+    let root = env.user("root", "super_admin").await;
+    env.put("/admin/legal/settings", Some(root), complete()).await;
+
+    assert_roles(&federation_flags(&env, root).await, false, false);
+    let it = published_privacy(&env, root, "it").await;
+    assert!(!it.contains(HUB_IT) && !it.contains(ORIGIN_IT), "nessuna frase senza collegamenti");
+
+    // link in which this instance queries the peer: the search text goes there, 15 minutes of cache in memory
+    federation_link(&env, "hub.example.com", "inbound").await;
+    assert_roles(&federation_flags(&env, root).await, true, false);
+    let it = published_privacy(&env, root, "it").await;
+    assert!(it.contains(HUB_IT) && it.contains("hub.example.com") && it.contains("15 minuti"), "{it}");
+    assert!(!it.contains(ORIGIN_IT));
+    let en = published_privacy(&env, root, "en").await;
+    assert!(en.contains(HUB_EN) && en.contains("hub.example.com") && en.contains("15 minutes"), "{en}");
+
+    // link in which the peer queries this instance, but no space is shared yet: no origin sentence
+    federation_link(&env, "origin.example.com", "outbound").await;
+    assert_roles(&federation_flags(&env, root).await, true, false);
+    share_space(&env, root).await;
+    assert_roles(&federation_flags(&env, root).await, true, true);
+    let it = published_privacy(&env, root, "it").await;
+    assert!(it.contains(HUB_IT) && it.contains(ORIGIN_IT) && it.contains("origin.example.com"), "{it}");
+    assert!(it.contains("60 minuti"), "{it}");
+    let en = published_privacy(&env, root, "en").await;
+    assert!(en.contains(ORIGIN_EN) && en.contains("origin.example.com"), "{en}");
+
+    // a blocked peer is out of the hub role, the other role stays
+    sqlx::query("INSERT INTO federation_peers (fqdn, blocked) VALUES ('hub.example.com', true)")
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    assert_roles(&federation_flags(&env, root).await, false, true);
+    let it = published_privacy(&env, root, "it").await;
+    assert!(!it.contains(HUB_IT) && it.contains(ORIGIN_IT), "{it}");
+
+    // a revoked link ends the origin role
+    sqlx::query(
+        "UPDATE federation_links SET state = 'revoked', share_out = false, share_in = false
+        WHERE peer_fqdn = 'origin.example.com'",
+    )
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    assert_roles(&federation_flags(&env, root).await, false, false);
+    let it = published_privacy(&env, root, "it").await;
+    assert!(!it.contains(ORIGIN_IT), "{it}");
+    env.teardown().await;
+}
+
+/// In `solo` a link with a platform gives no hub role, while the origin role can apply (one-way link).
+#[tokio::test]
+async fn federation_hub_sentence_never_applies_in_solo_towards_a_platform() {
+    let env = setup(&["legal", "pages", "federation"], &[("NOCT_DEPLOYMENT_MODE", "solo")]).await;
+    let root = env.user("root", "super_admin").await;
+    env.put("/admin/legal/settings", Some(root), complete()).await;
+
+    federation_link(&env, "hub.example.com", "inbound").await;
+    assert_roles(&federation_flags(&env, root).await, false, false);
+
+    federation_link(&env, "origin.example.com", "outbound").await;
+    share_space(&env, root).await;
+    assert_roles(&federation_flags(&env, root).await, false, true);
+    let it = published_privacy(&env, root, "it").await;
+    assert!(!it.contains(HUB_IT) && it.contains(ORIGIN_IT), "{it}");
+    env.teardown().await;
+}
+
+/// A two-way link between solo instances gives both roles.
+#[tokio::test]
+async fn federation_sentences_apply_between_solo_instances() {
+    let env = setup(&["legal", "pages", "federation"], &[("NOCT_DEPLOYMENT_MODE", "solo")]).await;
+    let root = env.user("root", "super_admin").await;
+    env.put("/admin/legal/settings", Some(root), complete()).await;
+    sqlx::query(
+        "INSERT INTO federation_links (id, peer_fqdn, direction, requested_mode, mode, peer_kind, state,
+                                       share_out, share_in, expires_at)
+         VALUES (gen_random_uuid(), 'solo.example.com', 'inbound', 'two_way', 'two_way', 'solo', 'active',
+                 true, true, now() + interval '1 day')",
+    )
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    assert_roles(&federation_flags(&env, root).await, true, false);
+    share_space(&env, root).await;
+    assert_roles(&federation_flags(&env, root).await, true, true);
+    for (locale, hub, origin) in [("it", HUB_IT, ORIGIN_IT), ("en", HUB_EN, ORIGIN_EN)] {
+        let text = published_privacy(&env, root, locale).await;
+        assert!(text.contains(hub) && text.contains(origin) && text.contains("solo.example.com"), "{text}");
+    }
+    env.teardown().await;
+}
+
+/// Without the federation module there are no tables to read and no sentence.
+#[tokio::test]
+async fn federation_sentences_are_absent_when_the_module_is_off() {
+    let env = setup(&["legal", "pages"], &[]).await;
+    let root = env.user("root", "super_admin").await;
+    env.put("/admin/legal/settings", Some(root), complete()).await;
+    assert_roles(&federation_flags(&env, root).await, false, false);
+    let it = published_privacy(&env, root, "it").await;
+    assert!(!it.contains(HUB_IT) && !it.contains(ORIGIN_IT), "{it}");
+    env.teardown().await;
+}

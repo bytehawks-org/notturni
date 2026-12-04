@@ -1,7 +1,7 @@
 //! Handler `custom` del crate: raccolti dai file per area.
 
 pub use crate::audit_log::list_audit_log;
-pub use crate::blogs::{list_blogs, list_posts, update_blog, update_post};
+pub use crate::blogs::{create_blog_for_user, list_blogs, list_posts, update_blog, update_post};
 pub use crate::config::{get_config, update_config};
 pub use crate::modules::{disable_module, enable_module, list_modules};
 pub use crate::overview::admin_overview;

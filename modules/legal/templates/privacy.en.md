@@ -24,6 +24,10 @@ It covers the data processed by the Service. It does not cover the sites reached
 ## What data we process, why and on what basis
 
 **Account and sign-in.** Username, email address, role and interface language; the password is stored only as a hash (Argon2id) and cannot be read by anyone. They are used to create and manage your account and to let you sign in. Legal basis: performance of a contract (Art. 6(1)(b) GDPR).
+{{#if reader_accounts}}
+
+**Reader account.** If you sign up as a reader, we first process only your email address: we email you a 6-digit confirmation code, valid for 30 minutes, to check that the address is yours. Only when you enter the code, together with the username and password you choose (stored only as a hash), is the account created; until then the account does not exist and the pending request is deleted when it expires. A reader account can comment, report content, follow blogs and users, manage its own profile and social links, export its data and delete the account. Your comments wait for moderation until three of them have been approved. Reader accounts are never listed in the public user directory. You can delete the account at any time from your profile. Legal basis: performance of a contract.
+{{/if}}
 
 **Profile and byline.** Display name, first and last name, biography, avatar, country, native language, interests and verified personal domain are all optional. The name you sign your texts with may differ from your real name: you can use an alias, even a different one for each blog. What you put in your public profile is visible to everyone; you can opt out of the public user directory in your profile settings. Legal basis: performance of a contract and, for optional fields, your consent (Art. 6(1)(a)).
 
@@ -73,6 +77,15 @@ It covers the data processed by the Service. It does not cover the sites reached
 **Link previews.** When you paste an address into the editor, our server visits it to read the title and image and show a preview: the request comes from the Service's server, not from your device. Legal basis: performance of a contract.
 {{/if}}
 
+{{#if federation_hub}}
+
+**Federated search: text searched.** When you search with federated search, the text you type is sent to the federated instances listed here: {{federation_hub_peers}}. We do not send your account, your IP address or other personal data. The results received are kept in the Service's temporary memory for a limited time (see "How long we keep data") and are not saved in the database. Opening a result takes you outside this site, to the website of the instance that hosts it. The search text is part of the request address: the web servers and proxies of this Service and of the linked instances may record it in their access logs.
+{{/if}}
+{{#if federation_origin}}
+
+**Federated search: public posts.** Federated instances that query the Service receive, for each published public post of a space that its author chose to share with the federation: title, text excerpt, author's display name, space name, publication date and link to the page. We do not send drafts, non-public posts or your account data. The instances that receive posts are: {{federation_origin_peers}}. After a space stops being shared, after a post is withdrawn or deleted, or after a link is revoked, those instances may keep showing it for up to 60 minutes. Searches received from other instances may be recorded in this Service's access logs.
+{{/if}}
+
 **Browsing data.** The servers technically log accesses (IP address, date and time, page requested, outcome) for operation and security; we do not use them to profile you. The Service uses no traffic analytics and no advertising. For cookies see the [Cookie policy](/p/cookie-policy).
 
 Providing your account data is necessary to use the Service; the optional profile fields are not. Without account data we cannot give you access.
@@ -83,7 +96,17 @@ We do not sell data and do not use it for advertising or profiling. The followin
 
 - the Controller's authorised staff (administrators and moderators), only as far as their role requires; administrative access is logged;
 - providers that process data on our behalf as processors (Art. 28 GDPR): {{hosting_description}}{{#if processors}}; {{processors}}{{/if}};
+{{#if federation_hub}}
+- the federated instances you query, for the search text: {{federation_hub_peers}};
+{{/if}}
+{{#if federation_origin}}
+- the federated instances that query the Service, for the public posts described above: {{federation_origin_peers}};
+{{/if}}
 - authorities, where the law requires it.
+{{#if federation}}
+
+Each federated instance is an independent controller: it processes the data it receives under its own policy, which the Controller does not control.
+{{/if}}
 
 **Other parties involved.**{{#if turnstile}} On pages of posts whose comments are open to people without an account, your browser loads an anti-abuse check from Cloudflare (Turnstile), which receives technical data about the device to tell people from automated programs.{{/if}}{{#if sso}} If you sign in with an external account, that provider receives the data needed for sign-in.{{/if}} Public content can be read by anyone, even without an account, and indexed by search engines according to the settings chosen by the blog's author.
 {{#if transfers}}
@@ -100,6 +123,9 @@ Some of the parties listed may process data outside the EEA. In that case the tr
 - **Activity log**: {{audit_days}} days in the database.{{#if audit_archive}} Before deletion, events are copied to a protected archive, kept {{audit_archive_retention}}.{{/if}}
 - **Newsletter subscriptions**: while you stay subscribed; you can delete your data at any time from the link in every email.
 - **Deleted blogs**: recoverable for {{grace_days}} days, then permanently deleted.
+{{#if federation_hub}}
+- **Federated search results**: in the Service's temporary memory for at most {{#if federation_cache_redis}}60{{/if}}{{#unless federation_cache_redis}}15{{/unless}} minutes; they are not saved in the database.
+{{/if}}
 {{#if backup}}
 - **Backups**: {{backup_retention}}.
 {{/if}}

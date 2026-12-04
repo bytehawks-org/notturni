@@ -64,6 +64,22 @@ function findJsonLd(node: unknown): Record<string, unknown> | undefined {
   return findJsonLd(el.props?.children);
 }
 
+/** Post as the API sends it with `notes`, `taxonomy`, `comments` and `publications` disabled. */
+const postWithoutModules = (): Record<string, unknown> => {
+  const rest: Record<string, unknown> = { ...post };
+  delete rest.notes;
+  delete rest.publication;
+  return rest;
+};
+
+describe("PublicPostView with optional modules disabled", () => {
+  it("renders without `notes` and without `effective_comments_mode`", async () => {
+    vi.mocked(getPublicPostByPermalink).mockResolvedValue(postWithoutModules() as never);
+    const tree = await PublicPostView({ params: Promise.resolve({ blogSlug: "mia-pagina", postSlug: "voce" }) });
+    expect(findJsonLd(tree)).toBeDefined();
+  });
+});
+
 const render = async (blogSlug: string) => {
   const tree = await PublicPostView({ params: Promise.resolve({ blogSlug, postSlug: "voce" }) });
   return findJsonLd(tree);

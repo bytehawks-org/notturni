@@ -62,7 +62,7 @@ export function FeedPostCardClient({ post, blogTitle, showBlog = true }: { post:
         <div className="mt-1 flex flex-wrap items-center gap-3.5 text-[13px] text-muted">
           {post.category && <span className="font-medium">{post.category.name}</span>}
           <span>{t("minutes", { min: readingMinutes(post.content) })}</span>
-          {post.notes.length > 0 && <span>{t("notes", { count: post.notes.length })}</span>}
+          {(post.notes?.length ?? 0) > 0 && <span>{t("notes", { count: post.notes?.length ?? 0 })}</span>}
           {post.tags.slice(0, 3).map((tag) => (
             <Link key={tag} href={`/tag/${encodeURIComponent(tag)}`} className="text-muted no-underline hover:text-primary">
               #{tag}

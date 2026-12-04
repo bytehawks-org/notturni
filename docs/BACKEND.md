@@ -14,7 +14,7 @@ bins/
   noct-worker/   outbox relay, periodic jobs, event consumers and jobs
   noct-ctl/      validate, migrate, openapi, token, audit, user, garage-bootstrap...
 crates/          core: noct-core (registry, runtime, hook), manifest/codegen/migrate, auth, users, profiles,
-                 blogs, posts, media, audit, events, platform, admin; infrastructure: bus, cache, storage,
+                 blogs, posts, media, audit, events, platform, admin; infrastructure: bus, cache, storage, telemetry (logs, metrics, traces, monitor access),
                  mail, http, markdown, security; noct-bundle (the list of compiled modules)
 modules/         optional modules: taxonomy, publications, pages, link_preview, notes, fragments, comments,
                  discovery, wiki, git_sync, interests, auth_mfa, auth_sso, reports, newsletter, custom_domains, gdpr,
@@ -88,9 +88,11 @@ login with `login_gates`; and to blog and post fields with `extensions`.
 | Garage | `noct-ctl garage-bootstrap` (layout, key, buckets; idempotent) |
 | Web settings | Stored in `instance_settings` (`crates/noct-platform/src/settings.rs`); API and worker poll the version every 5 s (`MODULES_POLL`, `bins/noct-api/src/lib.rs`) and rebuild storage and mailer. `noct-ctl settings show` and `settings reset <section>`. Precedence and limits: [CONFIGURATION.md](CONFIGURATION.md#web-settings-precedence-secrets-and-operations) |
 | User accounts without SMTP | `noct-ctl user create --email E --username U` and `noct-ctl user reset-password --email E`. The password is read from the first line of stdin (echo off on a terminal), never from an argument: `printf '%s\n' "$PW" \| noct-ctl user create ...`. `create` makes an active `utente` account and prints its id; with an empty stdin it generates a random password and prints it once as `generated_password=...` on stdout; `reset-password` sets the new password, deletes every session, invalidates the access tokens already issued and refuses unknown or inactive users (generic error) and SSO-only accounts. Same policy and hashing as the API. Audit events `admin.user_created` / `admin.user_password_reset` (actor `system`, payload `via: noct-ctl`, no password). Running them needs shell access to the deployment (`podman exec`, `kubectl exec`) and `NOCT_DATABASE_URL`. API counterpart of `create`: `POST /admin/users` |
-| Failed messages | `noct-ctl dead-letters`; outbound queue: `noct-ctl outbox` |
+| Storage objects of erased accounts | job `gdpr.retry_objects`, every 5 minutes (`modules/gdpr`): retries the deletions that failed at erasure time. Backoff from 1 minute up to 1 day; error log from the 10th attempt; closed rows are removed after 7 days. Table `gdpr_pending_object_deletions` |
+| Failed messages | `noct-ctl dead-letters`; outbound queue: `noct-ctl outbox`. See [Worker and dead letters](#worker-and-dead-letters) |
 | Hot modules | `GET /admin/modules`, `POST /admin/modules/{name}/enable|disable` (Super Admin); API and worker converge within ~5 seconds |
 | Service status | `GET /api/v1/health` (liveness), `GET /api/v1/health/ready` (database, cache, bus, storage) |
+| Monitoring | `GET /api/v1/monitor/status` and `/monitor/metrics` (Bearer `NOCT_MONITORING_TOKEN`); worker `GET /health` and `/metrics` on `NOCT_WORKER_METRICS_ADDR`. Crate `noct-telemetry` (`crates/noct-telemetry`): logs, Prometheus recorder, OTLP traces behind the `otlp` feature, monitor auth. See [MONITORING.md](MONITORING.md) |
 
 Container image: [`Dockerfile`](../Dockerfile) (cargo-chef, multi-arch, one image with the three binaries; the
 command selects the role). Kubernetes manifests are in [`k8s/`](../k8s/README.md). CI is in `.github/workflows/`.
@@ -124,6 +126,48 @@ The primary blog is the one blog of a `solo` instance. Its code is in `crates/no
 Other `solo` rules: slug checks (`rules::validate_slug_solo`, route collision list `SOLO_ROUTE_COLLISIONS`,
 which must match the static frontend routes; a drift test checks it, skipping names with a dot and `[`, `(`, `_` prefixes); no reserved list in admin config;
 no interests (`modules/interests`, `noct-profiles`); site texts `PUT` returns `403` (`noct-admin`).
+
+## Reader accounts (solo)
+
+A reader is a user with `users.is_reader = true`, created by the two-step sign-up in `crates/noct-auth` (`request_reader_signup`,
+`verify_reader_signup`; pending rows in `reader_signups`, purged by the job in `jobs.rs`). The captcha check is
+`crates/noct-http/src/turnstile.rs`, with the secret read from `AppState::captcha_secret()`.
+
+Access is deny by default. The authorization layer (`crates/noct-core/src/authz.rs`) refuses a reader on every authenticated
+route unless the route declares `reader = true` in its `api.toml`. API tokens of a reader get `401`. Public handlers do not
+check `is_reader`, so a reader keeps any membership that was given to it by other means. Adding `reader = true` to a route
+opens it to readers: review it for data exposure first. `bins/noct-api/tests/reader_access.rs` pins the allowlist exactly.
+
+## GDPR: personal data and deferred deletion
+
+Each module declares its personal data providers (`personal_data`). The registry (`crates/noct-core/src/registry.rs`)
+runs them for the export and the erasure of an account:
+
+- Providers of **active** modules always run.
+- Providers of a **compiled but disabled** module run only if all of that module's migrations are recorded as applied
+  (table `noct_migrations`). Their rows stay in the database after the module is disabled, so they must still be
+  exported and erased. A disabled module with no migrations is skipped.
+
+Storage objects of an erased account are deleted after the database transaction. A failed delete is recorded in
+`gdpr_pending_object_deletions` and retried by `gdpr.retry_objects` (see the Operations table). The job claims rows
+with `FOR UPDATE SKIP LOCKED`, so several replicas do not process the same row. A missing object counts as deleted.
+
+## Worker and dead letters
+
+- **Supervisor failure.** If the consumer supervisor of `noct-worker` stops before a shutdown signal (for example
+  because a consumer could not start), the worker logs the error and exits non-zero. The orchestrator restarts it
+  (`bins/noct-worker/src/main.rs`, `run_until_stop`). The `/health` listener exists only when
+  `NOCT_WORKER_METRICS_ADDR` is set.
+- **Consumers and `max_deliver`.** Consumers are created with server-side `max_deliver = -1`. The application enforces
+  `spec.max_deliver`: a delivery beyond the limit goes to the dead letter stream. This means a message is never removed
+  by the server without a dead letter copy.
+- **Dead letter write.** A message is acknowledged (`TERM`) only after its copy is confirmed on the `DLQ` stream
+  (30-day retention). If the copy is not confirmed, the message is redelivered after 30 seconds (`NAK` with delay,
+  `crates/noct-bus/src/nats.rs`).
+- **Known gap.** No test covers a `DLQ` stream that is unavailable. During such an outage the redelivery continues
+  every 30 seconds with no attempt limit.
+
+The memory bus (`solo`, `crates/noct-bus/src/memory.rs`) keeps dead letters in process memory, so they are lost on a restart. See [ROADMAP.md](ROADMAP.md) for its status.
 
 ## From v1: where things went
 

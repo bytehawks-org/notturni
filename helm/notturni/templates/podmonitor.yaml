@@ -1,0 +1,49 @@
+{{- /* Optional Prometheus Operator PodMonitor (off by default; needs the monitoring.coreos.com CRDs and
+       NOCT_MONITORING_TOKEN in the chart Secret). API: /api/v1/monitor/metrics; worker: /metrics on 9464. */ -}}
+{{- if .Values.observability.podMonitor.enabled }}
+{{- $secret := .Values.monitoring.tokenFrom.name | default (include "notturni.secretName" .) }}
+{{- $tkey := .Values.monitoring.tokenFrom.key }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "notturni.cname" (list . "backend") }}
+  labels:
+    {{- include "notturni.componentLabels" (list . "backend") | nindent 4 }}
+    {{- with .Values.observability.podMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "notturni.componentSelector" (list . "backend") | nindent 6 }}
+  podMetricsEndpoints:
+    - targetPort: 8000
+      path: /api/v1/monitor/metrics
+      interval: {{ .Values.observability.podMonitor.interval }}
+      authorization:
+        type: Bearer
+        credentials: {name: {{ $secret }}, key: {{ $tkey }}}
+{{- if .Values.nats.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "notturni.cname" (list . "worker") }}
+  labels:
+    {{- include "notturni.componentLabels" (list . "worker") | nindent 4 }}
+    {{- with .Values.observability.podMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "notturni.componentSelector" (list . "worker") | nindent 6 }}
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: {{ .Values.observability.podMonitor.interval }}
+      authorization:
+        type: Bearer
+        credentials: {name: {{ $secret }}, key: {{ $tkey }}}
+{{- end }}
+{{- end }}

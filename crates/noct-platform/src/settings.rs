@@ -426,11 +426,12 @@ pub fn apply(env: &Config, stored: &Stored) -> Config {
         storage.bucket_audit = settings.bucket_audit.clone();
     }
     if let Some(entry) = &stored.turnstile {
-        config.turnstile_site_key = match entry {
-            Ok(Entry { settings, secrets: Ok(TurnstileSecrets { secret_key: Some(_) }), .. }) => {
-                Some(settings.site_key.clone())
+        // the secret lives at platform level: the reader sign-up needs it also when `comments` is off
+        (config.turnstile_site_key, config.turnstile_secret_key) = match entry {
+            Ok(Entry { settings, secrets: Ok(TurnstileSecrets { secret_key: Some(secret) }), .. }) => {
+                (Some(settings.site_key.clone()), Some(secret.clone()))
             }
-            _ => None,
+            _ => (None, None),
         };
     }
     config

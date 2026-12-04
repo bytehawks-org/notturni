@@ -79,7 +79,9 @@ and their status, see [ROADMAP.md](ROADMAP.md). For the product abstract, see
   `public_map_enabled`).
 - **Media library:** per-Space images with title, alt text, caption, content warning
   and a list of every place each image is used. Unused images can be deleted one at a
-  time or in bulk.
+  time or in bulk. Images can be rotated, flipped and cropped; the result is saved as a
+  copy. Images with a long side over 2500 px are stored resized unless the upload keeps the
+  original.
 - **Tags and categories on posts:** free tags (maximum 5, from a dedicated field
   and/or `#hashtag` in the text) and per-blog categories defined in advance by
   authors (at most one per post). Both are also used to filter the homepage feed.
@@ -180,7 +182,9 @@ and their status, see [ROADMAP.md](ROADMAP.md). For the product abstract, see
 - **Self-hosting:** hostname/FQDN and installation mode are configurable
   (`NOCT_INSTANCE_FQDN`, `NOCT_DEPLOYMENT_MODE=solo|platform`). `solo` is for a
   personal blog or site with a single owner: the first registered user becomes
-  Super Admin, and registration closes afterwards. `platform` is for the multi-user
+  Super Admin, and registration closes afterwards. On `solo` the owner can also switch on
+  reader accounts (off by default; they need SMTP and a captcha): visitors who confirm their email
+  can comment, report and follow, but not edit. `platform` is for the multi-user
   stack described in the rest of this document. `solo` installs a lean stack
   (PostgreSQL, backend, frontend; local storage, no Redis, NATS or image
   moderation; blogs on paths). The Super Admin creates collaborator accounts
@@ -197,6 +201,10 @@ end-to-end without real credentials) are in [docs/API.md](docs/API.md). For the
 status of each feature, including those that are partial or not yet started, see
 [ROADMAP.md](ROADMAP.md).
 
+- **Monitoring:** token-protected status and Prometheus endpoints for the API, a worker listener in platform
+  mode, a frontend health route, an admin monitoring card, Zabbix templates and an optional `observability`
+  compose profile (OpenTelemetry Collector, Prometheus, Grafana). See [docs/MONITORING.md](docs/MONITORING.md).
+
 ## What is still to do
 
 At a high level (the full, spec-by-spec list is in [ROADMAP.md](ROADMAP.md)):
@@ -209,10 +217,11 @@ At a high level (the full, spec-by-spec list is in [ROADMAP.md](ROADMAP.md)):
 - **Distributed locks** on Redis (rate limiting, by contrast, is already in use, on
   login and link preview) and **clustering** of production components (today,
   single-node Kubernetes).
-- **Counts of likes, citations and shares**, and **federation** with other
-  instances/platforms (AT Protocol/Bluesky first, then ActivityPub/Mastodon). These
-  are explicitly out of the current scope, with the UUID primary key already in
-  place for this future work.
+- **Counts of likes, citations and shares**, and **federation** beyond search and the
+  directory of platform instances (optional `federation` and `directory` modules, see
+  [docs/CONFIGURATION.md](docs/CONFIGURATION.md#federation)).
+  Federation with AT Protocol/Bluesky first, then ActivityPub/Mastodon, is still out of
+  the current scope, with the UUID primary key already in place for this future work.
 
 ## Repository structure
 
@@ -223,7 +232,9 @@ At a high level (the full, spec-by-spec list is in [ROADMAP.md](ROADMAP.md)):
 │                           audit, administration, bus, cache, storage, mail, markdown, security, codegen...
 ├── modules/              # optional modules: comments, newsletter, MFA, SSO, GDPR, reports, discovery,
 │                           pages, backup... (each with module.toml, api.toml, db.toml)
-├── docs/                 # API.md (HTTP contract) and BACKEND.md (backend development and operations)
+├── docs/                 # API.md (HTTP contract), BACKEND.md (backend development and operations), MONITORING.md
+├── monitoring/           # Zabbix templates (API and worker)
+├── observability/        # OpenTelemetry Collector, Prometheus and Grafana configs (compose profile)
 ├── moderation/          # FastAPI microservice for automatic image moderation
 │   ├── app/                # self-hosted model (Falconsai/nsfw_image_detection via transformers)
 │   └── Dockerfile           # model weights included in the image at build time

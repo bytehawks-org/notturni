@@ -32,24 +32,22 @@ function storageOrigin(): string {
   return Array.from(origins).join(" ");
 }
 
-/** Sottodomini riservati alla piattaforma stessa, mai risolti come blog —
- * stessa lista di crates/noct-blogs/src/rules.rs
- * (tenerle allineate: quella lista è la fonte di verità, applicata anche in
- * fase di creazione del blog). */
+/** Sottodomini dell'infrastruttura, mai risolti come blog. Stesso insieme di `INFRASTRUCTURE_SLUGS` in
+ * crates/noct-blogs/src/rules.rs (un test lo verifica). Gli altri nomi riservati (es. `blog`) possono essere
+ * assegnati da un amministratore e devono risolvere sul loro sottodominio. */
 const RESERVED_SUBDOMAINS = new Set([
   "www",
-  "blog",
   "mail",
-  "journal",
   "api",
   "admin",
+  "s3",
   "monitor",
   "stats",
   "status",
-  "search",
-  "users",
-  "s3",
 ]);
+
+/** Names of platform routes: no space can use them, so their subdomain is never rewritten. */
+const PLATFORM_ROUTE_SUBDOMAINS = new Set(["search", "users"]);
 
 /** Primo segmento dei path *di piattaforma* (non del blog) raggiungibili
  * anche da un sottodominio — es. `foo.notturni.eu/login`. I componenti
@@ -180,7 +178,7 @@ export async function proxy(request: NextRequest) {
   const subdomain = hostname.slice(0, -(siteHost().length + 1));
   // Un'etichetta con un punto (es. un sottodominio "annidato" inatteso) o
   // riservata non va mai interpretata come slug di un blog.
-  if (!subdomain || subdomain.includes(".") || RESERVED_SUBDOMAINS.has(subdomain)) {
+  if (!subdomain || subdomain.includes(".") || RESERVED_SUBDOMAINS.has(subdomain) || PLATFORM_ROUTE_SUBDOMAINS.has(subdomain)) {
     return withCsp(NextResponse.next({ request: { headers: requestHeaders } }));
   }
 

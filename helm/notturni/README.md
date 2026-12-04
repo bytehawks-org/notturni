@@ -2,7 +2,7 @@
 
 Installs Notturni on Kubernetes. The default profile is the lean **solo** stack: PostgreSQL, the backend (1 replica, uploaded files on a PVC, in-process bus and inline worker), the frontend and a Traefik Ingress. Redis, NATS with a separate worker, Garage, image moderation, an SMTP relay and per-blog subdomains are switched on with values (the **platform** profile).
 
-The chart lives next to the Kustomize manifests in [`k8s/`](../../k8s/README.md), which stay the reference for the full platform deployment. Pick one of the two for an installation; do not apply both to the same namespace. Chart `version` is `0.2.2`, `appVersion` is `0.2.2`, `kubeVersion` is `>=1.27.0-0`. The chart was checked with Helm 3.19.0 (`helm lint`, `helm template`, the `helm_chart.rs` tests and the CI job `helm`); it has **not** been installed on a real cluster yet. The manual checklist is at the end of this file.
+The chart lives next to the Kustomize manifests in [`k8s/`](../../k8s/README.md), which stay the reference for the full platform deployment. Pick one of the two for an installation; do not apply both to the same namespace. Chart `version` is `0.3.0`, `appVersion` is `0.3.0`, `kubeVersion` is `>=1.27.0-0`. The chart was checked with Helm 3.19.0 (`helm lint`, `helm template`, the `helm_chart.rs` tests and the CI job `helm`); it has **not** been installed on a real cluster yet. The manual checklist is at the end of this file.
 
 The full deployment guide (values reference, secrets, backup and restore, operations, troubleshooting) is [docs/HELM.md](../../docs/HELM.md). For what each profile means and the operating caveats (MemoryBus, moderation, collaborators, password recovery), see [docs/CONFIGURATION.md](../../docs/CONFIGURATION.md#deployment-profiles-solo-and-platform).
 
@@ -113,6 +113,7 @@ Defaults are in [`values.yaml`](values.yaml); the schema in [`values.schema.json
 | `ingress.tls.enabled`, `.secretName` | `true`, `<release>-tls` | TLS and its Secret |
 | `ingress.tls.certManager.enabled`, `.issuerRef`, `.createIssuer.*` | `false` | cert-manager Certificate; `createIssuer` makes a Cloudflare DNS-01 Issuer |
 | `ingress.traefik.securityHeaders` | `true` | HSTS, nosniff, frame options Middleware |
+| `ingress.aliases` | `[]` | Alias hosts with a permanent (301) redirect to `ingress.host`; Traefik only; added to the cert-manager certificate. See [docs/HELM.md](../../docs/HELM.md#ingress-and-tls) |
 | `subdomains.enabled` | `false` | Per-blog subdomains; needs `mode=platform` and a wildcard certificate |
 | `storage.type` | `local` | `local` (PVC served at `/storage`) or `s3` |
 | `storage.local.publicUrl`, `.basePath` | empty, `/data/storage` | Empty URL = `<scheme>://<ingress.host>/storage` |
@@ -123,6 +124,15 @@ Defaults are in [`values.yaml`](values.yaml); the schema in [`values.schema.json
 | `nats.enabled` | `false` | NATS JetStream and the `worker` Deployment; off = in-process bus, inline worker |
 | `moderation.enabled` | `false` | Moderation service and the `image_moderation` module; off removes the module from `modules` |
 | `smtp.host`, `.port`, `.useTls`, `.fromEmail` | empty, `587`, `true` | External SMTP; empty host and no relay = no email |
+| `federation.dnsServer` | empty | `NOCT_DNS_SERVER` (`ip` or `ip:port`); solo and platform; empty = system resolver |
+| `federation.limits.maxJoins` | `5` | `NOCT_FEDERATION_MAX_JOINS`; solo and platform |
+| `federation.limits.maxLinks`, `.maxPlatformLinks`, `.maxSoloLinks` | `10`, `5`, `5` | `NOCT_FEDERATION_MAX_LINKS`, `_MAX_PLATFORM_LINKS`, `_MAX_SOLO_LINKS`; platform only |
+| `federation.maxFanout` | `25` | `NOCT_FEDERATION_MAX_FANOUT`; platform only |
+| `federation.directory.url` | not set | `NOCT_DIRECTORY_URL`, platform only. Absent = module default `https://directory.notturni.eu`; `""` disables the copy and the registration |
+| `federation.directory.register` | `false` | `NOCT_DIRECTORY_REGISTER`: list this platform in the directory (platform only) |
+| `federation.directory.description`, `.languages` | empty | `NOCT_DIRECTORY_DESCRIPTION` (300 characters) and `NOCT_DIRECTORY_LANGUAGES` (comma separated, 10 tags); used with `register: true` |
+| `federation.directory.authorityKey` | empty | `NOCT_DIRECTORY_AUTHORITY_KEY`: pins the directory key (the `p=` value of its TXT record) |
+| `federation.directory.maxPerDomain` | `0` | `NOCT_DIRECTORY_MAX_PER_DOMAIN`; `0` = module default (5); authority only |
 | `smtp.relay.enabled`, `.host` | `false` | Postfix relay (`NOCT_SMTP_HOST` points at it, port 587, no TLS inside the cluster) |
 | `modules` | solo list without `image_moderation` | `NOCT_MODULES` at first start; empty list omits the variable |
 | `persistence.keepOnUninstall` | `true` | Keep PVCs on uninstall |
@@ -130,7 +140,7 @@ Defaults are in [`values.yaml`](values.yaml); the schema in [`values.schema.json
 | `persistence.nats.*`, `persistence.garage.*` | 2Gi; 1Gi meta, 10Gi data | Platform options |
 | `postgres.external.host`, `.port`, `postgres.user`, `.database` | empty, `5432`, `admin`, `notturni` | External PostgreSQL skips the bundled one; password key `NOCT_POSTGRES_PASSWORD` |
 | `secrets.existingSecret`, `secrets.extra` | empty, `{}` | See Secrets |
-| `backend.*`, `frontend.*`, `worker.*` | 1 replica | `replicaCount`, `resources`, `nodeSelector`, `tolerations`, `affinity`, `extraEnv` (the worker has `replicaCount` and `resources` only) |
+| `backend.*`, `frontend.*`, `worker.*` | 1 replica | `replicaCount`, `resources`, `nodeSelector`, `tolerations`, `affinity`, `extraEnv` (the worker has `replicaCount` and `resources` only). Image uploads and edits use up to about 1 GiB each (2 at a time per backend process): plan about 2 GiB of backend memory headroom ([details](../../docs/HELM.md)) |
 | `networkPolicy.enabled`, `.ingressControllerNamespace` | `false`, `kube-system` | Default-deny ingress; needs a CNI that enforces it |
 | `image.*` | pinned tags | Backend and frontend default to `appVersion`; `image.imagePullSecrets`, `image.pullPolicy` |
 

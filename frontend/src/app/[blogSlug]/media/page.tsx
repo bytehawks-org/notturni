@@ -1,5 +1,5 @@
 import type { Metadata, ResolvingMetadata } from "next";
-import { withSiteOpenGraph } from "@/lib/metadata";
+import { spaceTitleOf, withSiteOpenGraph } from "@/lib/metadata";
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -12,8 +12,10 @@ import { LightboxMetadata } from "@/components/Lightbox";
 import { PublicIndexHeader } from "@/components/blog/PublicIndexHeader";
 import { BlogHeader } from "@/components/shell/BlogHeader";
 import { PublicEmptyState, PublicFilterGroup, PublicFilterLink, PublicToolbar } from "@/components/blog/PublicIndexParts";
+import { ArchivePager, ArchiveSearchForm, archiveControlLabels } from "@/components/blog/ArchiveControls";
 import { SENSITIVITY_CATEGORY_LABELS, isMediaSensitive } from "@/lib/content-media";
 import { currentBlogLinks } from "@/lib/blog-links";
+import { ARCHIVE_IMAGE_PAGE_SIZE, archiveHref, filterArchive, listArchiveYears, paginateArchive, parseArchiveQuery, type ArchiveParams } from "@/lib/archive";
 import { formatDate } from "@/lib/format";
 import { getBlogMediaBibliography, getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPublications } from "@/lib/server-api";
 import { spaceHref } from "@/lib/site";
@@ -26,8 +28,8 @@ interface PageParams {
 export async function generateMetadata({ params }: { params: Promise<PageParams> }, parent: ResolvingMetadata): Promise<Metadata> {
   const { blogSlug } = await params;
   const [blog, t, primary] = await Promise.all([getPublicBlog(blogSlug), getTranslations("BlogNav"), getPrimaryBlogSlug()]);
-  if (!blog) return { title: t("media") };
-  const title = `${t("media")} — ${blog.title}`;
+  if (!blog) return { title: await spaceTitleOf({ page: t("media") }) };
+  const title = await spaceTitleOf({ page: t("media"), title: blog.title, subtitle: blog.subtitle });
   const href = spaceHref(blogSlug, "/media", primary);
   return {
     title,
@@ -44,6 +46,7 @@ function MediaFigure({
   resolvePermalink,
   expandLabel,
   revealLabel,
+  tagHref,
 }: {
   entry: MediaBibliographyEntry;
   locale: string;
@@ -51,7 +54,11 @@ function MediaFigure({
   resolvePermalink: (permalink: string) => string;
   expandLabel: string;
   revealLabel: string;
+  /** URL that searches for a tag. */
+  tagHref: (tag: string) => string;
 }) {
+  // Own tags first, then the tags inherited from the visible posts; no duplicates.
+  const tags = [...new Set([...entry.tags, ...entry.inherited_tags])];
   // Stessa condizione della libreria media del dashboard: segnalata
   // dall'automoderazione (`is_sensitive`) oppure dall'autore (categorie).
   // Con il modulo `image_moderation` spento solo le categorie la segnalano.
@@ -91,6 +98,15 @@ function MediaFigure({
       )}
       <figcaption className="flex min-w-0 flex-1 flex-col gap-1 text-[13px] leading-snug">
         {heading && <span className="line-clamp-2 break-words font-serif text-[17px] text-foreground">{heading}</span>}
+        {tags.length > 0 && (
+          <span className="flex flex-wrap gap-x-1 text-[13px]">
+            {tags.map((tag) => (
+              <Link key={tag} href={tagHref(tag)} className={`inline-flex min-h-11 items-center break-all text-primary no-underline hover:underline ${FOCUS_RING}`}>
+                #{tag}
+              </Link>
+            ))}
+          </span>
+        )}
         {entry.caption && <span className="line-clamp-3 whitespace-pre-line break-words text-muted">{entry.caption}</span>}
         {first && (
           <span className="mt-auto flex min-w-0 flex-wrap items-center gap-x-1.5 border-t border-border text-muted">
@@ -110,6 +126,8 @@ function MediaFigure({
   );
 }
 
+const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-primary";
+
 /** /{blog}/media (mockup 2b/3a): griglia delle immagini citate nei post
  * pubblicati; vista "per post" raggruppa per primo post che le usa. */
 export default async function BlogMediaBibliographyPage({
@@ -117,14 +135,17 @@ export default async function BlogMediaBibliographyPage({
   searchParams,
 }: {
   params: Promise<PageParams>;
-  searchParams: Promise<{ view?: string }>;
+  searchParams: Promise<ArchiveParams & { view?: string }>;
 }) {
-  const [{ blogSlug }, { view }] = await Promise.all([params, searchParams]);
-  const [blog, entries, config, t, locale, links] = await Promise.all([
+  const [{ blogSlug }, sp] = await Promise.all([params, searchParams]);
+  const { view } = sp;
+  const query = parseArchiveQuery(sp);
+  const [blog, allEntries, config, t, tf, locale, links] = await Promise.all([
     getPublicBlog(blogSlug),
     getBlogMediaBibliography(blogSlug),
     getPublicBlogConfig(blogSlug),
     getTranslations("MediaPage"),
+    getTranslations("ArchiveControls"),
     getLocale(),
     currentBlogLinks(blogSlug),
   ]);
@@ -138,10 +159,25 @@ export default async function BlogMediaBibliographyPage({
       </BlogPageShell>
     );
   }
-  if (!entries) notFound();
+  if (!allEntries) notFound();
+  const basePath = `${links.basePath}/media`;
+  const entries = filterArchive(
+    allEntries,
+    {
+      text: (e) => [e.title, e.alt_text, e.caption, ...e.tags, ...e.inherited_tags, ...e.citations.map((c) => c.post_title)],
+      dates: (e) => e.citations.map((c) => c.used_at),
+    },
+    query,
+  );
+  const pageData = paginateArchive(entries, query.page, ARCHIVE_IMAGE_PAGE_SIZE);
+  const years = listArchiveYears(allEntries, (e) => e.citations.map((c) => c.used_at));
+  const filterActive = query.q !== "" || query.year !== null || query.month !== null;
+  const { form: formLabels, pager } = archiveControlLabels(tf);
+  const tagHref = (tag: string) => archiveHref(basePath, sp, { q: tag, page: "" });
+  const figureProps = { locale, defaultLocale: blog.default_locale, resolvePermalink: links.fromPermalink, expandLabel: t("expandImage"), revealLabel: t("revealImage"), tagHref };
 
   const byPost = new Map<string, { title: string; items: MediaBibliographyEntry[] }>();
-  for (const entry of entries) {
+  for (const entry of pageData.items) {
     const first = entry.citations[0];
     const key = first?.permalink ?? "";
     const group = byPost.get(key) ?? { title: first?.post_title ?? "", items: [] };
@@ -150,7 +186,7 @@ export default async function BlogMediaBibliographyPage({
   }
 
   const metadata = Object.fromEntries(
-    entries.map((e) => [e.url, { title: e.title ?? "", caption: e.caption ?? null, alt_text: e.alt_text }]),
+    allEntries.map((e) => [e.url, { title: e.title ?? "", caption: e.caption ?? null, alt_text: e.alt_text }]),
   );
 
   return (
@@ -159,18 +195,27 @@ export default async function BlogMediaBibliographyPage({
       <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasPublications={hasPublications} current="media" actions={<BlogHeaderActions slug={blogSlug} />} />
       <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
         <PublicIndexHeader title={t("title")} description={t("subtitle", { count: entries.length })} />
+        <ArchiveSearchForm
+          action={basePath}
+          query={query}
+          years={years}
+          locale={locale}
+          hidden={{ view }}
+          resetHref={archiveHref(basePath, sp, { q: "", year: "", month: "", page: "" })}
+          labels={formLabels}
+        />
         <PublicToolbar>
           <PublicFilterGroup label={t("viewLabel")}>
-            <PublicFilterLink href={`${links.basePath}/media`} active={view !== "post"}>
+            <PublicFilterLink href={archiveHref(basePath, sp, { view: "", page: "" })} active={view !== "post"}>
               {t("grid")}
             </PublicFilterLink>
-            <PublicFilterLink href={`${links.basePath}/media?view=post`} active={view === "post"}>
+            <PublicFilterLink href={archiveHref(basePath, sp, { view: "post", page: "" })} active={view === "post"}>
               {t("byPost")}
             </PublicFilterLink>
           </PublicFilterGroup>
         </PublicToolbar>
         {entries.length === 0 ? (
-          <PublicEmptyState>{t("empty")}</PublicEmptyState>
+          <PublicEmptyState>{filterActive ? tf("emptyFiltered") : t("empty")}</PublicEmptyState>
         ) : view === "post" ? (
           <div className="mt-6 flex flex-col gap-8">
             {[...byPost.entries()].map(([permalink, group]) => (
@@ -185,7 +230,7 @@ export default async function BlogMediaBibliographyPage({
                 </h2>
                 <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   {group.items.map((entry, i) => (
-                    <MediaFigure key={i} entry={entry} locale={locale} defaultLocale={blog.default_locale} resolvePermalink={links.fromPermalink} expandLabel={t("expandImage")} revealLabel={t("revealImage")} />
+                    <MediaFigure key={i} entry={entry} {...figureProps} />
                   ))}
                 </div>
               </section>
@@ -193,10 +238,19 @@ export default async function BlogMediaBibliographyPage({
           </div>
         ) : (
           <div className="mt-6 grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {entries.map((entry, i) => (
-              <MediaFigure key={i} entry={entry} locale={locale} defaultLocale={blog.default_locale} resolvePermalink={links.fromPermalink} expandLabel={t("expandImage")} revealLabel={t("revealImage")} />
+            {pageData.items.map((entry, i) => (
+              <MediaFigure key={i} entry={entry} {...figureProps} />
             ))}
           </div>
+        )}
+        {entries.length > 0 && (
+          <ArchivePager
+            page={pageData.page}
+            pageCount={pageData.pageCount}
+            prevHref={archiveHref(basePath, sp, { page: pageData.page - 1 })}
+            nextHref={archiveHref(basePath, sp, { page: pageData.page + 1 })}
+            labels={pager(pageData.page, pageData.pageCount)}
+          />
         )}
       </main>
     </BlogPageShell>

@@ -3,7 +3,7 @@ use axum::{
     Json,
     body::Bytes,
     extract::RawPathParams,
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, Method, StatusCode, Uri},
     response::{IntoResponse, Response},
 };
 use noct_manifest::ConfigValue;
@@ -45,6 +45,8 @@ pub struct RouteSpec {
     pub id: &'static str,
     pub policy: Policy,
     pub rate: Option<RateSpec>,
+    /// Reader accounts may use this authenticated route (`reader` in api.toml).
+    pub reader: bool,
 }
 
 /// Contesto passato agli handler `custom` dopo autenticazione, autorizzazione
@@ -57,6 +59,12 @@ pub struct RouteCtx {
     pub token: Option<TokenPrincipal>,
     /// Presente se la rotta dichiara `scope = { blog = ... }`.
     pub blog: Option<BlogRef>,
+    /// Request method.
+    pub method: Method,
+    /// Request URI as received, before the `/api/v1/spaces` alias rewrite and before the router
+    /// strips the `/api/v1` prefix. Path and query are not percent-decoded: use them to verify
+    /// request signatures. Use `path` and `query` to read parameters.
+    pub uri: Uri,
     pub path: HashMap<String, String>,
     pub query: HashMap<String, String>,
     pub headers: HeaderMap,

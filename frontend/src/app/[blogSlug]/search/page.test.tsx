@@ -19,6 +19,9 @@ vi.mock("@/components/blog/BlogStateNotice", () => ({
 vi.mock("@/components/FeedPostCard", () => ({
   FeedPostCard: ({ post }: { post: { id: string } }) => <article>{post.id}</article>,
 }));
+vi.mock("@/components/search/FederatedResults", () => ({
+  FederatedResults: ({ query }: { query: string }) => <aside>federated:{query}</aside>,
+}));
 vi.mock("@/components/shell/BlogHeader", () => ({ BlogHeader: () => null }));
 vi.mock("@/lib/blog-links", () => ({
   currentBlogLinks: vi.fn(async () => ({ basePath: "", homeHref: "/", fromPermalink: (p: string) => p })),
@@ -108,6 +111,30 @@ describe("blog search page", () => {
     vi.mocked(searchBlogPosts).mockRejectedValue(new SearchRateLimitedError());
     const html = await render({ q: "pippo" });
     expect(html).toContain("rateLimited");
+  });
+
+  it("adds the federated section below the local results of the primary blog on solo", async () => {
+    vi.stubEnv("NOCT_DEPLOYMENT_MODE", "solo");
+    vi.mocked(searchBlogPosts).mockResolvedValue(posts(1) as never);
+    const html = await render({ q: "pippo" });
+    expect(html.indexOf("federated:pippo")).toBeGreaterThan(html.indexOf("<article>p0"));
+    expect(await render({ q: "  " })).not.toContain("federated:");
+    vi.unstubAllEnvs();
+  });
+
+  it("has no federated section on another blog of a solo instance", async () => {
+    vi.stubEnv("NOCT_DEPLOYMENT_MODE", "solo");
+    vi.mocked(currentBlogLinks).mockResolvedValueOnce({
+      basePath: "/altro",
+      homeHref: "/altro",
+      fromPermalink: (p: string) => p,
+    } as never);
+    expect(await render({ q: "pippo" }, "altro")).not.toContain("federated:");
+    vi.unstubAllEnvs();
+  });
+
+  it("has no federated section on a platform blog", async () => {
+    expect(await render({ q: "pippo" })).not.toContain("federated:");
   });
 
   it("does not query when there is no search term", async () => {

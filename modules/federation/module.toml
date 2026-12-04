@@ -1,0 +1,48 @@
+[module]
+name = "federation"
+version = "0.3.0"
+kind = "optional"
+default_enabled = false
+requires = ["users", "blogs", "posts", "audit", "platform", "events"]
+description = "Federation between Notturni installations: sealed Ed25519 instance key and public instance document. Needs NOCT_SECRETS_KEY."
+
+[config]
+# Development and tests only: allows private addresses, plain http and `host:port` peers
+allow_private = { type = "bool", env = "NOCT_FEDERATION_ALLOW_PRIVATE", default = false }
+# Most peers asked by one federated search (0-25)
+max_fanout = { type = "int", env = "NOCT_FEDERATION_MAX_FANOUT", default = 25 }
+# Platform only. Directory authority that is copied and, with the opt-in, registered with. Empty disables both.
+directory_url = { type = "string", env = "NOCT_DIRECTORY_URL", default = "https://directory.notturni.eu" }
+# Opt-in: list this platform in the directory
+directory_register = { type = "bool", env = "NOCT_DIRECTORY_REGISTER", default = false }
+# Public description sent with the registration (at most 300 characters)
+directory_description = { type = "string", env = "NOCT_DIRECTORY_DESCRIPTION", default = "" }
+# Comma separated language tags sent with the registration (at most 10)
+directory_languages = { type = "string", env = "NOCT_DIRECTORY_LANGUAGES", default = "" }
+# Optional pin: the only authority public key (unpadded base64url) accepted for the directory copy
+directory_authority_key = { type = "string", env = "NOCT_DIRECTORY_AUTHORITY_KEY", default = "" }
+
+# Fetches decisions and remote revocations, expires pending requests and retries revocation notices
+[jobs.reconcile]
+subject = "federation.links.reconcile"
+schedule = "5m"
+max_deliver = 3
+backoff = ["30s", "2m"]
+
+# Erases the private part of retiring keys whose overlap has ended
+[jobs.keys_maintenance]
+subject = "federation.keys.maintenance"
+schedule = "1d"
+max_deliver = 3
+backoff = ["1m", "10m"]
+
+# Directory: registration (daily), removal of old registrations (retried) and copy of the snapshot (every 6 hours)
+[jobs.directory_sync]
+subject = "federation.directory.sync"
+schedule = "15m"
+max_deliver = 3
+backoff = ["30s", "2m"]
+
+[lifecycle]
+startup = true
+admin_sections = true

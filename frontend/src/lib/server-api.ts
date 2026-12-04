@@ -2,6 +2,7 @@ import "server-only";
 
 import { headers } from "next/headers";
 
+import { AccessRequiredError, isAccessRequired } from "./access-required";
 import { REVALIDATE_SECONDS, revalidateTags } from "./revalidate";
 import { isSolo } from "./site";
 import type {
@@ -40,12 +41,28 @@ import type {
 const BACKEND_INTERNAL_URL =
   process.env.NOCT_BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+/** Per i contenuti di un blog `members` il backend risponde 401 `access_required` a una richiesta anonima. Con
+ * `gate` le pagine che sanno mostrare un `AccessGate` ricevono `AccessRequiredError`; senza, il contenuto vale come
+ * "non trovato" (404), com'era prima: feed, sitemap, ricerca, bibliografie e le altre pagine restano 404. */
+export interface GateOption {
+  gate?: boolean;
+}
+
+/** `true` se `res` è un 401 `access_required` e il chiamante vuole `null`; con `gate` lancia l'errore. */
+async function accessRequiredAsNull(res: Response, gate: boolean | undefined): Promise<boolean> {
+  if (!(await isAccessRequired(res))) return false;
+  if (gate) throw new AccessRequiredError("login");
+  return true;
+}
+
 /** Recupera un post pubblico dal suo permalink /{blogSlug}/{postSlug}.
- * Ritorna null se non trovato/non pubblicamente visibile (404 dal backend) —
- * qualsiasi altro errore viene propagato. */
+ * Ritorna null se non trovato/non pubblicamente visibile (404 dal backend);
+ * con `gate` lancia `AccessRequiredError` se il blog è
+ * `members` (401 `access_required`); senza, `null` — qualsiasi altro errore viene propagato. */
 export async function getPublicPostByPermalink(
   blogSlug: string,
-  postSlug: string
+  postSlug: string,
+  { gate }: GateOption = {}
 ): Promise<Post | null> {
   const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/blogs/${blogSlug}/posts/${postSlug}`, {
     // Cacheato con finestra a tempo + tag: il backend invalida `post:…` e
@@ -60,6 +77,7 @@ export async function getPublicPostByPermalink(
       ],
     },
   });
+  if (await accessRequiredAsNull(res, gate)) return null;
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Errore ${res.status} nel recupero del post.`);
   return (await res.json()) as Post;
@@ -133,26 +151,27 @@ export async function getPrimaryBlogSlug(): Promise<string | null> {
   }
 }
 
-/** Dettaglio pubblico di un blog. `null` se non trovato o non visibile (404). */
-export async function getPublicBlog(slug: string): Promise<Blog | null> {
+/** Dettaglio pubblico di un blog. `null` se non trovato o non visibile (404). Con `gate` lancia `AccessRequiredError` se il
+ * blog esiste ma richiede il login (`members`, 401 `access_required`); senza, `null`. */
+export async function getPublicBlog(slug: string, { gate }: GateOption = {}): Promise<Blog | null> {
   const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/blogs/${slug}`, {
     next: { revalidate: REVALIDATE_SECONDS, tags: [revalidateTags.blog(slug)] },
   });
+  if (await accessRequiredAsNull(res, gate)) return null;
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Errore ${res.status} nel recupero del blog.`);
   return (await res.json()) as Blog;
 }
 
-/** Post pubblicati di un blog, dal più recente — per la sua homepage
- * pubblica (`/{blogSlug}`). Come `getPublicBlog`, nessun header di sessione:
- * un blog `members`/`private` risulterà quindi vuoto/404 anche per un
- * visitatore autenticato, stesso limite già presente sulle altre pagine
- * pubbliche renderizzate server-side (nessun modo di inoltrare il JWT, che
- * vive in `localStorage`, a un Server Component). */
-export async function getPublicBlogPosts(slug: string): Promise<Post[] | null> {
+/** Post pubblicati di un blog, dal più recente — per la sua homepage pubblica (`/{blogSlug}`). Nessun header di
+ * sessione: la richiesta è sempre anonima, quindi cacheabile. Per un blog `members` il backend risponde 401
+ * `access_required` e con `gate` la funzione lancia `AccessRequiredError`: la pagina mostra un `AccessGate` che carica il contenuto
+ * dal browser con il JWT in memoria. `private` resta 404. */
+export async function getPublicBlogPosts(slug: string, { gate }: GateOption = {}): Promise<Post[] | null> {
   const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/blogs/${slug}/posts`, {
     next: { revalidate: REVALIDATE_SECONDS, tags: [revalidateTags.blog(slug)] },
   });
+  if (await accessRequiredAsNull(res, gate)) return null;
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Errore ${res.status} nel recupero dei post del blog.`);
   return (await res.json()) as Post[];

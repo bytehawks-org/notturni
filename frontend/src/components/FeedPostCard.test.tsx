@@ -42,6 +42,18 @@ async function renderCard(blogSlug: string) {
   return renderWithIntl(element);
 }
 
+describe("FeedPostCard with optional modules disabled", () => {
+  it("renders when the notes module is off: the backend omits `notes` and `category`", async () => {
+    // Synthetic payload as the API sends it when `notes` and `taxonomy` are disabled.
+    const withoutModules: Record<string, unknown> = { ...post };
+    delete withoutModules.notes;
+    delete withoutModules.category;
+    const element = await FeedPostCard({ post: withoutModules as unknown as Post, blogTitle: "Blog di prova" });
+    renderWithIntl(element);
+    expect(screen.getByRole("link", { name: "Titolo di prova" })).toBeInTheDocument();
+  });
+});
+
 describe("FeedPostCard blog link", () => {
   it("solo: the primary blog links to the root without its slug", async () => {
     vi.stubEnv("NOCT_DEPLOYMENT_MODE", "solo");
