@@ -11,8 +11,17 @@ pub const MAX_DEPTH: usize = 8;
 pub const MAX_REVISIONS: i32 = 200;
 /// Link interni estratti da un solo contenuto.
 pub const MAX_WIKILINKS: usize = 200;
-/// Prodotto massimo delle righe di due revisioni per il calcolo fine delle differenze.
+/// Maximum number of cells in the revision diff matrix, including its boundary row and column.
 const MAX_DIFF_CELLS: usize = 4_000_000;
+
+fn diff_cell_count(n: usize, m: usize, budget: usize) -> Option<usize> {
+    n.checked_add(1)?.checked_mul(m.checked_add(1)?).filter(|&cells| cells <= budget)
+}
+
+fn intern_line<'a>(line_ids: &mut HashMap<&'a str, u32>, line: &'a str) -> u32 {
+    let next_id = line_ids.len() as u32;
+    *line_ids.entry(line).or_insert(next_id)
+}
 
 // `[[target]]` o `[[target|testo]]`. L'editor WYSIWYG può salvare le parentesi con il backslash
 // (`\[\[x\]\]`): sono accettate entrambe le forme.
@@ -92,25 +101,32 @@ pub fn line_diff(a: &str, b: &str) -> Vec<Hunk> {
     for l in &a[..pre] {
         push_line(&mut hunks, "equal", l);
     }
-    if ma.len().saturating_mul(mb.len()) > MAX_DIFF_CELLS {
-        ma.iter().for_each(|l| push_line(&mut hunks, "delete", l));
-        mb.iter().for_each(|l| push_line(&mut hunks, "insert", l));
-    } else {
-        let (n, m) = (ma.len(), mb.len());
-        // lcs[i][j] = lunghezza della sottosequenza comune di ma[i..] e mb[j..]
-        let mut lcs = vec![vec![0u32; m + 1]; n + 1];
+    let (n, m) = (ma.len(), mb.len());
+    if let Some(cells) = diff_cell_count(n, m, MAX_DIFF_CELLS).filter(|_| n > 0 && m > 0) {
+        // Compare line IDs in the matrix so each cell takes constant time.
+        let mut line_ids = HashMap::new();
+        let ma_ids: Vec<u32> = ma.iter().map(|line| intern_line(&mut line_ids, line)).collect();
+        let mb_ids: Vec<u32> = mb.iter().map(|line| intern_line(&mut line_ids, line)).collect();
+        // Each cell holds the LCS length for ma[i..] and mb[j..].
+        let mut lcs = vec![0u32; cells];
+        let width = m + 1;
         for i in (0..n).rev() {
             for j in (0..m).rev() {
-                lcs[i][j] = if ma[i] == mb[j] { lcs[i + 1][j + 1] + 1 } else { lcs[i + 1][j].max(lcs[i][j + 1]) };
+                let cell = i * width + j;
+                lcs[cell] = if ma_ids[i] == mb_ids[j] {
+                    lcs[(i + 1) * width + j + 1] + 1
+                } else {
+                    lcs[(i + 1) * width + j].max(lcs[cell + 1])
+                };
             }
         }
         let (mut i, mut j) = (0, 0);
         while i < n || j < m {
-            if i < n && j < m && ma[i] == mb[j] {
+            if i < n && j < m && ma_ids[i] == mb_ids[j] {
                 push_line(&mut hunks, "equal", ma[i]);
                 i += 1;
                 j += 1;
-            } else if i < n && (j == m || lcs[i + 1][j] >= lcs[i][j + 1]) {
+            } else if i < n && (j == m || lcs[(i + 1) * width + j] >= lcs[i * width + j + 1]) {
                 push_line(&mut hunks, "delete", ma[i]);
                 i += 1;
             } else {
@@ -118,6 +134,9 @@ pub fn line_diff(a: &str, b: &str) -> Vec<Hunk> {
                 j += 1;
             }
         }
+    } else {
+        ma.iter().for_each(|l| push_line(&mut hunks, "delete", l));
+        mb.iter().for_each(|l| push_line(&mut hunks, "insert", l));
     }
     for l in &a[a.len() - suf..] {
         push_line(&mut hunks, "equal", l);
@@ -190,6 +209,36 @@ mod tests {
     fn diff_finds_moved_insertions() {
         let h = line_diff("1\n2\n3", "1\n2\n2b\n3");
         assert_eq!(texts(&h), [("equal", "1\n2"), ("insert", "2b"), ("equal", "3")]);
+    }
+
+    #[test]
+    fn diff_handles_empty_trimmed_middle_without_dp() {
+        assert_eq!(texts(&line_diff("a\nz", "a\nx\nz")), [("equal", "a"), ("insert", "x"), ("equal", "z")]);
+        assert_eq!(texts(&line_diff("a\nx\nz", "a\nz")), [("equal", "a"), ("delete", "x"), ("equal", "z")]);
+        assert_eq!(texts(&line_diff("", "")), [("equal", "")]);
+        assert_eq!(texts(&line_diff("x\n", "x")), [("equal", "x"), ("delete", "")]);
+    }
+
+    #[test]
+    fn diff_matrix_budget_counts_allocated_cells() {
+        assert_eq!(diff_cell_count(1, 2, 6), Some(6));
+        assert_eq!(diff_cell_count(1, 2, 5), None);
+        assert_eq!(diff_cell_count(usize::MAX, 1, usize::MAX), None);
+    }
+
+    #[test]
+    fn diff_preserves_reconstruction_and_delete_first_ties() {
+        let cases = [("a\nb", "b\na"), ("same\nsame\nend", "same\nend"), ("a\nb\nc", "a\nx\nc")];
+        for (old, new) in cases {
+            let hunks = line_diff(old, new);
+            let old_lines =
+                hunks.iter().filter(|h| h.op != "insert").map(|h| h.text.as_str()).collect::<Vec<_>>().join("\n");
+            let new_lines =
+                hunks.iter().filter(|h| h.op != "delete").map(|h| h.text.as_str()).collect::<Vec<_>>().join("\n");
+            assert_eq!(old_lines, old);
+            assert_eq!(new_lines, new);
+        }
+        assert_eq!(texts(&line_diff("a\nb", "b\na")), [("delete", "a"), ("equal", "b"), ("insert", "a")]);
     }
 
     #[test]

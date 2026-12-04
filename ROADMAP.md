@@ -176,6 +176,7 @@ Listed in `docs/ABSTRACT.md` as explicitly out of the current scope. They remain
 | Count of likes, citations, shares | ⚪ | |
 | Visual builder for the home and the default pages (Blog, Users, Tags, Categories) for administrators or those with Spaces | ⚪ | Idea raised on 2026-10-25, not started. Today the home is code. The natural prerequisites are the editable texts (`site_texts`) and the block model of the page. |
 | User's custom domain associated with their blog | ⚪ | Depends on the subdomain routing work (see [3](#3-architecture-stack-and-infrastructure)). **Different** from the profile custom domain verified via DNS, which is already implemented ([§1](#1-product-and-domain-rules), row "Custom domain verified via DNS + verification badge"). That one is an identity shown on the profile and is not wired into the routing: a blog is not yet reachable from a user's custom domain. |
+| Restricted media for non-public Spaces | ⚪ | Raised on 2026-12-03. Uploads go to the content bucket and `media_files.url` holds a public URL; the `s3-public` proxy serves `{site}/userdata/{user}/{space}/media/{file}` to anyone, whatever the Space visibility (`public`\|`members`\|`private`). The URL is an unguessable UUID but never expires, and the objects carry a 1-year `immutable` cache. Open decisions: scope (non-image attachments only, every file in non-public Spaces, or both, with cover and OG images optionally public); delivery (backend download endpoint with a short-lived presigned redirect for S3 and streaming for `localstorage`, where `presigned_get` returns `None`); a stable URL in the post body that the backend resolves on each read; newsletter and feed images of non-public Spaces; export bundle URLs; behavior when a Space changes visibility (objects already cached or indexed). Titles and attachments can contain personal data (GDPR). Today only png, jpeg, webp and gif are accepted. Needs a regression test: an anonymous request for a `members` Space file must fail. |
 
 ## 6. Optimizations and delivery
 
@@ -226,6 +227,7 @@ Statuses are copied from the rows linked in each line. A criterion with several 
 | [ActivityPub federation (Mastodon)](#5-future-developments-not-started) | to-do | n/a |
 | [Count of likes, citations, shares](#5-future-developments-not-started) | to-do | n/a |
 | [User's custom domain associated with their blog](#5-future-developments-not-started) | to-do | n/a |
+| [Restricted media for non-public Spaces](#5-future-developments-not-started) | to-do | 2026-12-03 |
 | Helm chart installed and smoke-tested on a real cluster | to-do | 2026-11-23 |
 | Helm: the default resource values are not measured on a cluster; the backend default memory limit (2Gi) follows an estimate for large image uploads, not a measurement (see `docs/HELM.md`) | to-do | 2026-12-03 |
 | Members blogs: password-protected content is not implemented (`requires` accepts only `login`) | to-do | 2026-12-03 |

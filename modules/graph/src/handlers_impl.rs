@@ -55,11 +55,11 @@ pub async fn get_graph(ctx: RouteCtx) -> Result<Value, ApiError> {
     };
     let blog_filter = ctx.query.get("blog").map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     let limit = limit_param(&ctx)?;
-    // le bozze compaiono solo nella mappa dei propri Spazi
-    let drafts = scope == "mine" && flag(&ctx, "drafts");
+    let drafts_for = (scope == "mine" && flag(&ctx, "drafts")).then_some(actor.user_id);
 
     let access = if scope == "mine" {
-        "b.deleted_at IS NULL AND (b.owner_id = $1 OR EXISTS (SELECT 1 FROM blog_memberships m WHERE m.blog_id = b.id AND m.user_id = $1))"
+        "NOT b.is_suspended AND b.deleted_at IS NULL
+         AND (b.owner_id = $1 OR EXISTS (SELECT 1 FROM blog_memberships m WHERE m.blog_id = b.id AND m.user_id = $1))"
     } else {
         LISTABLE
     };
@@ -77,7 +77,7 @@ pub async fn get_graph(ctx: RouteCtx) -> Result<Value, ApiError> {
         return Err(ApiError::not_found("Spazio non trovato."));
     }
 
-    render(st, scope, blogs, drafts, limit).await
+    render(st, scope, blogs, drafts_for, limit).await
 }
 
 /// The map of one space, only when its owner enabled it. The route scope already returns 404 when the reader
@@ -93,7 +93,7 @@ pub async fn get_space_graph(ctx: RouteCtx) -> Result<Value, ApiError> {
             .await?;
     let blog = blog.ok_or_else(|| ApiError::not_found("Mappa non disponibile."))?;
     let limit = limit_param(&ctx)?;
-    render(st, "space", vec![blog], false, limit).await
+    render(st, "space", vec![blog], None, limit).await
 }
 
 fn limit_param(ctx: &RouteCtx) -> Result<i64, ApiError> {
@@ -104,19 +104,33 @@ fn limit_param(ctx: &RouteCtx) -> Result<i64, ApiError> {
 }
 
 /// Loads the posts of `blogs` (already authorized by the caller) with their relations and builds the response.
-async fn render(st: &AppState, scope: &str, blogs: Vec<BlogRow>, drafts: bool, limit: i64) -> Result<Value, ApiError> {
+async fn render(
+    st: &AppState,
+    scope: &str,
+    blogs: Vec<BlogRow>,
+    drafts_for: Option<Uuid>,
+    limit: i64,
+) -> Result<Value, ApiError> {
     let blog_ids: Vec<Uuid> = blogs.iter().map(|b| b.id).collect();
 
+    // Apply the write policy from noct_core::can_write_blog per space before expanding relations.
     let mut posts: Vec<PostRow> = sqlx::query_as(
         "SELECT p.id, b.slug AS blog_slug, p.slug, p.title, p.locale, p.status::text AS status, p.published_at
          FROM posts p JOIN blogs b ON b.id = p.blog_id
          WHERE p.blog_id = ANY($1) AND NOT p.is_hidden
-           AND ($2 OR (p.status = 'published' AND p.published_at <= now()))
+           AND NOT b.is_suspended
+           AND ((p.status = 'published' AND p.published_at <= now())
+                OR ($2::uuid IS NOT NULL AND b.deleted_at IS NULL AND (
+                    b.owner_id = $2 OR (b.visibility <> 'private' AND EXISTS (
+                        SELECT 1 FROM blog_memberships m
+                        WHERE m.blog_id = b.id AND m.user_id = $2 AND m.role IN ('autore', 'co_autore')
+                    ))
+                )))
          ORDER BY COALESCE(p.published_at, p.updated_at) DESC, p.id
          LIMIT $3",
     )
     .bind(&blog_ids)
-    .bind(drafts)
+    .bind(drafts_for)
     .bind(limit + 1)
     .fetch_all(&st.db)
     .await?;

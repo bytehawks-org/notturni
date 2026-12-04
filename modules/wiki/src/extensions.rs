@@ -64,13 +64,17 @@ impl PostWiki {
             Some(_) => return Err(ApiError::bad_request("`position` deve essere un intero non negativo.")),
             None if !moved => return Ok(()),
             // nuova pagina o spostata senza posizione: in coda ai fratelli
-            None => sqlx::query_scalar(
-                "SELECT COALESCE(max(position) + 1, 0) FROM post_outline WHERE parent_id IS NOT DISTINCT FROM $1 AND post_id <> $2",
+            None => sqlx::query_scalar::<_, Option<i32>>(
+                "SELECT max(o.position)
+                 FROM post_outline o JOIN posts p ON p.id = o.post_id
+                 WHERE p.blog_id = $3 AND o.parent_id IS NOT DISTINCT FROM $1 AND o.post_id <> $2",
             )
             .bind(parent)
             .bind(id)
+            .bind(ctx.blog.id)
             .fetch_one(&mut *conn)
-            .await?,
+            .await?
+            .map_or(0, |position| position.saturating_add(1)),
         };
         sqlx::query(
             "INSERT INTO post_outline (post_id, parent_id, position) VALUES ($1, $2, $3)

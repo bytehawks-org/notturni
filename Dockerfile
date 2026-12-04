@@ -4,7 +4,7 @@
 # ruolo). Agnostica rispetto all'architettura: la stessa Dockerfile produce x86_64 e ARM64
 # (`docker buildx build --platform linux/amd64,linux/arm64`), nessun tag di base specifico.
 
-ARG RUST_VERSION=1.97
+ARG RUST_VERSION=1.99
 
 # --- ricetta delle dipendenze (cache dei layer: cambia solo se cambiano i Cargo.toml) ---------------
 FROM docker.io/lukemathwalker/cargo-chef:latest-rust-${RUST_VERSION}-slim-trixie AS chef

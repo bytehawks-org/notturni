@@ -62,6 +62,7 @@ async fn pages_form_a_tree_that_can_be_moved_and_reordered() {
     );
     let setup_p = page(&env, anna, "manuale", "install", json!({"parent_id": id(&intro)})).await;
     assert_eq!(setup_p["parent_id"], json!(id(&intro)));
+    assert_eq!(setup_p["position"], 0);
     let deep = page(&env, anna, "manuale", "deep", json!({"parent_id": id(&setup_p)})).await;
     let other = page(&env, anna, "manuale", "api", json!({})).await;
     assert_eq!(other["position"], 1, "una nuova radice va in coda ai fratelli");
@@ -79,7 +80,11 @@ async fn pages_form_a_tree_that_can_be_moved_and_reordered() {
 
     // sposta `deep` sotto `api`, poi riordina in blocco
     let (s, b) = env.patch(&format!("/posts/{}", id(&deep)), Some(anna), json!({"parent_id": id(&other)})).await;
-    assert_eq!((s, b["parent_id"].clone()), (StatusCode::OK, json!(id(&other))), "{b}");
+    assert_eq!(
+        (s, b["parent_id"].clone(), b["position"].clone()),
+        (StatusCode::OK, json!(id(&other)), json!(0)),
+        "{b}"
+    );
     let items = json!({"items": [
         {"id": id(&other), "parent_id": null},
         {"id": id(&deep), "parent_id": id(&other)},
@@ -111,6 +116,55 @@ async fn pages_form_a_tree_that_can_be_moved_and_reordered() {
         .await
         .unwrap();
     assert_eq!(n, 1);
+    env.teardown().await;
+}
+
+#[tokio::test]
+async fn automatic_positions_are_local_to_each_sibling_group() {
+    let env = setup(&["wiki"], &[("NOCT_EXPERIMENTAL_FEATURES", "wiki,docs")]).await;
+    let anna = env.user("anna", "utente").await;
+    let bruno = env.user("bruno", "utente").await;
+    space(&env, anna, "manuale", "docs").await;
+    space(&env, bruno, "altro-manuale", "wiki").await;
+
+    let root = page(&env, anna, "manuale", "radice", json!({})).await;
+    let independent = page(&env, bruno, "altro-manuale", "radice", json!({})).await;
+    assert_eq!(root["position"], 0);
+    assert_eq!(independent["position"], 0);
+    let child = page(&env, anna, "manuale", "primo", json!({"parent_id": id(&root)})).await;
+    let sibling = page(&env, anna, "manuale", "secondo", json!({"parent_id": id(&root)})).await;
+    assert_eq!(child["position"], 0);
+    assert_eq!(sibling["position"], 1);
+    env.teardown().await;
+}
+
+#[tokio::test]
+async fn outline_preserves_max_position_and_defaults_missing_metadata() {
+    let env = setup(&["wiki"], &[("NOCT_EXPERIMENTAL_FEATURES", "wiki,docs")]).await;
+    let anna = env.user("anna", "utente").await;
+    space(&env, anna, "posizioni", "wiki").await;
+    let max = page(&env, anna, "posizioni", "massimo", json!({})).await;
+    sqlx::query("UPDATE post_outline SET position = $2 WHERE post_id = $1")
+        .bind(Uuid::parse_str(&id(&max)).unwrap())
+        .bind(i32::MAX)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    let saturated = page(&env, anna, "posizioni", "saturo", json!({})).await;
+    assert_eq!(saturated["position"], i32::MAX, "l'accodamento resta nel dominio int32");
+    let (_, after_max) = env.get("/blogs/posizioni/outline", Some(anna)).await;
+    let max_entry = after_max.as_array().unwrap().iter().find(|entry| entry["slug"] == "massimo").unwrap();
+    assert_eq!(max_entry["position"], i32::MAX);
+
+    let missing = page(&env, anna, "posizioni", "senza-metadati", json!({})).await;
+    sqlx::query("DELETE FROM post_outline WHERE post_id = $1")
+        .bind(Uuid::parse_str(&id(&missing)).unwrap())
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    let (_, outline) = env.get("/blogs/posizioni/outline", Some(anna)).await;
+    let missing_entry = outline.as_array().unwrap().iter().find(|entry| entry["slug"] == "senza-metadati").unwrap();
+    assert_eq!(missing_entry["position"], 0);
     env.teardown().await;
 }
 
