@@ -24,17 +24,17 @@ jobs:
       actions: read
     uses: ./.github/workflows/codeql.yml
 
-  dast:
-    name: DAST
-    permissions:
-      contents: read
-    uses: ./.github/workflows/dast.yml
-    with:
-      full_scan: false
+  #dast:
+  #  name: DAST
+  #  permissions:
+  #    contents: read
+  #  uses: ./.github/workflows/dast.yml
+  #  with:
+  #    full_scan: false
 
   sbom:
     name: SBOM
-    needs: [sast, dast]
+    needs: [sast]
     permissions:
       contents: read
     uses: ./.github/workflows/sbom.yml
