@@ -359,7 +359,7 @@ A failed gate stops the pipeline before anything is published.
 |---|---|---|
 | SAST (CodeQL) | a result has `security-severity` 7.0 or higher (High and Critical) | Security tab, Code scanning; job summary |
 | DAST (OWASP ZAP) | a scan reports an alert with `riskcode` 3 (High) | run summary; artifacts `zap-*` |
-| SBOM (grype) | a vulnerability of severity Critical is found in any SBOM | artifacts `grype-*` (SARIF) |
+| SBOM (grype) | a vulnerability of severity Critical with an available fix is found in any SBOM; findings without a fix are left out of the gate and of the SARIF report | artifacts `grype-*` (SARIF) |
 | Version | `helm/notturni/Chart.yaml` `version` or `appVersion` differs from `[workspace.package] version` in `Cargo.toml` | publish-images and publish-chart logs |
 
 SBOM files (CycloneDX) are artifacts of `sbom.yml`. They list the dependencies of the sources

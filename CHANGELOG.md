@@ -14,7 +14,12 @@ For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md)
 ### Security
 - Frontend: Next.js and `eslint-config-next` upgraded from 16.3.3 to 16.4.6. Next.js 16.0.0 to 16.4.4 has critical advisories (among them GHSA-vcvr-r3jv-pc5j, RCE in `next/og` `ImageResponse`, and GHSA-2464-fhr4-w9xw, RCE in the image optimization API with SVG files). They failed the grype gate (`--fail-on critical`) on the frontend SBOM in the `develop` pipeline.
 - Frontend: `npm audit fix` updates `dompurify`, `sharp` and `undici` (high advisories) inside their declared ranges.
+- Moderation service: Pillow upgraded from 12.3.0 to 13.0.0 (critical advisories, among them GHSA-v9pv-5gc8-w2m6; no fix in the 12.x line).
+- Frontend image: the three build stages move from `node:22-slim` (Debian 12) to `node:22-trixie-slim` (Debian 13, as the backend image), which drops the critical `libc6` CVE-2026-5450. The runtime stage removes npm, npx and corepack: the server runs `node server.js` only, and the bundled npm carried a critical `cross-spawn` 7.0.6 advisory (GHSA-ghv9-86vm-4v8m).
 - Known: `markdown-it` 15.0.0 to 15.0.2 (high, quadratic-time DoS), pulled in by `tiptap-markdown` and `prosemirror-markdown`, stays open. The fix needs a version outside the declared range of those packages; the grype gate fails on critical only.
+
+### Changed
+- CI: the grype gates in `sbom.yml` (sources and images) use `only-fixed: true`. They fail on a Critical vulnerability that has a fix available. Critical findings with no fix are left out of the gate and of the SARIF report: today these are `libcurl3t64-gnutls` and `openssh-client` in Debian 13, needed by `git_sync` in the backend image.
 
 ## 2026-12-05 (0.3.3)
 

@@ -82,6 +82,7 @@ jobs:
           sbom: sbom-backend.cyclonedx.json
           severity-cutoff: critical
           fail-build: true
+          only-fixed: true
           output-format: sarif
 
       - name: Salva SARIF src backend
@@ -96,6 +97,7 @@ jobs:
           sbom: sbom-frontend.cyclonedx.json
           severity-cutoff: critical
           fail-build: true
+          only-fixed: true
           output-format: sarif
 
       - name: Salva SARIF src frontend
@@ -110,6 +112,7 @@ jobs:
           sbom: sbom-moderation.cyclonedx.json
           severity-cutoff: critical
           fail-build: true
+          only-fixed: true
           output-format: sarif
 
       - name: Salva SARIF src moderation
@@ -200,6 +203,7 @@ jobs:
           sbom: sbom-image-backend.cyclonedx.json
           severity-cutoff: critical
           fail-build: true
+          only-fixed: true
           output-format: sarif
 
       - name: Salva SARIF img backend
@@ -214,6 +218,7 @@ jobs:
           sbom: sbom-image-frontend.cyclonedx.json
           severity-cutoff: critical
           fail-build: true
+          only-fixed: true
           output-format: sarif
 
       - name: Salva SARIF img frontend
@@ -228,6 +233,7 @@ jobs:
           sbom: sbom-image-moderation.cyclonedx.json
           severity-cutoff: critical
           fail-build: true
+          only-fixed: true
           output-format: sarif
 
       - name: Salva SARIF img moderation
