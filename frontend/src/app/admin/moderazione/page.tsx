@@ -17,8 +17,8 @@ import { postHref } from "@/lib/site";
 import { formatDate } from "@/lib/format";
 import { type AdminPost } from "@/lib/types";
 
-/** Moderazione post (mockup 5d/5e): tabella con segnalazioni aperte e
- * nascondi/mostra con nota obbligatoria per il registro. */
+/** Post moderation (mockup 5d/5e): table with open reports and
+ * hide/show with a mandatory note for the log. */
 export default function DashboardModerationPage() {
   const { authFetch } = useAuth();
   const primarySlug = usePrimaryBlogSlug();

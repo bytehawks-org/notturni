@@ -4,7 +4,7 @@ fn token_ok(t: &str) -> bool {
     !t.is_empty() && t.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
 }
 
-/// Subject concreto di pubblicazione: token `[a-z0-9_-]` separati da punti, niente wildcard.
+/// Concrete publish subject: tokens `[a-z0-9_-]` separated by dots, no wildcards.
 pub fn validate_subject(s: &str) -> Result<(), BusError> {
     if s.len() <= 200 && !s.is_empty() && s.split('.').all(token_ok) {
         Ok(())
@@ -13,7 +13,7 @@ pub fn validate_subject(s: &str) -> Result<(), BusError> {
     }
 }
 
-/// Filtro di sottoscrizione: come un subject, ma con `*` (un token) e `>` (il resto, solo in coda).
+/// Subscription filter: like a subject, but with `*` (one token) and `>` (the rest, only at the end).
 pub fn validate_filter(s: &str) -> Result<(), BusError> {
     let tokens: Vec<&str> = s.split('.').collect();
     let ok = s.len() <= 200
@@ -22,7 +22,7 @@ pub fn validate_filter(s: &str) -> Result<(), BusError> {
     if ok { Ok(()) } else { Err(BusError::InvalidSubject(s.to_string())) }
 }
 
-/// Semantica dei subject NATS.
+/// NATS subject semantics.
 pub fn subject_matches(filter: &str, subject: &str) -> bool {
     let mut f = filter.split('.');
     let mut s = subject.split('.');

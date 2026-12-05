@@ -1,5 +1,5 @@
-//! Provider di accesso consentiti dall'amministratore (`sso_providers`) e quelli configurati
-//! nell'ambiente (`sso_configured`, sola lettura).
+//! Sign-in providers allowed by the administrator (`sso_providers`) and those configured
+//! in the environment (`sso_configured`, read-only).
 
 use crate::providers::Provider;
 use async_trait::async_trait;
@@ -37,7 +37,7 @@ impl AdminSection for SsoAdmin {
                 .fetch_optional(&st.db)
                 .await?;
         let enabled = enabled.unwrap_or_default();
-        // vuoto = tutti quelli configurati
+        // Empty = all configured providers
         let names: Vec<&str> =
             configured(st).into_iter().filter(|n| enabled.is_empty() || enabled.iter().any(|e| e == n)).collect();
         let mut out = JsonMap::new();
@@ -67,12 +67,12 @@ impl AdminSection for SsoAdmin {
         patch: &JsonMap,
     ) -> Result<JsonMap, ApiError> {
         let Some(Value::Array(items)) = patch.get("sso_providers") else {
-            return Err(ApiError::bad_request("`sso_providers` deve essere un elenco."));
+            return Err(ApiError::bad_request(noct_core::tr!("auth_sso.providers_not_list")));
         };
         let mut names: Vec<String> = items.iter().filter_map(|v| v.as_str().map(str::to_string)).collect();
         let unknown: Vec<&str> = names.iter().filter(|n| Provider::parse(n).is_none()).map(String::as_str).collect();
         if !unknown.is_empty() || names.len() != items.len() {
-            return Err(ApiError::bad_request(format!("Provider sconosciuti: {}.", unknown.join(", "))));
+            return Err(ApiError::bad_request(noct_core::tr!("auth_sso.providers_unknown", list = unknown.join(", "))));
         }
         names.sort();
         names.dedup();

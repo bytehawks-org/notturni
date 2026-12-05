@@ -6,13 +6,12 @@ import { Underline } from "@tiptap/extension-underline";
 
 import { codeBlockMarkdownPlugin, textAlignMarkdownPlugin, underlineMarkdownPlugin } from "@/lib/markdown-format-extensions";
 
-/** Sottolineato: StarterKit lo include già nello schema (`underline: false`
- * lo disattiva lì per rimpiazzarlo con questo `.extend()`, stesso pattern di
- * `ImageExtension.extend()` in RichTextEditor.tsx), ma `tiptap-markdown`
- * 0.9.0 non ha una serializzazione predefinita per questo mark: senza
- * l'`addStorage` qui sotto il testo sottolineato spariva silenziosamente al
- * salvataggio (il mark restava nello stato dell'editor ma mai nel Markdown
- * salvato). Sintassi `++testo++`, vedi lib/markdown-format-extensions.ts. */
+/** Underline. StarterKit already includes it in the schema. `underline: false`
+ * turns it off there, so this `.extend()` can replace it. The pattern is the same as
+ * `ImageExtension.extend()` in RichTextEditor.tsx. However, `tiptap-markdown` 0.9.0 has no
+ * default serialization for this mark. Without the `addStorage` below, underlined text
+ * disappeared silently on save. The mark stayed in the editor state but never reached the
+ * saved Markdown. Syntax is `++text++`. See lib/markdown-format-extensions.ts. */
 export const UnderlineMark = Underline.extend({
   addStorage() {
     return {
@@ -30,19 +29,18 @@ export const UnderlineMark = Underline.extend({
   },
 });
 
-/** Allineamento del testo (sinistra/centro/destra) su paragrafi e titoli.
- * L'attributo `textAlign` è iniettato da `TextAlignExtension` sotto (stesso
- * meccanismo del pacchetto ufficiale: `addGlobalAttributes`, che si occupa
- * già da sé di leggere/scrivere `style="text-align: ..."` in HTML) — qui
- * serve solo estendere `Paragraph`/`Heading` per insegnare a
- * `tiptap-markdown` a *salvare* quell'attributo, dato che
- * `defaultMarkdownSerializer` non lo conosce. Marcatore `{: .center}` a fine
- * blocco, vedi lib/markdown-format-extensions.ts. */
+/** Text alignment (left, center, right) for paragraphs and headings.
+ * `TextAlignExtension` below injects the `textAlign` attribute. It uses the same
+ * mechanism as the official package (`addGlobalAttributes`). That mechanism already
+ * reads and writes `style="text-align: ..."` in HTML. This code only extends
+ * `Paragraph` and `Heading`, to teach `tiptap-markdown` to *save* the attribute,
+ * because `defaultMarkdownSerializer` does not know it. The marker is `{: .center}`
+ * at the end of the block. See lib/markdown-format-extensions.ts. */
 export const ParagraphNode = Paragraph.extend({
   addStorage() {
     return {
       markdown: {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- MarkdownSerializerState non è tipizzato da tiptap-markdown
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- MarkdownSerializerState is not typed by tiptap-markdown
         serialize: (state: any, node: any) => {
           state.renderInline(node);
           if (node.attrs.textAlign && node.attrs.textAlign !== "left") {
@@ -59,17 +57,15 @@ export const ParagraphNode = Paragraph.extend({
   },
 });
 
-/** Blocco di codice con linguaggio ed evidenziazione sintassi (blocco
- * "evidenziazione sintassi"): estende il `CodeBlock` ufficiale di TipTap
- * invece di lasciare quello che `tiptap-markdown` inietta di default —
- * stesso principio di `HeadingNode`/`ParagraphNode`/`UnderlineMark` sopra,
- * un'estensione con lo stesso nome registrata più avanti nell'elenco di
- * `RichTextEditor.tsx` vince sulla versione di default. Il linguaggio è lo
- * standard ```` ```lang ````; la numerazione delle righe (a discrezione di
- * chi scrive) è un'estensione non-CommonMark, seconda parola dell'info
- * string (```` ```python line-numbers ````) — stesso `codeBlockMarkdownPlugin`
- * usato dal renderer pubblico (lib/markdown.ts) per riconoscerla in HTML
- * (`data-line-numbers` sul `<pre>`), letta qui in `parseHTML`. */
+/** Code block with a language and syntax highlighting. It extends the official TipTap
+ * `CodeBlock`. This replaces the default one that `tiptap-markdown` injects. The principle
+ * is the same as `HeadingNode`, `ParagraphNode` and `UnderlineMark` above. An extension
+ * with the same name, registered later in the list in `RichTextEditor.tsx`, wins over the
+ * default version. The language is the standard ```` ```lang ```` fence. Line numbers
+ * (the author chooses them) are a non-CommonMark extension. They are the second word of the
+ * info string (```` ```python line-numbers ````). The public renderer (lib/markdown.ts)
+ * uses the same `codeBlockMarkdownPlugin` to recognize them in HTML (`data-line-numbers`
+ * on the `<pre>`). This code reads them in `parseHTML`. */
 export const CodeBlockNode = CodeBlock.extend({
   addAttributes() {
     return {
@@ -85,7 +81,7 @@ export const CodeBlockNode = CodeBlock.extend({
   addStorage() {
     return {
       markdown: {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- MarkdownSerializerState non è tipizzato da tiptap-markdown
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- MarkdownSerializerState is not typed by tiptap-markdown
         serialize: (state: any, node: any) => {
           const info = [node.attrs.language || "", node.attrs.lineNumbers ? "line-numbers" : ""]
             .filter(Boolean)
@@ -97,15 +93,14 @@ export const CodeBlockNode = CodeBlock.extend({
           state.closeBlock(node);
         },
         parse: {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- MarkdownIt non tipizzato da tiptap-markdown qui
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- MarkdownIt is not typed by tiptap-markdown here
           setup: (markdownit: any) => {
             markdownit.set({ languageClassPrefix: "language-", langPrefix: "language-" });
             codeBlockMarkdownPlugin(markdownit);
           },
-          // Stessa pulizia già presente nel CodeBlock di default di
-          // tiptap-markdown: un ritorno a capo prima di `</code></pre>`
-          // finirebbe altrimenti dentro il testo del blocco (riga vuota in
-          // più ad ogni giro editor → markdown → editor).
+          // Same cleanup as the default CodeBlock in tiptap-markdown. Without it, a line
+          // break before `</code></pre>` would end up inside the block text. Each
+          // editor → markdown → editor round would add an empty line.
           updateDOM: (element: HTMLElement) => {
             element.innerHTML = element.innerHTML.replace(/\n<\/code><\/pre>/g, "</code></pre>");
           },
@@ -119,7 +114,7 @@ export const HeadingNode = Heading.extend({
   addStorage() {
     return {
       markdown: {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- MarkdownSerializerState non è tipizzato da tiptap-markdown
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- MarkdownSerializerState is not typed by tiptap-markdown
         serialize: (state: any, node: any) => {
           state.write(state.repeat("#", node.attrs.level) + " ");
           state.renderInline(node, false);

@@ -1,4 +1,4 @@
-//! Regole sui domini e sul record di verifica.
+//! Rules for domains and the verification record.
 
 use regex::Regex;
 use std::sync::LazyLock;
@@ -8,16 +8,16 @@ pub const CHALLENGE_PREFIX: &str = "_notturni-challenge";
 static HOSTNAME_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$").expect("regex statica"));
 
-/// Normalizza (minuscolo, senza punto finale) e valida un dominio. Non ammessi: l'istanza stessa e
-/// i suoi sottodomini, gli indirizzi IP e i nomi senza TLD.
+/// Normalizes (lower case, no trailing dot) and validates a domain. Not allowed: the instance itself and
+/// its subdomains, IP addresses and names without a TLD.
 pub fn validate_domain(raw: &str, instance_fqdn: &str) -> Result<String, String> {
     let domain = raw.trim().to_lowercase().trim_end_matches('.').to_string();
     if !(4..=255).contains(&domain.len()) || !HOSTNAME_RE.is_match(&domain) || domain.split('.').any(|l| l.len() > 63) {
-        return Err("Formato dominio non valido.".into());
+        return Err(noct_core::tr!("custom_domains.domain_format_invalid"));
     }
     let own = instance_fqdn.to_lowercase();
     if domain == own || domain.ends_with(&format!(".{own}")) {
-        return Err("Non puoi usare un (sotto)dominio della piattaforma stessa.".into());
+        return Err(noct_core::tr!("custom_domains.domain_is_platform"));
     }
     Ok(domain)
 }

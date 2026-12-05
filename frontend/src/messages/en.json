@@ -24,8 +24,6 @@
     "back": "‹ Back",
     "signOut": "Sign out",
     "myDashboard": "← Back to my dashboard",
-    "public": "Public",
-    "private": "Private",
     "notSet": "Not set",
     "open": "Open",
     "edit": "Edit",
@@ -141,7 +139,6 @@
     "signInToSave": "Sign in to save fragments",
     "saving": "Saving…",
     "removing": "Removing…",
-    "savePublic": "Save as public",
     "savedToast": "Fragment saved to your shelf",
     "saveError": "Couldn't save the fragment.",
     "removeError": "Couldn't remove the fragment.",
@@ -356,7 +353,6 @@
     "blockAuthor": "Block author",
     "report": "Report to platform",
     "policy": "Comment policy",
-    "notify": "Notify me by email",
     "autoClose": "Close comments after 90 days",
     "state": {
       "pending": "Pending",
@@ -417,7 +413,8 @@
       "exportAction": "Request export",
       "resume": "Reopen this space",
       "resumeAction": "Reopen",
-      "restoreAction": "Restore"
+      "restoreAction": "Restore",
+      "primaryDeleteNote": "The primary space of this site cannot be deleted."
     },
     "save": "Save changes",
     "confirmTitle": "Delete space “{title}”?",
@@ -492,7 +489,8 @@
     },
     "coverKeepOriginal": "Keep original",
     "coverKeepOriginalHelp": "Without this option, metadata (including the GPS position) is removed and images larger than 2500 px on the long side are resized. Keeping the original stores the file as it is.",
-    "uploadLimit": "Maximum 25 MiB per image."
+    "uploadLimit": "Maximum 25 MiB per image.",
+    "primaryLanguage": "Primary language"
   },
   "Admin": {
     "openQueues": "Open queues",
@@ -855,7 +853,8 @@
       "local_storage_public_url": "Local storage public URL",
       "modules": "Active modules",
       "bus": "Message bus",
-      "cache": "Cache"
+      "cache": "Cache",
+      "captcha": "Captcha"
     },
     "readerSignup": "Reader sign-up",
     "readerSignupNeedsSmtp": "An SMTP server is required to send confirmation codes: set it in the SMTP section, then turn this option on.",
@@ -890,7 +889,7 @@
     "verify": "Verify",
     "verifying": "Verifying…",
     "createAccount": "Create an account",
-    "registerIntro": "A space of your own to write, in your language. The username can be changed at any time.",
+    "registerIntro": "A space of your own to write, in your language. You can change your username once every 5 days.",
     "creating": "Creating…",
     "haveAccount": "Already have an account?",
     "signIn": "Sign in",
@@ -938,9 +937,7 @@
     "emptyBody": "Select any passage while reading and choose “Save fragment” (up to 15% of the text). It stays private and is re-highlighted whenever you return.",
     "browseFeed": "Browse the feed",
     "openInPost": "Open in post",
-    "toggleVisibility": "Change visibility",
-    "removeError": "Couldn't remove the fragment.",
-    "visibilityError": "Couldn't change the visibility."
+    "removeError": "Couldn't remove the fragment."
   },
   "Profile": {
     "title": "Profile",
@@ -1005,7 +1002,7 @@
     "preparing": "Preparing…",
     "download": "Download",
     "deleteAccount": "Delete my account",
-    "deleteAccountSub": "Sessions, API tokens, social links, fragments and SSO removed for good. Blogs, posts and comments already written remain, authored by \"Deleted user\". Not reversible.",
+    "deleteAccountSub": "Sessions, API tokens, social links, fragments and SSO removed for good. Blogs, posts and comments already written remain, shown as written by a deleted account. Not reversible.",
     "confirmDeleteLabel": "To confirm, type your username (<b>{username}</b>)",
     "deleting": "Deleting…",
     "confirmDelete": "Confirm deletion",
@@ -1043,6 +1040,8 @@
     "fediverseActivitypub": "ActivityPub",
     "directoryListed": "Listed in the user directory",
     "directoryListedSub": "If off, your profile stays reachable only via direct link (@username), not in the public search/listing at /users.",
+    "followListsPrivate": "Keep my followers and following lists private",
+    "followListsPrivateSub": "If on, other people cannot see who follows you or whom you follow. Counts and your profile stay visible. Blog follower lists also hide you.",
     "directoryListedSuperAdminSub": "The Super Admin account is always excluded from the public directory, for security — it's not an editable option.",
     "interests": "{count, plural, one {# interest} other {# interests}} of {max}",
     "changePasswordTitle": "Change password",
@@ -1086,9 +1085,47 @@
     "sensitiveCover": "Sensitive content — click to reveal",
     "expandImage": "Enlarge"
   },
+  "SocialPlatforms": {
+    "website": "Website"
+  },
+  "SensitiveImageNodeView": {
+    "sensitiveContent": "Sensitive content: click to view",
+    "removeImage": "Remove image",
+    "altText": "Alt text",
+    "contentWarning": "Content warning",
+    "addWarning": "Add a warning",
+    "cancel": "Cancel",
+    "save": "Save"
+  },
+  "SensitivityCategories": {
+    "suggestive": "Suggestive",
+    "nudity": "Nudity",
+    "explicit": "Explicit",
+    "other": "Sensitive content",
+    "groupAdult": "Adult content",
+    "groupOther": "Other"
+  },
+  "ContentWarningModal": {
+    "title": "Add a content warning",
+    "description": "Add any warning labels that apply to the content you are publishing.",
+    "done": "Done"
+  },
+  "CategorySelect": {
+    "label": "Category",
+    "none": "No category"
+  },
+  "TagInput": {
+    "placeholder": "Add a tag…",
+    "removeTag": "Remove tag {tag}",
+    "maxReached": "maximum {max}"
+  },
+  "LinkPreviewCard": {
+    "loading": "Loading preview…",
+    "removePreview": "Remove preview"
+  },
   "CommentsSection": {
     "title": "Comments",
-    "policyMembers": "Registered readers only. The author moderates before publishing.",
+    "policyMembers": "Registered readers only. Comments from new reader accounts wait for moderation until three of them are approved.",
     "policyEveryone": "Open to everyone. Anonymous comments are moderated before publishing.",
     "policyClosed": "Comments are closed for this post.",
     "signIn": "Sign in",
@@ -1428,7 +1465,7 @@
     "saved": "Saved."
   },
   "CommentsTab": {
-    "ownerOnly": "Only the owner can moderate comments.",
+    "ownerOnly": "Only the owner and the space mediators can moderate comments.",
     "pending": "Pending",
     "on": "on",
     "approve": "Approve",
@@ -1554,6 +1591,7 @@
     "blue": "Verified — blue"
   },
   "PublicProfile": {
+    "followersPrivate": "This user keeps these lists private.",
     "writesIn": "writes in",
     "followers": "{count, plural, one {follower} other {followers}}",
     "memberSince": "on Notturni since {date}",
@@ -1704,7 +1742,8 @@
     "reported": "reported",
     "reportNote": "Space's note",
     "approve": "Approve",
-    "hide": "Hide"
+    "hide": "Hide",
+    "dismissReport": "Dismiss report"
   },
   "NoteDialog": {
     "label": "Note for the register",

@@ -1,5 +1,5 @@
-//! Post: creazione e validazioni, visibilità, flusso di revisione/pubblicazione, modifica,
-//! traduzioni, ricerca, bibliografie, nome dell'autore, eventi.
+//! Posts: creation and validations, visibility, review/publication flow, editing,
+//! translations, search, bibliographies, author name, events.
 
 mod common;
 
@@ -19,7 +19,7 @@ struct World {
     rita: Uuid,
 }
 
-/// Blog "diario" di anna con bruno co-autore, carla mediatrice, rita revisora.
+/// Blog "diario" of anna with bruno as co-author, carla as mediator, rita as reviewer.
 async fn world() -> World {
     let env = setup(&[], &[]).await;
     let anna = env.user("anna", "utente").await;
@@ -116,7 +116,7 @@ async fn creating_a_post_checks_permissions_and_rules() {
 
     let (s, b) = env.post("/blogs/diario/posts", Some(w.anna), post("ciao-mondo")).await;
     assert_eq!((s, detail(&b)), (StatusCode::CONFLICT, "Slug già in uso su questo blog per questa lingua."));
-    // stesso slug in un'altra lingua: ammesso
+    // same slug in another language: allowed
     assert_eq!(
         env.post(
             "/blogs/diario/posts",
@@ -147,7 +147,7 @@ async fn creating_a_post_checks_permissions_and_rules() {
         assert_eq!(s, StatusCode::BAD_REQUEST, "{body}: {b}");
         assert!(detail(&b).contains(needle), "{body}: {b}");
     }
-    // il proprietario di un blog privato è l'unico che scrive
+    // the owner of a private blog is the only one who writes
     let diary = env.blog("privato", w.anna, "private").await;
     env.member(diary, w.bruno, "co_autore").await;
     assert_eq!(env.post("/blogs/privato/posts", Some(w.bruno), post("a")).await.0, StatusCode::FORBIDDEN);
@@ -162,7 +162,7 @@ async fn draft_visibility_and_publication_lifecycle() {
     let draft = created(&w, w.anna, post("bozza")).await;
     let did = id(&draft);
 
-    // la bozza si vede solo a chi può scrivere: per gli altri è 404, non 403
+    // the draft is visible only to those who can write: for the others it is 404, not 403
     for who in [None, Some(w.carla), Some(w.rita)] {
         assert_eq!(env.get(&format!("/posts/{did}"), who).await.0, StatusCode::NOT_FOUND, "{who:?}");
         assert_eq!(env.get("/blogs/diario/posts/bozza", who).await.0, StatusCode::NOT_FOUND);
@@ -174,7 +174,7 @@ async fn draft_visibility_and_publication_lifecycle() {
         assert_eq!(env.get("/blogs/diario/posts", Some(who)).await.1.as_array().unwrap().len(), 1);
     }
 
-    // pubblicazione: solo chi scrive; idempotente; evento per la newsletter
+    // publication: only those who write; idempotent; event for the newsletter
     assert_eq!(env.post(&format!("/posts/{did}/publish"), Some(w.carla), json!({})).await.0, StatusCode::FORBIDDEN);
     assert_eq!(env.post(&format!("/posts/{did}/publish"), None, json!({})).await.0, StatusCode::UNAUTHORIZED);
     let (s, p) = env.post(&format!("/posts/{did}/publish"), Some(w.bruno), json!({})).await;
@@ -184,7 +184,7 @@ async fn draft_visibility_and_publication_lifecycle() {
     assert!(first.is_string());
     let (_, again) = env.post(&format!("/posts/{did}/publish"), Some(w.anna), json!({})).await;
     assert_eq!(again["published_at"], first, "già pubblicato: la data non cambia");
-    // il corpo può mancare del tutto (il frontend non lo invia)
+    // the body may be missing altogether (the frontend does not send it)
     let (s, _, _) = env.call(axum::http::Method::POST, &format!("/posts/{did}/publish"), Some(w.anna), None).await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(
@@ -199,7 +199,7 @@ async fn draft_visibility_and_publication_lifecycle() {
         assert_eq!(env.get("/blogs/diario/posts", who).await.1.as_array().unwrap().len(), 1);
     }
 
-    // pianificato nel futuro: non ancora pubblico
+    // scheduled in the future: not yet public
     let future = (chrono::Utc::now() + chrono::Duration::days(2)).to_rfc3339();
     let sched = created(&w, w.anna, post("domani")).await;
     let (s, p) =
@@ -208,14 +208,14 @@ async fn draft_visibility_and_publication_lifecycle() {
     assert_eq!(env.get("/blogs/diario/posts/domani", None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.get("/blogs/diario/posts/domani", Some(w.anna)).await.0, StatusCode::OK);
     assert_eq!(env.get("/blogs/diario/posts", None).await.1.as_array().unwrap().len(), 1);
-    // quando l'orario passa diventa pubblico
+    // when the time passes it becomes public
     sqlx::query("UPDATE posts SET published_at = now() - interval '1 minute' WHERE slug = 'domani'")
         .execute(&env.pool)
         .await
         .unwrap();
     assert_eq!(env.get("/blogs/diario/posts/domani", None).await.0, StatusCode::OK);
 
-    // nascosto da un admin, blog in pausa, blog sospeso
+    // hidden by an admin, blog paused, blog suspended
     sqlx::query("UPDATE posts SET is_hidden = true WHERE slug = 'bozza'").execute(&env.pool).await.unwrap();
     assert_eq!(env.get("/blogs/diario/posts/bozza", None).await.0, StatusCode::NOT_FOUND);
     let (_, hidden) = env.get("/blogs/diario/posts/bozza", Some(w.anna)).await;
@@ -243,7 +243,7 @@ async fn review_workflow_has_distinct_roles() {
     let p = created(&w, w.bruno, post("revisione")).await;
     let pid = id(&p);
 
-    // il revisore non pubblica una bozza né la rimanda indietro se non è in revisione
+    // the reviewer does not publish a draft nor sends it back if it is not under review
     assert_eq!(env.post(&format!("/posts/{pid}/publish"), Some(w.rita), json!({})).await.0, StatusCode::FORBIDDEN);
     let (s, b) = env.post(&format!("/posts/{pid}/return-to-draft"), Some(w.rita), json!({})).await;
     assert_eq!((s, detail(&b)), (StatusCode::BAD_REQUEST, "Il post non è in revisione."));
@@ -257,7 +257,7 @@ async fn review_workflow_has_distinct_roles() {
     let (s, b) = env.post(&format!("/posts/{pid}/submit-for-review"), Some(w.bruno), json!({})).await;
     assert_eq!((s, detail(&b)), (StatusCode::BAD_REQUEST, "Solo una bozza può essere mandata in revisione."));
 
-    // l'autore (co-autore) non rimanda in bozza: lo fanno proprietario e revisore
+    // the author (co-author) does not send back to draft: the owner and the reviewer do
     assert_eq!(
         env.post(&format!("/posts/{pid}/return-to-draft"), Some(w.bruno), json!({})).await.0,
         StatusCode::FORBIDDEN
@@ -291,7 +291,7 @@ async fn updating_a_post_follows_the_legacy_semantics() {
         StatusCode::NOT_FOUND
     );
 
-    // il contenuto ricalcola hashtag, media e link; i tag manuali restano
+    // the content recomputes hashtags, media and links; the manual tags stay
     let (s, u) = env
         .patch(&url, Some(w.bruno), json!({"content": "Nuovo #due ![b](https://x.org/b.png) [l](https://y.org)"}))
         .await;
@@ -306,13 +306,13 @@ async fn updating_a_post_follows_the_legacy_semantics() {
         .await
         .unwrap();
     assert_eq!(urls, ["https://x.org/b.png"]);
-    // solo i tag: il testo non cambia
+    // only the tags: the text does not change
     let (_, u) = env.patch(&url, Some(w.anna), json!({"tags": []})).await;
     assert_eq!((u["tags"].clone(), u["manual_tags"].clone()), (json!(["due"]), json!([])));
     let (s, b) = env.patch(&url, Some(w.anna), json!({"tags": ["a", "b", "c", "d", "e", "f"]})).await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "{b}");
 
-    // copertina: nuova + flag; poi solo categorie; poi rimozione con ""
+    // cover: new + flag; then only categories; then removal with ""
     let (_, u) = env
         .patch(&url, Some(w.anna), json!({"cover_image_url": "https://x.org/c.png", "cover_image_is_sensitive": true}))
         .await;
@@ -339,7 +339,7 @@ async fn updating_a_post_follows_the_legacy_semantics() {
         (Value::Null, json!(false), json!([]))
     );
 
-    // opzioni per crawler: assente / null / valore; un blog escluso non si riapre
+    // crawler options: absent / null / value; an excluded blog does not reopen
     let (_, u) =
         env.patch(&url, Some(w.anna), json!({"search_indexing_enabled": false, "ai_crawling_enabled": true})).await;
     assert_eq!(
@@ -365,7 +365,7 @@ async fn updating_a_post_follows_the_legacy_semantics() {
         StatusCode::UNPROCESSABLE_ENTITY
     );
 
-    // ogni salvataggio pubblica l'evento per il backup, con il testo
+    // every save publishes the event for the backup, with the text
     let saved: Vec<Value> = sqlx::query_scalar(
         "SELECT payload FROM noct_outbox WHERE subject = 'posts.post.saved' ORDER BY created_at, id DESC",
     )
@@ -389,13 +389,13 @@ async fn author_name_follows_alias_blog_default_and_profile() {
     assert_eq!(p["author_display_name"], "Bruno Neri", "preferenza di profilo");
     let pid = id(&p);
 
-    // il nome del blog è imposto e si riflette subito sui post già scritti
+    // the blog name is enforced and is reflected at once on the posts already written
     env.patch("/blogs/diario", Some(w.anna), json!({"default_author_display_name": "La redazione"})).await;
     assert_eq!(env.get(&format!("/posts/{pid}"), Some(w.anna)).await.1["author_display_name"], "La redazione");
-    // l'alias di membership vince sul nome del blog
+    // the membership alias wins over the blog name
     env.patch("/blogs/diario/my-membership", Some(w.bruno), json!({"author_display_name": "Bru"})).await;
     assert_eq!(env.get(&format!("/posts/{pid}"), Some(w.anna)).await.1["author_display_name"], "Bru");
-    // senza alias né nome del blog torna il profilo
+    // without alias or blog name the profile returns
     env.patch("/blogs/diario/my-membership", Some(w.bruno), json!({"author_display_name": ""})).await;
     env.patch("/blogs/diario", Some(w.anna), json!({"default_author_display_name": ""})).await;
     assert_eq!(env.get(&format!("/posts/{pid}"), Some(w.anna)).await.1["author_display_name"], "Bruno Neri");
@@ -454,7 +454,7 @@ async fn translations_share_a_group_and_resolve_by_locale() {
         StatusCode::NOT_FOUND
     );
 
-    // elenco: solo le traduzioni pubblicate, anche per anonimi
+    // list: only the published translations, also for anonymous users
     assert!(env.get(&base, None).await.1.as_array().unwrap().is_empty());
     env.post(&format!("/posts/{}/publish", id(&it)), Some(w.anna), json!({})).await;
     env.post(&format!("/posts/{}/publish", id(&en)), Some(w.anna), json!({})).await;
@@ -464,14 +464,14 @@ async fn translations_share_a_group_and_resolve_by_locale() {
     assert_eq!(locales, ["en", "it"]);
     assert_eq!(env.get(&format!("/posts/{}/translations", Uuid::new_v4()), None).await.0, StatusCode::NOT_FOUND);
 
-    // due traduzioni con lo stesso slug: il permalink preferisce la lingua principale del blog
+    // two translations with the same slug: the permalink prefers the main language of the blog
     sqlx::query("UPDATE posts SET status = 'published', published_at = now() WHERE slug = 'ciao'")
         .execute(&env.pool)
         .await
         .unwrap();
     let (s, p) = env.get("/blogs/diario/posts/ciao", None).await;
     assert_eq!((s, p["locale"].as_str()), (StatusCode::OK, Some("it")));
-    // filtro per lingua nell'elenco
+    // filter by language in the list
     let (_, only_en) = env.get("/blogs/diario/posts?locale=en", None).await;
     assert_eq!(only_en.as_array().unwrap().len(), 1);
     w.env.teardown().await;
@@ -541,7 +541,7 @@ async fn blog_search_caps_query_length_and_rate_limits_per_ip() {
         "201 caratteri da 2 byte"
     );
 
-    // 120 richieste al minuto per IP: la 121esima è 429, un altro IP non è toccato
+    // 120 requests per minute per IP: the 121st is 429, another IP is not affected
     for i in 0..120 {
         assert_eq!(from("/blogs/diario/search?q=gatti".into(), "198.51.100.23").await, StatusCode::OK, "richiesta {i}");
     }
@@ -591,7 +591,7 @@ async fn bibliographies_group_published_media_and_links() {
     assert_eq!(links[0]["url"], "https://s.org");
     assert_eq!(links[0]["citations"].as_array().unwrap().len(), 2);
 
-    // segue la visibilità del blog
+    // follows the visibility of the blog
     env.blog("riservato", w.anna, "private").await;
     assert_eq!(env.get("/blogs/riservato/media-bibliography", None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.get("/blogs/riservato/links-bibliography", Some(w.anna)).await.0, StatusCode::OK);
@@ -653,14 +653,14 @@ async fn media_bibliography_takes_tags_only_from_visible_posts() {
 
 const PNG_HEAD: &[u8] = b"\x89PNG\r\n\x1a\n";
 
-/// Immagine PNG sintetica; `extra` cambia la lunghezza, quindi il contenuto e l'URL.
+/// Synthetic PNG image; `extra` changes the length, hence the content and the URL.
 fn png(extra: usize) -> Vec<u8> {
     let mut v = PNG_HEAD.to_vec();
     v.extend(std::iter::repeat_n(7u8, extra));
     v
 }
 
-/// Carica un'immagine nella libreria del blog `diario` e ne restituisce l'URL pubblico e l'id.
+/// Uploads an image to the library of the blog `diario` and returns its public URL and id.
 async fn upload_library_image(w: &World, extra: usize) -> (String, Uuid) {
     let boundary = "XBOUNDARYX";
     let mut body = format!(
@@ -687,7 +687,7 @@ async fn upload_library_image(w: &World, extra: usize) -> (String, Uuid) {
     (url, media_id)
 }
 
-/// Blocco ```` ```gallery ```` con un'immagine per URL; la seconda è segnalata come sensibile.
+/// Block ```` ```gallery ```` with one image per URL; the second is flagged as sensitive.
 fn gallery_block(urls: &[String]) -> String {
     let mut block = String::from("```gallery\n");
     for (i, url) in urls.iter().enumerate() {
@@ -716,7 +716,7 @@ async fn gallery_images_fill_post_media_and_block_media_deletion() {
     let p = created(&w, w.anna, json!({"slug": "galleria", "title": "Galleria", "content": content})).await;
     let pid = Uuid::parse_str(&id(&p)).unwrap();
 
-    // una riga per immagine, in ordine di galleria, con la sensibilità conservata
+    // one row per image, in gallery order, with the sensitivity kept
     let rows: Vec<(i32, String, String, Vec<String>, bool)> = sqlx::query_as(
         "SELECT position, url, alt_text, categories, is_sensitive FROM post_media WHERE post_id = $1 ORDER BY position",
     )
@@ -731,7 +731,7 @@ async fn gallery_images_fill_post_media_and_block_media_deletion() {
     ];
     assert_eq!(rows, expected);
 
-    // ogni immagine della galleria è in uso: la libreria non la cancella
+    // every gallery image is in use: the library does not delete it
     for media_id in &media_ids {
         let s = env.delete(&format!("/blogs/diario/media/{media_id}"), Some(w.anna)).await;
         assert_eq!(s, StatusCode::CONFLICT, "media {media_id} usato dalla galleria");
@@ -756,7 +756,7 @@ async fn gallery_over_ten_images_is_rejected_on_create_and_update() {
         sqlx::query_scalar("SELECT count(*) FROM posts WHERE slug = 'troppe'").fetch_one(&env.pool).await.unwrap();
     assert_eq!(created_rows, 0, "il post non viene creato");
 
-    // un post esistente con una galleria da 10 immagini: 11 in modifica sono rifiutate
+    // an existing post with a 10-image gallery: 11 in editing are rejected
     let ten = format!("Testo.\n\n{}", gallery_block(&urls[..10]));
     let p = created(&w, w.anna, json!({"slug": "dieci", "title": "T", "content": ten.clone()})).await;
     let url = format!("/posts/{}", id(&p));

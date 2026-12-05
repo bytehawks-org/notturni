@@ -12,9 +12,8 @@ interface FaviconUploadProps {
   onRemove: () => Promise<void>;
 }
 
-/** Favicon dedicata del blog (facoltativa): icona quadrata, nessun avviso
- * sui contenuti a differenza della cover (BlogCoverImageUpload) — non ha
- * senso "sfocare" l'icona di una scheda del browser. */
+/** Optional dedicated favicon for the blog. It is a square icon. Unlike the cover
+ * (BlogCoverImageUpload), it has no content warning. Blurring a browser tab icon makes no sense. */
 export function FaviconUpload({ value, onUpload, onRemove }: FaviconUploadProps) {
   const t = useTranslations("FaviconUpload");
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -37,7 +36,7 @@ export function FaviconUpload({ value, onUpload, onRemove }: FaviconUploadProps)
   return (
     <div className="flex flex-wrap items-center gap-3">
       {value ? (
-        // eslint-disable-next-line @next/next/no-img-element -- URL storage esterno
+        // eslint-disable-next-line @next/next/no-img-element -- external URL storage
         <img src={value} alt={t("faviconAlt")} className="h-10 w-10 rounded-md border border-border object-cover" />
       ) : (
         <div className="h-10 w-10 rounded-md border border-dashed border-border/70" />

@@ -1,5 +1,5 @@
-//! Estensioni di blog e post dei moduli: campi letti dal corpo, scritti nella stessa
-//! transazione del core, aggiunti alle risposte; assenti se il modulo non è attivo.
+//! Extensions of blogs and posts from the modules: fields read from the body, written in the same
+//! transaction as the core, added to the responses; absent if the module is not active.
 
 mod common;
 
@@ -19,7 +19,7 @@ async fn blog_fields_of_an_active_module_are_stored_and_returned() {
     let (s, b2) = env.post("/blogs", Some(anna), json!({"slug": "altro", "title": "A"})).await;
     assert_eq!((s, b2["sandbox_theme"].as_str()), (StatusCode::CREATED, Some("chiaro")), "default del modulo");
 
-    // un valore non valido annulla l'intera richiesta: nessun blog a metà
+    // an invalid value cancels the whole request: no half-written blog
     let (s, e) =
         env.post("/blogs", Some(anna), json!({"slug": "rotto", "title": "R", "sandbox_theme": "arcobaleno"})).await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "{e}");
@@ -30,7 +30,7 @@ async fn blog_fields_of_an_active_module_are_stored_and_returned() {
         .unwrap();
     assert!(!exists, "rollback del blog");
 
-    // aggiornamento, dettaglio ed elenchi
+    // update, detail and lists
     let (_, u) = env.patch("/blogs/altro", Some(anna), json!({"sandbox_theme": "scuro", "title": "Nuovo"})).await;
     assert_eq!((u["sandbox_theme"].as_str(), u["title"].as_str()), (Some("scuro"), Some("Nuovo")));
     let (_, u) = env.patch("/blogs/altro", Some(anna), json!({"title": "Ancora"})).await;
@@ -86,7 +86,7 @@ async fn post_fields_are_validated_atomically_and_inherited_by_translations() {
     assert_eq!(u["sandbox_mood"], "allegro", "assente: invariato");
     assert_eq!(env.patch(&url, Some(anna), json!({"sandbox_mood": null})).await.0, StatusCode::BAD_REQUEST);
 
-    // la traduzione eredita il valore dell'originale, o ne ha uno proprio
+    // the translation inherits the value of the original, or has its own
     let (_, en) = env
         .post(
             &format!("{url}/translations"),
@@ -104,7 +104,7 @@ async fn post_fields_are_validated_atomically_and_inherited_by_translations() {
         .await;
     assert_eq!(de["sandbox_mood"], "curioso");
 
-    // elenco: tutti arricchiti con una sola query del modulo
+    // list: all enriched with a single query of the module
     let (_, list) = env.get("/blogs/diario/posts", Some(anna)).await;
     assert_eq!(list.as_array().unwrap().len(), 4);
     assert!(list.as_array().unwrap().iter().all(|p| p.get("sandbox_mood").is_some()));

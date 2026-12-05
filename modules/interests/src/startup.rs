@@ -1,6 +1,6 @@
-//! Hook di avvio: alla prima installazione l'elenco degli interessi si semina da `NOCT_DEFAULT_INTERESTS`
-//! (JSON, stesso schema di `GET /interests`) o, in sua assenza, da un elenco curato. Dopo la prima
-//! riga vale solo ciò che l'amministratore salva da `/admin/config`.
+//! Startup hook: on the first installation the list of interests is seeded from `NOCT_DEFAULT_INTERESTS`
+//! (JSON, same schema as `GET /interests`) or, if absent, from a curated list. After the first
+//! row, only what the administrator saves from `/admin/config` counts.
 
 use crate::admin_sections::validate_list;
 use noct_core::AppState;
@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 type Builtin = (&'static str, &'static [(&'static str, &'static str)]);
 
-/// Elenco curato, con le traduzioni nelle lingue già usate come filtro rapido dal frontend.
+/// Curated list, with translations in the languages already used as quick filter by the frontend.
 const DEFAULT_INTERESTS: &[Builtin] = &[
     ("music", &[("it", "Musica"), ("en", "Music"), ("de", "Musik"), ("fr", "Musique")]),
     ("technology", &[("it", "Tecnologia"), ("en", "Technology"), ("de", "Technologie"), ("fr", "Technologie")]),
@@ -41,7 +41,7 @@ pub fn builtin() -> Vec<Value> {
 
 pub async fn run(st: AppState) -> Result<(), String> {
     let items = match st.module_config_str("interests", "default_interests") {
-        // un valore malformato non deve impedire l'avvio: si ricade sull'elenco curato, con un avviso
+        // A malformed value must not prevent startup: it falls back to the curated list, with a warning
         Some(raw) => match serde_json::from_str::<Vec<Value>>(raw)
             .map_err(|e| e.to_string())
             .and_then(|v| validate_list(&v).map_err(|e| e.detail))

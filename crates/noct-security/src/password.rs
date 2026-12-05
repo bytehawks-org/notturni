@@ -1,6 +1,6 @@
-//! Hash delle password con Argon2id (formato PHC): gli hash prodotti dalla
-//! versione Python (argon2-cffi) restano verificabili, perché i parametri
-//! viaggiano dentro la stringa.
+//! Password hashing with Argon2id (PHC format): the hashes produced by the
+//! Python version (argon2-cffi) stay verifiable, because the parameters
+//! travel inside the string.
 
 use argon2::{Argon2, PasswordHasher, PasswordVerifier};
 use std::sync::LazyLock;
@@ -13,8 +13,8 @@ pub fn hash_password(plain: &str) -> Result<String, HashError> {
     Argon2::default().hash_password(plain.as_bytes()).map(|h| h.to_string()).map_err(|e| HashError(e.to_string()))
 }
 
-/// `false` per password sbagliata *e* per hash illeggibile: chi chiama non deve
-/// distinguere i due casi (nessuna informazione utile a un attaccante).
+/// `false` for a wrong password *and* for an unreadable hash: the caller must not
+/// distinguish the two cases (no useful information for an attacker).
 pub fn verify_password(plain: &str, hashed: &str) -> bool {
     Argon2::default().verify_password(plain.as_bytes(), hashed).is_ok()
 }
@@ -22,9 +22,9 @@ pub fn verify_password(plain: &str, hashed: &str) -> bool {
 static DUMMY_HASH: LazyLock<String> =
     LazyLock::new(|| hash_password("password-fittizia-per-equalizzare-i-tempi").expect("hash di una costante"));
 
-/// Esegue una verifica "a vuoto" con lo stesso costo di una vera: da chiamare
-/// quando l'utente non esiste, perché il tempo di risposta non riveli se
-/// un'email è registrata.
+/// Runs a "dummy" verification with the same cost as a real one: call it
+/// when the user does not exist, so that the response time does not reveal whether
+/// an email is registered.
 pub fn verify_dummy(plain: &str) {
     let _ = verify_password(plain, &DUMMY_HASH);
 }
@@ -56,7 +56,7 @@ mod tests {
 
     #[test]
     fn hashes_made_by_argon2_cffi_still_verify() {
-        // generato con argon2-cffi (PasswordHasher() di default: m=65536,t=3,p=4) per "legacy-password-1"
+        // generated with argon2-cffi (PasswordHasher() defaults: m=65536,t=3,p=4) for "legacy-password-1"
         let legacy =
             "$argon2id$v=19$m=65536,t=3,p=4$lsWEqgkUtZ2Qq8fdFLlAFQ$6303wkuvTgq0lQrl4pKKdyUrzJsA1l2mJhZ8jdAEpdc";
         assert!(verify_password("legacy-password-1", legacy));

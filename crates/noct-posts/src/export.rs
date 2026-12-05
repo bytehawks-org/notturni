@@ -1,8 +1,8 @@
-//! Esportazione completa di un blog (`GET /blogs/{slug}/export`): uno zip in formati aperti, generato al
-//! volo. Un Markdown per post (front matter con i metadati), `blog.json`, `media.json` e `links.json`;
-//! i moduli attivi aggiungono i loro file (pagine, commenti, categorie, note) con
-//! [`noct_core::AdminSection::blog_export`]. I binari delle immagini restano sullo storage: `media.json`
-//! elenca gli URL.
+//! Full export of a blog (`GET /blogs/{slug}/export`): a zip in open formats, generated on the
+//! fly. One Markdown file per post (front matter with the metadata), `blog.json`, `media.json` and `links.json`.
+//! The active modules add their files (pages, comments, categories, notes) with
+//! [`noct_core::AdminSection::blog_export`]. The image binaries stay on the storage: `media.json`
+//! lists the URLs.
 
 use chrono::{DateTime, Utc};
 use noct_core::{ApiError, RouteCtx};
@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use std::io::Write;
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
-/// Front matter YAML minimo: i valori con `:` o altri caratteri speciali vanno tra virgolette.
+/// Minimal YAML front matter: values with `:` or other special characters go between quotes.
 pub fn front_matter(fields: &[(&str, Value)]) -> String {
     let mut out = String::from("---\n");
     for (key, value) in fields {
@@ -31,7 +31,7 @@ fn zip_error(e: impl std::fmt::Display) -> ApiError {
     ApiError::internal(format!("zip: {e}"))
 }
 
-/// Nome di file sicuro dentro lo zip: niente separatori né percorsi relativi.
+/// Safe file name inside the zip: no separators and no relative paths.
 fn file_part(s: &str) -> String {
     s.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '_' }).collect()
 }
@@ -58,9 +58,9 @@ pub async fn export_blog(ctx: RouteCtx) -> Result<axum::response::Response, ApiE
     };
     let st = &ctx.state;
     let blog = ctx.blog.as_ref().ok_or_else(|| ApiError::internal("scope `blog` assente"))?;
-    let actor = ctx.actor.as_ref().ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))?;
+    let actor = ctx.actor.as_ref().ok_or_else(|| ApiError::unauthorized(noct_core::tr!("posts.auth_required")))?;
     if blog.owner_id != actor.user_id {
-        return Err(ApiError::forbidden("Solo il proprietario può esportare il blog."));
+        return Err(ApiError::forbidden(noct_core::tr!("posts.export_owner_only")));
     }
     let head: Head = sqlx::query_as(
         "SELECT title, subtitle, description, visibility::text AS visibility, default_locale, extra_locales,

@@ -1,6 +1,8 @@
-//! Amministrazione di piattaforma. Il crate non conosce nessun modulo opzionale: contatori e
-//! impostazioni che appartengono a un modulo (commenti anonimi, provider SSO, interessi…) li
-//! dichiara il modulo stesso con [`noct_core::AdminSection`].
+//! Platform administration. The crate knows no optional module: the counters and settings that
+//! belong to a module (anonymous comments, SSO providers, interests...) are declared by the module
+//! itself with [`noct_core::AdminSection`].
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
@@ -16,9 +18,9 @@ mod step_up;
 mod users;
 
 pub mod handlers {
-    //! Handler delle rotte `custom` di api.toml.
+    //! Handlers of the `custom` routes of api.toml.
     pub use crate::handlers_impl::*;
 }
 
-/// Ruoli che amministrano la piattaforma.
+/// Roles that administer the platform.
 pub const ADMIN_ROLES: &[&str] = &["super_admin", "amministratore"];

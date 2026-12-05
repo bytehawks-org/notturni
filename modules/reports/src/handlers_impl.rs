@@ -1,4 +1,4 @@
-//! Handler `custom` del modulo.
+//! Custom handlers of the module.
 
 use crate::ReportRequest;
 use chrono::{DateTime, Utc};
@@ -10,11 +10,11 @@ use uuid::Uuid;
 const MAX_NOTE_CHARS: usize = 500;
 
 fn user_id(ctx: &RouteCtx) -> Result<Uuid, ApiError> {
-    ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))
+    ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized(noct_core::tr!("reports.auth_required")))
 }
 
-/// Registra la segnalazione; idempotente: chi ha già segnalato lo stesso bersaglio riottiene la
-/// propria segnalazione, senza duplicati.
+/// Records the report; idempotent: whoever already reported the same target gets back the
+/// own report, without duplicates.
 async fn create_report(
     st: &AppState,
     reporter: Uuid,
@@ -61,10 +61,10 @@ async fn create_report(
 
 pub async fn report_blog(ctx: RouteCtx, body: ReportRequest) -> Result<Value, ApiError> {
     let me = user_id(&ctx)?;
-    // `scope = { blog }` ha già nascosto (404) un blog che il chiamante non può vedere
+    // `scope = { blog }` has already hidden (404) a blog that the caller cannot see
     let blog = ctx.blog.as_ref().ok_or_else(|| ApiError::internal("scope `blog` assente"))?;
     if blog.owner_id == me {
-        return Err(ApiError::bad_request("Non puoi segnalare il tuo stesso blog."));
+        return Err(ApiError::bad_request(noct_core::tr!("reports.own_blog")));
     }
     create_report(&ctx.state, me, "blog", blog.id, blog.id, &body).await
 }
@@ -73,7 +73,7 @@ pub async fn report_post(ctx: RouteCtx, body: ReportRequest) -> Result<Value, Ap
     let st = &ctx.state;
     let me = user_id(&ctx)?;
     let post = parse_uuid(ctx.path.get("post_id").map(String::as_str).unwrap_or_default())?;
-    let not_found = || ApiError::not_found("Post non trovato.");
+    let not_found = || ApiError::not_found(noct_core::tr!("reports.post_not_found"));
     let (blog_slug, author, visible): (String, Uuid, bool) = sqlx::query_as(&format!(
         "SELECT b.slug, p.author_id, ({VISIBLE_SQL}) FROM posts p JOIN blogs b ON b.id = p.blog_id WHERE p.id = $1"
     ))
@@ -86,7 +86,7 @@ pub async fn report_post(ctx: RouteCtx, body: ReportRequest) -> Result<Value, Ap
         return Err(not_found());
     }
     if author == me || blog.owner_id == me {
-        return Err(ApiError::bad_request("Non puoi segnalare un tuo contenuto."));
+        return Err(ApiError::bad_request(noct_core::tr!("reports.own_content")));
     }
     create_report(st, me, "post", post, blog.id, &body).await
 }
@@ -131,7 +131,7 @@ async fn load_blog_row(conn: &mut PgConnection, id: Uuid) -> Result<BlogRow, Api
         .bind(id)
         .fetch_optional(conn)
         .await?
-        .ok_or_else(|| ApiError::not_found("Blog non trovato."))
+        .ok_or_else(|| ApiError::not_found(noct_core::tr!("reports.blog_not_found")))
 }
 
 pub async fn blog_reports(ctx: RouteCtx) -> Result<Value, ApiError> {
@@ -177,14 +177,14 @@ pub async fn blog_reports(ctx: RouteCtx) -> Result<Value, ApiError> {
     }))
 }
 
-/// Sospende o riattiva, nasconde i post segnalati, disattiva il proprietario o archivia: in ogni caso
-/// le segnalazioni aperte del blog si chiudono (`actioned`/`dismissed`) e l'azione va nel registro.
+/// Suspends or reactivates, hides the reported posts, deactivates the owner or archives: in every case
+/// the open reports of the blog are closed (`actioned`/`dismissed`) and the action goes to the register.
 pub async fn blog_action(ctx: RouteCtx, body: BlogAction) -> Result<Value, ApiError> {
     let admin = user_id(&ctx)?;
     let id = parse_uuid(ctx.path.get("blog_id").map(String::as_str).unwrap_or_default())?;
     let note = body.note.trim();
     if note.chars().count() < 3 {
-        return Err(ApiError::bad_request("Serve una nota per il registro (almeno 3 caratteri)."));
+        return Err(ApiError::bad_request(noct_core::tr!("reports.note_too_short")));
     }
     let note: String = note.chars().take(1000).collect();
     let mut tx = ctx.state.db.begin().await?;
@@ -234,12 +234,12 @@ pub async fn blog_action(ctx: RouteCtx, body: BlogAction) -> Result<Value, ApiEr
             .await?;
             let admin_role = ctx.actor.as_ref().map(|a| a.platform_role.as_str()).unwrap_or_default();
             if matches!(role.as_str(), "amministratore" | "super_admin") && admin_role != "super_admin" {
-                return Err(ApiError::forbidden("Solo un Super Admin può disattivare un amministratore."));
+                return Err(ApiError::forbidden(noct_core::tr!("reports.deactivate_admin_super_only")));
             }
             if owner == admin {
-                return Err(ApiError::bad_request("Non puoi disattivare il tuo stesso account."));
+                return Err(ApiError::bad_request(noct_core::tr!("reports.own_account_deactivate")));
             }
-            // stessa regola della gestione utenti: disattivare un Super Admin richiede lo step-up
+            // Same rule as user management: deactivating a Super Admin requires step-up
             if role == "super_admin" {
                 require_step_up(&ctx).await?;
             }
@@ -262,9 +262,7 @@ pub async fn blog_action(ctx: RouteCtx, body: BlogAction) -> Result<Value, ApiEr
         }
         "dismiss" => "blog.reports_dismissed",
         _ => {
-            return Err(ApiError::bad_request(
-                "`action` deve essere suspend, restore, hide_reported_posts, deactivate_owner o dismiss.",
-            ));
+            return Err(ApiError::bad_request(noct_core::tr!("reports.action_invalid")));
         }
     };
     sqlx::query(

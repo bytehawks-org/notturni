@@ -3,7 +3,7 @@ use noct_manifest::{ColType, Schema};
 use sqlx::{PgPool, Row};
 use std::collections::BTreeMap;
 
-/// Chiave dell'advisory lock che serializza le migrazioni tra repliche.
+/// Key of the advisory lock that serializes the migrations across replicas.
 const LOCK_KEY: i64 = 0x6e6f_6374_6d69_6772; // "noctmigr"
 
 const LEDGER_DDL: &str = "CREATE TABLE IF NOT EXISTS noct_migrations (
@@ -22,7 +22,7 @@ pub struct Migration<'a> {
     pub sql: &'a str,
 }
 
-/// Migrazioni incorporate di un modulo, in ordine di versione.
+/// Migrations embedded in a module, in version order.
 #[derive(Debug, Clone, Copy)]
 pub struct ModuleMigrations<'a> {
     pub module: &'a str,
@@ -58,7 +58,7 @@ pub struct AppliedMigration {
 pub enum Status {
     Applied,
     Pending,
-    /// Registrata con un checksum diverso da quello del file incorporato.
+    /// Recorded with a checksum different from the one of the embedded file.
     Drifted,
 }
 
@@ -94,15 +94,15 @@ async fn applied(pool: &PgPool, module: &str) -> Result<BTreeMap<u32, String>, M
     Ok(rows.iter().map(|r| (r.get::<i32, _>("version") as u32, r.get::<String, _>("checksum"))).collect())
 }
 
-/// Applica le migrazioni mancanti, modulo per modulo nell'ordine ricevuto
-/// (il chiamante passa l'ordine topologico), sotto advisory lock. Ogni file è una
-/// transazione. Rifiuta di procedere se un file già applicato è stato modificato
-/// o se il database è più avanti del binario.
+/// Applies the missing migrations, module by module in the received order
+/// (the caller passes the topological order), under an advisory lock. Each file is a
+/// transaction. Refuses to proceed if an applied file has been modified
+/// or if the database is ahead of the binary.
 pub async fn apply(pool: &PgPool, sets: &[ModuleMigrations<'_>]) -> Result<Vec<AppliedMigration>, MigrationError> {
     for set in sets {
         check_set(set)?;
     }
-    // il lock vive sulla connessione: se cade, Postgres lo rilascia da solo
+    // The lock lives on the connection: if it drops, Postgres releases it by itself
     let mut lock_conn = pool.acquire().await?;
     sqlx::query("SELECT pg_advisory_lock($1)").bind(LOCK_KEY).execute(&mut *lock_conn).await?;
     let result = apply_locked(pool, sets).await;
@@ -151,7 +151,7 @@ async fn apply_locked(pool: &PgPool, sets: &[ModuleMigrations<'_>]) -> Result<Ve
     Ok(done)
 }
 
-/// Stato di ogni migrazione incorporata (non modifica nulla).
+/// State of each embedded migration (changes nothing).
 pub async fn status(pool: &PgPool, sets: &[ModuleMigrations<'_>]) -> Result<Vec<StatusRow>, MigrationError> {
     let ledger_exists: bool =
         sqlx::query_scalar("SELECT to_regclass('noct_migrations') IS NOT NULL").fetch_one(pool).await?;
@@ -170,8 +170,8 @@ pub async fn status(pool: &PgPool, sets: &[ModuleMigrations<'_>]) -> Result<Vec<
     Ok(rows)
 }
 
-/// Confronta lo schema desiderato con il database reale (tabelle, colonne,
-/// nullabilità, enum). Restituisce le differenze trovate; vuoto = allineato.
+/// Compares the desired schema with the real database (tables, columns,
+/// nullability, enums). Returns the differences found; empty = aligned.
 pub async fn verify_live(pool: &PgPool, schema: &Schema) -> Result<Vec<String>, MigrationError> {
     let mut problems = Vec::new();
     for e in &schema.enums {

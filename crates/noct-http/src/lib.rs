@@ -1,14 +1,14 @@
-//! Chiamate di rete in uscita.
+//! Outbound network calls.
 //!
-//! Verso host scelti da utenti o da altre istanze: [`outbound`] (client HTTPS protetto da
-//! SSRF) e [`dns`] (record TXT). Entrambi sono *fail closed*.
+//! Towards hosts chosen by users or by other instances: [`outbound`] (HTTPS client protected from
+//! SSRF) and [`dns`] (TXT records). Both are *fail closed*.
 //!
-//! Verso i servizi ausiliari, con due client *fail open*: il
-//! database resta la fonte di verità, un servizio ausiliario spento non deve mai
-//! far fallire la richiesta che ha già modificato i dati.
+//! Towards the auxiliary services, with two *fail open* clients: the
+//! database stays the source of truth, a switched-off auxiliary service must never
+//! make fail the request that has already changed the data.
 //!
-//! * [`Revalidator`]: invalida la cache dei Server Component del frontend.
-//! * [`Moderation`]: classificazione automatica delle immagini (servizio `moderation/`).
+//! * [`Revalidator`]: invalidates the cache of the frontend Server Components.
+//! * [`Moderation`]: automatic image classification (`moderation/` service).
 
 pub mod dns;
 pub mod outbound;
@@ -21,14 +21,14 @@ const REVALIDATE_TIMEOUT: Duration = Duration::from_secs(2);
 const CLASSIFY_TIMEOUT: Duration = Duration::from_secs(15);
 
 fn client(timeout: Duration) -> reqwest::Client {
-    // la costruzione fallisce solo se manca un backend TLS: in tal caso nessuna chiamata
-    // parte (e viene loggato), non si interrompe l'avvio
+    // Construction fails only if a TLS backend is missing: in that case no call
+    // starts (and it is logged), the startup is not interrupted
     reqwest::Client::builder().timeout(timeout).build().unwrap_or_default()
 }
 
-/// Invalidazione on-demand della cache del frontend (Next.js): `POST url {"tags": [...]}`
-/// con `Authorization: Bearer <secret>`. Le stringhe dei tag devono restare identiche
-/// a quelle di `frontend/src/lib/revalidate.ts`.
+/// On-demand invalidation of the frontend cache (Next.js): `POST url {"tags": [...]}`
+/// with `Authorization: Bearer <secret>`. The tag strings must stay identical
+/// to those in `frontend/src/lib/revalidate.ts`.
 #[derive(Clone)]
 pub struct Revalidator {
     client: reqwest::Client,
@@ -52,7 +52,7 @@ impl Revalidator {
         self.target.is_some()
     }
 
-    /// Invia i tag (deduplicati, senza vuoti) e attende l'esito; non fallisce mai.
+    /// Sends the tags (deduplicated, without empty ones) and waits for the outcome; never fails.
     pub async fn tags(&self, tags: &[String]) {
         let Some((url, secret)) = &self.target else { return };
         let mut seen: Vec<&str> = Vec::new();
@@ -73,7 +73,7 @@ impl Revalidator {
         }
     }
 
-    /// Come [`Revalidator::tags`] ma in background: la richiesta HTTP non aspetta il frontend.
+    /// Like [`Revalidator::tags`] but in the background: the HTTP request does not wait for the frontend.
     pub fn spawn(&self, tags: Vec<String>) {
         if self.target.is_none() {
             return;
@@ -83,7 +83,7 @@ impl Revalidator {
     }
 }
 
-/// Client del servizio di moderazione immagini (`POST {url}/classify`, multipart).
+/// Client of the image moderation service (`POST {url}/classify`, multipart).
 #[derive(Clone)]
 pub struct Moderation {
     client: reqwest::Client,
@@ -102,16 +102,16 @@ impl Moderation {
         Self::new(None)
     }
 
-    /// Stato del servizio per la panoramica di amministrazione: `None` se non è configurato, altrimenti
-    /// se `GET /health` risponde 200 entro 2 secondi.
+    /// Status of the service for the admin overview: `None` if not configured, otherwise
+    /// whether `GET /health` answers 200 within 2 seconds.
     pub async fn health(&self) -> Option<bool> {
         let url = self.url.as_ref()?;
         let probe = self.client.get(format!("{url}/health")).timeout(std::time::Duration::from_secs(2));
         Some(probe.send().await.is_ok_and(|r| r.status().is_success()))
     }
 
-    /// `true` se l'immagine è segnalata come possibile contenuto sensibile. Servizio non
-    /// configurato, irraggiungibile o in errore → `false` (mai un blocco).
+    /// `true` if the image is flagged as possibly sensitive content. Service not
+    /// configured, unreachable or in error → `false` (never a block).
     pub async fn classify(&self, data: Bytes, filename: &str, content_type: &str, threshold: Option<f64>) -> bool {
         let Some(url) = &self.url else { return false };
         let part = match reqwest::multipart::Part::stream(data)
@@ -151,7 +151,7 @@ mod tests {
         net::TcpListener,
     };
 
-    /// Server HTTP minimale: risponde una volta con `status`/`body` e restituisce la richiesta ricevuta.
+    /// Minimal HTTP server: answers once with `status`/`body` and returns the received request.
     async fn one_shot(status: &'static str, body: &'static str) -> (String, tokio::task::JoinHandle<String>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -159,7 +159,7 @@ mod tests {
             let (mut sock, _) = listener.accept().await.unwrap();
             let mut buf = vec![0u8; 16 * 1024];
             let mut got = Vec::new();
-            // legge finché gli header e il corpo dichiarato sono arrivati
+            // Reads until the headers and the declared body have arrived
             loop {
                 let n = sock.read(&mut buf).await.unwrap();
                 got.extend_from_slice(&buf[..n]);
@@ -203,7 +203,7 @@ mod tests {
 
     #[tokio::test]
     async fn revalidate_never_fails() {
-        // niente in ascolto: l'errore è solo loggato
+        // Nothing listening: the error is only logged
         Revalidator::new(Some("http://127.0.0.1:1/x".into()), Some("s".into())).tags(&["a".into()]).await;
         assert!(!Revalidator::disabled().is_enabled());
         Revalidator::disabled().tags(&["a".into()]).await;

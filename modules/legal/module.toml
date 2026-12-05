@@ -1,7 +1,7 @@
 [module]
 name = "legal"
-version = "0.3.0"
+version = "0.3.3"
 kind = "optional"
 default_enabled = true
 requires = ["users", "audit", "platform", "blogs", "pages"]
-description = "Informativa privacy e cookie policy: modelli multilingua che si adattano alle funzioni attive dell'istanza, dati del titolare, modifica e pubblicazione come pagine del sito (/p/privacy, /p/cookie-policy)"
+description = "Privacy notice and cookie policy: multilingual templates that adapt to the active features of the instance, controller data, editing and publishing as site pages (/p/privacy, /p/cookie-policy)"

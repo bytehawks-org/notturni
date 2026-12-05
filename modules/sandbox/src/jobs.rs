@@ -1,4 +1,4 @@
-//! Handler dei job dichiarati in `[jobs.*]`: il nome della funzione è quello del job.
+//! Handlers of the jobs declared in `[jobs.*]`: the function name is the job name.
 
 use noct_core::{
     AppState,
@@ -6,7 +6,7 @@ use noct_core::{
 };
 use uuid::Uuid;
 
-/// Elimina tutte le note di un blog. Payload: `{"blog_id": "<uuid>"}`.
+/// Deletes all the notes of a blog. Payload: `{"blog_id": "<uuid>"}`.
 pub async fn cleanup(st: AppState, msg: Message) -> Result<(), HandlerError> {
     let blog_id = msg
         .payload

@@ -1,11 +1,11 @@
-/** Health check del frontend.
+/** Frontend health check.
  *
- * `GET /api/health` è la sonda di liveness: risponde 200 senza chiamare il backend, così un guasto
- * del backend non fa riavviare il frontend. `GET /api/health?deep=1` controlla anche il backend
- * (`/api/v1/health`, timeout 2 s) e risponde 503 se non è raggiungibile.
+ * `GET /api/health` is the liveness probe. It returns 200 without calling the backend, so a backend
+ * failure does not restart the frontend. `GET /api/health?deep=1` also checks the backend
+ * (`/api/v1/health`, 2 s timeout) and returns 503 if it is not reachable.
  *
- * Il corpo è volutamente minimo: nessuna versione, nessun host o URL interno, così la rotta può
- * restare pubblica. Il backend è letto dalle stesse variabili del proxy (`NOCT_BACKEND_INTERNAL_URL`).
+ * The body is intentionally minimal: no version, no host or internal URL, so the route can
+ * stay public. The backend is read from the same variables as the proxy (`NOCT_BACKEND_INTERNAL_URL`).
  */
 
 const BACKEND_TIMEOUT_MS = 2_000;
@@ -16,7 +16,7 @@ function backendUrl(): string {
   return process.env.NOCT_BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 }
 
-/** `true` se il backend risponde 2xx entro il timeout. Ogni errore (rete, timeout, 5xx) è `false`. */
+/** `true` if the backend responds with 2xx within the timeout. Any error (network, timeout, 5xx) is `false`. */
 async function backendIsHealthy(): Promise<boolean> {
   try {
     const res = await fetch(`${backendUrl()}/api/v1/health`, {

@@ -1,22 +1,42 @@
 name: CI
 
-# Qualità del backend Rust a ogni push e pull request: formattazione, lint (clippy con i warning come
+# Qualità del backend Rust sulle feature branch (e, dalla release pipeline, su main): formattazione, lint (clippy con i warning come
 # errori), test completi su servizi veri (Postgres, Redis, NATS JetStream, un S3 finto), coerenza dei
 # manifest dichiarativi con le migrazioni e il lock, licenze e vulnerabilità delle dipendenze.
 # Il workspace vieta `unsafe` (lint `forbid` in Cargo.toml): qui non serve un controllo a parte.
 on:
+  # Feature branches only: main and develop run their own gated pipelines
+  # (release.yml, develop.yml). No pull_request trigger: the branch push
+  # already ran this workflow on the same SHA.
   push:
-    branches:
+    branches-ignore:
       - main
       - develop
-  pull_request:
-    branches:
-      - main
-      - develop
-  workflow_dispatch: {}
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+  workflow_dispatch:
+    inputs:
+      full_matrix:
+        description: "Run the test job on PostgreSQL 16, 17 and 18 (default: 16 only)"
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      full_matrix:
+        description: "Run the test job on PostgreSQL 16, 17 and 18 (default: 16 only)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+# The group name differs from the callers' groups on purpose: a called workflow
+# sharing the caller's group would cancel itself. The full-matrix (release) run is
+# never cancelled.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ !inputs.full_matrix }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -112,7 +132,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pg: ["16", "17", "18"]
+        pg: ${{ fromJSON(inputs.full_matrix && '["16","17","18"]' || '["16"]') }}
     services:
       postgres:
         image: postgres:${{ matrix.pg }}-alpine

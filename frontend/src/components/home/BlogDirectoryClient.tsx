@@ -10,7 +10,7 @@ import type { Blog } from "@/lib/types";
 
 const hue = (s: string) => `oklch(0.55 0.06 ${[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % 360})`;
 
-/** Variante client della griglia della directory (tab "Blog" del profilo, mockup 3e). */
+/** Client variant of the directory grid (the "Blogs" tab of the profile, mockup 3e). */
 export function BlogDirectoryGridClient({ blogs }: { blogs: Blog[] }) {
   const t = useTranslations("Directory");
   const primarySlug = usePrimaryBlogSlug();

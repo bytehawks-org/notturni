@@ -1,0 +1,4 @@
+link_preview:
+  url_required: "Il parametro `url` è obbligatorio."
+  url_unreachable: "URL non raggiungibile per l'anteprima."
+  url_invalid: "URL non valido: solo http/https con un host esplicito."

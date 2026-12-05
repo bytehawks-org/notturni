@@ -1,6 +1,6 @@
-# Compatibile con /api/v1/{feed,search,interests}, la directory /blogs, i follow e la panoramica della v1.
-# I post restituiti hanno la forma completa `PostOut` di `posts` (più i campi dei moduli attivi);
-# qui se ne documenta il sottoinsieme essenziale.
+# Compatible with /api/v1/{feed,search,interests}, the /blogs directory, follows and the overview of v1.
+# The returned posts have the full `PostOut` shape of `posts` (plus the fields of the active modules);
+# here the essential subset is documented.
 
 [type.FeedPost]
 id = "uuid"
@@ -21,6 +21,12 @@ count = "int"
 tag = "string"
 post_count = "int"
 
+[type.FollowListsUpdate]
+follow_lists_private = "bool"
+
+[type.FollowListsOut]
+follow_lists_private = "bool"
+
 # BlogOut + post_count, follower_count, last_published_at
 [type.PublicBlog]
 id = "uuid"
@@ -34,12 +40,15 @@ last_published_at = { type = "timestamp", nullable = true }
 username = "string"
 
 # blogs: [{blog_slug, blog_title, alias, followers}]
+[type.BlogFollowStatus]
+following = "bool"
+
 [type.FollowStats]
 user_followers = "int"
 blogs = "json"
 total_followers = "int"
 
-# reads_30d: [{day, reads}] (ultimi 30 giorni, i giorni vuoti a 0)
+# reads_30d: [{day, reads}] (last 30 days, empty days at 0)
 [type.BlogOverview]
 posts_total = "int"
 posts_published = "int"
@@ -62,7 +71,7 @@ username = "string"
 display_name = { type = "string", nullable = true }
 avatar_url = { type = "string", nullable = true }
 
-# ---- feed e ricerca (pubblici: solo post pubblicati di blog pubblici) ----
+# ---- feed and search (public: only published posts of public blogs) ----
 
 [[route]]
 id = "list_feed"
@@ -105,7 +114,7 @@ response = "FeedPost[]"
 rate_limit = { key = "ip", max = 120, window = "1m" }
 summary = "Ricerca globale in titolo e contenuto (`q` max 200 caratteri, `limit` max 50, `offset`)"
 
-# ---- directory e follow ----
+# ---- directory and follows ----
 
 [[route]]
 id = "list_public_blogs"
@@ -139,6 +148,18 @@ kind = "custom"
 handler = "unfollow_blog"
 status = 204
 summary = "Smette di seguire un blog, anche se nel frattempo non è più visibile"
+
+[[route]]
+id = "blog_follow_status"
+method = "GET"
+path = "/blogs/{slug}/follow"
+auth = "user"
+reader = true
+kind = "custom"
+handler = "blog_follow_status"
+scope = { blog = "slug" }
+response = "BlogFollowStatus"
+summary = "Se l'utente autenticato segue il blog (lo stato è privato: non dipende dalla lista pubblica)"
 
 [[route]]
 id = "list_blog_followers"
@@ -194,6 +215,18 @@ response = "Follower[]"
 summary = "Chi l'utente segue"
 
 [[route]]
+id = "update_follow_lists"
+method = "PATCH"
+path = "/users/me/follow-lists"
+auth = "user"
+reader = true
+kind = "custom"
+handler = "update_follow_lists"
+request = "FollowListsUpdate"
+response = "FollowListsOut"
+summary = "Rende private (403 `follow_lists_private` per gli altri) o pubbliche le proprie liste follower/seguiti"
+
+[[route]]
 id = "my_follow_stats"
 method = "GET"
 path = "/users/me/follow-stats"
@@ -204,7 +237,7 @@ handler = "my_follow_stats"
 response = "FollowStats"
 summary = "Quante persone mi seguono in tutto: utenti e follower dei miei blog"
 
-# ---- gestione del blog ----
+# ---- blog management ----
 
 [[route]]
 id = "blog_overview"

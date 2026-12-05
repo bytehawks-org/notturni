@@ -1,7 +1,7 @@
 [module]
 name = "image_moderation"
-version = "0.3.0"
+version = "0.3.3"
 kind = "optional"
 default_enabled = true
 requires = ["media", "platform"]
-description = "Classificazione automatica delle immagini caricate (nudità e contenuti sensibili) con il servizio self-hosted moderation/; fail open"
+description = "Automatic classification of uploaded images (nudity and sensitive content) with the self-hosted moderation/ service; fail open"

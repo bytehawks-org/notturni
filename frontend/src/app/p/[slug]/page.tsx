@@ -15,18 +15,18 @@ interface PageParams {
   slug: string;
 }
 
-/** Lingua della pagina: quella richiesta con `?locale=`, poi quella dell'interfaccia del visitatore, poi
- * l'italiano e l'inglese; se la pagina non esiste in nessuna di queste, la prima traduzione pubblicata. */
+/** Page language: the one requested with `?locale=`, then the visitor's UI language, then
+ * Italian and English. If the page does not exist in any of these, the first published translation is used. */
 async function resolve(slug: string, requested?: string) {
   const ui = await getLocale();
   return getPublicPlatformPageForLocales(slug, [requested ?? "", ui, "it", "en"]);
 }
 
-/** Pagina statica pubblica del sito principale (Chi siamo, Contatti,
- * Privacy, ...), gestita da Amministratore/Super Admin (CLAUDE.md #1).
- * Permalink dedicato `/p/{slug}`: un solo carattere, già sotto la lunghezza
- * minima per gli slug dei blog, quindi nessun blog può mai collidere con
- * questo prefisso. */
+/** Public static page of the main site (About, Contact,
+ * Privacy, ...), managed by Administrator/Super Admin (CLAUDE.md #1).
+ * Dedicated permalink `/p/{slug}`: one character, already below the
+ * minimum length for blog slugs, so no blog can ever collide with
+ * this prefix. */
 export async function generateMetadata({
   params,
   searchParams,

@@ -15,7 +15,7 @@ use sqlx::PgConnection;
 fn require_platform(ctx: &RouteCtx) -> Result<(), ApiError> {
     match ctx.state.is_solo() {
         false => Ok(()),
-        true => Err(ApiError::not_found("Not found.").with_code("directory_inactive")),
+        true => Err(ApiError::not_found(noct_core::tr!("federation.not_found")).with_code("directory_inactive")),
     }
 }
 
@@ -34,13 +34,14 @@ fn parse(st: &AppState, text: &str) -> Option<Snapshot> {
 pub async fn replica_snapshot(ctx: RouteCtx) -> Result<FederationDirectorySnapshot, ApiError> {
     require_platform(&ctx)?;
     let st = &ctx.state;
-    let unavailable = || ApiError::new(503, "No snapshot available yet.").with_code("directory_unavailable");
+    let unavailable =
+        || ApiError::new(503, noct_core::tr!("federation.snapshot_missing")).with_code("directory_unavailable");
     let mut conn = st.db.acquire().await?;
     let (snapshot, signature, kid) = if directory_client::is_authority(st) {
         own_latest(&mut conn).await?.ok_or_else(unavailable)?
     } else {
         if directory_client::authority(st) == Ok(None) {
-            return Err(ApiError::not_found("Not found.").with_code("directory_disabled"));
+            return Err(ApiError::not_found(noct_core::tr!("federation.not_found")).with_code("directory_disabled"));
         }
         let copy = directory_replica::stored(&mut conn).await?.ok_or_else(unavailable)?;
         (copy.body, copy.signature, copy.kid)

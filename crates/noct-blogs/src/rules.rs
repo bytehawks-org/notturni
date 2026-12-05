@@ -1,5 +1,5 @@
-//! Regole di dominio dei blog: slug, lingue, limiti di testo, configurazione di
-//! presentazione. Tutto puro (nessun I/O), testato qui.
+//! Domain rules of the blogs: slug, languages, text limits, presentation
+//! configuration. All pure (no I/O), tested here.
 
 use regex::Regex;
 use serde_json::{Map, Value};
@@ -8,13 +8,13 @@ use std::sync::LazyLock;
 pub const MIN_SLUG_LENGTH: usize = 4;
 pub const MAX_SUBTITLE_LENGTH: usize = 64;
 pub const MAX_DESCRIPTION_LENGTH: usize = 256;
-/// Limite del footer per blog (stesso del footer di piattaforma).
+/// Footer limit per blog (same as the platform footer).
 pub const MAX_FOOTER_MARKDOWN_LENGTH: usize = 5000;
-/// Larghezza della colonna `blogs.slug` ed etichetta DNS più lunga ammessa.
+/// Width of the `blogs.slug` column and longest allowed DNS label.
 pub const MAX_SLUG_LENGTH: usize = 63;
 
-/// Nomi che la piattaforma tiene per sé (sottodomini e servizi); i nomi di 3 caratteri o
-/// meno sono riservati a prescindere. Il Super Admin può aggiungerne altri.
+/// Names that the platform keeps for itself (subdomains and services); names of 3 characters or
+/// fewer are reserved regardless. The Super Admin can add others.
 pub const RESERVED_BLOG_SLUGS: &[&str] =
     &["blog", "www", "mail", "journal", "api", "admin", "monitor", "stats", "status", "search", "users", "s3"];
 
@@ -23,20 +23,23 @@ static LOCALE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z]{2}$").e
 
 pub fn validate_slug(slug: &str, extra_reserved: &[String]) -> Result<(), String> {
     if slug.chars().count() < MIN_SLUG_LENGTH {
-        return Err(format!("Lo slug del blog deve avere almeno {MIN_SLUG_LENGTH} caratteri."));
+        return Err(noct_core::tr!("blogs.slug_too_short", min = MIN_SLUG_LENGTH));
+    }
+    if slug.chars().count() > MAX_SLUG_LENGTH {
+        return Err(noct_core::tr!("blogs.slug_too_long", max = MAX_SLUG_LENGTH));
     }
     if !SLUG_RE.is_match(slug) {
-        return Err("Lo slug può contenere solo lettere minuscole, numeri e trattini.".into());
+        return Err(noct_core::tr!("blogs.slug_charset"));
     }
     if RESERVED_BLOG_SLUGS.contains(&slug) || extra_reserved.iter().any(|r| r == slug) {
-        return Err(format!("'{slug}' è un nome riservato alla piattaforma."));
+        return Err(noct_core::tr!("blogs.slug_reserved", slug = slug));
     }
     Ok(())
 }
 
-/// Rotte statiche del frontend (primo livello di `frontend/src/app`) più quelle riservate al
-/// sito. In modalità solo uno slug non può coincidere con una di queste. Il test
-/// `route_collisions_cover_every_static_frontend_route` verifica che l'elenco non resti indietro.
+/// Static frontend routes (first level of `frontend/src/app`) plus those reserved for the
+/// site. In solo mode a slug cannot match one of these. The test
+/// `route_collisions_cover_every_static_frontend_route` checks that the list does not fall behind.
 pub const SOLO_ROUTE_COLLISIONS: &[&str] = &[
     "admin",
     "api",
@@ -72,49 +75,45 @@ pub const INFRASTRUCTURE_SLUGS: &[&str] = &["www", "mail", "api", "admin", "s3",
 /// Never use this function on a self-service path.
 pub fn validate_slug_admin(slug: &str) -> Result<(), String> {
     if !SLUG_RE.is_match(slug) || slug.chars().count() > MAX_SLUG_LENGTH {
-        return Err("Lo slug può contenere solo lettere minuscole, numeri e trattini.".into());
+        return Err(noct_core::tr!("blogs.slug_charset"));
     }
     if SOLO_ROUTE_COLLISIONS.contains(&slug) || INFRASTRUCTURE_SLUGS.contains(&slug) {
-        return Err(format!("'{slug}' è un nome riservato alla piattaforma."));
+        return Err(noct_core::tr!("blogs.slug_reserved", slug = slug));
     }
     Ok(())
 }
 
-/// Validazione dello slug in modalità solo: formato e collisione con le rotte del sito, niente
-/// lunghezza minima né elenchi riservati di piattaforma.
+/// Slug validation in solo mode: format and collision with the site routes, no
+/// minimum length and no platform reserved lists.
 pub fn validate_slug_solo(slug: &str) -> Result<(), String> {
     if !SLUG_RE.is_match(slug) || slug.chars().count() > MAX_SLUG_LENGTH {
-        return Err("Lo slug può contenere solo lettere minuscole, numeri e trattini.".into());
+        return Err(noct_core::tr!("blogs.slug_charset"));
     }
     if SOLO_ROUTE_COLLISIONS.contains(&slug) {
-        return Err(format!("'{slug}' collides with a site page."));
+        return Err(noct_core::tr!("blogs.slug_collides_page", slug = slug));
     }
     Ok(())
 }
 
 pub fn validate_locale(locale: &str) -> Result<(), String> {
-    if LOCALE_RE.is_match(locale) {
-        Ok(())
-    } else {
-        Err("Il codice lingua deve essere ISO 639-1 di 2 lettere minuscole (es. it, en, de).".into())
-    }
+    if LOCALE_RE.is_match(locale) { Ok(()) } else { Err(noct_core::tr!("blogs.locale_invalid")) }
 }
 
 pub fn validate_subtitle(s: &str) -> Result<(), String> {
     if s.chars().count() > MAX_SUBTITLE_LENGTH {
-        return Err(format!("Il sottotitolo può avere al massimo {MAX_SUBTITLE_LENGTH} caratteri."));
+        return Err(noct_core::tr!("blogs.subtitle_too_long", max = MAX_SUBTITLE_LENGTH));
     }
     Ok(())
 }
 
 pub fn validate_description(s: &str) -> Result<(), String> {
     if s.chars().count() > MAX_DESCRIPTION_LENGTH {
-        return Err(format!("La descrizione può avere al massimo {MAX_DESCRIPTION_LENGTH} caratteri."));
+        return Err(noct_core::tr!("blogs.description_too_long", max = MAX_DESCRIPTION_LENGTH));
     }
     Ok(())
 }
 
-/// Lingue secondarie: validate, senza duplicati e senza la lingua principale.
+/// Secondary languages: valid, without duplicates and without the main language.
 pub fn normalize_extra_locales(extra: &[String], default_locale: &str) -> Result<Vec<String>, String> {
     let mut out: Vec<String> = Vec::new();
     for code in extra {
@@ -126,20 +125,20 @@ pub fn normalize_extra_locales(extra: &[String], default_locale: &str) -> Result
     Ok(out)
 }
 
-// ---- configurazione di presentazione -------------------------------------------------------------
+// ---- presentation configuration -------------------------------------------------------------
 
 pub const MAX_PALETTE_COLORS: usize = 5;
 pub const MAX_FONTS: usize = 3;
-/// Sopra questa saturazione HLS un colore è troppo acceso per una palette "calma".
+/// Above this HLS saturation a color is too bright for a "calm" palette.
 pub const MAX_SATURATION: f64 = 0.9;
 
 const SERIF_FONTS: &[&str] = &["Lora", "Merriweather", "Playfair Display", "Source Serif 4", "Crimson Pro"];
 const SANS_SERIF_FONTS: &[&str] = &["Inter", "Nunito Sans", "Work Sans", "Source Sans 3", "Karla"];
 const MONOSPACE_FONTS: &[&str] = &["JetBrains Mono", "Fira Code", "IBM Plex Mono", "Source Code Pro", "Space Mono"];
-/// Chiavi di `typography` che sono stringhe ma non font.
+/// Keys of `typography` that are strings but not fonts.
 const NON_FONT_TYPOGRAPHY_KEYS: &[&str] = &["body_size", "measure"];
 
-/// Configurazione applicata a un blog che non ne ha salvata una (identica allo shell di base).
+/// Configuration applied to a blog that has none saved (identical to the base shell).
 pub fn default_config() -> Value {
     serde_json::json!({
         "palette": {
@@ -154,7 +153,7 @@ pub fn default_config() -> Value {
     })
 }
 
-/// Saturazione HLS di un colore `#rgb`/`#rrggbb`; `None` se non è in quella forma.
+/// HLS saturation of a `#rgb`/`#rrggbb` color; `None` if it is not in that form.
 fn hex_saturation(value: &str) -> Option<f64> {
     let hex = value.strip_prefix('#')?;
     if !hex.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -176,19 +175,21 @@ fn hex_saturation(value: &str) -> Option<f64> {
 
 fn validate_palette(key: &str, value: &Value) -> Result<(), String> {
     let Value::Object(palette) = value else {
-        return Err(format!("{key} deve essere un oggetto {{nome: colore}}."));
+        return Err(noct_core::tr!("blogs.palette_not_object", key = key));
     };
     if palette.len() > MAX_PALETTE_COLORS {
-        return Err(format!("La palette può avere al massimo {MAX_PALETTE_COLORS} colori."));
+        return Err(noct_core::tr!("blogs.palette_too_many", max = MAX_PALETTE_COLORS));
     }
     for (name, color) in palette {
         let Some(color) = color.as_str() else { continue };
         if let Some(s) = hex_saturation(color)
             && s > MAX_SATURATION
         {
-            return Err(format!(
-                "Il colore '{name}' ({color}) è troppo acceso per una palette calma: saturazione massima consentita {}%.",
-                (MAX_SATURATION * 100.0) as u32
+            return Err(noct_core::tr!(
+                "blogs.palette_too_saturated",
+                name = name,
+                color = color,
+                max = (MAX_SATURATION * 100.0) as u32
             ));
         }
     }
@@ -197,7 +198,7 @@ fn validate_palette(key: &str, value: &Value) -> Result<(), String> {
 
 fn validate_typography(value: &Value) -> Result<(), String> {
     let Value::Object(t) = value else {
-        return Err("typography deve essere un oggetto.".into());
+        return Err(noct_core::tr!("blogs.typography_not_object"));
     };
     let fonts: std::collections::BTreeSet<&str> = t
         .iter()
@@ -205,14 +206,14 @@ fn validate_typography(value: &Value) -> Result<(), String> {
         .filter_map(|(_, v)| v.as_str())
         .collect();
     if fonts.len() > MAX_FONTS {
-        return Err(format!("Al massimo {MAX_FONTS} font distinti."));
+        return Err(noct_core::tr!("blogs.fonts_too_many", max = MAX_FONTS));
     }
     let check = |key: &str, allowed: &[&str], kind: &str| -> Result<(), String> {
         match t.get(key).and_then(Value::as_str) {
             Some(f) if !allowed.contains(&f) => {
                 let mut sorted = allowed.to_vec();
                 sorted.sort_unstable();
-                Err(format!("{key} deve essere un font {kind} tra: {}.", sorted.join(", ")))
+                Err(noct_core::tr!("blogs.font_kind_invalid", key = key, kind = kind, allowed = sorted.join(", ")))
             }
             _ => Ok(()),
         }
@@ -224,29 +225,29 @@ fn validate_typography(value: &Value) -> Result<(), String> {
 
 fn validate_footer(value: &Value) -> Result<(), String> {
     let Value::Object(f) = value else {
-        return Err("footer deve essere un oggetto.".into());
+        return Err(noct_core::tr!("blogs.footer_not_object"));
     };
     let mut unknown: Vec<&str> =
         f.keys().map(String::as_str).filter(|k| !matches!(*k, "column1" | "column2")).collect();
     if !unknown.is_empty() {
         unknown.sort_unstable();
-        return Err(format!("Chiavi non valide in footer: {}.", unknown.join(", ")));
+        return Err(noct_core::tr!("blogs.footer_unknown_keys", keys = unknown.join(", ")));
     }
     for (key, v) in f {
         match v {
             Value::Null => {}
             Value::String(s) if s.chars().count() > MAX_FOOTER_MARKDOWN_LENGTH => {
-                return Err(format!("footer.{key} supera i {MAX_FOOTER_MARKDOWN_LENGTH} caratteri."));
+                return Err(noct_core::tr!("blogs.footer_too_long", key = key, max = MAX_FOOTER_MARKDOWN_LENGTH));
             }
             Value::String(_) => {}
-            _ => return Err(format!("footer.{key} deve essere una stringa Markdown.")),
+            _ => return Err(noct_core::tr!("blogs.footer_not_string", key = key)),
         }
     }
     Ok(())
 }
 
-/// Vincoli estetici del prodotto (max 5 colori, max 3 font, titoli serif/corpo sans, palette
-/// non aggressiva); il resto della struttura resta libero.
+/// Product aesthetic constraints (max 5 colors, max 3 fonts, serif titles/sans body, palette
+/// not aggressive); the rest of the structure stays free.
 pub fn validate_config(config: &Map<String, Value>) -> Result<(), String> {
     for key in ["palette", "palette_dark"] {
         if let Some(p) = config.get(key).filter(|v| !v.is_null()) {
@@ -262,11 +263,11 @@ pub fn validate_config(config: &Map<String, Value>) -> Result<(), String> {
     Ok(())
 }
 
-/// Modalità di visualizzazione di uno Spazio: quella richiesta se ammessa per il tipo, altrimenti
-/// (richiesta assente) il predefinito del tipo. Un blog usa solo `feed`; wiki e docs scelgono tra `wiki`
-/// e `docs`.
-/// Funzione sperimentale richiesta da un tipo di Spazio o da una modalità di visualizzazione
-/// (`blog`/`feed` non ne richiedono).
+/// Display mode of a Space: the requested one if allowed for the type, otherwise
+/// (request missing) the type default. A blog uses only `feed`; wiki and docs choose between `wiki`
+/// and `docs`.
+/// Experimental feature required by a Space type or by a display mode
+/// (`blog`/`feed` do not require any).
 pub fn experimental_feature_for(name: &str) -> Option<&'static str> {
     match name {
         "wiki" => Some("wiki"),
@@ -286,9 +287,7 @@ pub fn resolve_display_mode(kind: &str, requested: Option<&str>) -> Result<&'sta
         ("blog", Some("feed")) => Ok("feed"),
         ("wiki" | "docs", Some("wiki")) => Ok("wiki"),
         ("wiki" | "docs", Some("docs")) => Ok("docs"),
-        (_, Some(m)) => {
-            Err(format!("La modalità di visualizzazione `{m}` non è disponibile per questo tipo di spazio."))
-        }
+        (_, Some(m)) => Err(noct_core::tr!("blogs.display_mode_unavailable", mode = m)),
     }
 }
 
@@ -311,16 +310,23 @@ mod tests {
     }
 
     #[test]
+    fn slug_respects_the_column_length() {
+        // 63 is the width of `blogs.slug`: a longer valid-format slug must fail here, not in the DB
+        assert!(validate_slug(&"a".repeat(63), &[]).is_ok());
+        assert!(validate_slug(&"a".repeat(64), &[]).unwrap_err().contains("63"));
+    }
+
+    #[test]
     fn solo_slug_accepts_short_names_and_rejects_route_collisions() {
         for ok in ["ab", "www", "mail", "blog", "a", "il-mio-blog"] {
             assert!(validate_slug_solo(ok).is_ok(), "{ok}");
         }
-        // `_next` non supera il formato: è già rifiutato come formato non valido
+        // `_next` does not pass the format: it is already rejected as an invalid format
         for route in SOLO_ROUTE_COLLISIONS.iter().filter(|r| !r.starts_with('_')) {
             assert!(validate_slug_solo(route).unwrap_err().contains("collides with a site page"), "{route}");
         }
         assert!(validate_slug_solo("_next").is_err());
-        // pagine radice del blog primario: non possono diventare slug di uno spazio
+        // root pages of the primary blog: they cannot become the slug of a space
         for root in ["media", "link", "bibliografia", "pub", "pagina"] {
             assert!(validate_slug_solo(root).unwrap_err().contains("collides with a site page"), "{root}");
         }
@@ -401,7 +407,7 @@ mod tests {
         assert!(cfg(json!({"palette": {"primary": "#ff0000"}})).unwrap_err().contains("troppo acceso"));
         assert!(cfg(json!({"palette_dark": {"primary": "#00ff00"}})).is_err());
         assert!(cfg(json!({"palette": ["#fff"]})).unwrap_err().contains("oggetto"));
-        // valori non-colore e colori non esadecimali non sono vincolati
+        // non-color values and non-hexadecimal colors are not constrained
         assert!(cfg(json!({"palette": {"primary": "rebeccapurple", "x": 3}})).is_ok());
     }
 

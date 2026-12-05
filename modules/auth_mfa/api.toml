@@ -1,5 +1,5 @@
-# Compatibile con /api/v1/auth/mfa/* della v1. Il login risponde con la sfida (`mfa_required`,
-# `method`, `challenge`) quando l'utente ha l'MFA attiva; `POST /auth/mfa/verify` la completa.
+# Compatible with /api/v1/auth/mfa/* of v1. Login responds with the challenge (`mfa_required`,
+# `method`, `challenge`) when the user has MFA enabled; `POST /auth/mfa/verify` completes it.
 
 [type.MfaVerify]
 challenge = { type = "string", max = 4096 }
@@ -11,7 +11,7 @@ code = { type = "string", max = 32 }
 [type.TotpSetup]
 secret = "string"
 provisioning_uri = "string"
-# SVG inline come data URI: il segreto non lascia mai il backend verso servizi di terze parti
+# Inline SVG as data URI: the secret never leaves the backend toward third-party services
 qr_code_data_uri = "string"
 
 [type.MfaSession]
@@ -81,11 +81,11 @@ rate_limit = { key = "ip", max = 20, window = "5m" }
 summary = "Conferma il codice ricevuto e attiva l'MFA via email"
 
 [type.MfaDisable]
-# assente al primo passo; il codice dell'app TOTP o quello ricevuto via email
+# absent in the first step; the TOTP app code or the code received by email
 code = { type = "string", max = 16, optional = true }
 
 [type.MfaDisableOut]
-# solo nella risposta 202
+# only in the 202 response
 code_required = "bool"
 method = "string"
 

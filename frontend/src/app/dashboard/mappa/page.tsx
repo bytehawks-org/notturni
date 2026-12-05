@@ -21,10 +21,10 @@ import { PLATFORM_ADMIN_ROLES, type GraphData, type GraphEdge, type GraphNode } 
 type Layer = "blog" | "tag" | "category" | "link";
 const LAYERS: Layer[] = ["blog", "tag", "category", "link"];
 
-/** Mappa dei collegamenti: i contenuti dei propri Spazi come grafo — post, Spazi, tag, categorie e i link
- * tra post (nel testo o `[[pagina]]`). Cliccando un nodo se ne vedono i collegamenti; la ricerca attenua il
- * resto; la vista elenco è l'alternativa accessibile al grafo. Agli amministratori è offerta anche la mappa
- * di tutto ciò che è pubblico sulla piattaforma. */
+/** Link map: the content of your own Spaces as a graph. It shows posts, Spaces, tags, categories, and the links
+ * between posts (in the text or as `[[pagina]]`). Clicking a node shows its links. The search dims the
+ * rest. The list view is the accessible alternative to the graph. Administrators also get the map
+ * of everything public on the platform. */
 export default function GraphPage() {
   const { user, authFetch } = useAuth();
   const primarySlug = usePrimaryBlogSlug();
@@ -32,7 +32,7 @@ export default function GraphPage() {
   const tc = useTranslations("Common");
   const locale = useLocale();
   const isAdmin = !!user && PLATFORM_ADMIN_ROLES.includes(user.platform_role);
-  // In solo lo scope resta personale: il toggle "whole platform" non viene mostrato.
+  // In solo mode the scope stays personal: the "whole platform" toggle is not shown.
   const { isSolo } = useSiteFlags();
   const showPlatformToggle = isAdmin && !isSolo;
 
@@ -46,7 +46,7 @@ export default function GraphPage() {
   const [view, setView] = useState<"graph" | "list">("graph");
   const [error, setError] = useState<string | null>(null);
 
-  // il risultato porta con sé i parametri con cui è stato chiesto: «in caricamento» = non coincidono con quelli correnti
+  // The result carries the parameters it was requested with. «in caricamento» (loading) = they do not match the current ones
   const requestKey = `${scope}|${drafts}`;
   const [loaded, setLoaded] = useState<{ key: string; data: GraphData } | null>(null);
   useEffect(() => {
@@ -67,7 +67,7 @@ export default function GraphPage() {
 
   const blogs = useMemo(() => (data?.nodes ?? []).filter((n) => n.type === "blog"), [data]);
 
-  // filtri lato client: Spazio, livelli, solo connessi
+  // Client-side filters: Space, layers, connected only
   const { nodes, edges } = useMemo(() => {
     if (!data) return { nodes: [] as GraphNode[], edges: [] as GraphEdge[] };
     const keepPost = (n: GraphNode) => !blogFilter || n.blog === blogFilter;
@@ -78,7 +78,7 @@ export default function GraphPage() {
     });
     const ids = new Set(ns.map((n) => n.id));
     let es = data.edges.filter((e) => ids.has(e.source) && ids.has(e.target) && (e.type !== "link" || layers.link));
-    // tag e categorie che non collegano più nulla scompaiono
+    // Tags and categories that no longer link to anything disappear
     const used = new Set(es.flatMap((e) => [e.source, e.target]));
     ns = ns.filter((n) => (n.type === "tag" || n.type === "category" ? used.has(n.id) : true));
     if (onlyConnected) {
@@ -162,7 +162,7 @@ export default function GraphPage() {
         />
         {matches && <span className="text-xs text-muted">{t("matches", { count: matches.size })}</span>}
       </div>
-      {/* Mobile: un solo riquadro con filetti tra le voci. sm+: un riquadro per voce, su una riga. */}
+      {/* Mobile: one box with rules between the items. sm+: one box per item, on one line. */}
       <div className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface sm:flex-row sm:gap-3 sm:overflow-visible sm:divide-y-0 sm:border-0 sm:bg-transparent">
         <div className="px-4 py-3 sm:min-w-[220px] sm:flex-1 sm:rounded-xl sm:border sm:border-border sm:bg-surface">
           <Toggle checked={drafts} onChange={setDrafts} label={t("drafts")} disabled={scope === "platform"} />

@@ -2,8 +2,8 @@ use crate::{
     AuthSettings,
     jobs::{PURPOSE_PASSWORD_RESET, PURPOSE_READER_SIGNUP},
     util::{
-        MSG_BAD_CODE, MSG_BAD_CREDENTIALS, MSG_INACTIVE, REFRESH_COOKIE, clear_refresh_cookie, clear_session_cookies,
-        cookie_value, hash_password, set_session_cookies, verify_csrf, verify_dummy, verify_password,
+        REFRESH_COOKIE, clear_refresh_cookie, clear_session_cookies, cookie_value, hash_password, msg_bad_code,
+        msg_bad_credentials, msg_inactive, set_session_cookies, verify_csrf, verify_dummy, verify_password,
     },
     *,
 };
@@ -32,8 +32,8 @@ use uuid::Uuid;
 
 const USER_OUT_SQL: &str = "SELECT id, username, email, display_name, mfa_enabled, platform_role::text AS platform_role, ui_locale, is_reader FROM users WHERE id = $1";
 
-// Protezione brute-force sul login: per IP (bot che provano molte email) e per email
-// (tentativi mirati da IP diversi). Applicati prima di verificare la password.
+// Brute-force protection on login: per IP (bots trying many emails) and per email
+// (targeted attempts from different IPs). Applied before the password is verified.
 const LOGIN_IP_LIMIT: u32 = 20;
 const LOGIN_EMAIL_LIMIT: u32 = 5;
 const LOGIN_WINDOW: Duration = Duration::from_secs(300);
@@ -55,8 +55,12 @@ const SIGNUP_CODE_TTL_MINUTES: i32 = 30;
 /// guessing rate is bounded per email + IP pair (`VERIFY_PAIR_LIMIT`) and per IP (`VERIFY_IP_LIMIT`).
 const SIGNUP_MAX_ATTEMPTS: i32 = 50;
 // one message for unknown email, wrong code, expired and exhausted request
-const MSG_BAD_SIGNUP: &str = "Codice non valido, oppure richiesta scaduta.";
-const MSG_USERNAME_TAKEN: &str = "Username già in uso.";
+fn msg_bad_signup() -> String {
+    noct_core::tr!("auth.signup_invalid")
+}
+fn msg_username_taken() -> String {
+    noct_core::tr!("auth.username_taken")
+}
 
 fn settings(ctx: &RouteCtx) -> Result<AuthSettings, ApiError> {
     AuthSettings::from_state(&ctx.state).map_err(ApiError::internal)
@@ -75,10 +79,10 @@ async fn user_out(conn: &mut PgConnection, id: Uuid) -> Result<UserOut, ApiError
         .bind(id)
         .fetch_optional(conn)
         .await?
-        .ok_or_else(|| ApiError::unauthorized("Utente non valido."))
+        .ok_or_else(|| ApiError::unauthorized(noct_core::tr!("auth.user_invalid")))
 }
 
-/// Crea una sessione: riga con l'hash del refresh token + access token JWT.
+/// Creates a session: row with the hash of the refresh token + access token JWT.
 /// Restituisce `(access_token, refresh_token_in_chiaro)`.
 pub async fn issue_session(
     conn: &mut PgConnection,
@@ -118,11 +122,9 @@ pub async fn register(ctx: RouteCtx, body: RegisterRequest) -> Result<UserOut, A
         .await?;
     match mode.as_deref().unwrap_or(&s.registration_mode) {
         "open" => {}
-        "closed" => return Err(ApiError::forbidden("Le registrazioni sono chiuse su questa piattaforma.")),
+        "closed" => return Err(ApiError::forbidden(noct_core::tr!("auth.registrations_closed"))),
         _ => {
-            return Err(ApiError::forbidden(
-                "Registrazione solo su invito: chiedi un invito a chi gestisce la piattaforma.",
-            ));
+            return Err(ApiError::forbidden(noct_core::tr!("auth.registration_invite_only")));
         }
     }
     let email = normalize_email(&body.email);
@@ -132,21 +134,19 @@ pub async fn register(ctx: RouteCtx, body: RegisterRequest) -> Result<UserOut, A
     let hash = hash_password(body.password.clone()).await?;
 
     let mut tx = ctx.state.db.begin().await?;
-    // serializza le registrazioni: il conteggio per "il primo utente" non deve avere corse
+    // Serializes the registrations: the count for "the first user" must not have races
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(noct_blogs::primary::REGISTRATION_LOCK)
         .execute(&mut *tx)
         .await?;
     let is_first: bool = sqlx::query_scalar("SELECT NOT EXISTS (SELECT 1 FROM users)").fetch_one(&mut *tx).await?;
-    // modalità "solo": una sola persona gestisce l'istanza; il primo utente è Super Admin
-    // e la registrazione si chiude, senza interventi manuali sul DB
+    // "solo" mode: a single person runs the instance; the first user is Super Admin
+    // and registration closes, without manual DB intervention
     if s.solo && !is_first {
-        return Err(ApiError::conflict(
-            "Registrazione non disponibile: questa istanza è configurata per un singolo proprietario.",
-        ));
+        return Err(ApiError::conflict(noct_core::tr!("auth.registration_unavailable_solo")));
     }
     let role = if s.solo && is_first { "super_admin" } else { "utente" };
-    let taken = "Username o email già in uso.";
+    let taken = noct_core::tr!("auth.username_or_email_taken");
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO users (username, email, hashed_password, platform_role) VALUES ($1, $2, $3, $4::platform_role) RETURNING id",
     )
@@ -156,7 +156,7 @@ pub async fn register(ctx: RouteCtx, body: RegisterRequest) -> Result<UserOut, A
     .bind(role)
     .fetch_one(&mut *tx)
     .await
-    .map_err(|e| map_db_error(e, &[("uq_users_username", 409, taken), ("uq_users_email", 409, taken)]))?;
+    .map_err(|e| map_db_error(e, &[("uq_users_username", 409, taken.as_str()), ("uq_users_email", 409, taken.as_str())]))?;
     noct_audit::record(
         &mut tx,
         Entry {
@@ -170,7 +170,7 @@ pub async fn register(ctx: RouteCtx, body: RegisterRequest) -> Result<UserOut, A
     )
     .await
     .map_err(audit_err)?;
-    // modalità "solo": il sito nasce con il suo blog primario, nella stessa transazione
+    // "solo" mode: the site is born with its primary blog, in the same transaction
     if s.solo && is_first {
         noct_blogs::primary::ensure_primary_blog(&mut tx, id, &noct_blogs::primary::SiteInfo::from_state(&ctx.state))
             .await?;
@@ -181,8 +181,10 @@ pub async fn register(ctx: RouteCtx, body: RegisterRequest) -> Result<UserOut, A
 }
 
 pub async fn username_available(ctx: RouteCtx) -> Result<UsernameAvailability, ApiError> {
-    let username =
-        ctx.query.get("username").ok_or_else(|| ApiError::unprocessable("Parametro `username` mancante."))?;
+    let username = ctx
+        .query
+        .get("username")
+        .ok_or_else(|| ApiError::unprocessable(noct_core::tr!("auth.username_param_missing")))?;
     if validate_username(username).is_err() {
         return Ok(UsernameAvailability { available: false, reason: Some("invalid_format".into()) });
     }
@@ -199,7 +201,7 @@ pub async fn username_available(ctx: RouteCtx) -> Result<UsernameAvailability, A
 /// existing account, so that a reader is never the first user of the instance (403).
 async fn require_reader_signup(ctx: &RouteCtx) -> Result<(), ApiError> {
     if !settings(ctx)?.solo {
-        return Err(ApiError::not_found("Not Found"));
+        return Err(ApiError::not_found(noct_core::tr!("auth.not_found")));
     }
     let enabled: bool = sqlx::query_scalar(
         "SELECT coalesce((SELECT reader_signup_enabled FROM platform_config WHERE id = 1), FALSE)
@@ -208,7 +210,7 @@ async fn require_reader_signup(ctx: &RouteCtx) -> Result<(), ApiError> {
     .fetch_one(&ctx.state.db)
     .await?;
     if !enabled || ctx.state.config.smtp.is_none() || ctx.state.captcha_secret().is_none() {
-        return Err(ApiError::forbidden("La registrazione dei lettori non è attiva su questo sito."));
+        return Err(ApiError::forbidden(noct_core::tr!("auth.reader_signup_disabled")));
     }
     Ok(())
 }
@@ -222,7 +224,7 @@ async fn check_captcha(ctx: &RouteCtx, token: Option<&str>) -> Result<(), ApiErr
         Some(token) => turnstile::verify(url, secret, token, ctx.meta.ip.as_deref()).await,
         None => false,
     };
-    if verified { Ok(()) } else { Err(ApiError::bad_request("Verifica captcha non superata.")) }
+    if verified { Ok(()) } else { Err(ApiError::bad_request(noct_core::tr!("auth.captcha_failed"))) }
 }
 
 pub async fn request_reader_signup(ctx: RouteCtx, body: ReaderSignupRequest) -> Result<(), ApiError> {
@@ -294,10 +296,10 @@ pub async fn verify_reader_signup(ctx: RouteCtx, body: ReaderVerifyRequest) -> R
         .fetch_one(&ctx.state.db)
         .await?;
     if taken {
-        return Err(ApiError::conflict(MSG_USERNAME_TAKEN));
+        return Err(ApiError::conflict(msg_username_taken()));
     }
 
-    let bad = || ApiError::bad_request(MSG_BAD_SIGNUP);
+    let bad = || ApiError::bad_request(msg_bad_signup());
     let mut tx = ctx.state.db.begin().await?;
     // FOR UPDATE: concurrent verifications count every attempt and only one creates the account
     let pending = sqlx::query(
@@ -350,7 +352,13 @@ pub async fn verify_reader_signup(ctx: RouteCtx, body: ReaderVerifyRequest) -> R
     .fetch_one(&mut *tx)
     .await
     .map_err(|e| {
-        map_db_error(e, &[("uq_users_username", 409, MSG_USERNAME_TAKEN), ("uq_users_email", 400, MSG_BAD_SIGNUP)])
+        map_db_error(
+            e,
+            &[
+                ("uq_users_username", 409, msg_username_taken().as_str()),
+                ("uq_users_email", 400, msg_bad_signup().as_str()),
+            ],
+        )
     })?;
     noct_audit::record(
         &mut tx,
@@ -370,7 +378,7 @@ pub async fn verify_reader_signup(ctx: RouteCtx, body: ReaderVerifyRequest) -> R
     Ok(out)
 }
 
-// ---- login / sessione ---------------------------------------------------------------
+// ---- login / session ---------------------------------------------------------------
 
 pub async fn login(ctx: RouteCtx, body: LoginRequest) -> Result<Response, ApiError> {
     let s = settings(&ctx)?;
@@ -384,12 +392,12 @@ pub async fn login(ctx: RouteCtx, body: LoginRequest) -> Result<Response, ApiErr
         .bind(&email)
         .fetch_optional(&ctx.state.db)
         .await?;
-    let failure = |reason: &'static str, message: &'static str| {
+    let failure = |reason: &'static str, message: String| {
         let st = ctx.state.clone();
         let meta = ctx.meta.clone();
         let email = email.clone();
         async move {
-            // l'evento va scritto comunque: transazione dedicata, non quella (assente) del login
+            // The event must be written anyway: dedicated transaction, not the (absent) one of the login
             let mut tx = st.db.begin().await?;
             noct_audit::record(
                 &mut tx,
@@ -410,23 +418,23 @@ pub async fn login(ctx: RouteCtx, body: LoginRequest) -> Result<Response, ApiErr
     };
 
     let Some(row) = row else {
-        // stesso costo di una verifica vera: il tempo non rivela se l'email esiste
+        // Same cost as a real verification: the timing does not reveal whether the email exists
         verify_dummy(body.password.clone()).await?;
-        return failure("unknown_or_wrong_password", MSG_BAD_CREDENTIALS).await;
+        return failure("unknown_or_wrong_password", msg_bad_credentials()).await;
     };
     let Some(hash) = row.get::<Option<String>, _>("hashed_password") else {
         verify_dummy(body.password.clone()).await?;
-        return failure("unknown_or_wrong_password", MSG_BAD_CREDENTIALS).await;
+        return failure("unknown_or_wrong_password", msg_bad_credentials()).await;
     };
     if !verify_password(body.password.clone(), hash).await? {
-        return failure("unknown_or_wrong_password", MSG_BAD_CREDENTIALS).await;
+        return failure("unknown_or_wrong_password", msg_bad_credentials()).await;
     }
     if !row.get::<bool, _>("is_active") {
-        return failure("inactive", MSG_INACTIVE).await;
+        return failure("inactive", msg_inactive()).await;
     }
 
     let (id, username): (Uuid, String) = (row.get("id"), row.get("username"));
-    // un modulo (es. auth_mfa) può chiedere un secondo passaggio prima di emettere la sessione
+    // A module (e.g. auth_mfa) can require a second step before issuing the session
     if let Some(challenge) = ctx.state.login_gates.challenge(&ctx.state, id, None).await? {
         return Ok(noct_core::json_response(200, &challenge));
     }
@@ -453,18 +461,18 @@ pub async fn refresh(ctx: RouteCtx) -> Result<Response, ApiError> {
     let s = settings(&ctx)?;
     verify_csrf(&ctx.headers)?;
     let Some(token) = cookie_value(&ctx.headers, REFRESH_COOKIE) else {
-        return Err(ApiError::unauthorized("Sessione assente."));
+        return Err(ApiError::unauthorized(noct_core::tr!("auth.session_missing")));
     };
     let hash = sha256_hex(token);
 
-    let fail = |msg: &str| {
+    let fail = |msg: String| {
         let mut res = ApiError::unauthorized(msg).into_response();
         let _ = clear_refresh_cookie(&mut res, &s);
         res
     };
     let mut tx = ctx.state.db.begin().await?;
-    // "rotation": la riga si revoca con un UPDATE atomico, così due refresh concorrenti con
-    // lo stesso token non possono riuscire entrambi
+    // "rotation": the row is revoked with an atomic UPDATE, so two concurrent refreshes with
+    // the same token cannot both succeed
     let claimed = sqlx::query(
         "UPDATE user_sessions SET revoked_at = now(), last_used_at = now()
          WHERE refresh_token_hash = $1 AND revoked_at IS NULL AND expires_at > now() RETURNING user_id",
@@ -479,14 +487,18 @@ pub async fn refresh(ctx: RouteCtx) -> Result<Response, ApiError> {
         .bind(&hash)
         .fetch_one(&mut *tx)
         .await?;
-        return Ok(fail(if expired { "Refresh token scaduto." } else { "Refresh token non valido o revocato." }));
+        return Ok(fail(if expired {
+            noct_core::tr!("auth.refresh_token_expired")
+        } else {
+            noct_core::tr!("auth.refresh_token_invalid")
+        }));
     };
     let user_id: Uuid = claimed.get("user_id");
     let active: Option<bool> =
         sqlx::query_scalar("SELECT is_active FROM users WHERE id = $1").bind(user_id).fetch_optional(&mut *tx).await?;
     if active != Some(true) {
-        tx.commit().await?; // la revoca resta
-        return Ok(fail("Utente non valido."));
+        tx.commit().await?; // the revocation stays
+        return Ok(fail(noct_core::tr!("auth.user_invalid")));
     }
     let (access, new_refresh) = issue_session(&mut tx, &ctx.state, &s, user_id).await?;
     tx.commit().await?;
@@ -508,15 +520,15 @@ pub async fn logout(ctx: RouteCtx) -> Result<Response, ApiError> {
 }
 
 pub async fn me(ctx: RouteCtx) -> Result<UserOut, ApiError> {
-    let actor = ctx.actor.as_ref().ok_or_else(|| ApiError::unauthorized("Not authenticated"))?;
+    let actor = ctx.actor.as_ref().ok_or_else(|| ApiError::unauthorized(noct_core::tr!("auth.not_authenticated")))?;
     let mut conn = ctx.state.db.acquire().await?;
     user_out(&mut conn, actor.user_id).await
 }
 
 // ---- password dimenticata / cambio password ---------------------------------------------
 
-/// Emette un codice di reset per `user_id` e accoda l'email, nella transazione `conn`. Vale solo
-/// l'ultimo codice richiesto. Condiviso con il reset avviato da un amministratore.
+/// Issues a reset code for `user_id` and queues the email, in the transaction `conn`. Only
+/// the last requested code is valid. Shared with the reset started by an administrator.
 pub async fn enqueue_password_reset(conn: &mut PgConnection, user_id: Uuid) -> Result<(), ApiError> {
     sqlx::query("UPDATE password_reset_codes SET consumed_at = now() WHERE user_id = $1 AND consumed_at IS NULL")
         .bind(user_id)
@@ -527,8 +539,8 @@ pub async fn enqueue_password_reset(conn: &mut PgConnection, user_id: Uuid) -> R
         .bind(RESET_CODE_TTL_MINUTES as i32)
         .fetch_one(&mut *conn)
         .await?;
-    // l'email parte da un job nella stessa transazione: se il bus è giù il messaggio resta
-    // nell'outbox, e un'email esistente non risponde diversamente da una inesistente
+    // The email starts from a job in the same transaction: if the bus is down the message stays
+    // in the outbox, and an existing email does not respond differently from a non-existent one
     outbox::enqueue(conn, Kind::Job, "auth.password_reset.send", &json!({ "code_id": code_id }))
         .await
         .map_err(ApiError::internal)?;
@@ -542,7 +554,7 @@ pub async fn forgot_password(ctx: RouteCtx, body: ForgotPasswordRequest) -> Resu
     }
     rate_limit(&ctx.state, format!("auth:reset:email:{email}"), RESET_EMAIL_LIMIT, RESET_WINDOW).await?;
 
-    // risponde sempre 202: l'esistenza di un account non deve essere enumerabile
+    // Always answers 202: the existence of an account must not be enumerable
     let user: Option<(Uuid, bool)> = sqlx::query_as("SELECT id, is_active FROM users WHERE email = $1")
         .bind(&email)
         .fetch_optional(&ctx.state.db)
@@ -563,8 +575,8 @@ pub async fn reset_password(ctx: RouteCtx, body: ResetPasswordRequest) -> Result
     rate_limit(&ctx.state, format!("auth:reset:email:{email}"), RESET_EMAIL_LIMIT, RESET_WINDOW).await?;
     validate_password_policy(&body.new_password).map_err(ApiError::bad_request)?;
 
-    // stesso messaggio per email sconosciuta, codice sbagliato, scaduto o già usato
-    let bad = || ApiError::bad_request(MSG_BAD_CODE);
+    // Same message for unknown email, wrong code, expired or already used
+    let bad = || ApiError::bad_request(msg_bad_code());
     let user = sqlx::query("SELECT id, username FROM users WHERE email = $1 AND is_active")
         .bind(&email)
         .fetch_optional(&ctx.state.db)
@@ -577,7 +589,7 @@ pub async fn reset_password(ctx: RouteCtx, body: ResetPasswordRequest) -> Result
     let new_hash = hash_password(body.new_password.clone()).await?;
 
     let mut tx = ctx.state.db.begin().await?;
-    // FOR UPDATE: due reset concorrenti con lo stesso codice non possono riuscire entrambi
+    // FOR UPDATE: two concurrent resets with the same code cannot both succeed
     let pending = sqlx::query(
         "SELECT id, (expires_at <= now()) AS expired FROM password_reset_codes
          WHERE user_id = $1 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE",
@@ -595,8 +607,8 @@ pub async fn reset_password(ctx: RouteCtx, body: ResetPasswordRequest) -> Result
         .bind(code_id)
         .execute(&mut *tx)
         .await?;
-    // una password da reimpostare è una password potenzialmente compromessa: fuori ogni sessione
-    // (refresh token) e, con `credentials_changed_at`, anche gli access token già emessi
+    // A password to reset is a potentially compromised password: out of every session
+    // (refresh tokens) and, with `credentials_changed_at`, also the access tokens already issued
     sqlx::query(
         "UPDATE users SET hashed_password = $2, credentials_changed_at = now(), updated_at = now() WHERE id = $1",
     )
@@ -623,16 +635,16 @@ pub async fn reset_password(ctx: RouteCtx, body: ResetPasswordRequest) -> Result
 }
 
 pub async fn change_password(ctx: RouteCtx, body: PasswordChangeRequest) -> Result<StatusOut, ApiError> {
-    let actor = ctx.actor.as_ref().ok_or_else(|| ApiError::unauthorized("Not authenticated"))?;
+    let actor = ctx.actor.as_ref().ok_or_else(|| ApiError::unauthorized(noct_core::tr!("auth.not_authenticated")))?;
     let row = sqlx::query("SELECT username, email, hashed_password FROM users WHERE id = $1")
         .bind(actor.user_id)
         .fetch_one(&ctx.state.db)
         .await?;
     let Some(current_hash) = row.get::<Option<String>, _>("hashed_password") else {
-        return Err(ApiError::bad_request("Questo account non ha una password impostata (accesso solo tramite SSO)."));
+        return Err(ApiError::bad_request(noct_core::tr!("auth.no_password_set")));
     };
     if !verify_password(body.current_password.clone(), current_hash).await? {
-        return Err(ApiError::bad_request("Password attuale non corretta."));
+        return Err(ApiError::bad_request(noct_core::tr!("auth.current_password_wrong")));
     }
     validate_password_policy(&body.new_password).map_err(ApiError::bad_request)?;
     let new_hash = hash_password(body.new_password.clone()).await?;
@@ -665,12 +677,12 @@ pub async fn change_password(ctx: RouteCtx, body: PasswordChangeRequest) -> Resu
 
 // ---- API token ----------------------------------------------------------------------------
 
-/// Proprietario dei token che la richiesta può gestire e attore da scrivere nell'audit.
+/// Owner of the tokens that the request can manage, and actor to write in the audit.
 async fn token_owner(ctx: &RouteCtx, conn: &mut PgConnection) -> Result<(TokenOwner, AuditActor), ApiError> {
     if let Some(t) = &ctx.token {
         return Ok((t.owner, AuditActor::from_token(t)));
     }
-    let actor = ctx.actor.as_ref().ok_or_else(|| ApiError::unauthorized("Not authenticated"))?;
+    let actor = ctx.actor.as_ref().ok_or_else(|| ApiError::unauthorized(noct_core::tr!("auth.not_authenticated")))?;
     let row =
         sqlx::query("SELECT username, email FROM users WHERE id = $1").bind(actor.user_id).fetch_one(conn).await?;
     Ok((
@@ -686,8 +698,8 @@ fn owner_columns(owner: TokenOwner) -> (&'static str, Option<Uuid>) {
     }
 }
 
-/// Emette un token con lo stesso proprietario di chi lo chiede: un token esistente
-/// (core o utente) oppure, per il primo token utente, una sessione.
+/// Issues a token with the same owner as the requester: an existing token
+/// (core or user) or, for the first user token, a session.
 pub async fn create_token(ctx: RouteCtx, body: TokenCreateRequest) -> Result<TokenCreated, ApiError> {
     let mut tx = ctx.state.db.begin().await?;
     let (owner, actor) = token_owner(&ctx, &mut tx).await?;
@@ -743,12 +755,12 @@ pub async fn revoke_token(ctx: RouteCtx) -> Result<(), ApiError> {
             .bind(token_id)
             .fetch_optional(&mut *tx)
             .await?
-            .ok_or_else(|| ApiError::not_found("Token non trovato."))?;
+            .ok_or_else(|| ApiError::not_found(noct_core::tr!("auth.token_not_found")))?;
     let (owner_type, user_id) = owner_columns(owner);
     let is_own =
         target.get::<String, _>("owner_type") == owner_type && target.get::<Option<Uuid>, _>("user_id") == user_id;
     if !is_own {
-        return Err(ApiError::forbidden("Non è possibile revocare questo token."));
+        return Err(ApiError::forbidden(noct_core::tr!("auth.token_revoke_forbidden")));
     }
     sqlx::query("UPDATE api_tokens SET revoked_at = COALESCE(revoked_at, now()), updated_at = now() WHERE id = $1")
         .bind(token_id)

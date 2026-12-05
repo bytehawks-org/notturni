@@ -1,5 +1,5 @@
-//! Operazioni: job periodici, manutenzione dell'audit, pulizia dei blog, backup e attivazione a
-//! caldo dei moduli.
+//! Operations: periodic jobs, audit maintenance, blog cleanup, backup and hot activation of
+//! modules.
 
 mod common;
 
@@ -11,7 +11,7 @@ use serde_json::json;
 use std::sync::Arc;
 use uuid::Uuid;
 
-// ---- job periodici ---------------------------------------------------------------------------------------------------
+// ---- periodic jobs ---------------------------------------------------------------------------------------------------
 
 fn schedule(name: &str, every_secs: u64) -> Schedule {
     Schedule { name: name.into(), subject: format!("{name}.run"), every_secs }
@@ -29,21 +29,21 @@ async fn queued(env: &Env, subject: &str) -> i64 {
 async fn a_periodic_job_is_queued_once_per_interval_even_with_concurrent_replicas() {
     let env = setup(&[], &[]).await;
     let list = vec![schedule("prova.uno", 3600)];
-    // dieci "repliche" nello stesso istante: una sola accoda
+    // ten "replicas" at the same instant: only one enqueues
     let runs = futures::future::join_all((0..10).map(|_| noct_core::schedule::run_due(&env.pool, &list))).await;
     let fired: usize = runs.into_iter().map(|r| r.unwrap().len()).sum();
     assert_eq!(fired, 1);
     assert_eq!(queued(&env, "prova.uno.run").await, 1);
-    // finché l'intervallo non scade, niente
+    // until the interval expires, nothing
     assert!(noct_core::schedule::run_due(&env.pool, &list).await.unwrap().is_empty());
-    // scaduto l'intervallo, di nuovo una volta
+    // interval expired, once again
     sqlx::query("UPDATE noct_schedules SET last_run_at = now() - interval '2 hours' WHERE name = 'prova.uno'")
         .execute(&env.pool)
         .await
         .unwrap();
     assert_eq!(noct_core::schedule::run_due(&env.pool, &list).await.unwrap(), vec!["prova.uno".to_string()]);
     assert_eq!(queued(&env, "prova.uno.run").await, 2);
-    // job diversi non si ostacolano
+    // different jobs do not interfere with each other
     let both = vec![schedule("prova.uno", 3600), schedule("prova.due", 60)];
     assert_eq!(noct_core::schedule::run_due(&env.pool, &both).await.unwrap(), vec!["prova.due".to_string()]);
     env.teardown().await;
@@ -66,7 +66,7 @@ async fn the_registry_collects_the_schedules_of_active_modules_only() {
 #[tokio::test]
 async fn the_running_scheduler_queues_jobs_and_the_consumer_runs_them() {
     let env = setup(&["newsletter"], &[]).await;
-    // una campagna pianificata nel passato: il job periodico la fa partire senza che nessuno chiami la rotta
+    // a campaign scheduled in the past: the periodic job starts it without anyone calling the route
     sqlx::query("INSERT INTO newsletter_campaigns (kind, subject, body_markdown, status, scheduled_at) VALUES ('manual', 's', 'b', 'scheduled', now() - interval '1 minute')")
         .execute(&env.pool)
         .await
@@ -87,7 +87,7 @@ async fn the_running_scheduler_queues_jobs_and_the_consumer_runs_them() {
     env.teardown().await;
 }
 
-// ---- manutenzione dell'audit -----------------------------------------------------------------------------------------
+// ---- audit maintenance -----------------------------------------------------------------------------------------
 
 async fn old_event(env: &Env, days_ago: i64, action: &str) {
     sqlx::query(
@@ -114,10 +114,10 @@ async fn audit_maintenance_archives_closed_weeks_then_prunes_only_what_is_archiv
 
     let report = noct_audit::maintenance::run_once(&env.state, true).await.unwrap();
     assert!(report.archived_weeks.len() >= 28, "{:?}", report.archived_weeks);
-    // oltre la conservazione (105 giorni) e già archiviati: spariti; il resto resta
+    // beyond retention (105 days) and already archived: gone; the rest stays
     assert_eq!(report.deleted_rows, 2);
     assert_eq!(count_audit(&env).await, 2);
-    // l'archivio è su storage, con checksum registrato
+    // the archive is on storage, with a recorded checksum
     let (label, key, rows, digest): (String, String, i32, String) = sqlx::query_as(
         "SELECT week_label, object_key, row_count, sha256 FROM audit_archive_runs WHERE row_count > 0 ORDER BY period_start LIMIT 1",
     )
@@ -130,12 +130,12 @@ async fn audit_maintenance_archives_closed_weeks_then_prunes_only_what_is_archiv
     let object = env.state.services.storage.get(&env.state.config.storage.bucket_audit, &key).await.unwrap().unwrap();
     assert_eq!(&object.data[..2], &[0x1f, 0x8b], "gzip");
 
-    // idempotente
+    // idempotent
     let again = noct_audit::maintenance::run_once(&env.state, true).await.unwrap();
     assert!(again.archived_weeks.is_empty());
     assert_eq!(again.deleted_rows, 0);
 
-    // ripristino di una settimana: reinserisce l'evento cancellato, una volta sola
+    // one-week restore: re-inserts the deleted event, once only
     assert_eq!(noct_audit::maintenance::restore_week(&env.state, &label).await.unwrap(), 1);
     assert_eq!(noct_audit::maintenance::restore_week(&env.state, &label).await.unwrap(), 0);
     let restored: serde_json::Value =
@@ -153,19 +153,19 @@ async fn audit_maintenance_archives_closed_weeks_then_prunes_only_what_is_archiv
 async fn audit_pruning_waits_for_the_archive_and_respects_a_short_retention() {
     let env = setup(&[], &[]).await;
     old_event(&env, 400, "antico").await;
-    // archiviazione attiva ma mai eseguita: niente si cancella
+    // archiving enabled but never run: nothing is deleted
     assert_eq!(noct_audit::maintenance::prune(&env.state, Utc::now(), true).await.unwrap(), 0);
     assert_eq!(count_audit(&env).await, 1);
-    // archiviazione spenta: vale la sola conservazione
+    // archiving disabled: only retention applies
     assert_eq!(noct_audit::maintenance::prune(&env.state, Utc::now(), false).await.unwrap(), 1);
-    // una conservazione sotto la settimana è ignorata
+    // a retention shorter than one week is ignored
     old_event(&env, 30, "recente").await;
     sqlx::query("UPDATE platform_config SET audit_retention_days = 7").execute(&env.pool).await.ok();
     assert_eq!(count_audit(&env).await, 1);
     env.teardown().await;
 }
 
-// ---- cancellazione definitiva dei blog -----------------------------------------------------------------------------------
+// ---- permanent deletion of blogs -----------------------------------------------------------------------------------
 
 #[tokio::test]
 async fn deleted_blogs_are_purged_after_the_grace_period_with_their_files() {
@@ -214,7 +214,7 @@ async fn deleted_blogs_are_purged_after_the_grace_period_with_their_files() {
         .await
         .unwrap();
     assert_eq!(log, vec![json!({"slug": "scaduto"})]);
-    // idempotente
+    // idempotent
     assert_eq!(noct_blogs::jobs::purge_due(&env.state).await.unwrap(), 0);
     env.teardown().await;
 }
@@ -304,7 +304,7 @@ async fn infrastructure_backup_is_off_without_a_destination() {
     env.teardown().await;
 }
 
-// ---- attivazione a caldo dei moduli --------------------------------------------------------------------------------
+// ---- hot activation of modules --------------------------------------------------------------------------------
 
 struct Fresh {
     url: String,
@@ -369,7 +369,7 @@ async fn modules_are_enabled_and_disabled_at_runtime_without_restarting() {
     let live = noct_api::LiveRouter::new(noct_api::app(&rt.registry, &rt.enabled, rt.state.clone()));
     let service = live.service();
 
-    // pages è spento: niente rotte
+    // pages is off: no routes
     assert_eq!(call(&service, "GET", "/pages?locale=it", None).await.0, StatusCode::NOT_FOUND);
     let (s, list) = call(&service, "GET", "/admin/modules", Some(&token)).await;
     assert_eq!(s, StatusCode::OK, "{list}");
@@ -377,12 +377,12 @@ async fn modules_are_enabled_and_disabled_at_runtime_without_restarting() {
     assert_eq!((pages["enabled"].as_bool(), pages["active"].as_bool()), (Some(false), Some(false)));
     assert!(list.as_array().unwrap().iter().any(|m| m["name"] == "users" && m["kind"] == "core"));
 
-    // un core non si tocca, un modulo sconosciuto non esiste
+    // a core cannot be touched, an unknown module does not exist
     assert_eq!(call(&service, "POST", "/admin/modules/users/disable", Some(&token)).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(call(&service, "POST", "/admin/modules/boh/enable", Some(&token)).await.0, StatusCode::NOT_FOUND);
-    // senza Super Admin niente
+    // without a Super Admin, nothing
     assert_eq!(call(&service, "POST", "/admin/modules/pages/enable", None).await.0, StatusCode::UNAUTHORIZED);
-    // attivazione: lo stato voluto cambia subito, quello in esecuzione dopo il ricaricamento
+    // activation: the desired state changes at once, the running one after the reload
     let (s, e) = call(&service, "POST", "/admin/modules/pages/enable", Some(&token)).await;
     assert_eq!(s, StatusCode::OK, "{e}");
     assert_eq!(
@@ -395,7 +395,7 @@ async fn modules_are_enabled_and_disabled_at_runtime_without_restarting() {
     let tables: bool =
         sqlx::query_scalar("SELECT to_regclass('blog_pages') IS NOT NULL").fetch_one(&rt.state.db).await.unwrap();
     assert!(tables, "migrazione del modulo applicata");
-    // nessun cambio: nessun ricaricamento
+    // no change: no reload
     assert!(rt.reload_if_changed().await.unwrap().is_none());
 
     let (s, e) = call(&service, "POST", "/admin/modules/pages/disable", Some(&token)).await;
@@ -403,7 +403,7 @@ async fn modules_are_enabled_and_disabled_at_runtime_without_restarting() {
     let state = rt.reload_if_changed().await.unwrap().expect("ricaricamento");
     live.swap(noct_api::app(&rt.registry, &rt.enabled, state));
     assert_eq!(call(&service, "GET", "/pages?locale=it", None).await.0, StatusCode::NOT_FOUND);
-    // dati e tabelle intatti
+    // data and tables intact
     let tables: bool =
         sqlx::query_scalar("SELECT to_regclass('blog_pages') IS NOT NULL").fetch_one(&rt.state.db).await.unwrap();
     assert!(tables);
@@ -414,7 +414,7 @@ async fn modules_are_enabled_and_disabled_at_runtime_without_restarting() {
             .unwrap();
     assert_eq!(log, 2);
 
-    // un nuovo processo riparte dallo stato salvato, non da NOCT_MODULES
+    // a new process starts from the saved state, not from NOCT_MODULES
     rt.state.db.close().await;
     let again = noct_api::bootstrap(db.env("comments")).await.unwrap();
     assert!(again.state.module_enabled("taxonomy"), "vale la tabella, non NOCT_MODULES");
@@ -465,7 +465,7 @@ async fn browsers_get_cors_headers_only_for_allowed_origins() {
         let res = preflight(denied).await.unwrap();
         assert!(res.headers().get("access-control-allow-origin").is_none(), "{denied}");
     }
-    // una risposta normale da un'origine ammessa porta l'header
+    // a normal response from an allowed origin carries the header
     let req =
         Request::builder().uri("/api/v1/health").header("origin", "http://localhost:3000").body(Body::empty()).unwrap();
     let res = env.app.clone().oneshot(req).await.unwrap();

@@ -3,21 +3,30 @@ name: DAST (OWASP ZAP)
 # Analisi dinamica contro lo stack realmente in esecuzione (stesso
 # compose.yaml usato in locale, avviato con Docker invece di Podman — nessuna
 # sintassi specifica di Podman nel file, vedi CLAUDE.md #3 "Dockerfile e
-# manifest agnostici"). Più pesante di SAST/SBOM (build completa + avvio
-# stack + scansione): solo schedule settimanale + avvio manuale, mai su ogni
-# push/PR. Tre scansioni in sequenza sullo stesso stack già avviato (nessun
-# riavvio tra l'una e l'altra): baseline (passivo) e full scan (attivo, prova
-# exploit veri) sul frontend, API scan (attivo, dallo schema OpenAPI) sul
+# manifest agnostici"). Scansioni in sequenza sullo stesso stack già avviato:
+# baseline (passivo) e, solo se full_scan è true, full scan (attivo, prova
+# exploit veri) sul frontend; API scan (attivo, dallo schema OpenAPI) sul
 # backend. Ogni report finisce sia come artifact scaricabile sia nel
-# riepilogo della run (tab "Summary" del workflow), leggibile senza scaricare
-# nulla. fail_action/allow_issue_writing restano a false: i risultati sono
-# solo informativi, non bloccano la pipeline né aprono issue automatiche.
+# riepilogo della run (tab "Summary").
+#
+# Reusable workflow: called by develop.yml (full_scan: false) and release.yml
+# (full_scan: true), or run by hand. No schedule, push or pull_request trigger.
+# Gate: the ZAP actions keep fail_action/allow_issue_writing false; after each
+# scan the report_json.json is copied to a unique name (each scan overwrites
+# it) and the last step fails when any alert has riskcode "3" (High).
 on:
-  workflow_dispatch: {}
-  schedule:
-    # lunedì 04:23 UTC — cadenza indipendente da codeql.yml/sbom.yml, per non
-    # sommare più job pesanti nella stessa finestra.
-    - cron: "23 4 * * 1"
+  workflow_call:
+    inputs:
+      full_scan:
+        description: "Also run the ZAP full active scan on the frontend"
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      full_scan:
+        description: "Also run the ZAP full active scan on the frontend"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -30,6 +39,8 @@ jobs:
     # più lento del solo baseline+API scan di prima: margine alzato di
     # conseguenza.
     timeout-minutes: 90
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -45,18 +56,18 @@ jobs:
 
       - name: Attendi Postgres
         run: |
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             docker compose -f compose.yaml exec -T postgres pg_isready -U admin && break
             sleep 2
           done
 
       - name: Attendi backend e frontend
         run: |
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             curl -sf http://localhost:8000/api/v1/health && break
             sleep 2
           done
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             curl -sf -o /dev/null http://localhost:3000/ && break
             sleep 2
           done
@@ -68,6 +79,10 @@ jobs:
           fail_action: false
           allow_issue_writing: false
           artifact_name: zap-baseline-report
+
+      - name: Salva il report JSON (baseline)
+        if: always()
+        run: cp report_json.json "zap-baseline.json" 2>/dev/null || echo "::warning::report_json.json missing after baseline scan"
 
       - name: Riepilogo baseline scan nella run
         # Il report completo resta nell'artifact caricato dallo step sopra;
@@ -89,6 +104,10 @@ jobs:
           allow_issue_writing: false
           artifact_name: zap-api-report
 
+      - name: Salva il report JSON (api)
+        if: always()
+        run: cp report_json.json "zap-api.json" 2>/dev/null || echo "::warning::report_json.json missing after api scan"
+
       - name: Riepilogo API scan nella run
         if: always()
         run: |
@@ -101,6 +120,7 @@ jobs:
         # un'istanza reale: non puntare mai questo scan a notturni.eu.
         # Più lento del baseline, per questo resta nello stesso job invece
         # che duplicare l'avvio dello stack in un job a parte.
+        if: inputs.full_scan
         uses: zaproxy/action-full-scan@v0.13.0
         with:
           target: "http://localhost:3000"
@@ -108,10 +128,52 @@ jobs:
           allow_issue_writing: false
           artifact_name: zap-full-scan-report
 
+      - name: Salva il report JSON (full)
+        if: always() && inputs.full_scan
+        run: cp report_json.json "zap-full.json" 2>/dev/null || echo "::warning::report_json.json missing after full scan"
+
       - name: Riepilogo full scan nella run
-        if: always()
+        if: always() && inputs.full_scan
         run: |
           { echo "## DAST — ZAP full scan attivo (frontend)"; cat report_md.md 2>/dev/null || echo "_report non generato._"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Carica i report JSON
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: zap-json-reports
+          path: zap-*.json
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Gate High
+        # Fails when any scan reported an alert with riskcode "3" (High).
+        if: always()
+        run: |
+          shopt -s nullglob
+          files=(zap-*.json)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::No ZAP JSON report: the scans did not complete"
+            exit 1
+          fi
+          total=0
+          {
+            echo "## DAST gate"
+            echo "Threshold: riskcode 3 (High)."
+            echo
+            echo "| Scan | High alerts |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for f in "${files[@]}"; do
+            n=$(jq '[.site[]?.alerts[]? | select(.riskcode == "3")] | length' "$f")
+            echo "| ${f} | ${n} |" >> "$GITHUB_STEP_SUMMARY"
+            jq -r '.site[]?.alerts[]? | select(.riskcode == "3") | "::error::\(.name) (\(.pluginid))"' "$f"
+            total=$((total + n))
+          done
+          if [ "$total" -gt 0 ]; then
+            echo "::error::${total} High ZAP alert(s)"
+            exit 1
+          fi
 
       - name: Log dei servizi (solo in caso di problemi)
         if: failure()

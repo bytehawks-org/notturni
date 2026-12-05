@@ -1,4 +1,4 @@
-//! Job del modulo (`[jobs.*]` in module.toml).
+//! Jobs of the module (`[jobs.*]` in module.toml).
 
 use noct_core::{
     AppState,
@@ -12,8 +12,8 @@ use uuid::Uuid;
 pub const PURPOSE_PASSWORD_RESET: &str = "password_reset";
 pub const PURPOSE_READER_SIGNUP: &str = "reader_signup";
 
-/// Spedisce il codice di reset. Il messaggio porta solo l'id del codice: il valore
-/// si rigenera qui, quindi non passa mai da outbox, bus o dead letter.
+/// Sends the reset code. The message carries only the id of the code: the value
+/// is regenerated here, so it never passes through the outbox, the bus or the dead letter.
 pub async fn send_password_reset(st: AppState, msg: Message) -> Result<(), HandlerError> {
     let code_id = msg
         .payload
@@ -30,7 +30,7 @@ pub async fn send_password_reset(st: AppState, msg: Message) -> Result<(), Handl
     .fetch_optional(&st.db)
     .await
     .map_err(|e| HandlerError::Retry(e.to_string()))?;
-    // codice già usato, scaduto o utente sparito: niente da spedire, e riprovare non serve
+    // Code already used, expired, or user gone: nothing to send, and retrying does not help.
     let Some(row) = row else { return Ok(()) };
     if row.get::<bool, _>("spent") || !row.get::<bool, _>("is_active") {
         return Ok(());

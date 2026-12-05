@@ -1,4 +1,4 @@
-//! I file di deploy non devono divergere né puntare a cose che non esistono più.
+//! Deploy files must not diverge nor point to things that no longer exist.
 //! Non richiedono servizi: leggono i file del repository.
 
 use std::path::{Path, PathBuf};
@@ -11,8 +11,8 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(root().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
-/// Le copie in k8s/ dei file condivisi con compose.yaml (kustomize non legge fuori dalla propria
-/// directory) devono restare identiche agli originali.
+/// The copies in k8s/ of the files shared with compose.yaml (kustomize does not read outside its own
+/// directory) must stay identical to the originals.
 #[test]
 fn k8s_copies_match_their_sources() {
     for (source, copy) in
@@ -39,7 +39,7 @@ fn every_kustomize_resource_exists() {
                 }
                 continue;
             };
-            // secret.yaml è locale (ignorato da git): si parte da secret.example.yaml
+            // secret.yaml is local (ignored by git): start from secret.example.yaml
             if item.trim() == "secret.yaml" {
                 continue;
             }
@@ -50,7 +50,7 @@ fn every_kustomize_resource_exists() {
     assert!(count > 10, "elenco delle risorse non letto");
 }
 
-/// Il backend è Rust: nessun manifest o compose deve più lanciare Python, alembic o RabbitMQ per il backend.
+/// The backend is Rust: no manifest or compose file may launch Python, alembic or RabbitMQ for the backend any more.
 #[test]
 fn deploy_files_no_longer_reference_the_python_backend() {
     let files = std::fs::read_dir(root().join("k8s")).unwrap().filter_map(|e| e.ok()).map(|e| e.path());
@@ -60,7 +60,7 @@ fn deploy_files_no_longer_reference_the_python_backend() {
         .collect();
     contents.push(("compose.yaml".into(), read("compose.yaml")));
     for (name, text) in contents {
-        // il servizio di moderazione resta Python: è lui a poter lanciare `python`
+        // the moderation service stays Python: it is the one that can launch `python`
         if name.ends_with("moderation.yaml") {
             continue;
         }
@@ -97,7 +97,7 @@ fn the_dockerfile_builds_the_three_binaries_for_any_architecture() {
 
 // ---- .env.example ----------------------------------------------------------------------------------------------------
 
-/// `NOME=valore` dalle righe non commentate.
+/// `NAME=value` from the lines that are not commented.
 fn env_example() -> std::collections::BTreeMap<String, String> {
     read(".env.example")
         .lines()
@@ -107,11 +107,11 @@ fn env_example() -> std::collections::BTreeMap<String, String> {
         .collect()
 }
 
-/// Il file d'esempio, così com'è, deve produrre una configurazione valida per il core e per ogni modulo.
+/// The example file, as it is, must produce a valid configuration for the core and for every module.
 #[test]
 fn env_example_is_a_valid_configuration() {
     let mut vars = env_example();
-    // il segreto d'esempio viene rifiutato di proposito (vedi sotto): qui lo si sostituisce come farebbe l'operatore
+    // the example secret is rejected on purpose (see below): here it is replaced as the operator would do
     let placeholder = vars.insert("NOCT_JWT_SECRET".into(), "x".repeat(48)).unwrap();
     assert!(noct_core::is_placeholder_secret(&placeholder), "il segreto d'esempio deve essere un segnaposto");
     let lookup = |k: &str| vars.get(k).cloned().filter(|v| !v.is_empty());
@@ -121,13 +121,13 @@ fn env_example_is_a_valid_configuration() {
     registry.module_configs(&enabled, &lookup).unwrap_or_else(|e| panic!(".env.example: {e}"));
 }
 
-/// Ogni variabile che il backend legge è documentata in `.env.example`, e quel file non cita variabili
-/// che nessuno legge più (la v1 ne aveva diverse, rimaste dopo il porting).
+/// Every variable that the backend reads is documented in `.env.example`, and that file does not cite variables
+/// that nobody reads any more (v1 had several, left over after the porting).
 #[test]
 fn env_example_documents_exactly_the_variables_the_backend_reads() {
     let documented: std::collections::BTreeSet<String> = {
         let mut set: std::collections::BTreeSet<String> = env_example().into_keys().collect();
-        // le variabili commentate ma presenti come esempio
+        // the variables commented out but present as an example
         for line in read(".env.example").lines().filter(|l| l.starts_with("# NOCT_")) {
             if let Some((k, _)) = line.trim_start_matches("# ").split_once('=') {
                 set.insert(k.to_string());
@@ -152,14 +152,14 @@ fn env_example_documents_exactly_the_variables_the_backend_reads() {
             }
         }
     }
-    // variabili lette dal frontend Next.js a runtime (non dal backend): le si cerca dove il frontend le legge
+    // variables read by the Next.js frontend at runtime (not by the backend): they are searched where the frontend reads them
     for file in ["frontend/src/lib/site.ts", "frontend/src/proxy.ts"] {
         read_by_backend.extend(name.find_iter(&read(file)).map(|m| m.as_str().trim_end_matches('_').to_string()));
     }
-    // solo compose.yaml le legge (container diversi dal backend)
+    // only compose.yaml reads them (containers other than the backend)
     let compose_only =
         ["NOCT_SMTP_RELAY_HOST", "NOCT_SMTP_RELAY_USERNAME", "NOCT_SMTP_RELAY_PASSWORD", "NOCT_GARAGE_RPC_SECRET"];
-    // variabili di modulo di sviluppo (sandbox) e prefissi parziali citati nei messaggi
+    // development module variables (sandbox) and partial prefixes cited in the messages
     let ignore =
         ["NOCT_SANDBOX_GREETING", "NOCT_SANDBOX_MAX_TITLE", "NOCT_POSTGRES", "NOCT_WORKER_INLINE", "NOCT_TEST"];
     let undocumented: Vec<&String> = read_by_backend
@@ -176,7 +176,7 @@ fn env_example_documents_exactly_the_variables_the_backend_reads() {
     assert!(stale.is_empty(), ".env.example cita variabili che il backend non legge: {stale:?}");
 }
 
-/// Il file d'esempio, copiato in `.env`, avvia lo stack minimo "solo": niente Redis, NATS, S3, moderazione.
+/// The example file, copied to `.env`, starts the minimal "solo" stack: no Redis, NATS, S3, moderation.
 #[test]
 fn env_example_defaults_to_the_lean_solo_stack() {
     let mut vars = env_example();
@@ -203,8 +203,8 @@ fn env_example_defaults_to_the_lean_solo_stack() {
     registry.resolve_enabled(cfg.modules.as_deref()).unwrap_or_else(|e| panic!("NOCT_MODULES: {e:?}"));
 }
 
-/// Il ConfigMap Kustomize è l'installazione "platform": le due variabili di modalità sono esplicite
-/// (le leggono backend, worker e frontend) e il frontend carica il ConfigMap per intero.
+/// The Kustomize ConfigMap is the "platform" installation: the two mode variables are explicit
+/// (read by backend, worker and frontend) and the frontend loads the whole ConfigMap.
 #[test]
 fn k8s_configmap_sets_mode_and_subdomain_flags() {
     let configmap = read("k8s/configmap.yaml");
@@ -223,7 +223,7 @@ fn k8s_configmap_sets_mode_and_subdomain_flags() {
     );
 }
 
-/// Blocco di un servizio di compose (da `  nome:` alla riga successiva con la stessa indentazione).
+/// Block of a compose service (from `  name:` to the next line with the same indentation).
 fn compose_service(text: &str, name: &str) -> String {
     let header = format!("  {name}:");
     let mut lines = text.lines().skip_while(|l| *l != header);
@@ -233,8 +233,8 @@ fn compose_service(text: &str, name: &str) -> String {
     block.join("\n")
 }
 
-/// `podman compose up` avvia lo stack minimo: i servizi platform stanno nei profili, il backend non li
-/// forza né li aspetta (podman-compose 1.6 non ammette `depends_on` con condition verso profili inattivi).
+/// `podman compose up` starts the minimal stack: the platform services are in the profiles, the backend does not
+/// force them nor wait for them (podman-compose 1.6 does not accept `depends_on` with condition towards inactive profiles).
 #[test]
 fn compose_starts_the_lean_solo_stack_by_default() {
     let compose = read("compose.yaml");
@@ -267,7 +267,7 @@ fn compose_starts_the_lean_solo_stack_by_default() {
         assert!(deps.is_empty(), "il backend di base non dipende da {svc} (sta in compose.platform.yaml)");
     }
     assert!(backend.contains("storage_data:/data/storage"), "storage locale su volume nominato");
-    // l'override platform collega backend e worker ai servizi dei profili
+    // the platform override connects backend and worker to the services of the profiles
     let platform = read("compose.platform.yaml");
     for needle in
         ["NOCT_NATS_URL: nats://nats:4222", "NOCT_REDIS_HOST: redis", "NOCT_STORAGE_BACKEND: s3", "garage-bootstrap:"]

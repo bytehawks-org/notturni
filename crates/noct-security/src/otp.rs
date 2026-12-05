@@ -1,7 +1,7 @@
-//! Codici monouso a 6 cifre *derivati*, non memorizzati: il codice è
-//! `HMAC(chiave del server, scopo ‖ id)` ridotto a 6 cifre. Il database tiene
-//! solo l'id e la scadenza; un job può rigenerare il codice per spedirlo senza
-//! che il valore in chiaro passi da outbox, bus o dead letter.
+//! One-time 6-digit codes that are *derived*, not stored: the code is
+//! `HMAC(server key, purpose ‖ id)` reduced to 6 digits. The database keeps
+//! only the id and the expiry; a job can regenerate the code to send it without
+//! the plain value passing through the outbox, the bus or the dead letter.
 
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
@@ -12,7 +12,7 @@ type HmacSha256 = Hmac<Sha256>;
 pub const OTP_DIGITS: usize = 6;
 
 pub fn derive_otp(server_secret: &[u8], purpose: &str, id: Uuid) -> String {
-    // chiave dedicata: il segreto principale non firma mai direttamente gli OTP
+    // dedicated key: the main secret never signs the OTPs directly
     let mut kdf = HmacSha256::new_from_slice(server_secret).expect("HMAC accetta qualunque lunghezza di chiave");
     kdf.update(b"noct:otp:v1");
     let key = kdf.finalize().into_bytes();
@@ -52,7 +52,7 @@ mod tests {
 
     #[test]
     fn digits_are_roughly_uniform() {
-        // non è un test statistico serio: intercetta solo un errore grossolano (es. cifra fissa)
+        // not a serious statistical test: it only catches a gross error (for example a fixed digit)
         let mut first_digits = std::collections::HashSet::new();
         for _ in 0..200 {
             first_digits.insert(derive_otp(SECRET, "t", Uuid::new_v4()).as_bytes()[0]);

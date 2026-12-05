@@ -51,8 +51,10 @@ pub fn open(secrets_keys: &[[u8; 32]], kid: &str, sealed: &str) -> Result<Instan
 ///
 /// Answers 409 without a usable `NOCT_SECRETS_KEY`, even if a key already exists.
 pub async fn ensure_first_key(st: &AppState) -> Result<(), ApiError> {
-    let secrets_key =
-        st.config.web_settings_key().map_err(|e| ApiError::conflict(format!("Federazione non disponibile: {e}.")))?;
+    let secrets_key = st
+        .config
+        .web_settings_key()
+        .map_err(|e| ApiError::conflict(noct_core::tr!("federation.unavailable_detail", error = e)))?;
     let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM federation_keys)").fetch_one(&st.db).await?;
     if exists {
         return Ok(());
@@ -94,12 +96,14 @@ async fn begin(st: &AppState) -> Result<Transaction<'static, Postgres>, ApiError
     Ok(tx)
 }
 
-fn coded(status: u16, code: &'static str, detail: &str) -> ApiError {
+fn coded(status: u16, code: &'static str, detail: impl Into<String>) -> ApiError {
     ApiError::new(status, detail).with_code(code)
 }
 
 fn secrets_key(st: &AppState) -> Result<[u8; 32], ApiError> {
-    st.config.web_settings_key().map_err(|e| ApiError::conflict(format!("Federazione non disponibile: {e}.")))
+    st.config
+        .web_settings_key()
+        .map_err(|e| ApiError::conflict(noct_core::tr!("federation.unavailable_detail", error = e)))
 }
 
 /// `true` if the sealed private key of `kid` opens with the current secrets key.
@@ -151,7 +155,7 @@ pub async fn rotate(st: &AppState, by: &By) -> Result<String, ApiError> {
     let mut discarded = None;
     if let Some((kid, _, sealed)) = pending(&mut tx).await? {
         if usable(st, &kid, sealed.as_deref()) {
-            return Err(coded(409, "rotation_pending", "Esiste già una rotazione in attesa della pubblicazione DNS."));
+            return Err(coded(409, "rotation_pending", noct_core::tr!("federation.rotation_pending")));
         }
         sqlx::query("DELETE FROM federation_keys WHERE state = 'pending'").execute(&mut *tx).await?;
         discarded = Some(kid);
@@ -163,7 +167,7 @@ pub async fn rotate(st: &AppState, by: &By) -> Result<String, ApiError> {
     .fetch_one(&mut *tx)
     .await?;
     if live >= MAX_LIVE_KEYS - 1 {
-        return Err(coded(409, "too_many_keys", "Troppe chiavi ancora valide: attendi la scadenza delle precedenti."));
+        return Err(coded(409, "too_many_keys", noct_core::tr!("federation.too_many_keys")));
     }
     let kid = insert(&mut tx, &secrets_key, "pending").await?;
     let payload = json!({ "kid": kid, "discarded": discarded });
@@ -178,15 +182,11 @@ pub async fn rotate(st: &AppState, by: &By) -> Result<String, ApiError> {
 /// Errors (409 or 502) carry a code: `no_pending_key`, `key_unusable`, `txt_not_visible`,
 /// `dns_unavailable`.
 pub async fn activate(st: &AppState, by: &By) -> Result<(), ApiError> {
-    let none = || coded(409, "no_pending_key", "Nessuna chiave in attesa.");
+    let none = || coded(409, "no_pending_key", noct_core::tr!("federation.no_pending_key"));
     let (kid, public, sealed) = pending(&mut *st.db.acquire().await?).await?.ok_or_else(none)?;
     // an unusable key must not replace one that works
     if !usable(st, &kid, sealed.as_deref()) {
-        return Err(coded(
-            409,
-            "key_unusable",
-            "La chiave in attesa non si apre con NOCT_SECRETS_KEY attuale: avvia una nuova rotazione.",
-        ));
+        return Err(coded(409, "key_unusable", noct_core::tr!("federation.pending_key_unopenable")));
     }
     let public = PublicKey::from_base64url(&public).map_err(ApiError::internal)?;
     // the lookup runs outside the transaction: no lock is held while the network answers
@@ -194,10 +194,10 @@ pub async fn activate(st: &AppState, by: &By) -> Result<(), ApiError> {
     let server = st.config.dns_server.as_deref().unwrap_or_default();
     let records = dns::lookup_txt(server, DNS_TIMEOUT, &name).await.map_err(|error| {
         tracing::warn!(%error, "federation own TXT lookup failed");
-        coded(502, "dns_unavailable", "Interrogazione DNS non riuscita.")
+        coded(502, "dns_unavailable", noct_core::tr!("federation.dns_unavailable"))
     })?;
     if !records.iter().any(|r| PublicKey::from_txt_record(r).is_ok_and(|k| k == public)) {
-        return Err(coded(409, "txt_not_visible", "Il record TXT della nuova chiave non è ancora visibile."));
+        return Err(coded(409, "txt_not_visible", noct_core::tr!("federation.txt_not_visible")));
     }
 
     let mut tx = begin(st).await?;
@@ -244,9 +244,9 @@ pub async fn compromise(st: &AppState, by: &By, kid: &str) -> Result<(), ApiErro
         .bind(kid)
         .fetch_optional(&mut *tx)
         .await?;
-    let state = state.ok_or_else(|| ApiError::not_found("Chiave non trovata."))?;
+    let state = state.ok_or_else(|| ApiError::not_found(noct_core::tr!("federation.key_not_found")))?;
     if state == "compromised" {
-        return Err(coded(409, "key_already_compromised", "La chiave è già segnata come compromessa."));
+        return Err(coded(409, "key_already_compromised", noct_core::tr!("federation.key_already_compromised")));
     }
     // checked before any change: an active key is never revoked without a replacement
     let secrets_key = if state == "active" { Some(secrets_key(st)?) } else { None };

@@ -1,5 +1,5 @@
-//! Directory temporanea con permessi 0700, rimossa quando esce di scope. Contiene il clone di lavoro, la
-//! HOME isolata di git e, per SSH, la chiave privata decifrata: non deve sopravvivere al giro.
+//! Temporary directory with 0700 permissions, removed when it goes out of scope. It holds the working clone, the
+//! isolated git HOME and, for SSH, the decrypted private key: it must not outlive the run.
 
 use std::{
     os::unix::fs::{DirBuilderExt, PermissionsExt},
@@ -31,7 +31,7 @@ impl Scratch {
         self.0.join("home")
     }
 
-    /// Scrive un file riservato al proprietario (0600) e ne restituisce il percorso.
+    /// Writes a file reserved to the owner (0600) and returns its path.
     pub fn write_private(&self, name: &str, content: &str) -> std::io::Result<PathBuf> {
         let path = self.0.join(name);
         std::fs::write(&path, content)?;

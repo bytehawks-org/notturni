@@ -1,5 +1,5 @@
-//! Handler `custom` del modulo: indice (albero) dello Spazio, cronologia delle revisioni con
-//! differenze, backlink dei link interni.
+//! Custom handlers of the module: Space index (tree), revision history with
+//! diffs, backlinks of the internal links.
 
 use crate::{OutlineUpdate, extensions::parent_map, rules};
 use chrono::{DateTime, Utc};
@@ -12,10 +12,8 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
-const MSG_WRITE: &str = "Non hai i permessi per scrivere in questo spazio.";
-
 fn actor(ctx: &RouteCtx) -> Result<Actor, ApiError> {
-    ctx.actor.clone().ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))
+    ctx.actor.clone().ok_or_else(|| ApiError::unauthorized(noct_core::tr!("wiki.not_authenticated")))
 }
 
 fn scoped_blog(ctx: &RouteCtx) -> Result<&BlogRef, ApiError> {
@@ -27,10 +25,10 @@ fn post_id(ctx: &RouteCtx) -> Result<Uuid, ApiError> {
 }
 
 fn not_found() -> ApiError {
-    ApiError::not_found("Post non trovato.")
+    ApiError::not_found(noct_core::tr!("wiki.post_not_found"))
 }
 
-/// Il post con il suo Spazio, solo se visibile a chi chiama (altrimenti 404).
+/// The post with its Space, only if visible to the caller (otherwise 404).
 struct Target {
     id: Uuid,
     slug: String,
@@ -48,19 +46,20 @@ async fn target(ctx: &RouteCtx) -> Result<Target, ApiError> {
     .fetch_optional(&st.db)
     .await?;
     let (slug, blog_slug, publicly_visible) = row.ok_or_else(not_found)?;
-    let blog = load_blog(st, &blog_slug).await?.ok_or_else(|| ApiError::not_found("Spazio non trovato."))?;
+    let blog =
+        load_blog(st, &blog_slug).await?.ok_or_else(|| ApiError::not_found(noct_core::tr!("wiki.space_not_found")))?;
     if !can_view_blog(st, ctx.actor.as_ref().map(|a| a.user_id), &blog).await? {
         return Err(not_found());
     }
     Ok(Target { id, slug, blog, publicly_visible })
 }
 
-/// Come [`target`], ma solo per chi può scrivere nello Spazio.
+/// Like [`target`], but only for users who can write in the Space.
 async fn writable_target(ctx: &RouteCtx) -> Result<Target, ApiError> {
     let actor = actor(ctx)?;
     let t = target(ctx).await?;
     if !can_write_blog(&ctx.state, Some(actor.user_id), &t.blog).await? {
-        return Err(ApiError::forbidden(MSG_WRITE));
+        return Err(ApiError::forbidden(noct_core::tr!("wiki.write_forbidden")));
     }
     Ok(t)
 }
@@ -85,8 +84,8 @@ struct Row {
     visible: bool,
 }
 
-/// L'indice dello Spazio in ordine di lettura (depth-first). Chi non scrive vede solo i post
-/// pubblicati; una pagina il cui padre non è visibile sale alla radice.
+/// The Space index in reading order (depth-first). Users who cannot write see only the posts
+/// that are published; a page whose parent is not visible moves up to the root.
 async fn outline(st: &AppState, blog: Uuid, locale: Option<&str>, writer: bool) -> Result<Vec<Value>, ApiError> {
     let rows: Vec<Row> = sqlx::query_as(&format!(
         "SELECT p.id, p.slug, p.title, p.locale, p.status::text AS status, o.parent_id, o.position, ({VISIBLE_SQL}) AS visible
@@ -106,7 +105,7 @@ async fn outline(st: &AppState, blog: Uuid, locale: Option<&str>, writer: bool) 
     }
     let mut out = Vec::with_capacity(rows.len());
     let mut seen: HashSet<usize> = HashSet::new();
-    // visita iterativa: la pila contiene (indice, profondità) e i figli si impilano al contrario
+    // Iterative visit: the stack holds (index, depth) and the children are pushed in reverse
     let mut stack: Vec<(usize, usize)> = children.get(&None).into_iter().flatten().rev().map(|i| (*i, 0)).collect();
     loop {
         while let Some((i, depth)) = stack.pop() {
@@ -121,7 +120,7 @@ async fn outline(st: &AppState, blog: Uuid, locale: Option<&str>, writer: bool) 
             }));
             stack.extend(children.get(&Some(r.id)).into_iter().flatten().rev().map(|c| (*c, depth + 1)));
         }
-        // quanto non raggiunto (non dovrebbe esistere dopo la validazione) torna comunque alla radice
+        // Anything not reached (should not exist after validation) still goes back to the root
         match (0..rows.len()).find(|i| !seen.contains(i)) {
             Some(i) => stack.push((i, 0)),
             None => break,
@@ -137,7 +136,7 @@ pub async fn get_outline(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
 }
 
 fn parse_items(items: &Value) -> Result<Vec<(Uuid, Option<Uuid>)>, ApiError> {
-    let bad = || ApiError::bad_request("`items` deve essere un elenco di {id, parent_id}.");
+    let bad = || ApiError::bad_request(noct_core::tr!("wiki.items_invalid"));
     items
         .as_array()
         .ok_or_else(bad)?
@@ -159,17 +158,17 @@ pub async fn put_outline(ctx: RouteCtx, body: OutlineUpdate) -> Result<Vec<Value
     let st = &ctx.state;
     let blog = scoped_blog(&ctx)?;
     if !is_space_kind(st, blog.id).await? {
-        return Err(ApiError::bad_request("L'indice esiste solo negli spazi wiki e docs."));
+        return Err(ApiError::bad_request(noct_core::tr!("wiki.index_wiki_only")));
     }
     let items = parse_items(&body.items)?;
 
     let mut tx = st.db.begin().await?;
-    // serializza le riorganizzazioni dello stesso Spazio
+    // Serializes the reorganizations of the same Space
     sqlx::query("SELECT id FROM blogs WHERE id = $1 FOR UPDATE").bind(blog.id).execute(&mut *tx).await?;
     let existing: HashSet<Uuid> = parent_map(&mut tx, blog.id).await?.into_keys().collect();
     let listed: HashSet<Uuid> = items.iter().map(|i| i.0).collect();
     if listed.len() != items.len() || listed != existing {
-        return Err(ApiError::conflict("L'indice è cambiato nel frattempo: ricarica la pagina e riprova."));
+        return Err(ApiError::conflict(noct_core::tr!("wiki.index_changed")));
     }
     let parents: HashMap<Uuid, Option<Uuid>> = items.iter().copied().collect();
     let ids: Vec<Uuid> = items.iter().map(|i| i.0).collect();
@@ -215,7 +214,7 @@ pub async fn put_outline(ctx: RouteCtx, body: OutlineUpdate) -> Result<Vec<Value
 
 // ---- revisioni ------------------------------------------------------------------------------------------------------
 
-/// Nome con cui un editor compare nella cronologia: l'alias della sua membership, altrimenti lo username.
+/// Name under which an editor appears in the history: the alias of their membership, otherwise the username.
 const EDITOR_SQL: &str = "COALESCE(m.author_display_name, u.username)";
 const REVISION_JOINS: &str = "LEFT JOIN users u ON u.id = r.editor_id
      LEFT JOIN blog_memberships m ON m.user_id = r.editor_id AND m.blog_id = p.blog_id";
@@ -253,7 +252,7 @@ fn revision_param(ctx: &RouteCtx) -> Result<i32, ApiError> {
         .get("revision")
         .and_then(|r| r.parse::<i32>().ok())
         .filter(|r| *r >= 1)
-        .ok_or_else(|| ApiError::bad_request("Numero di revisione non valido."))
+        .ok_or_else(|| ApiError::bad_request(noct_core::tr!("wiki.revision_invalid")))
 }
 
 async fn revision_content(st: &AppState, post: Uuid, revision: i32) -> Result<(String, String), ApiError> {
@@ -262,7 +261,7 @@ async fn revision_content(st: &AppState, post: Uuid, revision: i32) -> Result<(S
         .bind(revision)
         .fetch_optional(&st.db)
         .await?
-        .ok_or_else(|| ApiError::not_found("Revisione non trovata."))
+        .ok_or_else(|| ApiError::not_found(noct_core::tr!("wiki.revision_not_found")))
 }
 
 #[derive(sqlx::FromRow)]
@@ -286,7 +285,7 @@ pub async fn get_revision(ctx: RouteCtx) -> Result<Value, ApiError> {
     .bind(revision)
     .fetch_optional(&ctx.state.db)
     .await?;
-    let r = row.ok_or_else(|| ApiError::not_found("Revisione non trovata."))?;
+    let r = row.ok_or_else(|| ApiError::not_found(noct_core::tr!("wiki.revision_not_found")))?;
     Ok(json!({
         "revision": revision, "title": r.title, "content": r.content, "editor": r.editor, "summary": r.summary,
         "created_at": r.created_at,
@@ -297,13 +296,15 @@ pub async fn diff_revision(ctx: RouteCtx) -> Result<Value, ApiError> {
     let t = writable_target(&ctx).await?;
     let to = revision_param(&ctx)?;
     let from = match ctx.query.get("against") {
-        Some(a) => {
-            a.parse::<i32>().ok().filter(|r| *r >= 1).ok_or_else(|| ApiError::bad_request("`against` non valido."))?
-        }
+        Some(a) => a
+            .parse::<i32>()
+            .ok()
+            .filter(|r| *r >= 1)
+            .ok_or_else(|| ApiError::bad_request(noct_core::tr!("wiki.against_invalid")))?,
         None => to - 1,
     };
     let (_, new) = revision_content(&ctx.state, t.id, to).await?;
-    // senza una revisione precedente il confronto è con il testo vuoto
+    // Without a previous revision the comparison is with empty text
     let old = if from >= 1 { revision_content(&ctx.state, t.id, from).await?.1 } else { String::new() };
     let hunks: Vec<Value> =
         rules::line_diff(&old, &new).into_iter().map(|h| json!({"op": h.op, "text": h.text})).collect();

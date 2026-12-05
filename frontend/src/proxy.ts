@@ -2,12 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { apiUrl, isSolo, siteHost, siteUrl, subdomainsEnabled } from "@/lib/site";
 import { needsPrimarySlug, soloRoute } from "@/lib/solo-routing";
 
-/** Origini per connect-src, derivate dagli URL reali configurati invece che
- * hardcodate su un dominio fisso — altrimenti il dev locale (frontend su
- * localhost:3000, API su localhost:8000, origini diverse) verrebbe bloccato
- * dalla stessa CSP pensata per la produzione. Il wildcard sui sottodomini
- * serve alle pagine blog (`{slug}.{host}`) che chiamano l'API sull'apex: con
- * `NOCT_SUBDOMAINS_ENABLED=false` non c'è e non viene emesso. */
+/** Origins for `connect-src`, derived from the configured URLs instead of a hardcoded domain.
+ * Otherwise local development (frontend on localhost:3000, API on localhost:8000, different origins)
+ * would be blocked by the CSP meant for production. The subdomain wildcard serves the blog pages
+ * (`{slug}.{host}`) that call the API on the apex. With `NOCT_SUBDOMAINS_ENABLED=false` it is absent and not emitted. */
 function connectSrcOrigins(): string {
   const site = new URL(siteUrl());
   const api = new URL(apiUrl());
@@ -17,24 +15,24 @@ function connectSrcOrigins(): string {
   return Array.from(origins).join(" ");
 }
 
-/** Origini pubbliche dello storage (`NOCT_S3_PUBLIC_URL`, `NOCT_LOCAL_STORAGE_PUBLIC_URL`, lette a runtime):
- * `https:` è già ammesso in `img-src`, ma in sviluppo gli oggetti stanno su http://localhost:9000 e la CSP li
- * bloccherebbe. L'origine dello storage locale uguale a quella del sito è già coperta da `'self'`. */
+/** Public storage origins (`NOCT_S3_PUBLIC_URL`, `NOCT_LOCAL_STORAGE_PUBLIC_URL`, read at runtime).
+ * `https:` is already allowed in `img-src`, but in development the objects live on http://localhost:9000
+ * and the CSP would block them. A local storage origin equal to the site origin is already covered by `'self'`. */
 function storageOrigin(): string {
   const origins = new Set<string>();
   for (const value of [process.env.NOCT_S3_PUBLIC_URL, process.env.NOCT_LOCAL_STORAGE_PUBLIC_URL]) {
     try {
       if (value) origins.add(new URL(value).origin);
     } catch {
-      // URL non valido: ignorato
+      // Invalid URL: ignored
     }
   }
   return Array.from(origins).join(" ");
 }
 
-/** Sottodomini dell'infrastruttura, mai risolti come blog. Stesso insieme di `INFRASTRUCTURE_SLUGS` in
- * crates/noct-blogs/src/rules.rs (un test lo verifica). Gli altri nomi riservati (es. `blog`) possono essere
- * assegnati da un amministratore e devono risolvere sul loro sottodominio. */
+/** Infrastructure subdomains, never resolved as blogs. Same set as `INFRASTRUCTURE_SLUGS` in
+ * crates/noct-blogs/src/rules.rs (a test checks it). Other reserved names (for example `blog`) can be
+ * assigned by an administrator and must resolve on their own subdomain. */
 const RESERVED_SUBDOMAINS = new Set([
   "www",
   "mail",
@@ -46,18 +44,17 @@ const RESERVED_SUBDOMAINS = new Set([
   "status",
 ]);
 
-/** Names of platform routes: no space can use them, so their subdomain is never rewritten. */
+/** Names of platform routes. No blog can use them, so their subdomain is never rewritten. */
 const PLATFORM_ROUTE_SUBDOMAINS = new Set(["search", "users"]);
 
-/** Primo segmento dei path *di piattaforma* (non del blog) raggiungibili
- * anche da un sottodominio — es. `foo.notturni.eu/login`. I componenti
- * pubblici del blog generano link relativi come `/login`, `/dashboard`,
- * `/?category=...`: senza questo bypass la riscrittura sotto li porterebbe
- * su `/{slug}/login` ecc., che non è una route del blog (sotto
- * `frontend/src/app/[blogSlug]/` esistono solo `[postSlug]`, `bibliografia`,
- * `link`, `media`, `pagina`, `pub`, `search`, `atom.xml`, `feed.xml`) e produrrebbe un
- * 404 o il feed sbagliato invece della pagina di piattaforma attesa.
- * Tenerla allineata alle route dirette sotto `frontend/src/app/`. */
+/** First segment of the *platform* paths (not blog paths) that are also reachable
+ * from a subdomain, for example `foo.notturni.eu/login`. Public blog components generate relative links
+ * such as `/login`, `/dashboard`, `/?category=...`. Without this bypass the rewrite below would send them
+ * to `/{slug}/login` and so on, which is not a blog route (under
+ * `frontend/src/app/[blogSlug]/` only `[postSlug]`, `bibliografia`,
+ * `link`, `media`, `pagina`, `pub`, `search`, `atom.xml`, `feed.xml` exist). That would produce a
+ * 404 or the wrong feed instead of the expected platform page.
+ * Keep it aligned with the direct routes under `frontend/src/app/`. */
 const PLATFORM_ONLY_PATHS = new Set([
   "login",
   "register",
@@ -96,24 +93,18 @@ async function primarySlug(): Promise<string | null> {
   }
 }
 
-/** Content-Security-Policy con nonce per-richiesta (CLAUDE.md #6, Traefik
- * come ingress): script-src 'self' senza nonce/unsafe-inline blocca anche
- * gli script inline che Next.js stesso inietta per l'idratazione (payload
- * RSC in streaming) — non solo script di terze parti. Prima di questo
- * blocco la CSP viveva in k8s/middleware-security-headers.yaml (statica,
- * un solo script-src per tutte le richieste): impediva la idratazione di
- * React su ogni pagina, login/registrazione inclusi (bottoni non
- * rispondevano ai click). Spostata qui per avere un nonce diverso ad ogni
- * richiesta — l'app è già interamente a rendering dinamico (next-intl legge
- * un cookie per la lingua in ogni pagina), quindi nessun impatto sul poter
- * generare pagine statiche che oggi non ci sono già. `'strict-dynamic'`
- * permette a uno script già fidato (col nonce) di caricare altri script
- * (es. Turnstile carica script propri) senza dover nonce-are ciascuno;
- * https://challenges.cloudflare.com resta comunque nell'allowlist per i
- * browser meno recenti che non supportano strict-dynamic. Gli altri header
- * di sicurezza (HSTS, X-Frame-Options, nosniff, Referrer-Policy) restano in
- * k8s/middleware-security-headers.yaml, statici — solo CSP è di proprietà
- * dell'app da qui in poi. */
+/** Content-Security-Policy with a per-request nonce (CLAUDE.md #6, Traefik as ingress).
+ * `script-src 'self'` without nonce or `unsafe-inline` also blocks the inline scripts that Next.js
+ * injects for hydration (streaming RSC payload), not only third-party scripts. Before this change
+ * the CSP lived in k8s/middleware-security-headers.yaml (static, one `script-src` for all requests).
+ * It stopped React hydration on every page, login and registration included (buttons did not
+ * respond to clicks). It moved here to get a different nonce for each request. The app already
+ * renders dynamically (next-intl reads a language cookie on every page), so this does not affect
+ * static pages, which do not exist today. `'strict-dynamic'` lets a trusted script (with the nonce)
+ * load other scripts (for example, Turnstile loads its own scripts) without a nonce for each one.
+ * https://challenges.cloudflare.com stays in the allowlist for older browsers that do not support
+ * strict-dynamic. The other security headers (HSTS, X-Frame-Options, nosniff, Referrer-Policy) stay in
+ * k8s/middleware-security-headers.yaml, static. From now on, only the CSP belongs to the app. */
 function cspHeaderValue(nonce: string): string {
   const csp = `
     default-src 'self';
@@ -130,14 +121,12 @@ function cspHeaderValue(nonce: string): string {
   return csp.replace(/\s{2,}/g, " ").trim();
 }
 
-/** Routing per sottodominio-per-blog (CLAUDE.md #6, ROADMAP.md "Blog utente
- * su nomeutente.notturni.eu"): {slug}.notturni.eu viene riscritto
- * internamente su /{slug}/..., la stessa route path-based già servita da
- * frontend/src/app/[blogSlug]/. Riscrittura (rewrite), non redirect: l'URL
- * mostrato al visitatore resta il sottodominio, l'app instrada solo
- * internamente — coerente con l'IngressRoute Traefik dinamico
- * (k8s/ingressroute.yaml) che porta qui *tutto* il traffico su
- * *.notturni.eu. */
+/** Routing for one subdomain per blog (CLAUDE.md #6, ROADMAP.md "User blog
+ * on username.notturni.eu"). `{slug}.notturni.eu` is rewritten internally to `/{slug}/...`,
+ * the same path-based route already served by frontend/src/app/[blogSlug]/. This is a rewrite, not a redirect:
+ * the URL shown to the visitor stays the subdomain, and the app routes only internally. This matches the
+ * dynamic Traefik IngressRoute (k8s/ingressroute.yaml), which sends *all* traffic on
+ * *.notturni.eu here. */
 export async function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const csp = cspHeaderValue(nonce);
@@ -170,14 +159,14 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  // Sottodomini disattivati (`NOCT_SUBDOMAINS_ENABLED=false`): nessuna riscrittura, solo routing path-based.
+  // Subdomains disabled (`NOCT_SUBDOMAINS_ENABLED=false`): no rewrite, path-based routing only.
   if (!subdomainsEnabled() || hostname === siteHost() || !hostname.endsWith(`.${siteHost()}`)) {
     return withCsp(NextResponse.next({ request: { headers: requestHeaders } }));
   }
 
   const subdomain = hostname.slice(0, -(siteHost().length + 1));
-  // Un'etichetta con un punto (es. un sottodominio "annidato" inatteso) o
-  // riservata non va mai interpretata come slug di un blog.
+  // A label with a dot (for example an unexpected nested subdomain) or a reserved label
+  // must never be read as a blog slug.
   if (!subdomain || subdomain.includes(".") || RESERVED_SUBDOMAINS.has(subdomain) || PLATFORM_ROUTE_SUBDOMAINS.has(subdomain)) {
     return withCsp(NextResponse.next({ request: { headers: requestHeaders } }));
   }
@@ -193,7 +182,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // robots.txt e sitemap.xml passano dal proxy: sul portale restano quelli globali, su `{slug}.{dominio}` diventano
-  // quelli dello Spazio (`/{slug}/robots.txt`, `/{slug}/sitemap.xml`).
+  // robots.txt and sitemap.xml pass through the proxy: on the portal they stay the global ones, on `{slug}.{domain}`
+  // they become the Space ones (`/{slug}/robots.txt`, `/{slug}/sitemap.xml`).
   matcher: ["/((?!_next/|api/|favicon.ico|theme-init.js|manifest.webmanifest).*)"],
 };

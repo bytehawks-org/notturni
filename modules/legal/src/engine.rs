@@ -1,13 +1,13 @@
-//! Motore dei modelli dei documenti legali, volutamente minimo e senza I/O.
+//! Engine for the legal document templates, deliberately minimal and without I/O.
 //!
-//! * `{{nome}}` — valore (dati del titolare o dedotto dall'installazione);
-//! * `{{nome|testo di riserva}}` — il testo di riserva se il valore è vuoto;
-//! * `{{#if funzione}} … {{/if}}` e `{{#unless funzione}} … {{/unless}}` — blocchi che compaiono solo se la
-//!   funzione è attiva (o, per un valore, se non è vuoto); si annidano.
+//! * `{{nome}}` — value (controller data or derived from the installation);
+//! * `{{nome|fallback}}` — the fallback text if the value is empty;
+//! * `{{#if feature}} … {{/if}}` and `{{#unless feature}} … {{/unless}}` — blocks that appear only if the
+//!   feature is active (or, for a value, if it is not empty); they can be nested.
 //!
-//! Un valore vuoto senza riserva è «mancante» (il documento non si può pubblicare); un nome sconosciuto o un
-//! blocco non chiuso è un «problema» (stesso effetto): un refuso non deve finire in una pagina pubblica.
-//! Un tag di blocco da solo sulla propria riga non lascia righe vuote.
+//! An empty value without fallback is "missing" (the document cannot be published); an unknown name or an
+//! unclosed block is an "issue" (same effect): a typo must not end up on a public page.
+//! A block tag alone on its own line leaves no empty line.
 
 use std::collections::BTreeMap;
 
@@ -22,7 +22,7 @@ pub struct Context<'a> {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Rendered {
     pub text: String,
-    /// variabili usate dal testo attivo ma vuote e senza riserva, nell'ordine d'uso
+    /// Variables used by the active text but empty and without fallback, in order of use
     pub missing: Vec<String>,
     pub issues: Vec<String>,
 }
@@ -42,7 +42,7 @@ enum Token {
     Close { negate: bool },
 }
 
-/// Spezza il testo in testo e tag; i tag di blocco da soli su una riga si prendono anche l'a capo.
+/// Splits the text into text and tags; block tags alone on a line also take the line break.
 fn tokenize(src: &str, issues: &mut Vec<String>) -> Vec<Token> {
     let mut out = Vec::new();
     let mut text = String::new();
@@ -52,7 +52,7 @@ fn tokenize(src: &str, issues: &mut Vec<String>) -> Vec<Token> {
         let Some(end) = after.find("}}").filter(|e| *e <= MAX_TAG) else {
             text.push_str(&rest[..start + 2]);
             rest = after;
-            issues.push("`{{` senza `}}` di chiusura".into());
+            issues.push(noct_core::tr!("legal.template_tag_unclosed"));
             continue;
         };
         let inner = after[..end].trim();
@@ -71,7 +71,7 @@ fn tokenize(src: &str, issues: &mut Vec<String>) -> Vec<Token> {
         let mut tail = &after[end + 2..];
         match tag {
             Some(tag) => {
-                // tag di blocco: se è l'unico contenuto della riga, sparisce l'intera riga
+                // Block tag: if it is the only content of the line, the whole line disappears
                 let line_start = before.rfind('\n').map_or(0, |i| i + 1);
                 let alone_before = before[line_start..].chars().all(|c| c == ' ' || c == '\t');
                 let line_end = tail.find('\n').unwrap_or(tail.len());
@@ -108,7 +108,7 @@ fn tokenize(src: &str, issues: &mut Vec<String>) -> Vec<Token> {
 }
 
 fn parse(tokens: Vec<Token>, issues: &mut Vec<String>) -> Vec<Node> {
-    // pila di (nome, negate, figli); in fondo il livello radice
+    // Stack of (name, negate, children); the root level is at the bottom
     let mut stack: Vec<(String, bool, Vec<Node>)> = vec![(String::new(), false, Vec::new())];
     for tok in tokens {
         match tok {
@@ -178,7 +178,7 @@ fn eval(nodes: &[Node], ctx: &Context, out: &mut Rendered) {
     }
 }
 
-/// Risolve `template`. Mai un errore: `missing` e `issues` dicono cosa impedisce la pubblicazione.
+/// Resolves `template`. Never an error: `missing` and `issues` say what prevents publishing.
 pub fn render(template: &str, ctx: &Context) -> Rendered {
     let mut out = Rendered::default();
     let mut issues = Vec::new();
@@ -212,7 +212,7 @@ mod tests {
         );
         assert_eq!(r.text, "Titolare: Anna Rossi, età 14, mail {{mail}}.\n");
         assert_eq!((r.missing, r.issues), (vec!["mail".to_string()], vec![]));
-        // un valore presente batte la riserva; la riserva vuota non basta
+        // A present value beats the fallback; an empty fallback is not enough
         assert_eq!(run("{{a|x}}", &[], &[("a", "v")]).text, "v\n");
         assert_eq!(run("{{a|}}", &[], &[("a", "")]).missing, ["a"]);
     }
@@ -223,7 +223,7 @@ mod tests {
         assert_eq!(run(t, &[("sso", true), ("google", true)], &[]).text, "A\nB G\nZ\n");
         assert_eq!(run(t, &[("sso", true), ("google", false)], &[]).text, "A\nB \nZ\n");
         assert_eq!(run(t, &[("sso", false), ("google", true)], &[]).text, "A\nNO\nZ\n");
-        // un valore fa da condizione: pieno = vero
+        // A value works as a condition: non-empty = true
         let dpo = "{{#if dpo}}DPO: {{dpo}}{{/if}}";
         assert_eq!(run(dpo, &[], &[("dpo", "dpo@example.com")]).text, "DPO: dpo@example.com\n");
         assert_eq!(run(dpo, &[], &[("dpo", " ")]).text, "\n");

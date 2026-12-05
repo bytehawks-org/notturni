@@ -6,8 +6,8 @@
 
 [type.PostCreate]
 slug = { type = "string", max = 255 }
-title = { type = "string", max = 255, non_blank = true, message = "Il titolo del post non può essere vuoto (max 255 caratteri)." }
-content = { type = "string", max = 500000, message = "Il contenuto supera la lunghezza massima consentita." }
+title = { type = "string", max = 255, non_blank = true, message = "posts.title_invalid" }
+content = { type = "string", max = 500000, message = "posts.content_too_long" }
 # default: la lingua principale del blog
 locale = "string?"
 cover_image_url = { type = "string", max = 2048, optional = true }
@@ -21,8 +21,8 @@ tags = "string[]?"
 [type.PostTranslation]
 slug = { type = "string", max = 255 }
 locale = "string"
-title = { type = "string", max = 255, non_blank = true, message = "Il titolo del post non può essere vuoto (max 255 caratteri)." }
-content = { type = "string", max = 500000, message = "Il contenuto supera la lunghezza massima consentita." }
+title = { type = "string", max = 255, non_blank = true, message = "posts.title_invalid" }
+content = { type = "string", max = 500000, message = "posts.content_too_long" }
 cover_image_url = { type = "string", max = 2048, optional = true }
 cover_image_is_sensitive = "bool?"
 cover_image_categories = "string[]?"
@@ -33,8 +33,8 @@ tags = "string[]?"
 # `ai_crawling_enabled`: `null` torna a ereditare dal blog. `cover_image_url = ""` rimuove la copertina;
 # `cover_image_is_sensitive` ha effetto solo se inviato nella stessa richiesta di un nuovo `cover_image_url`.
 [type.PostUpdate]
-title = { type = "string", max = 255, non_blank = true, optional = true, message = "Il titolo del post non può essere vuoto (max 255 caratteri)." }
-content = { type = "string", max = 500000, optional = true, message = "Il contenuto supera la lunghezza massima consentita." }
+title = { type = "string", max = 255, non_blank = true, optional = true, message = "posts.title_invalid" }
+content = { type = "string", max = 500000, optional = true, message = "posts.content_too_long" }
 cover_image_url = { type = "string", max = 2048, optional = true }
 cover_image_is_sensitive = "bool?"
 cover_image_categories = "string[]?"

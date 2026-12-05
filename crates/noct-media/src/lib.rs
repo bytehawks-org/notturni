@@ -1,4 +1,6 @@
-//! Immagini dei blog: upload per l'editor con libreria media, copertina e favicon.
+//! Blog images: upload for the editor with media library, cover and favicon.
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
@@ -10,6 +12,6 @@ mod usage;
 pub mod variants;
 
 pub mod handlers {
-    //! Handler delle rotte `custom` di api.toml.
+    //! Handler for the `custom` routes of api.toml.
     pub use crate::handlers_impl::*;
 }

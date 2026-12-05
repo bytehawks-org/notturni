@@ -18,7 +18,7 @@ import { useAuth } from "@/lib/auth-context";
 import { LOCALES, LOCALE_NAMES, type Locale } from "@/i18n/config";
 import { TEXT_GROUPS, editableEntries, isPlainText } from "@/lib/site-texts";
 
-/** `pillars.noAi.title` → «pillars › no ai › title»: un'etichetta leggibile al posto del percorso del messaggio. */
+/** `pillars.noAi.title` → «pillars › no ai › title»: a readable label instead of the message path. */
 const humanize = (path: string) =>
   path
     .split(".")
@@ -29,9 +29,9 @@ function errorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiClientError ? err.message : fallback;
 }
 
-/** Testi dell'interfaccia riscrivibili dagli amministratori, per lingua: home (manifesto, pilastri, pulsanti) e
- * modulo di iscrizione alla newsletter. Il testo predefinito resta sotto ogni campo; svuotare un campo (o
- * «Ripristina») riporta il predefinito. */
+/** UI texts that administrators can rewrite, per language: home (manifesto, pillars, buttons) and the
+ * newsletter signup form. The default text stays below each field. Emptying a field (or «Ripristina»
+ * = reset) restores the default. */
 export default function AdminTextsPage() {
   const { authFetch } = useAuth();
   const { isSolo } = useSiteFlags();
@@ -57,7 +57,7 @@ export default function AdminTextsPage() {
   }, [locale, tc]);
   useEffect(load, [load]);
 
-  // In solo la pagina non esiste: torna all'overview admin.
+  // In solo mode this page does not exist: it returns to the admin overview.
   useEffect(() => {
     if (isSolo) router.replace("/admin");
   }, [isSolo, router]);

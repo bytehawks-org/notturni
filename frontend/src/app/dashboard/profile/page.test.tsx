@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import ProfilePage from "@/app/dashboard/profile/page";
@@ -25,10 +25,10 @@ const api = vi.hoisted(() => {
       get: (target, key) => (key in target ? target[key as string] : vi.fn(() => Promise.resolve(undefined))),
     });
   return {
-    users: ns({ me: vi.fn(), updateMe: vi.fn(), followStats: vi.fn() }),
+    users: ns({ me: vi.fn(), updateMe: vi.fn(), followStats: vi.fn(), updateFollowLists: vi.fn() }),
     interests: ns({ list: vi.fn() }),
   } as unknown as {
-    users: Record<"me" | "updateMe" | "followStats", Mock>;
+    users: Record<"me" | "updateMe" | "followStats" | "updateFollowLists", Mock>;
     interests: Record<"list", Mock>;
   };
 });
@@ -52,6 +52,7 @@ function makeMe() {
     fallback_languages: [],
     interests: ["music"],
     directory_listed: true,
+    follow_lists_private: false,
     verification_tier: "none",
     pending_email_change: null,
     domain_pending_verification: null,
@@ -65,6 +66,9 @@ beforeEach(() => {
   api.users.me.mockReset().mockImplementation(async () => makeMe());
   api.users.updateMe.mockReset().mockImplementation(async () => makeMe());
   api.users.followStats.mockReset().mockImplementation(async () => ({ user_followers: 0, blogs: [], total_followers: 0 }));
+  api.users.updateFollowLists.mockReset().mockImplementation(async (_token: string, value: boolean) => ({
+    follow_lists_private: value,
+  }));
   api.interests.list.mockReset().mockImplementation(async () => [{ key: "music", translations: { en: "Music" } }]);
 });
 
@@ -118,3 +122,26 @@ describe("ProfilePage in platform", () => {
     expect(body).toHaveProperty("interests", ["music"]);
   });
 });
+
+describe("ProfilePage follow lists setting", () => {
+  const LABEL = "Keep my followers and following lists private";
+
+  it("shows the switch off when the lists are public", async () => {
+    renderWithIntl(<ProfilePage />);
+    const toggle = within(await screen.findByText(LABEL).then((el) => el.closest("label") as HTMLElement)).getByRole(
+      "switch"
+    );
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("sends follow_lists_private in the PATCH call when the switch is turned on", async () => {
+    renderWithIntl(<ProfilePage />);
+    const toggle = within(await screen.findByText(LABEL).then((el) => el.closest("label") as HTMLElement)).getByRole(
+      "switch"
+    );
+    fireEvent.click(toggle);
+    await waitFor(() => expect(api.users.updateFollowLists).toHaveBeenCalledWith("tok", true));
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"));
+  });
+});
+

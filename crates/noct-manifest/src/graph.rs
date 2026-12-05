@@ -1,9 +1,9 @@
 use crate::Manifest;
 use std::collections::BTreeMap;
 
-/// Ordine di attivazione/migrazione: ogni modulo dopo quelli che richiede
-/// (Kahn, a parità di livello in ordine alfabetico, quindi deterministico).
-/// `Err` contiene i nomi dei moduli coinvolti in un ciclo.
+/// Activation/migration order: each module after those it requires
+/// (Kahn, at the same level in alphabetical order, hence deterministic).
+/// `Err` contains the names of the modules involved in a cycle.
 pub fn topological_order(manifests: &[&Manifest]) -> Result<Vec<usize>, Vec<String>> {
     let index: BTreeMap<&str, usize> = manifests.iter().enumerate().map(|(i, m)| (m.name(), i)).collect();
     let mut remaining: BTreeMap<&str, Vec<&str>> = manifests

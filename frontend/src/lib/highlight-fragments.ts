@@ -2,10 +2,10 @@
 
 const HIGHLIGHT_CLASS = "fragment-highlight";
 
-/** Stessa normalizzazione applicata lato server (app/domain/fragments.py):
- * spazi bianchi collassati a uno solo, bordi ripuliti. Va usata sia sul testo
- * selezionato dall'utente prima di salvarlo, sia come base per la ricerca in
- * pagina di un frammento già salvato. */
+/** Same normalization as the server side (app/domain/fragments.py):
+ * white spaces collapsed to one, edges trimmed. Use it both on the text
+ * selected by the user before saving, and as the base for the in-page search
+ * of an already saved fragment. */
 export function normalizeFragmentText(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
@@ -19,8 +19,8 @@ interface TextNodeSpan {
 function collectTextNodes(root: HTMLElement): { nodes: TextNodeSpan[]; fullText: string } {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
-      // un frammento già evidenziato non va ri-considerato come sorgente di
-      // testo da abbinare (eviterebbe corrispondenze/annidamenti spuri).
+      // An already highlighted fragment must not be considered again as a source of
+      // text to match. Otherwise it would create false matches and nesting.
       let el = node.parentElement;
       while (el && el !== root) {
         if (el.classList.contains(HIGHLIGHT_CLASS)) return NodeFilter.FILTER_REJECT;
@@ -53,29 +53,27 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Il testo normalizzato (spazi già collassati a uno) va confrontato contro
- * il testo "grezzo" dei nodi DOM, dove uno spazio nel sorgente Markdown può
- * essere un a-capo o più spazi consecutivi: ogni spazio del testo normalizzato
- * diventa quindi `\s+` nel pattern di ricerca. */
+/** The normalized text (spaces already collapsed to one) must be compared with
+ * the "raw" text of the DOM nodes. There, one space in the Markdown source can
+ * be a line break or several consecutive spaces. So each space of the normalized text
+ * becomes `\s+` in the search pattern. */
 function toMatcher(normalizedText: string): RegExp {
   const words = normalizedText.split(" ").filter(Boolean).map(escapeRegExp);
   return new RegExp(words.join("\\s+"));
 }
 
-/** Cerca ed evidenzia (con <mark class="fragment-highlight">) i frammenti già
- * salvati dall'utente su questo post, ad ogni lettura — indipendentemente dal
- * fatto che si sia arrivati dalla pagina di raccolta. Ricerca per
- * corrispondenza testuale (non un offset salvato): tollera piccoli spazi
- * bianchi diversi, ma un frammento non più trovabile (es. post modificato
- * dall'autore dopo il salvataggio) semplicemente non viene ri-evidenziato,
- * senza errori.
+/** Searches and highlights (with <mark class="fragment-highlight">) the fragments already
+ * saved by the user on this post, on every read. This happens regardless of
+ * whether the reader came from the collection page. The search matches text
+ * (not a saved offset). It tolerates small differences in white space. A fragment that can no
+ * longer be found (for example, the post was edited by the author after saving) is simply
+ * not highlighted again. No errors are raised.
  *
- * Limite noto: una selezione salvata a cavallo di due blocchi (es. due
- * paragrafi distinti) potrebbe non ri-evidenziarsi, perché qui i nodi di
- * testo vengono concatenati senza un separatore ai confini di blocco — a
- * differenza di `Selection.toString()` (usato al salvataggio), che inserisce
- * un a-capo in quel punto. Non compromette il salvataggio, solo la
- * ri-evidenziazione in casi limite. */
+ * Known limit: a saved selection that crosses two blocks (for example two
+ * separate paragraphs) may not be highlighted again. The text nodes here are
+ * concatenated without a separator at block boundaries. In contrast, `Selection.toString()`
+ * (used at save time) inserts a line break at that point. It does not affect saving, only the
+ * re-highlighting in edge cases. */
 export function highlightFragments(root: HTMLElement, fragments: { id: string; text: string }[]): void {
   if (fragments.length === 0) return;
   const { nodes, fullText } = collectTextNodes(root);
@@ -96,10 +94,10 @@ export function highlightFragments(root: HTMLElement, fragments: { id: string; t
     toWrap.push({ id: fragment.id, start, end });
   }
 
-  // Dal fondo del testo verso l'inizio: il wrapping di un intervallo può
-  // dividere il nodo di testo al suo interno (Range.extractContents), ma
-  // tocca solo quel punto in poi — i riferimenti calcolati sopra per gli
-  // intervalli precedenti (offset minori, mai sovrapposti) restano validi.
+  // From the end of the text toward the start: wrapping a range can
+  // split the text node inside it (Range.extractContents), but it
+  // only affects that point onward. The references computed above for the
+  // earlier ranges (smaller offsets, never overlapping) remain valid.
   toWrap.sort((a, b) => b.start - a.start);
 
   for (const { id, start, end } of toWrap) {
@@ -119,10 +117,10 @@ export function highlightFragments(root: HTMLElement, fragments: { id: string; t
   }
 }
 
-/** Id dei frammenti già evidenziati che la selezione corrente tocca, anche
- * solo in parte — usato per proporre "Rimuovi frammento" invece di "Salva
- * frammento" nel menu contestuale quando si ri-seleziona un testo già
- * salvato. */
+/** Ids of the already highlighted fragments that the current selection touches, even
+ * only partly. It is used to offer "Rimuovi frammento" instead of "Salva
+ * frammento" in the context menu when the user selects a text that is already
+ * saved. */
 export function findOverlappingFragmentIds(root: HTMLElement, range: Range): string[] {
   const marks = root.querySelectorAll<HTMLElement>(`mark.${HIGHLIGHT_CLASS}`);
   const ids = new Set<string>();
@@ -132,9 +130,9 @@ export function findOverlappingFragmentIds(root: HTMLElement, range: Range): str
   return [...ids];
 }
 
-/** Toglie l'evidenziazione di un frammento rimosso, riportando il suo testo
- * a nodo di testo semplice (di nuovo disponibile per una ricerca futura, se
- * il frammento venisse risalvato). */
+/** Removes the highlight of a removed fragment. Its text goes back to a
+ * plain text node. It is available again for a future search, if the
+ * fragment is saved again. */
 export function unwrapFragmentMark(root: HTMLElement, fragmentId: string): void {
   const mark = root.querySelector<HTMLElement>(`mark.${HIGHLIGHT_CLASS}[data-fragment-id="${fragmentId}"]`);
   if (!mark) return;

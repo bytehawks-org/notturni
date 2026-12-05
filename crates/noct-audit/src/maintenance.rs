@@ -1,5 +1,5 @@
-//! Manutenzione del registro: archivio su storage delle settimane ISO concluse e cancellazione di
-//! ciò che supera la conservazione. Idempotente: si può rieseguire in qualsiasi momento.
+//! Log maintenance: archives to storage the completed ISO weeks and deletes what exceeds
+//! the retention. Idempotent: it can be run again at any time.
 
 use bytes::Bytes;
 use chrono::{DateTime, Datelike, Duration, TimeZone, Utc};
@@ -14,7 +14,7 @@ use uuid::Uuid;
 const PRUNE_BATCH: i64 = 5000;
 /// Tappo di sicurezza: dieci anni di settimane per giro.
 const MAX_WEEKS_PER_RUN: usize = 520;
-/// Meno di una settimana di conservazione non è una politica sensata: la cancellazione si salta.
+/// Less than one week of retention is not a sensible policy: the deletion is skipped.
 const MIN_RETENTION_DAYS: i32 = 7;
 
 #[derive(Debug, thiserror::Error)]
@@ -35,8 +35,8 @@ pub struct Report {
     pub deleted_rows: u64,
 }
 
-/// (inizio, fine, etichetta) della settimana ISO che contiene `dt`: il lunedì a mezzanotte UTC,
-/// il lunedì dopo (intervallo semiaperto) e `AAAAwSS`.
+/// (start, end, label) of the ISO week that contains `dt`: Monday at midnight UTC,
+/// the following Monday (half-open interval) and `AAAAwSS`.
 pub fn iso_week_bounds(dt: DateTime<Utc>) -> (DateTime<Utc>, DateTime<Utc>, String) {
     let monday = dt.date_naive() - Duration::days(i64::from(dt.weekday().num_days_from_monday()));
     let start = Utc.from_utc_datetime(&monday.and_hms_opt(0, 0, 0).expect("mezzanotte valida"));
@@ -124,7 +124,7 @@ async fn archive_week(
     Ok(rows.len())
 }
 
-/// Archivia le settimane concluse non ancora archiviate, dal watermark in poi.
+/// Archives the completed weeks not yet archived, from the watermark onwards.
 pub async fn archive(st: &AppState, now: DateTime<Utc>) -> Result<Vec<String>, MaintenanceError> {
     let watermark: Option<DateTime<Utc>> =
         sqlx::query_scalar("SELECT max(period_end) FROM audit_archive_runs").fetch_one(&st.db).await?;
@@ -151,7 +151,7 @@ pub async fn archive(st: &AppState, now: DateTime<Utc>) -> Result<Vec<String>, M
     Ok(done)
 }
 
-/// Cancella gli eventi oltre la conservazione, a lotti, mai più recenti dell'ultima settimana archiviata.
+/// Deletes the events beyond the retention, in batches, never newer than the last archived week.
 pub async fn prune(st: &AppState, now: DateTime<Utc>, archive_enabled: bool) -> Result<u64, MaintenanceError> {
     let days = noct_platform::get(&st.db).await.map_err(|e| MaintenanceError::Platform(e.detail))?.audit_retention_days;
     if days < MIN_RETENTION_DAYS {
@@ -192,7 +192,7 @@ pub async fn run_once(st: &AppState, archive_enabled: bool) -> Result<Report, Ma
     Ok(Report { archived_weeks, deleted_rows })
 }
 
-/// Rimette a database gli eventi di una settimana archiviata (`2026w36`). Gli id già presenti non si
+/// Restores to the database the events of an archived week (`2026w36`). The ids already present are not
 /// toccano: ritorna quanti ne ha reinseriti.
 pub async fn restore_week(st: &AppState, label: &str) -> Result<usize, MaintenanceError> {
     if label.len() > 10 || !label.chars().all(|c| c.is_ascii_alphanumeric()) {
@@ -248,16 +248,16 @@ mod tests {
     #[test]
     fn iso_weeks_start_on_monday_and_follow_the_iso_year() {
         let at = |y, m, d, h| Utc.with_ymd_and_hms(y, m, d, h, 30, 0).unwrap();
-        // mercoledì 2026-09-02 → settimana 36 da lunedì 2026-08-31
+        // Wednesday 2026-09-02 → week 36 starting Monday 2026-08-31
         let (s, e, l) = iso_week_bounds(at(2026, 9, 2, 14));
         assert_eq!(
             (s, e, l.as_str()),
             (at(2026, 8, 31, 0) - Duration::minutes(30), at(2026, 9, 7, 0) - Duration::minutes(30), "2026w36")
         );
-        // domenica sera e lunedì mattina stanno in settimane diverse
+        // Sunday evening and Monday morning are in different weeks
         assert_eq!(iso_week_bounds(at(2026, 9, 6, 23)).2, "2026w36");
         assert_eq!(iso_week_bounds(at(2026, 9, 7, 0)).2, "2026w37");
-        // l'anno ISO non coincide con quello civile: 1 gennaio 2027 è venerdì della settimana 53 del 2026
+        // The ISO year does not match the calendar year: 1 January 2027 is a Friday of week 53 of 2026
         assert_eq!(iso_week_bounds(at(2027, 1, 1, 12)).2, "2026w53");
     }
 }

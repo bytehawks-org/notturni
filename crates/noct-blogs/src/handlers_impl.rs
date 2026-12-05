@@ -13,26 +13,34 @@ use serde_json::{Map, Value, json};
 use sqlx::{PgConnection, Postgres, QueryBuilder};
 use uuid::Uuid;
 
-/// Wiki e docs sono funzioni sperimentali da attivare con `NOCT_EXPERIMENTAL_FEATURES`: spente, non si
-/// crea nulla di quel tipo né si passa a quella modalità (gli Spazi già esistenti restano com'erano).
+/// Wiki and docs are experimental features to enable with `NOCT_EXPERIMENTAL_FEATURES`: when off, nothing
+/// of that type is created and no switch to that mode happens (existing Spaces stay as they are).
 fn require_experimental(st: &AppState, name: &str) -> Result<(), ApiError> {
     match rules::experimental_feature_for(name) {
-        Some(feature) if !st.config.feature_enabled(feature) => Err(ApiError::bad_request(format!(
-            "La funzione sperimentale «{feature}» non è attiva su questa istanza (NOCT_EXPERIMENTAL_FEATURES)."
-        ))),
+        Some(feature) if !st.config.feature_enabled(feature) => {
+            Err(ApiError::bad_request(noct_core::tr!("blogs.experimental_feature_off", feature = feature)))
+        }
         _ => Ok(()),
     }
 }
 
 fn actor(ctx: &RouteCtx) -> Result<Actor, ApiError> {
-    ctx.actor.clone().ok_or_else(|| ApiError::unauthorized("Not authenticated"))
+    ctx.actor.clone().ok_or_else(|| ApiError::unauthorized(noct_core::tr!("blogs.not_authenticated")))
+}
+
+/// Maps a unique violation on the blog slug to a 409 with a translated message;
+/// other database errors go through the shared mapping.
+fn map_slug_conflict(err: sqlx::Error) -> ApiError {
+    let is_slug_conflict = matches!(&err, sqlx::Error::Database(db)
+        if db.code().as_deref() == Some("23505") && db.constraint() == Some("uq_blogs_slug"));
+    if is_slug_conflict { ApiError::conflict(noct_core::tr!("blogs.slug_taken")) } else { map_db_error(err, &[]) }
 }
 
 fn audit_err(e: noct_audit::AuditError) -> ApiError {
     ApiError::internal(e)
 }
 
-/// Riga di audit con l'utente della richiesta come attore, nella transazione dell'azione.
+/// Audit row with the user of the request as actor, in the transaction of the action.
 async fn audit(
     conn: &mut PgConnection,
     ctx: &RouteCtx,
@@ -56,10 +64,10 @@ fn slug_param(ctx: &RouteCtx) -> Result<&str, ApiError> {
 }
 
 async fn blog_or_404(st: &AppState, slug: &str) -> Result<BlogRef, ApiError> {
-    load_blog(st, slug).await?.ok_or_else(|| ApiError::not_found("Blog non trovato."))
+    load_blog(st, slug).await?.ok_or_else(|| ApiError::not_found(noct_core::tr!("blogs.not_found")))
 }
 
-/// Il blog, solo se `user` ne è il proprietario (404 se manca, 403 altrimenti).
+/// The blog, only if `user` is its owner (404 if missing, 403 otherwise).
 async fn owned_blog(st: &AppState, slug: &str, user: Uuid, denied: &str) -> Result<BlogRef, ApiError> {
     let blog = blog_or_404(st, slug).await?;
     if blog.owner_id != user {
@@ -72,9 +80,9 @@ fn revalidate_blog(st: &AppState, slug: &str) {
     st.services.revalidate.spawn(vec![revalidate::blog(slug), revalidate::feed()]);
 }
 
-/// Spazi posseduti da `owner`. In `solo` il blog primario (`platform_config.primary_blog_id`) non conta.
-/// Fuori da `solo` il marker è ignorato (anche se resta dopo un passaggio solo -> platform): il
-/// `CASE` vale NULL, e `IS DISTINCT FROM` NULL non esclude nessuna riga.
+/// Spaces owned by `owner`. In `solo` the primary blog (`platform_config.primary_blog_id`) does not count.
+/// Outside `solo` the marker is ignored (even if it stays after a solo -> platform switch): the
+/// `CASE` yields NULL, and `IS DISTINCT FROM` NULL does not exclude any row.
 async fn count_owned(conn: &mut PgConnection, owner: Uuid, solo: bool) -> Result<i64, ApiError> {
     Ok(sqlx::query_scalar(
         "SELECT count(*) FROM blogs WHERE owner_id = $1
@@ -87,10 +95,10 @@ async fn count_owned(conn: &mut PgConnection, owner: Uuid, solo: bool) -> Result
 }
 
 fn limit_message(max: i32) -> String {
-    format!("Limite massimo di {max} spazi per utente raggiunto.")
+    noct_core::tr!("blogs.limit_reached", max = max)
 }
 
-// ---- creazione ed elenchi ---------------------------------------------------------------------
+// ---- creation and lists ---------------------------------------------------------------------
 
 pub async fn create_blog(ctx: RouteCtx, body: BlogCreate) -> Result<Value, ApiError> {
     let actor = actor(&ctx)?;
@@ -113,9 +121,7 @@ pub async fn create_blog(ctx: RouteCtx, body: BlogCreate) -> Result<Value, ApiEr
 pub async fn create_space_as_admin(ctx: &RouteCtx, body: BlogCreate, owner: &str) -> Result<Uuid, ApiError> {
     let st = &ctx.state;
     if st.is_solo() {
-        return Err(ApiError::bad_request(
-            "La creazione di spazi per altri utenti non è disponibile in modalità solo.",
-        ));
+        return Err(ApiError::bad_request(noct_core::tr!("blogs.admin_create_solo_unavailable")));
     }
     rules::validate_slug_admin(&body.slug).map_err(ApiError::bad_request)?;
     let owner = owner.trim();
@@ -127,7 +133,7 @@ pub async fn create_space_as_admin(ctx: &RouteCtx, body: BlogCreate, owner: &str
             .bind(value)
             .fetch_optional(&st.db)
             .await?;
-    let (id, username) = found.ok_or_else(|| ApiError::not_found("Utente non trovato."))?;
+    let (id, username) = found.ok_or_else(|| ApiError::not_found(noct_core::tr!("blogs.user_not_found")))?;
     let platform = noct_platform::get(&st.db).await?;
     insert_space(ctx, &body, &platform, Creation::ByAdmin { owner: id, username }).await
 }
@@ -165,19 +171,19 @@ async fn insert_space(
     }
 
     let mut tx = st.db.begin().await?;
-    // serializza le creazioni dello stesso utente: il conteggio e l'inserimento non devono avere corse
+    // serializes the creations of the same user: the count and the insert must not race
     let active: Option<bool> = sqlx::query_scalar("SELECT is_active FROM users WHERE id = $1 FOR UPDATE")
         .bind(owner)
         .fetch_optional(&mut *tx)
         .await?;
     // the account can be disabled between the lookup and the lock
     if owner_name.is_some() && active != Some(true) {
-        return Err(ApiError::not_found("Utente non trovato."));
+        return Err(ApiError::not_found(noct_core::tr!("blogs.user_not_found")));
     }
     if count_owned(&mut tx, owner, st.is_solo()).await? >= i64::from(platform.max_blogs_per_user) {
         let message = limit_message(platform.max_blogs_per_user);
         return Err(ApiError::bad_request(match &owner_name {
-            Some(name) => format!("@{name}: {message}"),
+            Some(name) => noct_core::tr!("blogs.limit_prefixed", name = name, message = message),
             None => message,
         }));
     }
@@ -203,7 +209,7 @@ async fn insert_space(
     .bind(display_mode)
     .fetch_one(&mut *tx)
     .await
-    .map_err(|e| map_db_error(e, &[("uq_blogs_slug", 409, "Slug già in uso.")]))?;
+    .map_err(map_slug_conflict)?;
 
     let blog_ref = BlogRef {
         id,
@@ -264,20 +270,20 @@ pub async fn list_blogs_member_of(ctx: RouteCtx) -> Result<Vec<MembershipBlogOut
         .collect())
 }
 
-// ---- dettaglio e modifica --------------------------------------------------------------------
+// ---- detail and editing --------------------------------------------------------------------
 
 pub async fn get_blog(ctx: RouteCtx) -> Result<Value, ApiError> {
     let st = &ctx.state;
     let blog = blog_or_404(st, slug_param(&ctx)?).await?;
     let viewer = ctx.actor.as_ref().map(|a| a.user_id);
-    // Un blog pubblico sospeso o in pausa resta leggibile nel dettaglio, così la pagina può
-    // spiegare lo stato; post e contenuti restano 404.
+    // A public blog that is suspended or paused stays readable in the detail, so the page can
+    // explain the state; posts and content stay 404.
     let readable_state_page = blog.deleted_at.is_none() && blog.visibility == "public";
     if !readable_state_page && !can_view_blog(st, viewer, &blog).await? {
         if let Some(gate) = access_gate(&blog, viewer.is_some()) {
             return Err(gate);
         }
-        return Err(ApiError::not_found("Blog non trovato."));
+        return Err(ApiError::not_found(noct_core::tr!("blogs.not_found")));
     }
     view::render_one(st, blog.id, viewer).await
 }
@@ -285,7 +291,7 @@ pub async fn get_blog(ctx: RouteCtx) -> Result<Value, ApiError> {
 pub async fn update_blog(ctx: RouteCtx, body: BlogUpdate) -> Result<Value, ApiError> {
     let actor = actor(&ctx)?;
     let st = &ctx.state;
-    let blog = owned_blog(st, slug_param(&ctx)?, actor.user_id, "Solo il proprietario può modificare il blog.").await?;
+    let blog = owned_blog(st, slug_param(&ctx)?, actor.user_id, &noct_core::tr!("blogs.owner_edit_only")).await?;
     if let Some(s) = body.subtitle.as_deref().filter(|s| !s.is_empty()) {
         rules::validate_subtitle(s).map_err(ApiError::bad_request)?;
     }
@@ -293,8 +299,12 @@ pub async fn update_blog(ctx: RouteCtx, body: BlogUpdate) -> Result<Value, ApiEr
         rules::validate_description(d).map_err(ApiError::bad_request)?;
     }
 
+    if let Some(locale) = &body.default_locale {
+        rules::validate_locale(locale).map_err(ApiError::bad_request)?;
+    }
+
     let mut tx = st.db.begin().await?;
-    let (default_locale, kind): (String, String) =
+    let (current_locale, kind): (String, String) =
         sqlx::query_as("SELECT default_locale, kind::text FROM blogs WHERE id = $1 FOR UPDATE")
             .bind(blog.id)
             .fetch_one(&mut *tx)
@@ -307,6 +317,8 @@ pub async fn update_blog(ctx: RouteCtx, body: BlogUpdate) -> Result<Value, ApiEr
         }
         None => None,
     };
+    // the main language after this request: the new one if sent, otherwise the stored one
+    let default_locale = body.default_locale.clone().unwrap_or(current_locale);
     let extra_locales = match &body.extra_locales {
         Some(list) => Some(rules::normalize_extra_locales(list, &default_locale).map_err(ApiError::bad_request)?),
         None => None,
@@ -316,12 +328,15 @@ pub async fn update_blog(ctx: RouteCtx, body: BlogUpdate) -> Result<Value, ApiEr
     if let Some(v) = &body.title {
         qb.push(", title = ").push_bind(v);
     }
-    // "" azzera, assente lascia invariato
+    // "" clears it, missing leaves it unchanged
     if let Some(v) = &body.subtitle {
         qb.push(", subtitle = ").push_bind((!v.is_empty()).then(|| v.clone()));
     }
     if let Some(v) = &body.description {
         qb.push(", description = ").push_bind((!v.is_empty()).then(|| v.clone()));
+    }
+    if let Some(v) = &body.default_locale {
+        qb.push(", default_locale = ").push_bind(v);
     }
     if let Some(v) = &body.visibility {
         qb.push(", visibility = ").push_bind(v).push("::blog_visibility");
@@ -366,19 +381,27 @@ pub async fn update_blog(ctx: RouteCtx, body: BlogUpdate) -> Result<Value, ApiEr
     view::render_one(st, blog.id, Some(actor.user_id)).await
 }
 
-// ---- ciclo di vita --------------------------------------------------------------------------------
+// ---- lifecycle --------------------------------------------------------------------------------
 
 pub async fn delete_blog(ctx: RouteCtx, body: BlogDelete) -> Result<Value, ApiError> {
     let actor = actor(&ctx)?;
     let st = &ctx.state;
-    let blog = owned_blog(st, slug_param(&ctx)?, actor.user_id, "Solo il proprietario può farlo.").await?;
+    let blog = owned_blog(st, slug_param(&ctx)?, actor.user_id, &noct_core::tr!("blogs.owner_only")).await?;
     if body.confirm_slug.trim() != blog.slug {
-        return Err(ApiError::bad_request("Lo slug digitato non corrisponde."));
+        return Err(ApiError::bad_request(noct_core::tr!("blogs.slug_confirmation_mismatch")));
+    }
+    // in `solo` the primary blog is the root of the site: it cannot be deleted
+    if st.is_solo() {
+        let primary: Option<Uuid> =
+            sqlx::query_scalar("SELECT primary_blog_id FROM platform_config WHERE id = 1").fetch_one(&st.db).await?;
+        if primary == Some(blog.id) {
+            return Err(ApiError::conflict(noct_core::tr!("blogs.primary_delete_forbidden")));
+        }
     }
     if blog.deleted_at.is_none() {
         let mut tx = st.db.begin().await?;
         let deleted_at = Utc::now();
-        // idempotente anche con due richieste concorrenti: solo la prima scrive e controlla
+        // idempotent even with two concurrent requests: only the first one writes and checks
         let done =
             sqlx::query("UPDATE blogs SET deleted_at = $2, updated_at = now() WHERE id = $1 AND deleted_at IS NULL")
                 .bind(blog.id)
@@ -397,7 +420,7 @@ pub async fn delete_blog(ctx: RouteCtx, body: BlogDelete) -> Result<Value, ApiEr
 pub async fn restore_blog(ctx: RouteCtx) -> Result<Value, ApiError> {
     let actor = actor(&ctx)?;
     let st = &ctx.state;
-    let blog = owned_blog(st, slug_param(&ctx)?, actor.user_id, "Solo il proprietario può farlo.").await?;
+    let blog = owned_blog(st, slug_param(&ctx)?, actor.user_id, &noct_core::tr!("blogs.owner_only")).await?;
     if blog.deleted_at.is_some() {
         let mut tx = st.db.begin().await?;
         let done = sqlx::query(
@@ -427,34 +450,34 @@ pub async fn restore_blog(ctx: RouteCtx) -> Result<Value, ApiError> {
 pub async fn transfer_blog(ctx: RouteCtx, body: BlogTransfer) -> Result<Value, ApiError> {
     let actor = actor(&ctx)?;
     let st = &ctx.state;
-    let blog = owned_blog(st, slug_param(&ctx)?, actor.user_id, "Solo il proprietario può farlo.").await?;
+    let blog = owned_blog(st, slug_param(&ctx)?, actor.user_id, &noct_core::tr!("blogs.owner_only")).await?;
     let target: Option<(Uuid, bool)> = sqlx::query_as("SELECT id, is_active FROM users WHERE username = $1")
         .bind(&body.username)
         .fetch_optional(&st.db)
         .await?;
     let Some((target_id, true)) = target else {
-        return Err(ApiError::not_found("Utente non trovato."));
+        return Err(ApiError::not_found(noct_core::tr!("blogs.user_not_found")));
     };
     if target_id == actor.user_id {
-        return Err(ApiError::bad_request("Sei già il proprietario."));
+        return Err(ApiError::bad_request(noct_core::tr!("blogs.already_owner")));
     }
     let platform = noct_platform::get(&st.db).await?;
 
     let mut tx = st.db.begin().await?;
-    // blocca il blog e il destinatario: proprietà e conteggio non devono cambiare sotto i piedi
+    // locks the blog and the recipient: ownership and count must not change under our feet
     let owner: Uuid = sqlx::query_scalar("SELECT owner_id FROM blogs WHERE id = $1 FOR UPDATE")
         .bind(blog.id)
         .fetch_one(&mut *tx)
         .await?;
     if owner != actor.user_id {
-        return Err(ApiError::forbidden("Solo il proprietario può farlo."));
+        return Err(ApiError::forbidden(noct_core::tr!("blogs.owner_only")));
     }
-    // in solo il blog primario resta dell'istanza: non si trasferisce
+    // in `solo` the primary blog stays with the instance: it is not transferred
     if st.is_solo() {
         let primary: Option<Uuid> =
             sqlx::query_scalar("SELECT primary_blog_id FROM platform_config WHERE id = 1").fetch_one(&mut *tx).await?;
         if primary == Some(blog.id) {
-            return Err(ApiError::bad_request("Il blog primario non può essere trasferito."));
+            return Err(ApiError::bad_request(noct_core::tr!("blogs.primary_transfer_forbidden")));
         }
     }
     sqlx::query("SELECT id FROM users WHERE id = $1 FOR UPDATE").bind(target_id).execute(&mut *tx).await?;
@@ -465,12 +488,12 @@ pub async fn transfer_blog(ctx: RouteCtx, body: BlogTransfer) -> Result<Value, A
             .fetch_optional(&mut *tx)
             .await?;
     if role.as_deref() != Some("co_autore") {
-        return Err(ApiError::bad_request("Il nuovo proprietario deve essere un coautore del blog."));
+        return Err(ApiError::bad_request(noct_core::tr!("blogs.new_owner_not_coauthor")));
     }
     if count_owned(&mut tx, target_id, st.is_solo()).await? >= i64::from(platform.max_blogs_per_user) {
-        return Err(ApiError::bad_request(format!(
-            "Il nuovo proprietario: {}",
-            limit_message(platform.max_blogs_per_user)
+        return Err(ApiError::bad_request(noct_core::tr!(
+            "blogs.new_owner_limit",
+            message = limit_message(platform.max_blogs_per_user)
         )));
     }
     sqlx::query("DELETE FROM blog_memberships WHERE blog_id = $1 AND user_id = $2")
@@ -483,7 +506,7 @@ pub async fn transfer_blog(ctx: RouteCtx, body: BlogTransfer) -> Result<Value, A
         .bind(target_id)
         .execute(&mut *tx)
         .await?;
-    // chi cede resta come coautore
+    // the previous owner stays as co-author
     sqlx::query("INSERT INTO blog_memberships (blog_id, user_id, role) VALUES ($1, $2, 'co_autore')")
         .bind(blog.id)
         .bind(actor.user_id)
@@ -503,7 +526,7 @@ pub async fn transfer_blog(ctx: RouteCtx, body: BlogTransfer) -> Result<Value, A
     view::render_one(st, blog.id, Some(actor.user_id)).await
 }
 
-// ---- collaboratori -----------------------------------------------------------------------------------
+// ---- collaborators -----------------------------------------------------------------------------------
 
 const MEMBER_SELECT: &str = "SELECT bm.user_id, u.username, u.avatar_object_key AS avatar_url, bm.role::text AS role, \
     bm.author_display_name, bm.created_at \
@@ -518,7 +541,7 @@ pub async fn list_members(ctx: RouteCtx) -> Result<Vec<MemberOut>, ApiError> {
     let actor = actor(&ctx)?;
     let st = &ctx.state;
     let blog =
-        owned_blog(st, slug_param(&ctx)?, actor.user_id, "Solo il proprietario può gestire i collaboratori.").await?;
+        owned_blog(st, slug_param(&ctx)?, actor.user_id, &noct_core::tr!("blogs.owner_collaborators_only")).await?;
     let rows: Vec<MemberOut> = sqlx::query_as(&format!("{MEMBER_SELECT} WHERE bm.blog_id = $1 ORDER BY u.username"))
         .bind(blog.id)
         .fetch_all(&st.db)
@@ -530,10 +553,10 @@ pub async fn update_member(ctx: RouteCtx, body: MemberRoleUpdate) -> Result<Memb
     let actor = actor(&ctx)?;
     let st = &ctx.state;
     let blog =
-        owned_blog(st, slug_param(&ctx)?, actor.user_id, "Solo il proprietario può gestire i collaboratori.").await?;
+        owned_blog(st, slug_param(&ctx)?, actor.user_id, &noct_core::tr!("blogs.owner_collaborators_only")).await?;
     let user_id = parse_uuid(ctx.path.get("user_id").map(String::as_str).unwrap_or_default())?;
     if !INVITABLE_ROLES.contains(&body.role.as_str()) {
-        return Err(ApiError::bad_request("Ruolo assegnabile solo co_autore o mediatore da questa interfaccia."));
+        return Err(ApiError::bad_request(noct_core::tr!("blogs.role_not_assignable")));
     }
     let mut tx = st.db.begin().await?;
     let old: Option<String> =
@@ -543,7 +566,7 @@ pub async fn update_member(ctx: RouteCtx, body: MemberRoleUpdate) -> Result<Memb
             .fetch_optional(&mut *tx)
             .await?;
     let Some(old) = old else {
-        return Err(ApiError::not_found("Collaboratore non trovato."));
+        return Err(ApiError::not_found(noct_core::tr!("blogs.collaborator_not_found")));
     };
     sqlx::query(
         "UPDATE blog_memberships SET role = $3::blog_role, updated_at = now() WHERE blog_id = $1 AND user_id = $2",
@@ -576,7 +599,7 @@ pub async fn remove_member(ctx: RouteCtx) -> Result<(), ApiError> {
     let actor = actor(&ctx)?;
     let st = &ctx.state;
     let blog =
-        owned_blog(st, slug_param(&ctx)?, actor.user_id, "Solo il proprietario può gestire i collaboratori.").await?;
+        owned_blog(st, slug_param(&ctx)?, actor.user_id, &noct_core::tr!("blogs.owner_collaborators_only")).await?;
     let user_id = parse_uuid(ctx.path.get("user_id").map(String::as_str).unwrap_or_default())?;
     let mut tx = st.db.begin().await?;
     let removed: Option<String> =
@@ -613,12 +636,12 @@ pub async fn update_my_membership(ctx: RouteCtx, body: MyMembershipUpdate) -> Re
     qb.push(" RETURNING role::text, author_display_name");
     let row: Option<(String, Option<String>)> = qb.build_query_as().fetch_optional(&st.db).await?;
     let Some((role, author_display_name)) = row else {
-        return Err(ApiError::not_found("Non sei un collaboratore di questo blog."));
+        return Err(ApiError::not_found(noct_core::tr!("blogs.not_collaborator")));
     };
     Ok(MembershipBlogOut { blog: view::render_one(st, blog.id, Some(actor.user_id)).await?, role, author_display_name })
 }
 
-// ---- inviti ----------------------------------------------------------------------------------------------
+// ---- invitations ----------------------------------------------------------------------------------------------
 
 const INVITATION_SELECT: &str = "SELECT i.id, b.slug AS blog_slug, b.title AS blog_title, i.role::text AS role, \
     i.status::text AS status, iu.username AS invited_username, bu.username AS invited_by_username, \
@@ -642,7 +665,7 @@ pub async fn list_received_invitations(ctx: RouteCtx) -> Result<Vec<InvitationOu
     .await?)
 }
 
-/// Carica e blocca un invito ricevuto ancora in attesa.
+/// Loads and locks a received invitation that is still pending.
 async fn pending_received(conn: &mut PgConnection, id: Uuid, user: Uuid) -> Result<(Uuid, String), ApiError> {
     let row: Option<(Uuid, Uuid, String, String)> = sqlx::query_as(
         "SELECT blog_id, invited_user_id, role::text, status::text FROM blog_invitations WHERE id = $1 FOR UPDATE",
@@ -653,11 +676,11 @@ async fn pending_received(conn: &mut PgConnection, id: Uuid, user: Uuid) -> Resu
     match row {
         Some((blog_id, invited, role, status)) if invited == user => {
             if status != "pending" {
-                return Err(ApiError::conflict("Invito già gestito."));
+                return Err(ApiError::conflict(noct_core::tr!("blogs.invite_already_handled")));
             }
             Ok((blog_id, role))
         }
-        _ => Err(ApiError::not_found("Invito non trovato.")),
+        _ => Err(ApiError::not_found(noct_core::tr!("blogs.invite_not_found"))),
     }
 }
 
@@ -666,7 +689,7 @@ pub async fn accept_invitation(ctx: RouteCtx) -> Result<InvitationOut, ApiError>
     let id = parse_uuid(ctx.path.get("invitation_id").map(String::as_str).unwrap_or_default())?;
     let mut tx = ctx.state.db.begin().await?;
     let (blog_id, role) = pending_received(&mut tx, id, actor.user_id).await?;
-    // già membro per altra via: si allinea il ruolo invece di fallire
+    // already a member by another path: the role is aligned instead of failing
     sqlx::query(
         "INSERT INTO blog_memberships (blog_id, user_id, role) VALUES ($1, $2, $3::blog_role)
          ON CONFLICT (blog_id, user_id) DO UPDATE SET role = EXCLUDED.role, updated_at = now()",
@@ -727,7 +750,7 @@ pub async fn list_invitations(ctx: RouteCtx) -> Result<Vec<InvitationOut>, ApiEr
     let actor = actor(&ctx)?;
     let st = &ctx.state;
     let blog =
-        owned_blog(st, slug_param(&ctx)?, actor.user_id, "Solo il proprietario può gestire i collaboratori.").await?;
+        owned_blog(st, slug_param(&ctx)?, actor.user_id, &noct_core::tr!("blogs.owner_collaborators_only")).await?;
     Ok(sqlx::query_as(&format!("{INVITATION_SELECT} WHERE i.blog_id = $1 ORDER BY i.created_at DESC"))
         .bind(blog.id)
         .fetch_all(&st.db)
@@ -738,9 +761,9 @@ pub async fn create_invitation(ctx: RouteCtx, body: InvitationCreate) -> Result<
     let actor = actor(&ctx)?;
     let st = &ctx.state;
     let blog =
-        owned_blog(st, slug_param(&ctx)?, actor.user_id, "Solo il proprietario può gestire i collaboratori.").await?;
+        owned_blog(st, slug_param(&ctx)?, actor.user_id, &noct_core::tr!("blogs.owner_collaborators_only")).await?;
     if !INVITABLE_ROLES.contains(&body.role.as_str()) {
-        return Err(ApiError::bad_request("Si può invitare solo come co_autore o mediatore."));
+        return Err(ApiError::bad_request(noct_core::tr!("blogs.invite_role_invalid")));
     }
     let invited: Option<(Uuid, String, bool)> =
         sqlx::query_as("SELECT id, username, is_active FROM users WHERE username = $1")
@@ -748,14 +771,14 @@ pub async fn create_invitation(ctx: RouteCtx, body: InvitationCreate) -> Result<
             .fetch_optional(&st.db)
             .await?;
     let Some((invited_id, invited_name, true)) = invited else {
-        return Err(ApiError::not_found("Utente non trovato."));
+        return Err(ApiError::not_found(noct_core::tr!("blogs.user_not_found")));
     };
     if invited_id == blog.owner_id {
-        return Err(ApiError::bad_request("Sei già il proprietario del blog."));
+        return Err(ApiError::bad_request(noct_core::tr!("blogs.already_owner_of_blog")));
     }
 
     let mut tx = st.db.begin().await?;
-    // serializza gli inviti allo stesso utente sullo stesso blog
+    // serializes the invitations to the same user for the same blog
     sqlx::query("SELECT id FROM blogs WHERE id = $1 FOR UPDATE").bind(blog.id).execute(&mut *tx).await?;
     let member: bool =
         sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM blog_memberships WHERE blog_id = $1 AND user_id = $2)")
@@ -764,7 +787,7 @@ pub async fn create_invitation(ctx: RouteCtx, body: InvitationCreate) -> Result<
             .fetch_one(&mut *tx)
             .await?;
     if member {
-        return Err(ApiError::conflict("L'utente è già un collaboratore."));
+        return Err(ApiError::conflict(noct_core::tr!("blogs.already_collaborator")));
     }
     let existing: Option<(Uuid, String)> =
         sqlx::query_as("SELECT id, status::text FROM blog_invitations WHERE blog_id = $1 AND invited_user_id = $2")
@@ -774,9 +797,9 @@ pub async fn create_invitation(ctx: RouteCtx, body: InvitationCreate) -> Result<
             .await?;
     let invitation_id = match existing {
         Some((_, status)) if status == "pending" => {
-            return Err(ApiError::conflict("C'è già un invito in attesa per questo utente."));
+            return Err(ApiError::conflict(noct_core::tr!("blogs.invite_pending_exists")));
         }
-        // riusa la riga di un invito rifiutato o revocato in precedenza
+        // reuses the row of an invitation previously declined or revoked
         Some((id, _)) => {
             sqlx::query(
                 "UPDATE blog_invitations SET role = $2::blog_role, invited_by_id = $3, status = 'pending',
@@ -821,7 +844,7 @@ pub async fn revoke_invitation(ctx: RouteCtx) -> Result<(), ApiError> {
     let actor = actor(&ctx)?;
     let st = &ctx.state;
     let blog =
-        owned_blog(st, slug_param(&ctx)?, actor.user_id, "Solo il proprietario può gestire i collaboratori.").await?;
+        owned_blog(st, slug_param(&ctx)?, actor.user_id, &noct_core::tr!("blogs.owner_collaborators_only")).await?;
     let id = parse_uuid(ctx.path.get("invitation_id").map(String::as_str).unwrap_or_default())?;
     let mut tx = st.db.begin().await?;
     let row: Option<(Uuid, String, Uuid, String)> = sqlx::query_as(
@@ -831,7 +854,7 @@ pub async fn revoke_invitation(ctx: RouteCtx) -> Result<(), ApiError> {
     .fetch_optional(&mut *tx)
     .await?;
     let Some((blog_id, status, invited_user, role)) = row.filter(|r| r.0 == blog.id) else {
-        return Err(ApiError::not_found("Invito non trovato."));
+        return Err(ApiError::not_found(noct_core::tr!("blogs.invite_not_found")));
     };
     let _ = blog_id;
     if status == "pending" {
@@ -856,7 +879,7 @@ pub async fn revoke_invitation(ctx: RouteCtx) -> Result<(), ApiError> {
     Ok(())
 }
 
-// ---- configurazione di presentazione ---------------------------------------------------------------------
+// ---- presentation configuration ---------------------------------------------------------------------
 
 pub async fn get_config(ctx: RouteCtx) -> Result<Value, ApiError> {
     let blog = ctx.blog.as_ref().ok_or_else(|| ApiError::internal("scope del blog assente"))?;
@@ -870,10 +893,8 @@ pub async fn get_config(ctx: RouteCtx) -> Result<Value, ApiError> {
 pub async fn put_config(ctx: RouteCtx, _body: BlogConfig) -> Result<Value, ApiError> {
     let actor = actor(&ctx)?;
     let st = &ctx.state;
-    let blog =
-        owned_blog(st, slug_param(&ctx)?, actor.user_id, "Solo il proprietario può modificare la configurazione.")
-            .await?;
-    // si conserva il documento così com'è, comprese le chiavi che questo schema non conosce
+    let blog = owned_blog(st, slug_param(&ctx)?, actor.user_id, &noct_core::tr!("blogs.owner_config_only")).await?;
+    // the document is kept as it is, including the keys that this schema does not know
     let config = body_map(&ctx.body);
     rules::validate_config(&config).map_err(ApiError::bad_request)?;
     let config = Value::Object(config);

@@ -1,8 +1,8 @@
-# Indice (albero), cronologia delle revisioni e backlink degli Spazi wiki/docs. I campi `parent_id`,
-# `position` e `revision_summary` di create/update dei post, e `parent_id`, `position`, `revisions`
-# delle risposte, sono dell'estensione di `posts`.
+# Index (tree), revision history and backlinks of the wiki/docs Spaces. The `parent_id`,
+# `position` and `revision_summary` fields of post create/update, and `parent_id`, `position`, `revisions`
+# of the responses, belong to the `posts` extension.
 
-# Elenco piatto in ordine di lettura (depth-first); `depth` parte da 0.
+# Flat list in reading order (depth-first); `depth` starts at 0.
 [type.OutlineNode]
 id = "uuid"
 slug = "string"
@@ -14,7 +14,7 @@ position = "int"
 depth = "int"
 is_visible = "bool"
 
-# items: [{id, parent_id}] nell'ordine voluto, tutti i post dello Spazio una volta sola
+# items: [{id, parent_id}] in the wanted order, every post of the Space exactly once
 [type.OutlineUpdate]
 items = "json"
 

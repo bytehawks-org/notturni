@@ -35,23 +35,23 @@ function Avatar({ user, size = 44 }: { user: PublicUser; size?: number }) {
   );
 }
 
-/** Griglia di card per /users (directory pubblica degli utenti), stesso
- * schema di `BlogDirectoryGrid` per /blogs. */
+/** Card grid for /users (public user directory). It uses the same
+ * pattern as `BlogDirectoryGrid` for /blogs. */
 export async function UserDirectoryGrid({
   users,
   interests = [],
   locale,
 }: {
   users: PublicUser[];
-  /** Elenco corrente (blocco "interessi utente"), per risolvere le chiavi
-   * di `PublicUser.interests` in etichette leggibili sulle card. */
+  /** Current list (the "user interests" block), used to turn the keys of
+   * `PublicUser.interests` into readable labels on the cards. */
   interests?: Interest[];
   locale: string;
 }) {
   const t = await getTranslations("UserDirectory");
   if (!users.length) return <p className="py-10 text-center text-sm text-muted">{t("noMatch")}</p>;
   const interestsMap = interestsByKey(interests);
-  // In solo gli interessi non sono esposti: nessun chip di filtro sulle card.
+  // In solo mode, interests are not exposed. There are no filter chips on the cards.
   const showInterests = !isSolo();
   return (
     <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

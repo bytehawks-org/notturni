@@ -1,5 +1,7 @@
-//! Note a piè di pagina dei post e libreria note del blog. Il campo `notes` di create, update e
-//! traduzione dei post, e `notes` delle risposte, arrivano dall'estensione (`extensions.rs`).
+//! Footnotes of posts and the notes library of a blog. The `notes` field of create, update and
+//! translation of posts, and the `notes` of the responses, come from the extension (`extensions.rs`).
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
@@ -8,7 +10,7 @@ mod handlers_impl;
 pub mod rules;
 
 pub mod handlers {
-    //! Handler delle rotte `custom` di api.toml.
+    //! Handlers for the `custom` routes of api.toml.
     pub use crate::handlers_impl::*;
 }
 

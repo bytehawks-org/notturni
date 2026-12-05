@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/Button";
 
 const PILLARS = ["language", "noAi", "notes", "portability"] as const;
 
-/** Hero della home di piattaforma (mockup 4a/4b). Il manifesto è il testo
- * del progetto (CLAUDE.md §5), riportato tale e quale. */
+/** Hero of the platform home page (mockup 4a/4b). The manifesto is the project
+ * text (CLAUDE.md §5), reproduced verbatim. */
 export async function Manifesto() {
   const t = await getTranslations("Home");
   return (

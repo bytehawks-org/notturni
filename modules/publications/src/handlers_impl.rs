@@ -1,4 +1,4 @@
-//! Handler `custom` del modulo: CRUD delle pubblicazioni, indice dei capitoli e ordine.
+//! Custom handlers of the module: CRUD of publications, chapter index and order.
 
 use crate::{PublicationCreate, PublicationOrder, PublicationUpdate};
 use chrono::{DateTime, Utc};
@@ -8,7 +8,20 @@ use serde_json::{Value, json};
 use sqlx::{PgPool, QueryBuilder};
 use uuid::Uuid;
 
-const CONFLICT: (&str, u16, &str) = ("uq_publication_blog_name", 409, "Esiste già una pubblicazione con questo nome.");
+/// Unique constraint on the publication name within a blog.
+const NAME_CONSTRAINT: &str = "uq_publication_blog_name";
+
+/// Maps a database error on the publication name; other errors keep the generic mapping.
+fn map_name_conflict(err: sqlx::Error) -> ApiError {
+    let is_name_conflict = match &err {
+        sqlx::Error::Database(db) => db.code().as_deref() == Some("23505") && db.constraint() == Some(NAME_CONSTRAINT),
+        _ => false,
+    };
+    if is_name_conflict {
+        return ApiError::conflict(noct_core::tr!("publications.name_conflict"));
+    }
+    map_db_error(err, &[])
+}
 
 fn blog_of(ctx: &RouteCtx) -> Result<&BlogRef, ApiError> {
     ctx.blog.as_ref().ok_or_else(|| ApiError::internal("scope `blog` assente"))
@@ -31,7 +44,7 @@ struct PubRow {
     created_at: DateTime<Utc>,
 }
 
-/// `ref` è l'id oppure il nome (segmento URL).
+/// `ref` is the id or the name (URL segment).
 async fn find(db: &PgPool, blog: &BlogRef, reference: &str) -> Result<PubRow, ApiError> {
     let by_id = reference.parse::<Uuid>().ok();
     sqlx::query_as(
@@ -43,10 +56,10 @@ async fn find(db: &PgPool, blog: &BlogRef, reference: &str) -> Result<PubRow, Ap
     .bind(reference)
     .fetch_optional(db)
     .await?
-    .ok_or_else(|| ApiError::not_found("Pubblicazione non trovata."))
+    .ok_or_else(|| ApiError::not_found(noct_core::tr!("publications.not_found")))
 }
 
-/// (totali, pubblicati) per ogni pubblicazione.
+/// (totals, published) for each publication.
 async fn counts(db: &PgPool, ids: &[Uuid]) -> Result<std::collections::HashMap<Uuid, (i64, i64)>, ApiError> {
     let rows: Vec<(Uuid, i64, i64)> = sqlx::query_as(&format!(
         "SELECT pp.publication_id, count(*), count(*) FILTER (WHERE {VISIBLE_SQL})
@@ -98,7 +111,7 @@ pub async fn create_publication(ctx: RouteCtx, body: PublicationCreate) -> Resul
     .bind(description)
     .fetch_one(&ctx.state.db)
     .await
-    .map_err(|e| map_db_error(e, &[CONFLICT]))?;
+    .map_err(map_name_conflict)?;
     Ok(out(&row, &Default::default()))
 }
 
@@ -115,7 +128,7 @@ struct ChapterRow {
 }
 
 async fn detail(ctx: &RouteCtx, blog: &BlogRef, pubrow: &PubRow, writer: bool) -> Result<Value, ApiError> {
-    // ordine esplicito prima, poi cronologico dal più vecchio
+    // Explicit order first, then chronological from the oldest
     let mut chapters: Vec<ChapterRow> = sqlx::query_as(&format!(
         "SELECT p.id, p.slug, p.title, p.locale, p.status::text AS status, p.published_at,
                 coalesce(cardinality(regexp_split_to_array(btrim(p.content), '\\s+')), 0) AS words,
@@ -130,7 +143,7 @@ async fn detail(ctx: &RouteCtx, blog: &BlogRef, pubrow: &PubRow, writer: bool) -
     if !writer {
         chapters.retain(|c| c.is_public);
         if chapters.is_empty() {
-            return Err(ApiError::not_found("Pubblicazione non trovata."));
+            return Err(ApiError::not_found(noct_core::tr!("publications.not_found")));
         }
     }
     let counts = counts(&ctx.state.db, &[pubrow.id]).await?;
@@ -175,7 +188,7 @@ pub async fn update_publication(ctx: RouteCtx, body: PublicationUpdate) -> Resul
     }
     qb.push(" WHERE id = ").push_bind(current.id);
     qb.push(" RETURNING id, name, title, description, created_at");
-    let row: PubRow = qb.build_query_as().fetch_one(&ctx.state.db).await.map_err(|e| map_db_error(e, &[CONFLICT]))?;
+    let row: PubRow = qb.build_query_as().fetch_one(&ctx.state.db).await.map_err(map_name_conflict)?;
     invalidate(&ctx, blog);
     let counts = counts(&ctx.state.db, &[row.id]).await?;
     Ok(out(&row, &counts))
@@ -192,14 +205,14 @@ pub async fn order_publication(ctx: RouteCtx, body: PublicationOrder) -> Result<
         }
     }
     let mut tx = ctx.state.db.begin().await?;
-    // blocca la pubblicazione: due riordini concorrenti non si mescolano
+    // Locks the publication: two concurrent reorders do not mix
     sqlx::query("SELECT id FROM publications WHERE id = $1 FOR UPDATE").bind(row.id).execute(&mut *tx).await?;
     let members: Vec<Uuid> = sqlx::query_scalar("SELECT post_id FROM post_publications WHERE publication_id = $1")
         .bind(row.id)
         .fetch_all(&mut *tx)
         .await?;
     if wanted.iter().any(|id| !members.contains(id)) {
-        return Err(ApiError::bad_request("Alcuni post non appartengono a questa pubblicazione."));
+        return Err(ApiError::bad_request(noct_core::tr!("publications.posts_not_in_publication")));
     }
     sqlx::query("UPDATE post_publications SET chapter_order = NULL WHERE publication_id = $1")
         .bind(row.id)
@@ -227,11 +240,14 @@ pub async fn delete_publication(ctx: RouteCtx) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// Pubblicazioni di tutti i blog dell'utente (proprietario o collaboratore, esclusi quelli in
-/// cancellazione), più recenti prima.
+/// Publications of all the user's blogs (owner or collaborator, excluding those being
+/// deleted), most recent first.
 pub async fn my_publications(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
-    let user =
-        ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))?;
+    let user = ctx
+        .actor
+        .as_ref()
+        .map(|a| a.user_id)
+        .ok_or_else(|| ApiError::unauthorized(noct_core::tr!("publications.not_authenticated")))?;
     #[derive(sqlx::FromRow)]
     struct Row {
         #[sqlx(flatten)]

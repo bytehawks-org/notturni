@@ -1,5 +1,5 @@
-//! Lettura e serializzazione di `PostOut`: una query per elenco (autori, alias di membership,
-//! campi delle estensioni), mai una per riga.
+//! Reading and serialization of `PostOut`: one query per list (authors, membership aliases,
+//! extension fields), never one per row.
 
 use crate::rules::{self, UserNames};
 use chrono::{DateTime, Utc};
@@ -9,7 +9,7 @@ use sqlx::FromRow;
 use std::collections::HashMap;
 use uuid::Uuid;
 
-/// Post con i dati del blog che servono a serializzarlo.
+/// Post with the blog data needed to serialize it.
 #[derive(Debug, Clone, FromRow)]
 pub struct PostRow {
     pub id: Uuid,
@@ -42,7 +42,7 @@ pub struct PostRow {
 }
 
 impl PostRow {
-    /// Colonne di `PostRow` (alias `p` per il post, `b` per il blog).
+    /// Columns of `PostRow` (alias `p` for the post, `b` for the blog).
     pub const SELECT: &str = "SELECT p.id, p.blog_id, p.author_id, p.author_display_name, p.locale, \
         p.translation_group_id, p.title, p.slug, p.content, p.cover_image_url, p.cover_image_is_sensitive, \
         p.cover_image_categories, p.cover_image_alt_text, p.manual_tags, p.status::text AS status, p.published_at, \
@@ -52,13 +52,13 @@ impl PostRow {
         b.ai_crawling_enabled AS blog_ai_crawling_enabled, b.default_author_display_name AS blog_default_author_name \
         FROM posts p JOIN blogs b ON b.id = p.blog_id";
 
-    /// Pubblicato, non pianificato nel futuro, non nascosto da un admin.
+    /// Published, not scheduled in the future, not hidden by an admin.
     pub fn is_publicly_visible(&self) -> bool {
         !self.is_hidden && self.status == "published" && self.published_at.is_none_or(|t| t <= Utc::now())
     }
 }
 
-/// Equivalente SQL di [`PostRow::is_publicly_visible`] (alias `p`).
+/// SQL equivalent of [`PostRow::is_publicly_visible`] (alias `p`).
 pub const VISIBLE_SQL: &str =
     "NOT p.is_hidden AND p.status = 'published' AND (p.published_at IS NULL OR p.published_at <= now())";
 
@@ -74,10 +74,10 @@ struct AuthorRow {
     avatar_object_key: Option<String>,
 }
 
-/// Forma pubblica di un elenco di post.
+/// Public form of a list of posts.
 ///
-/// Il nome dell'autore è ricalcolato a ogni lettura (non preso dalla colonna): un alias di
-/// membership o di blog cambiato dopo la pubblicazione si riflette subito su tutti i post.
+/// The author name is recalculated at each read (not taken from the column): a membership or
+/// blog alias changed after publication is reflected at once on all posts.
 pub async fn render(st: &AppState, rows: Vec<PostRow>) -> Result<Vec<Value>, ApiError> {
     if rows.is_empty() {
         return Ok(Vec::new());

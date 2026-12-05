@@ -25,27 +25,27 @@ fn be<E: std::fmt::Display>(e: E) -> BusError {
     BusError::Backend(e.to_string())
 }
 
-/// Attesa prima di riconsegnare un messaggio la cui copia in dead letter non è
-/// stata confermata: evita un ciclo serrato contro un DLQ non disponibile.
+/// Wait before redelivering a message whose dead-letter copy was not
+/// confirmed: avoids a tight loop against an unavailable DLQ.
 const DLQ_RETRY_DELAY: Duration = Duration::from_secs(30);
 
-/// Azione sul messaggio originale dopo il tentativo di dead letter.
+/// Action on the original message after the dead-letter attempt.
 #[derive(Debug, PartialEq, Eq)]
 enum DeadAction {
-    /// La copia in dead letter è confermata: il messaggio può essere terminato.
+    /// The dead-letter copy is confirmed: the message can be terminated.
     Term,
-    /// La copia non è confermata: il messaggio va riconsegnato dopo il ritardo.
+    /// The copy is not confirmed: the message must be redelivered after the delay.
     Nak(Duration),
 }
 
-/// Decide come chiudere il messaggio originale. Solo una dead letter confermata
-/// permette `Term`: altrimenti il messaggio sarebbe perso.
+/// Decides how to close the original message. Only a confirmed dead letter
+/// allows `Term`: otherwise the message would be lost.
 fn dead_action(dlq_confirmed: bool) -> DeadAction {
     if dlq_confirmed { DeadAction::Term } else { DeadAction::Nak(DLQ_RETRY_DELAY) }
 }
 
-/// Bus su NATS JetStream. Tre stream (eventi, job, dead letter), tutti con il
-/// prefisso indicato: istanze diverse sullo stesso server non si toccano.
+/// Bus on NATS JetStream. Three streams (events, jobs, dead letters), all with the
+/// given prefix: different instances on the same server do not touch each other.
 pub struct NatsBus {
     client: async_nats::Client,
     js: jetstream::Context,
@@ -86,7 +86,7 @@ impl NatsBus {
         let day = Duration::from_secs(86_400);
         let defs = [
             ("EVT", "evt", RetentionPolicy::Limits, 7 * day),
-            // una coda di lavoro: il messaggio sparisce quando è confermato
+            // a work queue: the message disappears once it is confirmed
             ("JOB", "job", RetentionPolicy::WorkQueue, 14 * day),
             ("DLQ", "dlq", RetentionPolicy::Limits, 30 * day),
         ];
@@ -106,8 +106,8 @@ impl NatsBus {
         Ok(())
     }
 
-    /// Pubblica la copia in dead letter. Ritorna `true` solo se il server
-    /// l'ha confermata (publish e ack entrambi riusciti).
+    /// Publishes the dead-letter copy. Returns `true` only if the server
+    /// confirmed it (publish and ack both succeeded).
     async fn dead_letter(&self, msg: &Message, consumer: &str, reason: &str) -> bool {
         let mut headers = HeaderMap::new();
         headers.insert(MSG_ID, format!("dlq-{}-{consumer}", msg.id).as_str());
@@ -152,7 +152,7 @@ impl Bus for NatsBus {
         let mut headers = HeaderMap::new();
         headers.insert(MSG_ID, id);
         let body = serde_json::to_vec(payload).map_err(be)?;
-        // la conferma del server (`await` sull'ack) è ciò che rende l'outbox sicuro
+        // the server confirmation (`await` on the ack) is what makes the outbox safe
         self.js
             .publish_with_headers(self.subject(Self::which(kind), subject), headers, body.into())
             .await
@@ -167,20 +167,20 @@ impl Bus for NatsBus {
         let which = Self::which(spec.kind);
         let stream = self.js.get_stream(self.stream_name(&which.to_uppercase())).await.map_err(be)?;
         let name = durable(&spec);
-        // il limite di consegne è applicato dall'app (`delivered > spec.max_deliver`), non dal server:
-        // se il server lo enforcasse, un messaggio sparirebbe senza passare dalla dead letter
+        // the delivery limit is enforced by the app (`delivered > spec.max_deliver`), not by the server:
+        // if the server enforced it, a message would disappear without going through the dead letter
         let config = pull::Config {
             durable_name: Some(name.clone()),
             filter_subject: self.subject(which, &spec.subject),
             ack_policy: AckPolicy::Explicit,
-            // gli eventi interessano da quando il consumer esiste; i job anche quelli già in coda
+            // events are of interest from the moment the consumer exists; jobs also those already queued
             deliver_policy: if spec.kind == Kind::Event { DeliverPolicy::New } else { DeliverPolicy::All },
             max_deliver: -1,
             ack_wait: Duration::from_secs(60),
             ..Default::default()
         };
-        // `get_or_create_consumer` non aggiorna un consumer esistente: i deployment creati con
-        // il vecchio limite (max + 1) devono ricevere la configurazione nuova
+        // `get_or_create_consumer` does not update an existing consumer: deployments created with
+        // the old limit (max + 1) must receive the new configuration
         let consumer = if stream.get_consumer::<pull::Config>(&name).await.is_ok() {
             match stream.update_consumer(config).await {
                 Ok(c) => {
@@ -268,7 +268,7 @@ impl Bus for NatsBus {
         if stream.cached_info().state.messages == 0 {
             return Ok(Vec::new());
         }
-        // consumer effimero, sola lettura: non altera lo stream
+        // ephemeral consumer, read-only: does not alter the stream
         let consumer = stream
             .create_consumer(pull::Config {
                 ack_policy: AckPolicy::None,

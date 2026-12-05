@@ -1,4 +1,4 @@
-//! Job del modulo (`[jobs.*]` in module.toml).
+//! Jobs of the module (`[jobs.*]` in module.toml).
 
 use crate::PURPOSE_MFA_EMAIL;
 use noct_core::{
@@ -10,7 +10,7 @@ use noct_core::{
 use sqlx::Row;
 use uuid::Uuid;
 
-/// Spedisce il codice MFA. Il messaggio porta solo l'id del codice: il valore si rigenera qui.
+/// Sends the MFA code. The message carries only the code id: the value is regenerated here.
 pub async fn send_mfa_email(st: AppState, msg: Message) -> Result<(), HandlerError> {
     let code_id = msg
         .payload

@@ -2,9 +2,9 @@ import Link from "next/link";
 
 import type { OutlineNode } from "@/lib/types";
 
-/** Indice laterale di uno Spazio wiki/docs: l'elenco dell'outline con rientro per livello. La
- * pagina corrente è evidenziata; le sezioni che non contengono la pagina corrente si possono
- * chiudere (`<details>`, nessun JavaScript). Server component. */
+/** Side index of a wiki/docs Space: the outline list, indented by level. The current page is
+ * highlighted. Sections that do not contain the current page can be collapsed (`<details>`, no
+ * JavaScript). Server component. */
 export function SpaceNav({
   nodes,
   currentId,
@@ -14,7 +14,7 @@ export function SpaceNav({
   nodes: OutlineNode[];
   currentId?: string;
   hrefFor: (node: OutlineNode) => string;
-  /** Id degli antenati della pagina corrente: restano aperti. */
+  /** Ids of the ancestors of the current page: they stay open. */
   openPath: Set<string>;
 }) {
   const children = new Map<string | null, OutlineNode[]>();

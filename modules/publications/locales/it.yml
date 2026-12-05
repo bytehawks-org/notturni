@@ -1,0 +1,9 @@
+publications:
+  name_invalid: "Il nome può contenere solo lettere minuscole, numeri e trattini (2-60 caratteri)."
+  title_invalid: "Il titolo è obbligatorio (max 255 caratteri)."
+  id_invalid: "`publication_id` deve essere un UUID oppure null."
+  invalid_for_blog: "Pubblicazione non valida per questo blog."
+  name_conflict: "Esiste già una pubblicazione con questo nome."
+  not_authenticated: "Autenticazione richiesta."
+  not_found: "Pubblicazione non trovata."
+  posts_not_in_publication: "Alcuni post non appartengono a questa pubblicazione."

@@ -1,5 +1,7 @@
-//! Pubblicazioni: raccolte di post come capitoli. `publication_id` in ingresso e
-//! `publication`/`chapter_order` in uscita dei post arrivano dall'estensione (`extensions.rs`).
+//! Publications: collections of posts as chapters. `publication_id` on input and
+//! `publication`/`chapter_order` on output of posts come from the extension (`extensions.rs`).
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
@@ -7,6 +9,6 @@ pub mod extensions;
 mod handlers_impl;
 
 pub mod handlers {
-    //! Handler delle rotte `custom` di api.toml.
+    //! Handlers for the `custom` routes of api.toml.
     pub use crate::handlers_impl::*;
 }

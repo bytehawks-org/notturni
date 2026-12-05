@@ -2,10 +2,10 @@ import type { ImgHTMLAttributes } from "react";
 
 import { responsiveImage } from "@/lib/responsive-image";
 
-/** Immagine che riempie il contenitore (`position: relative`), al posto di `next/image` con
- * `fill unoptimized`, che non emette `srcset`. Usa le varianti WebP generate all'upload quando
- * l'URL le ha (vedi lib/responsive-image.ts), altrimenti è un normale `<img>`. `priority` per
- * l'immagine nella prima schermata (LCP): niente lazy loading e priorità alta. */
+/** Image that fills its container (`position: relative`). It replaces `next/image` with
+ * `fill unoptimized`, which does not emit `srcset`. It uses the WebP variants generated at upload
+ * when the URL has them (see lib/responsive-image.ts). Otherwise it is a plain `<img>`. `priority` is for
+ * the image in the first screen (LCP): no lazy loading and high priority. */
 export function FillImage({
   src,
   alt = "",
@@ -20,7 +20,7 @@ export function FillImage({
 }) {
   const responsive = responsiveImage(src);
   return (
-    // eslint-disable-next-line @next/next/no-img-element -- srcset da varianti già generate, nessuna ottimizzazione runtime
+    // eslint-disable-next-line @next/next/no-img-element -- srcset from variants already generated, no runtime optimization
     <img
       src={src}
       alt={alt}

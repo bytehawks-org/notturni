@@ -1,0 +1,7 @@
+security:
+  username_length: "The username must be between %{min} and %{max} characters long."
+  username_charset: "The username may contain only lowercase letters, digits, '-' and '_' (not at the start or end, not repeated)."
+  username_reserved: "This username is reserved."
+  password_too_short: "The password must be at least %{min} characters long."
+  password_too_long: "The password may be at most %{max} bytes long."
+  email_invalid: "Invalid email address."

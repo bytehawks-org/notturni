@@ -1,4 +1,4 @@
-//! Consumer dei job del modulo (`[jobs.*]` di module.toml).
+//! Consumers of the module jobs (`[jobs.*]` in module.toml).
 
 use noct_core::{
     AppState,

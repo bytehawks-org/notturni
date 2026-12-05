@@ -26,8 +26,8 @@ directory_listed = "bool?"
 interests = "string[]?"
 
 [type.SocialLinkCreate]
-label = { type = "string", max = 100, non_blank = true, message = "L'etichetta del link non può essere vuota (max 100 caratteri)." }
-url = { type = "string", max = 2048, non_blank = true, message = "L'URL del link non può essere vuoto (max 2048 caratteri)." }
+label = { type = "string", max = 100, non_blank = true, message = "profiles.link_label_invalid" }
+url = { type = "string", max = 2048, non_blank = true, message = "profiles.link_url_invalid" }
 
 [type.SocialLink]
 id = "uuid"

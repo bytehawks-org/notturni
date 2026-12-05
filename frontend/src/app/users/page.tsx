@@ -18,19 +18,18 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const DIRECTORY_LOCALES = ["it", "en", "de", "fr"];
 
-/** Directory pubblica degli utenti (CLAUDE.md #5, "directory di utenti" per
- * poterli cercare/seguire): stesso schema di `/blogs`, `q`/`locale` passati
- * a `GET /api/v1/users`. Esclude già lato backend gli utenti che hanno
- * scelto l'opt-out dalla directory (`dashboard/profile`, sezione Privacy).
- * `interest` filtra per chiave canonica (blocco "interessi utente"),
- * raggiunto anche dai chip cliccabili sul profilo pubblico. */
+/** Public user directory (CLAUDE.md #5, "user directory" so users can be searched and followed).
+ * Same pattern as `/blogs`. `q` and `locale` are passed to `GET /api/v1/users`. The backend already excludes
+ * users who opted out of the directory (`dashboard/profile`, Privacy section).
+ * `interest` filters by canonical key (block "user interests"). It is also reached
+ * from the clickable chips on the public profile. */
 export default async function UsersPage({
   searchParams,
 }: {
   searchParams: Promise<{ locale?: string; q?: string; interest?: string }>;
 }) {
   const { locale, q, interest: requestedInterest } = await searchParams;
-  // In solo gli interessi non sono esposti: filtro e chiamata GET /interests disattivati.
+  // In solo mode interests are not exposed: the filter and the GET /interests call are disabled.
   const solo = isSolo();
   const interest = solo ? undefined : requestedInterest;
   const [users, allInterests, uiLocale, t] = await Promise.all([

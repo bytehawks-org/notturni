@@ -1,4 +1,4 @@
-//! Dati personali del modulo: sezioni dell'esportazione e cancellazione (modulo `gdpr`).
+//! Personal data of the module: export sections and deletion (`gdpr` module).
 
 use async_trait::async_trait;
 use noct_core::{ApiError, AppState, JsonMap, PersonalData, StoredObject};
@@ -23,7 +23,7 @@ impl PersonalData for Provider {
         "audit"
     }
 
-    /// Gli ultimi eventi di cui l'utente è l'attore; un account molto vecchio non produce un'esportazione senza limite.
+    /// The latest events where the user is the actor. A very old account does not produce an unbounded export.
     async fn export(&self, st: &AppState, user: Uuid) -> Result<JsonMap, ApiError> {
         let rows: Vec<(chrono::DateTime<chrono::Utc>, String, Option<String>, Option<String>)> = sqlx::query_as(
             "SELECT occurred_at, action, ip, user_agent FROM audit_log WHERE actor_id = $1 ORDER BY occurred_at DESC LIMIT 1000",
@@ -38,7 +38,7 @@ impl PersonalData for Provider {
         })))
     }
 
-    /// Il registro di audit si conserva (obbligo di sicurezza e di responsabilità): non si cancella.
+    /// The audit log is kept (security and accountability duty): it is not deleted.
     async fn erase(&self, _: &mut PgConnection, _: &AppState, _: Uuid) -> Result<Vec<StoredObject>, ApiError> {
         Ok(Vec::new())
     }

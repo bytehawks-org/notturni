@@ -35,13 +35,12 @@ function findMetadata(maps: ImageMetadataMap[], src: string): ImageMetadata | un
   return undefined;
 }
 
-/** Raccoglie le immagini del gruppo gallery di `el` (immagine o pulsante di
- * ingrandimento). Gli id di gruppo sono contatori per-render (g1, g2...) e
- * possono collidere tra post nello stesso documento: si limita la ricerca al
- * `.post-gallery` più vicino. Policy per le tile sensibili: restano nella
- * navigazione solo se già rivelate (checkbox spuntato); quelle nascoste
- * vengono saltate, così la lightbox non mostra mai un contenuto non
- * richiesto. Ritorna null se `el` non è in una gallery. */
+/** Collects the images of the gallery group of `el` (an image or an expand button).
+ * Group ids are per-render counters (g1, g2...). They can collide between posts in the same
+ * document, so the search is limited to the nearest `.post-gallery`. Policy for sensitive tiles:
+ * they stay in the navigation only if already revealed (checkbox ticked). Hidden ones are
+ * skipped, so the lightbox never shows content the user did not ask for. Returns null if `el`
+ * is not in a gallery. */
 function collectGroup(el: HTMLElement, src: string): { items: LightboxItem[]; index: number } | null {
   const container = el.closest<HTMLElement>(".post-gallery");
   const gid = el.getAttribute("data-gallery");
@@ -64,18 +63,17 @@ function collectGroup(el: HTMLElement, src: string): { items: LightboxItem[]; in
 }
 
 /**
- * Rifinitura #1: lightbox per le immagini pubblicate. Montato una sola volta
- * alla radice (app/layout.tsx) così un solo overlay serve tutte le pagine
- * pubbliche (blog, post, media) senza duplicare stato.
+ * Refinement #1: lightbox for published images. It mounts once at the root
+ * (app/layout.tsx), so one overlay serves all public pages (blog, post, media)
+ * without duplicating state.
  *
- * Le immagini non segnalate sono cliccabili direttamente (attributo
- * `data-lightbox` sull'`<img>`, vedi lib/markdown.ts e CoverImage.tsx). Le
- * immagini segnalate come sensibili restano un problema a parte: il primo
- * click/tap le rivela (trucco CSS label→checkbox esistente, vedi
- * `.sensitive-image-wrapper` in globals.css) e solo dopo compare, in alto a
- * destra, il pulsante `.lightbox-expand-btn` per ingrandirle — mai le due
- * cose insieme sullo stesso click, altrimenti chi non vuole vedere
- * l'immagine se la troverebbe comunque ingrandita in faccia.
+ * Images that are not flagged can be clicked directly (attribute `data-lightbox`
+ * on the `<img>`, see lib/markdown.ts and CoverImage.tsx). Images flagged as
+ * sensitive are a separate case. The first click or tap reveals them (the existing
+ * CSS label-to-checkbox trick, see `.sensitive-image-wrapper` in globals.css). Only
+ * after that does the `.lightbox-expand-btn` button appear, at the top right, to
+ * enlarge them. The two actions never happen on the same click. Otherwise, a user
+ * who does not want to see the image would find it enlarged in front of them.
  */
 export function LightboxProvider({ children }: { children: ReactNode }) {
   const tl = useTranslations("Lightbox");
@@ -117,11 +115,10 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  // Delega globale invece di un listener per immagine: sia il contenuto dei
-  // post (HTML iniettato via dangerouslySetInnerHTML in FragmentReader) sia
-  // le cover renderizzate da Server Component passano dagli stessi due
-  // marcatori (`[data-lightbox]` sull'immagine, `.lightbox-expand-btn` sul
-  // pulsante) senza bisogno di un handler React per ciascuna.
+  // Global delegation instead of one listener per image. Both post content
+  // (HTML injected through dangerouslySetInnerHTML in FragmentReader) and covers
+  // rendered by Server Components use the same two markers (`[data-lightbox]` on
+  // the image, `.lightbox-expand-btn` on the button). No React handler is needed for each one.
   useEffect(() => {
     function onClick(event: MouseEvent) {
       const target = event.target as HTMLElement | null;
@@ -129,8 +126,8 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
 
       const expandBtn = target.closest<HTMLElement>(".lightbox-expand-btn");
       if (expandBtn) {
-        // dentro un <label> (trucco sensitive-image-wrapper): senza questo,
-        // il click continuerebbe a "bollare" anche il toggle del checkbox.
+        // inside a <label> (sensitive-image-wrapper trick). Without this, the click
+        // would also toggle the checkbox.
         event.preventDefault();
         event.stopPropagation();
         const src = expandBtn.getAttribute("data-lightbox-src");
@@ -140,9 +137,8 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
 
       const img = target.closest<HTMLElement>("img[data-lightbox]");
       if (img) {
-        // Un'immagine di contenuto può trovarsi dentro un link Markdown
-        // (`[![alt](src)](href)`): senza questo lo stesso click apre la
-        // lightbox *e* segue il link, portando via dal post.
+        // A content image can sit inside a Markdown link (`[![alt](src)](href)`).
+        // Without this, the same click opens the lightbox *and* follows the link, which takes the reader away from the post.
         event.preventDefault();
         openFrom(img.getAttribute("src") ?? "", img.getAttribute("alt") ?? "", img, img);
       }
@@ -151,10 +147,9 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("click", onClick);
   }, [openFrom]);
 
-  // Le stesse immagini sono raggiungibili da tastiera (tabIndex sull'img,
-  // impostato in lib/markdown.ts/CoverImage) — qui basta intercettare
-  // Invio/Spazio con la stessa delega globale del click, senza un handler
-  // per immagine.
+  // The same images are reachable by keyboard (tabIndex on the img, set in
+  // lib/markdown.ts and CoverImage). Here it is enough to catch Enter and Space
+  // with the same global delegation as the click, without a handler per image.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== "Enter" && event.key !== " ") return;
@@ -300,7 +295,7 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
               </p>
             </>
           )}
-          {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno arbitrario */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- arbitrary external URL storage */}
           <img
             src={state.items[state.index].src}
             alt={alt}
@@ -342,7 +337,7 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
                       current ? "border-white" : "border-transparent opacity-60 hover:opacity-100"
                     }`}
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno arbitrario */}
+                    {/* eslint-disable-next-line @next/next/no-img-element -- arbitrary external URL storage */}
                     <img
                       src={item.src}
                       srcSet={variant?.srcSet}
@@ -362,8 +357,8 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Gives the lightbox the library title, caption and alt of the images of a view. Renders
- * nothing; usable from a Server Component. */
+/** Gives the lightbox the library title, caption and alt of the images of a view. It renders
+ * nothing and can be used from a Server Component. */
 export function LightboxMetadata({ items }: { items?: ImageMetadataMap }) {
   const register = useContext(MetadataContext);
   useEffect(() => {
@@ -372,9 +367,9 @@ export function LightboxMetadata({ items }: { items?: ImageMetadataMap }) {
   return null;
 }
 
-/** `open(src, alt?)`: apre la lightbox su un'immagine. Usato solo da
- * CoverImage — il resto (immagini di contenuto) passa dalla delega globale
- * sopra, senza dover risalire al context da un Server Component. */
+/** `open(src, alt?)`: opens the lightbox on an image. Used only by CoverImage.
+ * The rest (content images) goes through the global delegation above. That way
+ * no Server Component has to reach the context. */
 export function useLightbox(): (src: string, alt?: string) => void {
   const ctx = useContext(LightboxContext);
   if (!ctx) throw new Error("useLightbox deve essere usato dentro LightboxProvider");

@@ -1,4 +1,4 @@
-//! Lettura dell'upload multipart, controllo del tipo reale dell'immagine e chiavi di storage.
+//! Reads the multipart upload, checks the real type of the image and the storage keys.
 
 use crate::metadata;
 use bytes::Bytes;
@@ -9,10 +9,10 @@ use uuid::Uuid;
 pub const MAX_MEDIA_BYTES: usize = 25 * 1024 * 1024;
 pub const MAX_FAVICON_BYTES: usize = 512 * 1024;
 
-/// Tipi ammessi per i media dei post e per la copertina.
+/// Types allowed for the post media and for the cover.
 pub const MEDIA_TYPES: &[(&str, &str)] =
     &[("image/png", "png"), ("image/jpeg", "jpg"), ("image/webp", "webp"), ("image/gif", "gif")];
-/// Tipi ammessi per la favicon (niente GIF).
+/// Types allowed for the favicon (no GIF).
 pub const FAVICON_TYPES: &[(&str, &str)] = &[("image/png", "png"), ("image/jpeg", "jpg"), ("image/webp", "webp")];
 
 pub struct Upload {
@@ -21,7 +21,7 @@ pub struct Upload {
     pub data: Bytes,
 }
 
-/// Il campo `file` di un `multipart/form-data`.
+/// The `file` field of a `multipart/form-data`.
 pub async fn read_file(content_type: Option<&str>, body: Bytes) -> Result<Upload, ApiError> {
     let mut mp = multipart(content_type, body)?;
     while let Some(field) = mp.next_field().await.map_err(invalid)? {
@@ -32,8 +32,8 @@ pub async fn read_file(content_type: Option<&str>, body: Bytes) -> Result<Upload
     Err(missing_file())
 }
 
-/// Come [`read_file`], più il campo facoltativo `flag` (`true`/`false`, default `false`),
-/// in qualsiasi ordine rispetto a `file`. Di più campi `file` vale il primo.
+/// Like [`read_file`], plus the optional `flag` field (`true`/`false`, default `false`),
+/// in any order relative to `file`. With several `file` fields, the first one counts.
 pub async fn read_flagged_file(
     content_type: Option<&str>,
     body: Bytes,
@@ -48,7 +48,7 @@ pub async fn read_flagged_file(
                 set = match &field.bytes().await.map_err(invalid)?[..] {
                     b"true" => true,
                     b"false" => false,
-                    _ => return Err(ApiError::bad_request(format!("`{flag}` deve essere `true` o `false`."))),
+                    _ => return Err(ApiError::bad_request(noct_core::tr!("media.flag_invalid", flag = flag))),
                 };
             }
             _ => {}
@@ -81,16 +81,16 @@ impl Upload {
 fn multipart(content_type: Option<&str>, body: Bytes) -> Result<multer::Multipart<'static>, ApiError> {
     let boundary = content_type
         .and_then(|ct| multer::parse_boundary(ct).ok())
-        .ok_or_else(|| ApiError::unprocessable("Atteso un upload multipart/form-data con il campo `file`."))?;
+        .ok_or_else(|| ApiError::unprocessable(noct_core::tr!("media.multipart_expected")))?;
     Ok(multer::Multipart::new(stream::once(async move { Ok::<_, std::convert::Infallible>(body) }), boundary))
 }
 
 fn invalid(e: multer::Error) -> ApiError {
-    ApiError::unprocessable(format!("Upload non valido: {e}"))
+    ApiError::unprocessable(noct_core::tr!("media.upload_invalid", error = e))
 }
 
 fn missing_file() -> ApiError {
-    ApiError::unprocessable("Campo `file` mancante.")
+    ApiError::unprocessable(noct_core::tr!("media.file_field_missing"))
 }
 
 async fn file_field(field: multer::Field<'static>) -> Result<Upload, ApiError> {
@@ -100,7 +100,7 @@ async fn file_field(field: multer::Field<'static>) -> Result<Upload, ApiError> {
     Ok(Upload { filename, content_type, data })
 }
 
-/// Tipo reale dall'intestazione del file (non ci si fida del `Content-Type` dichiarato).
+/// Real type from the file header (the declared `Content-Type` is not trusted).
 pub fn sniff(data: &[u8]) -> Option<&'static str> {
     if data.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some("image/png")
@@ -115,7 +115,7 @@ pub fn sniff(data: &[u8]) -> Option<&'static str> {
     }
 }
 
-/// Valida formato, coerenza con il tipo dichiarato e dimensione; restituisce l'estensione.
+/// Validates the format, consistency with the declared type and size; returns the extension.
 pub fn check_image(
     up: &Upload,
     allowed: &[(&str, &'static str)],
@@ -128,19 +128,19 @@ pub fn check_image(
     let real = sniff(&up.data).and_then(ext);
     match (declared, real) {
         (Some(d), Some(r)) if d == r => {}
-        _ => return Err(ApiError::bad_request(format!("Formato immagine non supportato (usare {formats})."))),
+        _ => return Err(ApiError::bad_request(noct_core::tr!("media.format_unsupported", formats = formats))),
     }
     if up.data.len() > max {
-        return Err(ApiError::bad_request(format!("Il file supera la dimensione massima di {max_label}.")));
+        return Err(ApiError::bad_request(noct_core::tr!("media.file_too_large", max = max_label)));
     }
     Ok(real.expect("verificato sopra"))
 }
 
-/// `{site}/userdata/{proprietario}/{blog}/media/{uuid}.{ext}`: il prefisso per utente e blog
-/// permette di calcolare e cancellare lo spazio occupato da un blog.
+/// `{site}/userdata/{owner}/{blog}/media/{uuid}.{ext}`: the prefix per user and blog
+/// makes it possible to compute and delete the space used by a blog.
 ///
-/// Con `dims` (larghezza, altezza) il nome diventa `{uuid}-{W}x{H}.{ext}`: dice al frontend che esistono
-/// le varianti responsive e quali (vedi [`crate::variants`]).
+/// With `dims` (width, height) the name becomes `{uuid}-{W}x{H}.{ext}`: it tells the frontend that the
+/// responsive variants exist and which ones (see [`crate::variants`]).
 pub fn media_key(site_slug: &str, owner: Uuid, blog: Uuid, ext: &str, dims: Option<(u32, u32)>) -> String {
     let id = Uuid::new_v4();
     let name = match dims {
@@ -176,11 +176,11 @@ mod tests {
         assert_eq!(sniff(b""), None);
 
         assert_eq!(check_image(&up("image/png", PNG), MEDIA_TYPES, 100, "PNG", "x").unwrap(), "png");
-        // HTML/SVG/script travestiti da immagine
+        // HTML/SVG/script disguised as an image
         assert!(check_image(&up("image/png", b"<html></html>"), MEDIA_TYPES, 100, "PNG", "x").is_err());
-        // dichiarato diverso dal reale
+        // declared type different from the real one
         assert!(check_image(&up("image/jpeg", PNG), MEDIA_TYPES, 100, "PNG", "x").is_err());
-        // tipo non ammesso
+        // type not allowed
         assert!(check_image(&up("image/gif", GIF), FAVICON_TYPES, 100, "PNG", "x").is_err());
         assert_eq!(check_image(&up("image/gif", GIF), MEDIA_TYPES, 100, "PNG", "x").unwrap(), "gif");
         let err = check_image(&up("image/png", PNG), MEDIA_TYPES, 4, "PNG", "4 byte").unwrap_err();

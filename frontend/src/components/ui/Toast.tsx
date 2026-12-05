@@ -21,7 +21,7 @@ export function Toast({ tone = "ok", children, onClose }: { tone?: Tone; childre
   );
 }
 
-/** Stack fisso in basso a sinistra (mockup 3d). */
+/** Fixed stack at the bottom left (mockup 3d). */
 export function ToastStack({ children }: { children: ReactNode }) {
   return <div className="fixed bottom-6 left-6 z-50 flex w-[360px] max-w-[calc(100vw-3rem)] flex-col gap-2">{children}</div>;
 }
@@ -34,7 +34,7 @@ interface ToastItem {
 
 const ToastContext = createContext<((message: ReactNode, tone?: Tone) => void) | null>(null);
 
-/** Provider con auto-dismiss a 5 s; `useToast()` restituisce `notify(message, tone)`. */
+/** Provider with auto-dismiss after 5 s. `useToast()` returns `notify(message, tone)`. */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
   const dismiss = useCallback((id: number) => setItems((prev) => prev.filter((i) => i.id !== id)), []);

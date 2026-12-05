@@ -12,8 +12,8 @@ import { usePrimaryBlogSlug } from "@/lib/primary-blog-client";
 import { formatDate, readingMinutes } from "@/lib/format";
 import type { Post } from "@/lib/types";
 
-/** Variante client della `FeedPostCard` (stesso layout, mockup 1c/3e) per
- * gli elenchi caricati nel browser: feed "Seguiti" e tab del profilo. */
+/** Client variant of `FeedPostCard` (same layout, mockup 1c/3e) for the lists loaded in the browser:
+ * the "Following" feed and the profile tabs. */
 export function FeedPostCardClient({ post, blogTitle, showBlog = true }: { post: Post; blogTitle?: string; showBlog?: boolean }) {
   const t = useTranslations("Feed");
   const locale = useLocale();

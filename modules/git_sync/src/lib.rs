@@ -1,10 +1,12 @@
-//! Sincronizzazione Git: esporta i testi di uno Spazio in un branch di un repository remoto.
+//! Git synchronization: exports the texts of a Space to a branch of a remote repository.
 //!
-//! * `rules` — validazione di URL e branch, generazione dei file (Markdown con front matter);
-//! * `git` — esecuzione del binario `git` con ambiente isolato (HTTPS con token o SSH con chiave pinnata);
-//! * `ssh` — chiave di deploy e host key tramite OpenSSH;
-//! * `sync` — un giro completo: raccolta dei contenuti, clone del branch, commit, push;
-//! * `handlers_impl` / `jobs` — API di configurazione e consumer dei job.
+//! * `rules` — validation of URLs and branches, generation of the files (Markdown with front matter);
+//! * `git` — runs the `git` binary with an isolated environment (HTTPS with token or SSH with a pinned key);
+//! * `ssh` — deploy key and host key through OpenSSH;
+//! * `sync` — one full run: collecting the contents, cloning the branch, commit, push;
+//! * `handlers_impl` / `jobs` — configuration API and job consumers.
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
@@ -18,9 +20,9 @@ mod ssh;
 pub mod sync;
 
 pub mod handlers {
-    //! Handler delle rotte `custom` di api.toml.
+    //! Handlers for the `custom` routes of api.toml.
     pub use crate::handlers_impl::*;
 }
 
-/// Soggetto del job che esegue una sincronizzazione.
+/// Subject of the job that runs a synchronization.
 pub const SUBJECT_RUN: &str = "git_sync.run";

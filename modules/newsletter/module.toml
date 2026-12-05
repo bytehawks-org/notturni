@@ -1,18 +1,18 @@
 [module]
 name = "newsletter"
-version = "0.3.0"
+version = "0.3.3"
 kind = "optional"
 default_enabled = true
 requires = ["users", "blogs", "posts", "events", "audit"]
-description = "Newsletter per blog e digest di piattaforma: iscrizione con doppio consenso, disiscrizione e cancellazione senza login, notifica automatica dei nuovi post e campagne manuali"
+description = "Newsletter for blogs and the platform digest: double opt-in subscription, unsubscribe and erasure without login, automatic notification of new posts and manual campaigns"
 
 [config]
-# Solo per sviluppo e test: consente SMTP dei tenant su IP letterali e reti private. In produzione resta
-# spento (protezione SSRF: l'host SMTP lo sceglie l'utente). Porte e TLS restano obbligatori.
+# Development and tests only: allows tenant SMTP to literal IPs and private networks. In production it stays
+# off (SSRF protection: the user chooses the SMTP host). Ports and TLS remain mandatory.
 allow_private_smtp_hosts = { type = "bool", env = "NOCT_SMTP_ALLOW_PRIVATE_HOSTS", default = false }
 
 [events]
-# alla pubblicazione di un post nasce (una sola volta) la campagna di notifica agli iscritti
+# on publication of a post, the notification campaign to subscribers is created (only once)
 subscribes = ["posts.post.published"]
 
 [jobs.send_confirmation]
@@ -25,8 +25,8 @@ subject = "newsletter.campaign.send"
 max_deliver = 5
 backoff = ["30s", "5m", "30m"]
 
-# Fa partire le campagne pianificate arrivate a scadenza; lo accoda ogni minuto il pianificatore dei
-# job periodici (vedi `jobs::dispatch_due`).
+# Starts the scheduled campaigns that are due; the Phase 7 scheduler queues it
+# every minute as a periodic job (see `jobs::dispatch_due`).
 [jobs.dispatch_due]
 subject = "newsletter.campaigns.dispatch"
 schedule = "1m"

@@ -6,7 +6,7 @@ import { siteName } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
-/** Web app manifest: nome, colore e icone del portale (quelle caricate in `/admin/seo`, se ci sono). */
+/** Web app manifest: name, colors and icons of the portal (the ones uploaded in `/admin/seo`, if any). */
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const seo = await getSiteSeo(await getLocale());
   const name = seo?.site_name || siteName();

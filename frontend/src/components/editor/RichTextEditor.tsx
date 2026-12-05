@@ -46,37 +46,36 @@ import { GalleryExtension, clampGalleryItems, insertGalleryBlock } from "./Galle
 import { GalleryAddContext, galleryNodeView } from "./GalleryNodeView";
 
 export interface RichTextEditorProps {
-  /** Contenuto iniziale in Markdown (il backend salva/legge solo Markdown). */
+  /** Initial content in Markdown. The backend only saves and reads Markdown. */
   value: string;
   onChange: (markdown: string) => void;
-  /** Slug del blog: serve per caricare le immagini incorporate sul backend di storage e
-   * per l'autocomplete delle @menzioni. Assente per contenuti non legati a un
-   * blog (es. pagine statiche di piattaforma): in quel caso il pulsante
-   * "Immagine" e le @menzioni sono disattivati. */
+  /** Blog slug. It is needed to upload embedded images to the storage backend and
+   * for @mention autocomplete. It is absent for content not tied to a blog
+   * (for example, static platform pages). In that case the "Image" button and
+   * @mentions are disabled. */
   blogSlug?: string;
   authFetch: <T>(fn: (token: string) => Promise<T>) => Promise<T>;
   placeholder?: string;
-  /** Note a piè di pagina del post. Assenti per contenuti
-   * che non le prevedono (es. pagine statiche, CLAUDE.md #1): in quel caso
-   * il pulsante "Nota" e l'elenco delle note non vengono mostrati. */
+  /** Footnotes of the post. They are absent for content that does not support
+   * them (for example, static pages, CLAUDE.md #1). In that case the "Note" button
+   * and the notes list are not shown. */
   notes?: PostNote[];
   onNotesChange?: (notes: PostNote[]) => void;
-  /** Controlli aggiuntivi (es. categoria, stato di pubblicazione) mostrati
-   * sopra i pulsanti di formattazione, dentro la stessa toolbar — così
-   * restano visibili insieme ad essa. RichTextEditor resta agnostico sul
-   * loro contenuto: chi lo usa compone i propri controlli (es. `CategorySelect`). */
+  /** Extra controls (for example, category or publication status) shown
+   * above the formatting buttons, inside the same toolbar. This keeps them
+   * visible together with it. RichTextEditor does not care what they contain.
+   * The caller builds its own controls (for example, `CategorySelect`). */
   toolbarEnd?: React.ReactNode;
-  /** Se true (default), la toolbar resta visibile in cima allo schermo
-   * durante lo scroll di un contenuto lungo. Da disattivare quando l'editor
-   * è annidato in un form breve dentro una pagina più lunga (es. il modulo
-   * "Aggiungi traduzione"), dove una seconda barra fissa sarebbe fuori
-   * contesto. */
+  /** If true (default), the toolbar stays visible at the top of the screen
+   * while the user scrolls a long content. Turn it off when the editor is
+   * nested in a short form inside a longer page (for example, the "Add translation"
+   * form). A second fixed bar would be out of context there. */
   stickyToolbar?: boolean;
 }
 
-// Pulsanti compatti per stare tutti su un'unica riga: la riga scorre in
-// orizzontale (overflow-x-auto sul contenitore) solo se lo spazio non basta,
-// invece di andare a capo su più righe come nella versione precedente.
+// Compact buttons so they all fit on one row. The row scrolls horizontally
+// (overflow-x-auto on the container) only when there is not enough space.
+// It does not wrap onto several rows as the previous version did.
 function ToolbarButton({
   active,
   disabled,
@@ -117,17 +116,16 @@ interface MentionCandidate {
   avatar_url: string | null;
 }
 
-// La `@` deve essere a inizio riga o preceduta da uno spazio; poi 0..32
-// caratteri del formato username (vedi app/domain/usernames.py).
+// The `@` must be at the start of a line or preceded by a space. Then come 0 to 32
+// characters in the username format (see app/domain/usernames.py).
 const MENTION_TRIGGER_RE = /(?:^|\s)@([a-z0-9_-]{0,32})$/;
 
-/** Autocomplete delle @menzioni nell'editor: rileva la
- * digitazione di `@parola`, propone gli utenti del blog e, alla selezione,
- * inserisce `@username ` come testo semplice (il Markdown resta pulito, il
- * link si forma al rendering — vedi src/lib/markdown.ts). Se il blog ha le
- * menzioni disattivate l'endpoint non restituisce nulla e il menu non appare.
- * Senza `blogSlug` (contenuti non legati a un blog, es. pagine di
- * piattaforma) l'autocomplete resta sempre disattivato. */
+/** @mention autocomplete in the editor. It detects the typing of `@word` and suggests
+ * the blog's users. On selection, it inserts `@username ` as plain text. The Markdown stays
+ * clean, and the link is built at render time (see src/lib/markdown.ts). If the blog has
+ * mentions turned off, the endpoint returns nothing and the menu does not appear.
+ * Without `blogSlug` (content not tied to a blog, for example platform pages),
+ * the autocomplete stays off. */
 function useMentionAutocomplete(
   editor: Editor | null,
   blogSlug: string | undefined,
@@ -310,9 +308,9 @@ const DEFAULT_TOOLBAR_STATE = {
   canRedo: false,
 };
 
-/** Image serializer with the same output as prosemirror-markdown's stock one,
- * plus a closed block: without it a paragraph after an image is glued to it
- * (`![a](u)text`). Parsing still comes from tiptap-markdown's default spec. */
+/** Image serializer. Its output is the same as the stock prosemirror-markdown one,
+ * plus a closed block. Without it, a paragraph after an image is glued to it
+ * (`![a](u)text`). Parsing still comes from the default spec of tiptap-markdown. */
 const serializeImageBlock: MarkdownNodeSpec["serialize"] = (state, node) => {
   const alt = String(node.attrs.alt ?? "");
   const src = String(node.attrs.src ?? "").replace(/[()]/g, "\\$&");
@@ -321,7 +319,7 @@ const serializeImageBlock: MarkdownNodeSpec["serialize"] = (state, node) => {
   state.closeBlock(node);
 };
 
-/** Image extension used by the editor: sensitive node view and block-closing Markdown output. */
+/** Image extension used by the editor. It has the sensitive node view and the block-closing Markdown output. */
 export const EditorImageExtension = ImageExtension.extend({
   addNodeView: sensitiveImageNodeView,
   addStorage() {
@@ -329,7 +327,7 @@ export const EditorImageExtension = ImageExtension.extend({
   },
 });
 
-/** Gallery block with the editor node view (remove, reorder, alt text, add). */
+/** Gallery block with its editor node view (remove, reorder, alt text, add). */
 export const EditorGalleryExtension = GalleryExtension.extend({
   addNodeView: galleryNodeView,
 });
@@ -360,19 +358,19 @@ export function RichTextEditor({
   const [imagePickerOpen, setImagePickerOpen] = useState(false);
   // Position of the gallery node that the picker adds images to (null: normal insert).
   const [galleryTarget, setGalleryTarget] = useState<number | null>(null);
-  // "create": nuova nota inserita al cursore. "edit": modifica dei campi
-  // bibliografici di una nota già presente nell'elenco sotto l'editor
-  // (idx valorizzato, nessun nuovo marcatore da inserire nel testo).
+  // "create": a new note inserted at the cursor. "edit": changes the bibliographic
+  // fields of a note already in the list below the editor (idx is set, and no new
+  // marker is inserted into the text).
   const [linkModal, setLinkModal] = useState<{ initial: LinkModalValue; editing: boolean } | null>(null);
   const [noteModal, setNoteModal] = useState<{ mode: "create" | "edit"; idx?: number } | null>(null);
-  // Seconda riga della toolbar (elenchi, tabella, nota): nascosta di default,
-  // lascia spazio per aggiunte future senza dover scegliere subito quali
-  // pulsanti "sacrificare" dalla prima riga sempre visibile.
+  // Second toolbar row (lists, table, note). Hidden by default. It leaves room
+  // for future additions, so there is no need to choose now which buttons to
+  // move out of the first row, which is always visible.
   const [showRow2, setShowRow2] = useState(false);
-  // Snapshot preso una sola volta al primo render: il contenuto iniziale
-  // dell'editor non deve rincorrere ogni cambio di `value` (sarebbe l'editor
-  // stesso, tramite onUpdate, a farlo cambiare) — solo il caso "arrivato in
-  // ritardo" (GET del post ancora in corso al mount) è gestito nell'effect sotto.
+  // Snapshot taken once, on the first render. The initial editor content must not
+  // follow every change of `value`. The editor itself changes it through onUpdate.
+  // Only the "arrived late" case is handled, in the effect below: the GET of the
+  // post is still running at mount.
   const [initialValue] = useState(value);
   const syncedLateValueRef = useRef(false);
 
@@ -389,10 +387,9 @@ export function RichTextEditor({
       EditorImageExtension,
       EditorGalleryExtension,
       Placeholder.configure({ placeholder: placeholder ?? t("placeholder") }),
-      // resizable:false — una larghezza di colonna persistita non è
-      // rappresentabile in una tabella Markdown a pipe, che non la prevede.
-      // Table.addExtensions() dovrebbe includere già Row/Cell/Header da sé,
-      // ma nella pratica lo schema non li registra — aggiunti esplicitamente.
+      // resizable:false. A saved column width cannot be shown in a pipe Markdown table,
+      // which has no such concept. Table.addExtensions() should already include Row, Cell
+      // and Header. In practice the schema does not register them, so they are added explicitly.
       Table.configure({ resizable: false }),
       TableRow,
       TableHeader,
@@ -405,9 +402,9 @@ export function RichTextEditor({
       attributes: {
         class: "notturni-prose min-h-64 max-w-none text-lg leading-relaxed text-foreground focus:outline-none",
       },
-      // Incollare un URL da solo (stile Bluesky, CLAUDE.md #1): il link
-      // resta testo libero/cancellabile, la card appare come blocco a sé
-      // subito sotto — vedi LinkPreviewCard per il perché di questa scelta.
+      // Pasting a bare URL (Bluesky style, CLAUDE.md #1): the link stays free,
+      // editable text. The card appears as its own block just below it. See
+      // LinkPreviewCard for the reason behind this choice.
       handlePaste: (view, event) => {
         const text = event.clipboardData?.getData("text/plain")?.trim();
         if (!text || !/^https?:\/\/\S+$/i.test(text)) return false;
@@ -425,8 +422,8 @@ export function RichTextEditor({
         const afterParagraph = $pos.after($pos.depth);
         const card = cardNodeType.create({ href: text });
         const emptyParagraph = paragraphType.create();
-        // Una riga vuota subito dopo la card, per poter continuare a
-        // scrivere senza dover prima creare un nuovo paragrafo a mano.
+        // An empty line right after the card, so the user can keep writing
+        // without creating a new paragraph by hand first.
         tr = tr
           .insert(afterParagraph, card)
           .insert(afterParagraph + card.nodeSize, emptyParagraph);
@@ -443,8 +440,8 @@ export function RichTextEditor({
 
   const mentionMenu = useMentionAutocomplete(editor, blogSlug, authFetch);
 
-  // Se il contenuto arriva in modo asincrono dopo il mount (es. GET del post
-  // ancora in corso al primo render), risincronizza l'editor una volta sola.
+  // If the content arrives asynchronously after mount (for example, the GET of the post
+  // is still running at the first render), resync the editor once.
   useEffect(() => {
     if (editor && !syncedLateValueRef.current && editor.isEmpty && value && value !== initialValue) {
       editor.commands.setContent(value);
@@ -452,13 +449,12 @@ export function RichTextEditor({
     }
   }, [editor, value, initialValue]);
 
-  // useEditorState riflette lo stato solo a partire dalla prima transazione
-  // successiva alla creazione dell'editor (i suoi listener si agganciano un
-  // istante dopo): finché non se ne verifica una, resta al suo snapshot
-  // iniziale con editor=null anche se `editor` qui sopra è già pronto. Per
-  // questo il fallback qui sotto, non un secondo gate su "!editor" — altrimenti
-  // toolbar e contenuto non comparirebbero mai (l'utente non potrebbe produrre
-  // la prima transazione senza poter già interagire con l'editor).
+  // useEditorState reflects the state only from the first transaction after the
+  // editor is created. Its listeners attach a moment later. Until one transaction
+  // happens, it stays on its initial snapshot with editor=null, even if `editor`
+  // above is already ready. That is why the fallback below exists, and there is no
+  // second gate on "!editor". Otherwise the toolbar and content would never appear.
+  // The user could not produce the first transaction without already being able to use the editor.
   const state = useEditorState({
     editor,
     selector: (ctx) =>
@@ -492,8 +488,8 @@ export function RichTextEditor({
 
   if (!editor) return null;
 
-  /** Apre il modal «Link». Su un link esistente lo seleziona per intero e ne precompila URL e testo; con una
-   * selezione di testo la usa come testo del link; a cursore vuoto il testo si sceglie nel modal. */
+  /** Opens the "Link" modal. On an existing link, it selects the whole link and fills in the URL and text.
+   * With a text selection, it uses that selection as the link text. With an empty cursor, the text is chosen in the modal. */
   function setLink() {
     const ed = editor!;
     const existing = (ed.getAttributes("link").href as string | undefined) ?? "";
@@ -510,7 +506,7 @@ export function RichTextEditor({
       .extendMarkRange("link")
       .insertContent({ type: "text", text: text || url, marks: [{ type: "link", attrs: { href: url } }] })
       .run();
-    // il mark link non deve «sbordare» sul testo che si scrive dopo
+    // The link mark must not spill over onto the text typed after it
     ed.chain().focus().unsetMark("link").run();
     setLinkModal(null);
   }
@@ -520,12 +516,11 @@ export function RichTextEditor({
     setLinkModal(null);
   }
 
-  /** Apre il modal "Nota" (mockup 1d), stesso stile di `ContentWarningModal`
-   * — al posto del window.prompt bloccante, stesso principio delle pillole
-   * ALT/sensibile sulle immagini (SensitiveImageNodeView). La posizione del
-   * cursore non serve calcolarla (il modal è un overlay centrato, non un
-   * popover ancorato): resta comunque quella corrente della selezione
-   * dell'editor, usata solo al salvataggio per inserire il marcatore. */
+  /** Opens the "Note" modal (mockup 1d), with the same style as `ContentWarningModal`.
+   * It replaces the blocking window.prompt, using the same principle as the ALT and sensitive
+   * pills on images (SensitiveImageNodeView). The cursor position does not need to be computed.
+   * The modal is a centered overlay, not an anchored popover. The current editor selection is
+   * still kept, and it is used only on save, to insert the marker. */
   function openNoteModal() {
     if (!onNotesChange || !editor) return;
     setNoteModal({ mode: "create" });
@@ -536,10 +531,9 @@ export function RichTextEditor({
     setNoteModal({ mode: "edit", idx });
   }
 
-  /** In modalità "create" inserisce al cursore il marcatore `[n](#nota-n)`
-   * (un vero nodo link, così sopravvive al round-trip del serializzatore
-   * Markdown) e aggiunge la nota all'elenco; in modalità "edit" aggiorna la
-   * nota esistente senza toccare il corpo del post. */
+  /** In "create" mode, it inserts the marker `[n](#nota-n)` at the cursor. It is a real link
+   * node, so it survives the Markdown serializer round-trip. It also adds the note to the list.
+   * In "edit" mode, it updates the existing note and leaves the post body untouched. */
   function handleNoteModalSave(value: NoteModalValue) {
     if (!onNotesChange || !noteModal || !editor) return;
     if (value.content.length > MAX_NOTE_LENGTH) {
@@ -560,7 +554,7 @@ export function RichTextEditor({
         text: String(nextIdx),
         marks: [{ type: "link", attrs: { href: `#nota-${nextIdx}` } }],
       })
-      // il mark link resta "attivo": lo si stacca subito così il testo dopo non ci finisce dentro
+      // The link mark stays active. Remove it at once, so the text after it does not end up inside it
       .unsetMark("link")
       .run();
     onNotesChange([...notes, { idx: nextIdx, ...value }]);
@@ -574,7 +568,7 @@ export function RichTextEditor({
   function removeNote(idx: number) {
     if (!onNotesChange) return;
     onNotesChange(notes.filter((n) => n.idx !== idx));
-    // toglie anche i marcatori [idx](#nota-idx) rimasti nel testo
+    // Also removes the [idx](#nota-idx) markers left in the text
     const ranges: [number, number][] = [];
     editor!.state.doc.descendants((node, pos) => {
       if (
@@ -591,20 +585,19 @@ export function RichTextEditor({
     }
   }
 
-  /** Inserisce un'immagine già caricata (upload diretto o scelta dalla
-   * libreria del blog/di tutti i propri blog, ImagePickerModal) al cursore.
-   * ALT text e categorie di avviso si impostano dopo l'inserimento, tramite
-   * le pillole in sovraimpressione sull'immagine (stile Bluesky, CLAUDE.md
-   * #2/#3) — niente più window.prompt bloccante. Un paragrafo vuoto subito
-   * dopo permette di continuare a scrivere senza doverlo creare a mano. */
-  /** Inserisce una galleria (upload multiplo) al cursore, seguita da un paragrafo vuoto. */
+  /** Inserts an image that is already uploaded (a direct upload, or a pick from the blog library
+   * or from all of the user's blogs, ImagePickerModal) at the cursor. The ALT text and the warning
+   * categories are set after insertion, through the pills overlaid on the image (Bluesky style,
+   * CLAUDE.md #2/#3). There is no blocking window.prompt anymore. An empty paragraph right after
+   * it lets the user keep writing without creating one by hand. */
+  /** Inserts a gallery (multiple upload) at the cursor, followed by an empty paragraph. */
   function insertGalleryFromPicker(images: PickedImage[]) {
     const items = clampGalleryItems(images.map(pickedToGalleryItem));
     if (items.length === 0) return;
     insertGalleryBlock(editor!, items);
   }
 
-  /** Aggiunge immagini a una galleria esistente (posizione `pos`), fino a GALLERY_MAX. */
+  /** Adds images to an existing gallery (at position `pos`), up to GALLERY_MAX. */
   function addImagesToGallery(pos: number, images: PickedImage[]) {
     const current = editor!.state.doc.nodeAt(pos);
     if (!current || current.type.name !== "gallery" || images.length === 0) return;

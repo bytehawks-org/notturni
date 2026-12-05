@@ -12,11 +12,10 @@ import { Button } from "@/components/ui/Button";
 import { FieldHelp, FieldGroup, Input, Label } from "@/components/ui/Field";
 import { api, ApiClientError } from "@/lib/api";
 
-/** /forgot-password (CLAUDE.md #3, hardening alpha): due passi come il login
- * con MFA — email, poi codice + nuova password. Il passo 1 mostra sempre lo
- * stesso messaggio di conferma (`POST /auth/password/forgot` risponde sempre
- * 202): l'esistenza di un account non deve essere enumerabile provando email
- * a caso. */
+/** /forgot-password (CLAUDE.md #3, alpha hardening): two steps, like the login
+ * with MFA. First email, then code and new password. Step 1 always shows
+ * the same confirmation message (`POST /auth/password/forgot` always responds
+ * 202), so an account cannot be detected by trying random emails. */
 export default function ForgotPasswordPage() {
   const siteName = useSiteName();
   const router = useRouter();

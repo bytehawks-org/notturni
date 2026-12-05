@@ -1,0 +1,9 @@
+publications:
+  name_invalid: "The name may contain only lowercase letters, digits and hyphens (2-60 characters)."
+  title_invalid: "The title is required (max 255 characters)."
+  id_invalid: "`publication_id` must be a UUID or null."
+  invalid_for_blog: "Publication not valid for this blog."
+  name_conflict: "A publication with this name already exists."
+  not_authenticated: "Authentication required."
+  not_found: "Publication not found."
+  posts_not_in_publication: "Some posts do not belong to this publication."

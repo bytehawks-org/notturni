@@ -1,0 +1,7 @@
+fragments:
+  text_empty: "The fragment cannot be empty."
+  text_too_long: "The selected fragment exceeds 15% of the post text."
+  solo_mode: "Fragments are not available in solo mode."
+  auth_required: "Authentication required."
+  post_not_found: "Post not found."
+  fragment_not_found: "Fragment not found."

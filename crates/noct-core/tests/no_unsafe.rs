@@ -1,6 +1,6 @@
-//! Guardia contro il codice `unsafe`: il compilatore la impone già (`unsafe_code = "forbid"`
-//! a livello di workspace), questo test la rende verificabile e blocca chi provasse ad
-//! allentarla (rimuovere il lint da un crate, o scrivere `#[allow(unsafe_code)]`).
+//! Guard against `unsafe` code: the compiler already enforces it (`unsafe_code = "forbid"`
+//! at workspace level); this test makes it verifiable and blocks anyone who tries to
+//! relax it (removing the lint from a crate, or writing `#[allow(unsafe_code)]`).
 
 use std::{
     fs,
@@ -31,8 +31,8 @@ fn sources(ext: &str) -> Vec<PathBuf> {
     out
 }
 
-/// Toglie il contenuto dei letterali stringa su una riga (es. l'elenco delle parole
-/// riservate del generatore di codice, che cita `"unsafe"` senza usarlo).
+/// Removes the content of string literals on a line (for example the list of the
+/// code generator's reserved words, which quotes `"unsafe"` without using it).
 fn strip_strings(line: &str) -> String {
     let mut out = String::new();
     let mut inside = false;

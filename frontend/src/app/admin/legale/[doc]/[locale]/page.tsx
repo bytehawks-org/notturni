@@ -22,8 +22,8 @@ function errorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiClientError ? err.message : fallback;
 }
 
-/** Editor di un documento legale in una lingua: sorgente Markdown con `{{variabili}}` e `{{#if funzione}}`,
- * anteprima del testo risolto (quello che si pubblica) e stato di completezza. */
+/** Editor for a legal document in one language: Markdown source with `{{variables}}` and `{{#if feature}}`,
+ * a preview of the resolved text (what gets published), and the completeness status. */
 export default function LegalDocEditorPage() {
   const params = useParams<{ doc: string; locale: string }>();
   const doc = params.doc as LegalDocKey;

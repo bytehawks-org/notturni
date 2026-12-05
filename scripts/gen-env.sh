@@ -45,6 +45,8 @@ for k in "${!v[@]}"; do
   sed -i "s|^#\\{0,1\\}[[:space:]]*$k=.*|$k=${v[$k]}|" "$dest"
 done
 
-echo "Creato $dest (permessi 600). Super Admin: superadmin / $admin_pw"
+# The Super Admin logs in with the email, not with the username: read the value back from the file.
+admin_email="$(sed -n 's/^NOCT_SUPER_ADMIN_EMAIL=//p' "$dest" | head -n 1)"
+echo "Creato $dest (permessi 600). Super Admin: ${admin_email:-NOCT_SUPER_ADMIN_EMAIL assente} / $admin_pw"
 [ "$platform" -eq 1 ] && echo "Generati anche i segreti S3/Garage (--platform)."
 echo "Rivedere almeno NOCT_INSTANCE_FQDN, NOCT_SUPER_ADMIN_EMAIL e, fuori da una prova locale, CORS/cookie/SMTP."

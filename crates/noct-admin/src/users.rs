@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-/// Solo un Super Admin assegna o toglie questi ruoli: un Amministratore non crea altri amministratori.
+/// Only a Super Admin assigns or removes these roles: an Administrator does not create other administrators.
 const PRIVILEGED: &[&str] = &["amministratore", "super_admin"];
 const ROLES: &[&str] = &["utente", "moderatore", "amministratore", "super_admin"];
 
@@ -85,23 +85,23 @@ pub async fn update_user(ctx: RouteCtx, body: crate::AdminUserUpdate) -> Result<
             .bind(id)
             .fetch_optional(&mut *tx)
             .await?;
-    let (role, active) = target.ok_or_else(|| ApiError::not_found("Utente non trovato."))?;
+    let (role, active) = target.ok_or_else(|| ApiError::not_found(noct_core::tr!("admin.user_not_found")))?;
 
     let new_role = body.platform_role.as_deref();
     if let Some(r) = new_role
         && !ROLES.contains(&r)
     {
-        return Err(ApiError::bad_request("Ruolo non valido."));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.role_invalid")));
     }
     let role_changes = new_role.is_some_and(|r| r != role);
     let active_changes = body.is_active.is_some_and(|a| a != active);
-    // assegnare, togliere o (dis)attivare un Super Admin, e promuovere ad Amministratore, richiede lo step-up
+    // assigning, removing or (de)activating a Super Admin, and promoting to Administrator, requires step-up
     let sensitive = (role_changes
         && (role == "super_admin" || matches!(new_role, Some("super_admin" | "amministratore"))))
         || (active_changes && role == "super_admin");
     if sensitive {
         if !is_super_admin(&ctx) {
-            return Err(ApiError::forbidden("Solo un Super Admin può assegnare o rimuovere ruoli di amministrazione."));
+            return Err(ApiError::forbidden(noct_core::tr!("admin.only_super_admin_manages_roles")));
         }
         require_step_up(&ctx).await?;
     }
@@ -109,10 +109,10 @@ pub async fn update_user(ctx: RouteCtx, body: crate::AdminUserUpdate) -> Result<
 
     if let Some(r) = new_role {
         if (PRIVILEGED.contains(&r) || PRIVILEGED.contains(&role.as_str())) && !is_super_admin(&ctx) {
-            return Err(ApiError::forbidden("Solo un Super Admin può assegnare o rimuovere ruoli di amministrazione."));
+            return Err(ApiError::forbidden(noct_core::tr!("admin.only_super_admin_manages_roles")));
         }
         if role_changes {
-            // l'ultimo Super Admin non si retrocede: senza, la piattaforma non si amministra
+            // the last Super Admin cannot be demoted: without one, the platform cannot be administered
             if role == "super_admin" {
                 let others: i64 = sqlx::query_scalar(
                     "SELECT count(*) FROM users WHERE platform_role = 'super_admin' AND is_active AND id <> $1",
@@ -121,7 +121,7 @@ pub async fn update_user(ctx: RouteCtx, body: crate::AdminUserUpdate) -> Result<
                 .fetch_one(&mut *tx)
                 .await?;
                 if others == 0 {
-                    return Err(ApiError::bad_request("Non si può retrocedere l'ultimo Super Admin."));
+                    return Err(ApiError::bad_request(noct_core::tr!("admin.last_super_admin_demote")));
                 }
             }
             audit(
@@ -143,11 +143,11 @@ pub async fn update_user(ctx: RouteCtx, body: crate::AdminUserUpdate) -> Result<
         && active_changes
     {
         if id == admin && !a {
-            return Err(ApiError::bad_request("Non puoi disattivare il tuo stesso account."));
+            return Err(ApiError::bad_request(noct_core::tr!("admin.cannot_deactivate_self")));
         }
-        // un Amministratore non disattiva un altro amministratore
+        // an Administrator does not deactivate another administrator
         if PRIVILEGED.contains(&role.as_str()) && !is_super_admin(&ctx) {
-            return Err(ApiError::forbidden("Solo un Super Admin può disattivare un amministratore."));
+            return Err(ApiError::forbidden(noct_core::tr!("admin.only_super_admin_deactivates_admin")));
         }
         audit(
             &mut tx,
@@ -157,7 +157,7 @@ pub async fn update_user(ctx: RouteCtx, body: crate::AdminUserUpdate) -> Result<
             json!({"note": note}),
         )
         .await?;
-        // disattivare revoca anche le sessioni e invalida i token già emessi
+        // deactivating also revokes the sessions and invalidates the tokens already issued
         sqlx::query(
             "UPDATE users SET is_active = $2, updated_at = now(),
                     credentials_changed_at = CASE WHEN $2 THEN credentials_changed_at ELSE now() END WHERE id = $1",
@@ -178,22 +178,22 @@ pub async fn update_user(ctx: RouteCtx, body: crate::AdminUserUpdate) -> Result<
     Ok(out(row))
 }
 
-/// Reset forzoso: stesso ciclo email del «password dimenticata», avviato da un amministratore.
+/// Forced reset: same email cycle as "forgot password", started by an administrator.
 pub async fn reset_user_password(ctx: RouteCtx) -> Result<(), ApiError> {
     let id = path_uuid(&ctx, "user_id")?;
     let mut tx = ctx.state.db.begin().await?;
     let active: Option<bool> =
         sqlx::query_scalar("SELECT is_active FROM users WHERE id = $1").bind(id).fetch_optional(&mut *tx).await?;
     match active {
-        None => return Err(ApiError::not_found("Utente non trovato.")),
-        Some(false) => return Err(ApiError::bad_request("L'utente non è attivo.")),
+        None => return Err(ApiError::not_found(noct_core::tr!("admin.user_not_found"))),
+        Some(false) => return Err(ApiError::bad_request(noct_core::tr!("admin.user_inactive"))),
         Some(true) => {}
     }
-    // un Amministratore non può far reimpostare la password di un altro amministratore
+    // an Administrator cannot have the password of another administrator reset
     let role: String =
         sqlx::query_scalar("SELECT platform_role::text FROM users WHERE id = $1").bind(id).fetch_one(&mut *tx).await?;
     if ADMIN_ROLES.contains(&role.as_str()) && !is_super_admin(&ctx) && id != actor_id(&ctx)? {
-        return Err(ApiError::forbidden("Solo un Super Admin può reimpostare la password di un amministratore."));
+        return Err(ApiError::forbidden(noct_core::tr!("admin.only_super_admin_resets_admin_password")));
     }
     audit(&mut tx, &ctx, "user.password_reset_triggered", Some(Target { kind: "user", id, blog: None }), json!({}))
         .await?;

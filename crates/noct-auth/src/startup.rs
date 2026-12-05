@@ -1,4 +1,4 @@
-//! Hook di avvio: valida la configurazione e crea il Super Admin se richiesto.
+//! Startup hook: validates the configuration and creates the Super Admin when requested.
 
 use crate::{AuthSettings, util::hash_password};
 use noct_audit::{AuditActor, Entry};
@@ -8,11 +8,11 @@ use noct_security::validate::{normalize_email, validate_email, validate_password
 use serde_json::json;
 
 pub async fn run(st: AppState) -> Result<(), String> {
-    // una configurazione sbagliata deve fermare l'avvio, non manifestarsi alla prima richiesta
+    // A wrong configuration must stop the startup, not show up at the first request.
     let settings = AuthSettings::from_state(&st)?;
     probe_cookies(&settings)?;
-    // la variabile d'ambiente è il seme della modalità di registrazione: dalla prima installazione
-    // vale `platform_config` (modificabile dall'amministrazione)
+    // The environment variable seeds the registration mode: from the first installation
+    // applies `platform_config` (editable by the administration)
     sqlx::query(
         "INSERT INTO platform_config (id, registration_mode, default_locale) VALUES (1, $1, $2) ON CONFLICT (id) DO NOTHING",
     )
@@ -30,8 +30,8 @@ pub async fn run(st: AppState) -> Result<(), String> {
     if let (Some(username), Some(email), Some(password)) =
         (get("super_admin_username"), get("super_admin_email"), get("super_admin_password"))
     {
-        // mai un errore fatale: un conflitto di provisioning (redeploy con un .env cambiato
-        // dopo che l'account esiste o è stato rinominato a mano) non deve impedire l'avvio
+        // Never a fatal error: a provisioning conflict (redeploy with a changed .env
+        // after the account exists or was renamed by hand) must not prevent the startup
         if let Err(e) = bootstrap_super_admin(&st, &username, &email, &password).await {
             tracing::error!(error = %e, "creazione del Super Admin non riuscita");
         }
@@ -48,8 +48,8 @@ pub async fn run(st: AppState) -> Result<(), String> {
     Ok(())
 }
 
-/// Modalità "solo": garantisce il blog primario (idempotente) per il Super Admin più vecchio.
-/// Copre `NOCT_SUPER_ADMIN_*` e le installazioni esistenti senza blog.
+/// "solo" mode: ensures the primary blog (idempotent) for the oldest Super Admin.
+/// Covers `NOCT_SUPER_ADMIN_*` and existing installations without a blog.
 async fn ensure_primary_blog(st: &AppState) -> Result<(), String> {
     let mut tx = st.db.begin().await.map_err(|e| e.to_string())?;
     let owner: Option<uuid::Uuid> = sqlx::query_scalar(
@@ -70,8 +70,8 @@ async fn ensure_primary_blog(st: &AppState) -> Result<(), String> {
     Ok(())
 }
 
-/// Costruisce i cookie con la configurazione corrente: se dominio o attributi sono
-/// invalidi lo si scopre qui.
+/// Builds the cookies with the current configuration: if the domain or the attributes are
+/// invalid, this is where it is detected.
 fn probe_cookies(s: &AuthSettings) -> Result<(), String> {
     let mut res = axum::response::Response::new(axum::body::Body::empty());
     crate::util::set_session_cookies(&mut res, s, "noct_sess_probe")

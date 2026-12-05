@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "modules/*", "bins/*"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.3.3"
 edition = "2024"
 rust-version = "1.99"
 license = "AGPL-3.0-only"
@@ -110,6 +110,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 webp = { version = "0.3", default-features = false }
 futures = "0.3"
 tokio-util = "0.7"
+rust-i18n = "4.2.4"
 aws-config = { version = "1", default-features = false, features = ["rt-tokio", "default-https-client", "behavior-version-latest"] }
 aws-sdk-s3 = { version = "1", default-features = false, features = ["rt-tokio", "default-https-client", "behavior-version-latest"] }
 redis = { version = "1", default-features = false, features = ["tokio-comp", "connection-manager", "script"] }

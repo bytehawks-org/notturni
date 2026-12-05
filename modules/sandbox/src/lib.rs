@@ -1,7 +1,9 @@
-//! Modulo di riferimento: esercita tutte le funzioni del sistema dichiarativo
+//! Reference module: exercises all the features of the declarative system
 //! (CRUD generato, PATCH tri-stato, enum, rate limit, configurazione, handler
-//! `custom`, eventi via outbox, job). Serve da modello per i nuovi moduli e da
-//! banco di prova per il codegen; non fa parte delle funzioni di prodotto.
+//! `custom`, events via outbox, jobs). It serves as a model for new modules and as a
+//! test bench for the codegen; it is not part of the product features.
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 

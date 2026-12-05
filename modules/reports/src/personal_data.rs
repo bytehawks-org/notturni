@@ -1,4 +1,4 @@
-//! Dati personali del modulo: sezioni dell'esportazione e cancellazione (modulo `gdpr`).
+//! Personal data of the module: export and erasure sections (`gdpr` module).
 
 use async_trait::async_trait;
 use noct_core::{ApiError, AppState, JsonMap, PersonalData, StoredObject};
@@ -38,7 +38,7 @@ impl PersonalData for Provider {
         })))
     }
 
-    /// Le segnalazioni restano ai moderatori (tutela di terzi); il segnalante risulta anonimizzato.
+    /// Reports stay with the moderators (protection of third parties); the reporter appears anonymized.
     async fn erase(&self, _: &mut PgConnection, _: &AppState, _: Uuid) -> Result<Vec<StoredObject>, ApiError> {
         Ok(Vec::new())
     }

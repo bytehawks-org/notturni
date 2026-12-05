@@ -1,12 +1,12 @@
-//! Icona del portale: da un'unica immagine quadrata si ricavano le PNG per favicon, scorciatoie e manifest.
+//! Portal icon: a single square image produces the PNGs for favicon, shortcuts and manifest.
 
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, imageops::FilterType};
 use std::io::Cursor;
 
-/// Lati generati, dal più piccolo; si saltano quelli più grandi dell'immagine di partenza (mai ingrandire).
+/// Generated sides, smallest first; sides larger than the source image are skipped (never upscale).
 pub const SIZES: [u32; 6] = [16, 32, 48, 180, 192, 512];
 pub const MIN_SIDE: u32 = 128;
-/// Rapporto lato lungo / lato corto ammesso: oltre, l'immagine non è «quasi quadrata» e ritagliarla taglierebbe troppo.
+/// Maximum long side / short side ratio: beyond it the image is not "nearly square" and cropping would cut too much.
 pub const MAX_RATIO: f64 = 1.1;
 const MAX_PIXELS: u64 = 40_000_000;
 
@@ -21,21 +21,21 @@ pub enum IconError {
 impl IconError {
     pub fn message(&self) -> String {
         match self {
-            IconError::Undecodable => "L'immagine non si riesce a leggere.".into(),
-            IconError::TooLarge => "L'immagine ha troppi pixel.".into(),
-            IconError::TooSmall => format!("L'immagine deve essere di almeno {MIN_SIDE}×{MIN_SIDE} pixel."),
-            IconError::NotSquare => "L'immagine deve essere quadrata (o quasi): ritaglia i bordi e riprova.".into(),
+            IconError::Undecodable => noct_core::tr!("branding.image_unreadable"),
+            IconError::TooLarge => noct_core::tr!("branding.icon_too_many_pixels"),
+            IconError::TooSmall => noct_core::tr!("branding.icon_too_small", min = MIN_SIDE),
+            IconError::NotSquare => noct_core::tr!("branding.icon_not_square"),
         }
     }
 }
 
-/// Lati da generare per un'immagine il cui lato corto misura `side`.
+/// Sides to generate for an image whose short side measures `side`.
 pub fn sizes_for(side: u32) -> Vec<u32> {
     SIZES.iter().copied().filter(|s| *s <= side).collect()
 }
 
-/// `(lato, PNG)` per ogni dimensione. Applica l'orientamento EXIF, ritaglia al centro il lato lungo in eccesso.
-/// Operazione pesante in CPU: da chiamare fuori dal thread del runtime.
+/// `(side, PNG)` for each size. Applies the EXIF orientation and crops the excess long side at the centre.
+/// CPU-intensive operation: call it outside the runtime thread.
 pub fn derive(data: &[u8]) -> Result<Vec<(u32, Vec<u8>)>, IconError> {
     let open = || ImageReader::new(Cursor::new(data)).with_guessed_format().ok();
     let (w0, h0) = open().and_then(|r| r.into_dimensions().ok()).ok_or(IconError::Undecodable)?;

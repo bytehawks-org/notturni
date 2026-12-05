@@ -25,14 +25,14 @@ interface PageParams {
 export async function generateMetadata({ params }: { params: Promise<PageParams> }): Promise<Metadata> {
   const { blogSlug } = await params;
   const [blog, t] = await Promise.all([getPublicBlog(blogSlug), getTranslations("BlogSearchPage")]);
-  // Il nome della pagina è il pulsante di ricerca: il titolo del blog lo aggiunge `spaceTitleOf`.
+  // The page name is the search button. The blog title is added by `spaceTitleOf`.
   if (!blog) return { title: await spaceTitleOf({ page: t("searchButton") }) };
   return { title: await spaceTitleOf({ page: t("searchButton"), title: blog.title, subtitle: blog.subtitle }), robots: { index: false, follow: false } };
 }
 
-/** Ricerca ristretta al singolo blog (sottodominio incluso — CLAUDE.md #5):
- * a differenza di `/search` (ricerca globale sul portale), interroga solo
- * `GET /blogs/{slug}/search`, mai gli altri blog. Exception: on a solo instance this page of the primary blog is
+/** Search limited to a single blog (subdomain included, CLAUDE.md #5).
+ * Unlike `/search` (global portal search), it queries only
+ * `GET /blogs/{slug}/search`, never other blogs. Exception: on a solo instance this page of the primary blog is
  * also the site search (`/search` is rewritten here), so it adds the results of the linked instances. */
 export default async function BlogSearchPage({
   params,

@@ -1,8 +1,8 @@
-# Compatibile con GET /api/v1/interests della v1.
+# Compatible with GET /api/v1/interests of v1.
 
 [type.Interest]
 key = "string"
-# {locale: etichetta}; il frontend risolve la lingua corrente, con ripiego sulla `key`
+# {locale: label}; the frontend resolves the current language, falling back to the `key`
 translations = "json"
 
 [[route]]

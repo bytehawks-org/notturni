@@ -1,5 +1,5 @@
-/** Rapporto di contrasto WCAG 2.x tra due colori esadecimali (mockup 2e,
- * "Check contrast · AA"). AA: ≥ 4.5 per il testo, ≥ 3 per elementi grafici. */
+/** WCAG 2.x contrast ratio between two hex colors (mockup 2e,
+ * "Check contrast · AA"). AA: ≥ 4.5 for text, ≥ 3 for graphic elements. */
 function channel(v: number): number {
   const c = v / 255;
   return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
@@ -44,9 +44,9 @@ function mix(hex: string, target: [number, number, number], amount: number): str
   );
 }
 
-/** Variante scura derivata dalla palette chiara (mockup 2e "Genera variante
- * scura"): sfondo e bordo verso il nero, testo e attenuato verso il bianco,
- * primario schiarito quanto basta per restare leggibile su fondo scuro. */
+/** Dark variant derived from the light palette (mockup 2e "Genera variante
+ * scura"): background and border move toward black, text and muted text toward white,
+ * primary lightened enough to stay readable on a dark background. */
 export function deriveDarkPalette(light: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
   if (light.background) out.background = mix(light.background, [16, 16, 18], 0.9);

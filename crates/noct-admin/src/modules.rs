@@ -1,9 +1,9 @@
-//! Attivazione e disattivazione dei moduli opzionali (`/admin/modules`).
+//! Activation and deactivation of the optional modules (`/admin/modules`).
 //!
-//! Qui si scrive solo lo **stato desiderato** (`noct_modules`) e si incrementa la versione: ogni
-//! replica, API o worker, la controlla a intervalli (e questa subito, tramite `modules_changed`),
-//! applica le migrazioni mancanti, ricostruisce router e consumer e scambia i vecchi. Per questo
-//! la risposta distingue `enabled` (voluto) da `active` (in esecuzione in questa replica).
+//! This code writes only the **desired state** (`noct_modules`) and increments the version. Each
+//! replica, API or worker, checks it at intervals (and this one at once, through `modules_changed`),
+//! applies the missing migrations, rebuilds the router and the consumers, and swaps the old ones. For this
+//! reason the response distinguishes `enabled` (wanted) from `active` (running in this replica).
 
 use crate::handlers_impl::{Target, audit, path_uuid_free};
 use noct_core::{ApiError, AppState, ModuleInfo, RouteCtx, require_step_up};
@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 use sqlx::PgConnection;
 use std::collections::BTreeMap;
 
-/// Stato desiderato di ogni modulo: i core sempre; gli altri dalla tabella, in mancanza di una riga
-/// (installazione senza supervisore, test) da ciò che è attivo in questo processo.
+/// Desired state of each module: the core ones always; the others from the table, or, if there is no row
+/// (installation without a supervisor, tests), from what is active in this process.
 async fn desired(conn: &mut PgConnection, st: &AppState) -> Result<BTreeMap<String, bool>, ApiError> {
     let rows: Vec<(String, bool)> = sqlx::query_as("SELECT name, enabled FROM noct_modules").fetch_all(conn).await?;
     let rows: BTreeMap<String, bool> = rows.into_iter().collect();
@@ -60,13 +60,17 @@ pub async fn list_modules(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
 async fn set_module(ctx: RouteCtx, enable: bool) -> Result<Value, ApiError> {
     let st = &ctx.state;
     let name = path_uuid_free(&ctx, "name");
-    let info = st.catalog.iter().find(|m| m.name == name).ok_or_else(|| ApiError::not_found("Modulo non trovato."))?;
+    let info = st
+        .catalog
+        .iter()
+        .find(|m| m.name == name)
+        .ok_or_else(|| ApiError::not_found(noct_core::tr!("admin.module_not_found")))?;
     if info.is_core() {
-        return Err(ApiError::bad_request("Un modulo core è sempre attivo e non si può disattivare."));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.core_module_always_on")));
     }
     let mut tx = st.db.begin().await?;
     sqlx::query("INSERT INTO noct_module_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING").execute(&mut *tx).await?;
-    // serializza i cambi concorrenti: i controlli sulle dipendenze valgono per lo stato che si scrive
+    // serializes concurrent changes: the dependency checks apply to the state being written
     sqlx::query("SELECT version FROM noct_module_state WHERE id = 1 FOR UPDATE").execute(&mut *tx).await?;
     let mut want = desired(&mut tx, st).await?;
     if want[&info.name] != enable {
@@ -74,10 +78,10 @@ async fn set_module(ctx: RouteCtx, enable: bool) -> Result<Value, ApiError> {
             let missing: Vec<&str> =
                 info.requires.iter().filter(|r| !want.get(*r).copied().unwrap_or(false)).map(String::as_str).collect();
             if !missing.is_empty() {
-                return Err(ApiError::bad_request(format!(
-                    "`{}` richiede i moduli {}: attivali prima.",
-                    info.name,
-                    missing.join(", ")
+                return Err(ApiError::bad_request(noct_core::tr!(
+                    "admin.module_requires_modules",
+                    name = info.name.as_str(),
+                    modules = missing.join(", ")
                 )));
             }
         } else {
@@ -88,14 +92,14 @@ async fn set_module(ctx: RouteCtx, enable: bool) -> Result<Value, ApiError> {
                 .map(|o| o.name.as_str())
                 .collect();
             if !users.is_empty() {
-                return Err(ApiError::bad_request(format!(
-                    "`{}` serve ai moduli attivi {}: disattivali prima.",
-                    info.name,
-                    users.join(", ")
+                return Err(ApiError::bad_request(noct_core::tr!(
+                    "admin.module_needed_by_active",
+                    name = info.name.as_str(),
+                    modules = users.join(", ")
                 )));
             }
         }
-        // spegnere chi verifica il secondo fattore lo toglie da ogni accesso
+        // turning off the module that checks the second factor removes it from every access
         if !enable && st.login_gates.is_second_factor_module(&info.name) {
             require_step_up(&ctx).await?;
         }
@@ -109,7 +113,7 @@ async fn set_module(ctx: RouteCtx, enable: bool) -> Result<Value, ApiError> {
         .bind(admin)
         .execute(&mut *tx)
         .await?;
-        // un cambio nuovo rende superato l'errore del precedente
+        // a new change makes the error of the previous one obsolete
         sqlx::query("UPDATE noct_module_state SET version = version + 1, last_error = NULL WHERE id = 1")
             .execute(&mut *tx)
             .await?;

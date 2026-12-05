@@ -1,4 +1,4 @@
-//! Regole pure: validazione dell'URL e del branch, e generazione dei file da scrivere nel repository.
+//! Pure rules: validation of the URL and the branch, and generation of the files to write in the repository.
 
 use chrono::{DateTime, Utc};
 use regex::Regex;
@@ -11,18 +11,18 @@ use std::{
 };
 use uuid::Uuid;
 
-/// File alla radice del branch che dichiara che il contenuto è gestito da Notturni: senza, un branch già
-/// esistente non viene mai sovrascritto.
+/// File at the root of the branch that declares that the content is managed by Notturni: without it, an existing branch
+/// is never overwritten.
 pub const MARKER_FILE: &str = ".notturni.json";
 const MAX_DEPTH: usize = 16;
 
 static BRANCH: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$").expect("regex valida"));
 
-/// L'URL del repository: solo `https` con un host, senza credenziali incorporate (il token viaggia a parte).
-/// Con `allow_private` (sviluppo e test) è ammesso anche `file://`.
+/// The repository URL: only `https` with a host, without embedded credentials (the token travels separately).
+/// With `allow_private` (development and tests) `file://` is also allowed.
 pub fn validate_remote(raw: &str, allow_private: bool) -> Result<Url, String> {
-    let invalid = || "URL del repository non valido: serve un indirizzo https:// completo.".to_string();
+    let invalid = || noct_core::tr!("git_sync.url_invalid").to_string();
     let url = Url::parse(raw.trim()).map_err(|_| invalid())?;
     if url.scheme() == "file" && allow_private {
         return Ok(url);
@@ -31,7 +31,7 @@ pub fn validate_remote(raw: &str, allow_private: bool) -> Result<Url, String> {
         return Err(invalid());
     }
     if !url.username().is_empty() || url.password().is_some() {
-        return Err("Non inserire credenziali nell'URL: il token si imposta nel campo apposito.".into());
+        return Err(noct_core::tr!("git_sync.url_credentials"));
     }
     if url.path().trim_matches('/').is_empty() {
         return Err(invalid());
@@ -48,29 +48,25 @@ static FINGERPRINT: LazyLock<Regex> =
 static HOSTNAME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[a-z0-9]([a-z0-9.-]{0,253}[a-z0-9])?$").expect("regex valida"));
 
-/// Un'impronta nel formato che stampa OpenSSH: `SHA256:` più 43 caratteri base64 senza padding.
+/// A fingerprint in the format OpenSSH prints: `SHA256:` plus 43 base64 characters without padding.
 pub fn validate_fingerprint(f: &str) -> Result<(), String> {
-    if FINGERPRINT.is_match(f) {
-        Ok(())
-    } else {
-        Err(format!("Impronta non valida: `{f}` (atteso SHA256:… di 43 caratteri)."))
-    }
+    if FINGERPRINT.is_match(f) { Ok(()) } else { Err(noct_core::tr!("git_sync.fingerprint_invalid", fingerprint = f)) }
 }
 
-/// Host (minuscolo) e porta di una voce dell'elenco degli host noti.
+/// Host (lower case) and port of an entry in the list of known hosts.
 pub fn validate_known_host(host: &str, port: i64) -> Result<String, String> {
     let host = host.trim().to_ascii_lowercase();
     if !HOSTNAME.is_match(&host) || host.starts_with('-') {
-        return Err("Host non valido: solo un nome DNS o un indirizzo, senza schema né percorso.".into());
+        return Err(noct_core::tr!("git_sync.host_invalid"));
     }
     if !(1..=65535).contains(&port) {
-        return Err("Porta non valida.".into());
+        return Err(noct_core::tr!("git_sync.port_invalid"));
     }
     Ok(host)
 }
 
-/// Delle righe `known_hosts` rilevate tiene solo quelle la cui impronta è tra `trusted`, con le impronte
-/// corrispondenti. `lines` e `fingerprints` sono parallele (una impronta per riga, stesso ordine).
+/// Of the detected `known_hosts` lines it keeps only those whose fingerprint is in `trusted`, with the fingerprints
+/// matching. `lines` and `fingerprints` are parallel (one fingerprint per line, same order).
 pub fn keep_trusted(lines: &[String], fingerprints: &[String], trusted: &[String]) -> (Vec<String>, Vec<String>) {
     lines.iter().zip(fingerprints).filter(|(_, f)| trusted.contains(f)).map(|(l, f)| (l.clone(), f.clone())).unzip()
 }
@@ -83,15 +79,14 @@ pub fn validate_method(method: &str) -> Result<&'static str, String> {
         .iter()
         .copied()
         .find(|m| *m == method)
-        .ok_or_else(|| "Metodo di accesso non valido: https o ssh.".to_string())
+        .ok_or_else(|| noct_core::tr!("git_sync.auth_method_invalid").to_string())
 }
 
-/// L'URL di un repository raggiunto via SSH, in forma `ssh://utente@host[:porta]/percorso` oppure scp
-/// (`git@github.com:utente/repo.git`, normalizzata alla prima). L'utente predefinito è `git`; niente
-/// password incorporate; il percorso usa solo caratteri innocui perché finisce in un comando remoto.
+/// The URL of a repository reached via SSH, in the form `ssh://user@host[:port]/path` or scp
+/// (`git@github.com:user/repo.git`, normalized to the first form). The default user is `git`; no
+/// embedded passwords; the path uses only harmless characters because it ends up in a remote command.
 pub fn validate_ssh_remote(raw: &str) -> Result<Url, String> {
-    let invalid =
-        || "Indirizzo SSH non valido: usa git@host:utente/repo.git oppure ssh://git@host/utente/repo.git.".to_string();
+    let invalid = || noct_core::tr!("git_sync.ssh_url_invalid").to_string();
     let raw = raw.trim();
     let normalized = match SCP_LIKE.captures(raw) {
         Some(c) if !raw.contains("://") => format!("ssh://{}@{}/{}", &c[1], &c[2], c[3].trim_start_matches('/')),
@@ -111,7 +106,7 @@ pub fn validate_ssh_remote(raw: &str) -> Result<Url, String> {
     Ok(url)
 }
 
-/// Nome di branch sicuro: niente `..`, `//`, `@{`, finali `/` `.lock` `.`, né inizio con `-`.
+/// Safe branch name: no `..`, `//`, `@{`, endings `/` `.lock` `.`, nor a start with `-`.
 pub fn validate_branch(name: &str) -> Result<(), String> {
     let bad = name.contains("..")
         || name.contains("//")
@@ -121,12 +116,12 @@ pub fn validate_branch(name: &str) -> Result<(), String> {
         || name.ends_with(".lock")
         || name.split('/').any(|c| c.starts_with('.') || c.ends_with(".lock"));
     if !BRANCH.is_match(name) || bad {
-        return Err("Nome del branch non valido (lettere, cifre e . _ - /).".into());
+        return Err(noct_core::tr!("git_sync.branch_invalid"));
     }
     Ok(())
 }
 
-/// Una pagina da esportare.
+/// A page to export.
 #[derive(Debug, Clone)]
 pub struct ExportPost {
     pub id: Uuid,
@@ -143,7 +138,7 @@ pub struct ExportPost {
     pub position: i32,
 }
 
-/// Un componente di percorso sicuro: solo `[A-Za-z0-9_-]` (il punto non c'è, quindi mai `..`), mai vuoto.
+/// A safe path component: only `[A-Za-z0-9_-]` (there is no dot, so never `..`), never empty.
 fn component(s: &str) -> String {
     let c: String =
         s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect();
@@ -170,9 +165,9 @@ fn front_matter(p: &ExportPost, parent_slug: Option<&str>, tree: bool) -> String
     out
 }
 
-/// I file del repository: `(percorso, contenuto)` ordinati per percorso. Un blog ha `{lingua}/{slug}.md`;
-/// wiki e docs specchiano l'albero: una pagina con sottopagine diventa `{lingua}/…/{slug}/index.md`, le
-/// altre `{lingua}/…/{slug}.md`. Una pagina il cui padre non è tra quelle esportate sta alla radice.
+/// The repository files: `(path, content)` sorted by path. A blog has `{lang}/{slug}.md`;
+/// wiki and docs mirror the tree: a page with subpages becomes `{lang}/…/{slug}/index.md`, the
+/// others `{lang}/…/{slug}.md`. A page whose parent is not among the exported ones sits at the root.
 pub fn build_files(kind: &str, space_slug: &str, posts: &[ExportPost]) -> Vec<(String, String)> {
     let tree = kind != "blog";
     let by_id: HashMap<Uuid, &ExportPost> = posts.iter().map(|p| (p.id, p)).collect();
@@ -219,7 +214,7 @@ pub fn build_files(kind: &str, space_slug: &str, posts: &[ExportPost]) -> Vec<(S
     files
 }
 
-/// Impronta dei file: invariata tra due giri = niente da sincronizzare.
+/// Fingerprint of the files: unchanged between two runs = nothing to synchronize.
 pub fn fingerprint(files: &[(String, String)]) -> String {
     let mut h = Sha256::new();
     for (path, content) in files {

@@ -1,10 +1,10 @@
-//! Token dei link nelle email, derivati dalla chiave del server (nessuno è salvato).
+//! Tokens for the email links, derived from the server key (none is stored).
 //!
-//! * **Disiscrizione**: `<id iscritto>.<hex HMAC-SHA256(chiave, id)>`, senza scadenza e identico a
-//!   quello della v1, così i link già spediti restano validi. Deve poter essere ricostruito a ogni
-//!   invio di campagna, per questo non è un valore casuale con il solo hash in database.
-//! * **Conferma**: stesso formato, ma la firma copre anche un nonce salvato nella riga: una nuova
-//!   richiesta di iscrizione cambia il nonce e invalida il link precedente.
+//! * **Unsubscribe**: `<subscriber id>.<hex HMAC-SHA256(key, id)>`, without expiry and identical to
+//!   the v1 one, so the links already sent stay valid. It must be rebuildable on each
+//!   campaign send, so it is not a random value with only a hash in the database.
+//! * **Confirmation**: same format, but the signature also covers a nonce stored in the row: a new
+//!   subscription request changes the nonce and invalidates the previous link.
 
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
@@ -45,19 +45,19 @@ fn split(token: &str) -> Option<(Uuid, Vec<u8>)> {
     Some((Uuid::parse_str(raw_id).ok()?, hex::decode(sig).ok()?))
 }
 
-/// L'id dell'iscritto se la firma è valida (confronto a tempo costante).
+/// The subscriber id if the signature is valid (constant-time comparison).
 pub fn verify_unsubscribe_token(secret: &[u8], token: &str) -> Option<Uuid> {
     let (id, sig) = split(token)?;
     unsubscribe_mac(secret, id).verify_slice(&sig).ok().map(|()| id)
 }
 
-/// L'id dell'iscritto indicato dal token di conferma, senza averne ancora verificato la firma
-/// (serve per leggere il nonce dalla riga).
+/// The subscriber id named by the confirmation token, without having verified the signature yet
+/// (needed to read the nonce from the row).
 pub fn confirm_token_subject(token: &str) -> Option<Uuid> {
     split(token).map(|(id, _)| id)
 }
 
-/// `true` se la firma corrisponde a `id` e `nonce`.
+/// `true` if the signature matches `id` and `nonce`.
 pub fn verify_confirm_token(secret: &[u8], token: &str, nonce: Uuid) -> bool {
     match split(token) {
         Some((id, sig)) => confirm_mac(secret, id, nonce).verify_slice(&sig).is_ok(),
@@ -75,7 +75,7 @@ mod tests {
     fn unsubscribe_tokens_match_the_v1_format_and_resist_tampering() {
         let id = Uuid::parse_str("11111111-2222-3333-4444-555555555555").unwrap();
         let token = unsubscribe_token(SECRET, id);
-        // valore calcolato con la v1: `hmac.new(secret, subscriber_id.bytes, sha256).hexdigest()`
+        // Value computed with v1: `hmac.new(secret, subscriber_id.bytes, sha256).hexdigest()`
         assert_eq!(
             token,
             "11111111-2222-3333-4444-555555555555.069fe04f57d1859e9d05069ca76cd0c83175445f03ded012213d96d7009002f1"
@@ -98,7 +98,7 @@ mod tests {
         assert!(verify_confirm_token(SECRET, &token, n1));
         assert!(!verify_confirm_token(SECRET, &token, n2), "un nuovo nonce invalida il vecchio link");
         assert!(!verify_confirm_token(b"altra-chiave-altra-chiave-altra-chiave", &token, n1));
-        // il token di conferma non vale come token di disiscrizione, e viceversa
+        // A confirmation token is not valid as an unsubscribe token, and the reverse
         assert_eq!(verify_unsubscribe_token(SECRET, &token), None);
         assert!(!verify_confirm_token(SECRET, &unsubscribe_token(SECRET, id), n1));
     }

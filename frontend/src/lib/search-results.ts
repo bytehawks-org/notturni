@@ -3,16 +3,16 @@ import { SEARCH_PAGE_SIZE } from "./search-pagination";
 import { SearchRateLimitedError } from "./server-api";
 
 export interface SearchResultsPage {
-  /** Al più `SEARCH_PAGE_SIZE` risultati della pagina richiesta. */
+  /** At most `SEARCH_PAGE_SIZE` results for the requested page. */
   items: Post[];
-  /** Esiste almeno un risultato oltre questa pagina. */
+  /** At least one result exists beyond this page. */
   hasNext: boolean;
-  /** La API ha risposto 429: la pagina mostra un messaggio, non un errore. */
+  /** The API responded 429: the page shows a message, not an error. */
   rateLimited: boolean;
 }
 
-/** Carica una pagina di risultati chiedendone una in più, per sapere se esiste la successiva.
- * Ogni altro errore viene propagato. */
+/** Loads a page of results, requesting one extra, to know whether the next page exists.
+ * Any other error is propagated. */
 export async function fetchSearchResultsPage(
   load: (options: { limit: number; offset: number }) => Promise<Post[] | null>,
   page: number

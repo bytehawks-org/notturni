@@ -1,31 +1,31 @@
 [module]
 name = "git_sync"
-version = "0.3.0"
+version = "0.3.3"
 kind = "optional"
 default_enabled = true
 requires = ["users", "blogs", "posts", "audit", "events"]
-description = "Sincronizzazione dei testi di uno Spazio verso un branch di un repository Git remoto (GitHub, GitLab, Forgejo...): solo esportazione, via HTTPS con token personale o via SSH con chiave di deploy"
+description = "Synchronization of the texts of a Space to a branch of a remote Git repository (GitHub, GitLab, Forgejo...): export only, via HTTPS with a personal token or via SSH with a deploy key"
 
 [config]
-# Solo per sviluppo e test: consente host in reti private e URL `file://`. In produzione resta spento
-# (protezione SSRF: l'URL del repository lo sceglie l'utente).
+# Development and tests only: allows hosts in private networks and `file://` URLs. In production it stays off
+# (SSRF protection: the user chooses the repository URL).
 allow_private_hosts = { type = "bool", env = "NOCT_GIT_SYNC_ALLOW_PRIVATE", default = false }
-# Eseguibile `git` (incluso nell'immagine)
+# `git` executable (included in the image)
 git_bin = { type = "string", env = "NOCT_GIT_SYNC_GIT_BIN", default = "git" }
-# Client SSH usato da git e scanner delle host key (pacchetto openssh-client, incluso nell'immagine). Si
-# cambiano solo per percorsi non standard e nei test.
+# SSH client used by git and host key scanner (openssh-client package, included in the image). They
+# change only for non-standard paths and in tests.
 ssh_bin = { type = "string", env = "NOCT_GIT_SYNC_SSH_BIN", default = "ssh" }
 keyscan_bin = { type = "string", env = "NOCT_GIT_SYNC_KEYSCAN_BIN", default = "ssh-keyscan" }
 
-# Ogni ora accoda una sincronizzazione per le configurazioni attive il cui contenuto è cambiato
+# Every hour it enqueues a synchronization for the active configurations whose content changed
 [jobs.dispatch]
 subject = "git_sync.dispatch"
 schedule = "1h"
 max_deliver = 2
 backoff = ["5m"]
 
-# Una sincronizzazione (payload: config_id, force). L'esito, anche d'errore, si registra sulla
-# configurazione: non si riprova automaticamente, ci pensa il giro successivo.
+# One synchronization (payload: config_id, force). The outcome, including errors, is recorded on the
+# configuration: it is not retried automatically, the next run takes care of it.
 [jobs.run]
 subject = "git_sync.run"
 max_deliver = 2

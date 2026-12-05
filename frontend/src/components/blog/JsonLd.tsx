@@ -1,8 +1,7 @@
-/** Dati strutturati Schema.org (JSON-LD): `<script type="application/ld+json">`
- * inline, letto dai crawler ma invisibile ai lettori. `<` viene escapato per
- * sicurezza — il payload contiene testo scritto dagli autori (titolo,
- * estratto), mai HTML, ma previene comunque una chiusura anticipata del tag
- * se contenesse `</script>`. */
+/** Schema.org structured data (JSON-LD) in an inline `<script type="application/ld+json">`.
+ * Crawlers read it, and readers do not see it. `<` is escaped for safety. The payload
+ * holds author-written text (title, excerpt), never HTML. The escape still prevents
+ * an early closing of the tag if the text contains `</script>`. */
 export function JsonLd({ data }: { data: Record<string, unknown> }) {
   const json = JSON.stringify(data).replace(/</g, "\\u003c");
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: json }} />;

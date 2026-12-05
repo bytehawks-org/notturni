@@ -6,10 +6,10 @@ import { isSolo, siteConfig } from "@/lib/site";
 
 type OpenGraph = NonNullable<Metadata["openGraph"]>;
 
-/** Open Graph di una pagina arricchito con quello del portale. Next unisce i metadata dei segmenti in modo
- * *superficiale*: una pagina che definisce `openGraph` sostituisce per intero quello del layout e perderebbe nome
- * del sito, lingua e immagine di condivisione. Qui si riprendono dal layout (`parent`) ciò che la pagina non
- * dichiara: l'immagine del portale fa da ripiego quando la pagina non ne ha una propria. */
+/** Page Open Graph data, enriched with the portal's. Next merges the segment metadata in a
+ * *shallow* way: a page that defines `openGraph` replaces the layout's object entirely and loses the site name,
+ * language and share image. Here, what the page does not declare is taken from the layout (`parent`).
+ * The portal image is the fallback when the page has no image of its own. */
 export async function withSiteOpenGraph(parent: ResolvingMetadata, og: OpenGraph): Promise<OpenGraph> {
   const site = (await parent).openGraph;
   return {

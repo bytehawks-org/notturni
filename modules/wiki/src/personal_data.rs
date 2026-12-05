@@ -1,5 +1,5 @@
-//! Dati personali del modulo: le revisioni scritte dall'utente (esportazione) e il loro scollegamento
-//! dall'account (cancellazione, modulo `gdpr`).
+//! Personal data of the module: the revisions written by the user (export) and their unlinking
+//! from the account (erasure, `gdpr` module).
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -40,8 +40,8 @@ impl PersonalData for Provider {
         Ok(json!({"wiki_revisions": revisions}).as_object().cloned().unwrap_or_default())
     }
 
-    /// Le revisioni restano (fanno parte della storia di contenuti di terzi, art. 17.3) ma perdono il
-    /// collegamento con l'account.
+    /// Revisions stay (they are part of the history of third-party content, art. 17.3) but lose the
+    /// link to the account.
     async fn erase(&self, conn: &mut PgConnection, _: &AppState, user: Uuid) -> Result<Vec<StoredObject>, ApiError> {
         sqlx::query("UPDATE post_revisions SET editor_id = NULL WHERE editor_id = $1").bind(user).execute(conn).await?;
         Ok(Vec::new())

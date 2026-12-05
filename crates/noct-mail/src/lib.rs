@@ -1,5 +1,5 @@
-//! Invio email. Il trasporto è dietro il trait [`Mailer`]; i moduli (OTP,
-//! newsletter, reset password) non conoscono SMTP.
+//! Email sending. The transport is behind the trait [`Mailer`]; the modules (OTP,
+//! newsletter, password reset) do not know SMTP.
 
 use async_trait::async_trait;
 use lettre::{
@@ -13,9 +13,9 @@ use lettre::{
 };
 use std::{error::Error as StdError, future::Future, io, net::IpAddr, sync::Mutex, time::Duration};
 
-/// Limite per la connessione TCP e per ogni operazione completa (invio o verifica). lettre in modalità
-/// asincrona applica il proprio timeout solo alla connessione TCP: handshake TLS e comandi sono coperti
-/// dal limite sull'intera operazione.
+/// Limit for the TCP connection and for each complete operation (sending or verifying). lettre in
+/// async mode applies its own timeout only to the TCP connection: TLS handshake and commands are covered
+/// by the limit on the whole operation.
 const SMTP_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, thiserror::Error)]
@@ -28,13 +28,13 @@ pub enum MailError {
     Build(String),
     #[error("indirizzo di connessione fissato: richiede STARTTLS, TLS o il consenso esplicito al testo in chiaro")]
     InsecurePinnedAddress,
-    /// `detail` può contenere testo del server: va nei log, mai mostrato a un utente.
+    /// `detail` may contain server text: it goes to the logs, never shown to a user.
     #[error("invio fallito: {detail}")]
     Transport { category: SmtpErrorCategory, detail: String },
 }
 
 impl MailError {
-    /// Categoria fissa dell'errore, priva di testo del server: è ciò che si può mostrare a un utente.
+    /// Fixed error category, without server text: this is what can be shown to a user.
     pub fn category(&self) -> SmtpErrorCategory {
         match self {
             Self::Transport { category, .. } => *category,
@@ -45,15 +45,15 @@ impl MailError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SmtpErrorCategory {
-    /// Il nome del server non si risolve.
+    /// The server name does not resolve.
     Dns,
-    /// Connessione fallita, interrotta o scaduta.
+    /// Connection failed, interrupted or timed out.
     Connect,
-    /// STARTTLS assente, handshake fallito o certificato non valido.
+    /// STARTTLS missing, handshake failed or invalid certificate.
     Tls,
-    /// Credenziali rifiutate o nessun meccanismo di autenticazione comune.
+    /// Credentials rejected or no common authentication mechanism.
     Auth,
-    /// Il server ha risposto con un codice 4xx o 5xx.
+    /// The server answered with a 4xx or 5xx code.
     Rejected,
     Other,
 }
@@ -78,8 +78,8 @@ impl std::fmt::Display for SmtpErrorCategory {
     }
 }
 
-/// Mappa un errore del trasporto su una categoria fissa. Il testo degli errori serve solo a scegliere la
-/// categoria e non esce da qui.
+/// Maps a transport error to a fixed category. The error text only serves to choose the
+/// category and does not leave here.
 fn classify(error: &SmtpError) -> SmtpErrorCategory {
     use SmtpErrorCategory as C;
     if let Some(code) = error.status() {
@@ -104,11 +104,11 @@ fn classify(error: &SmtpError) -> SmtpErrorCategory {
     classify_sources(error.source())
 }
 
-/// Esamina la catena delle cause di un errore senza codice SMTP.
+/// Examines the chain of causes of an error without an SMTP code.
 fn classify_sources(mut source: Option<&(dyn StdError + 'static)>) -> SmtpErrorCategory {
     use SmtpErrorCategory as C;
     while let Some(err) = source {
-        // lettre avvolge un errore di handshake in un secondo errore SMTP
+        // lettre wraps a handshake error in a second SMTP error
         if err.is::<SmtpError>() {
             return C::Tls;
         }
@@ -117,7 +117,7 @@ fn classify_sources(mut source: Option<&(dyn StdError + 'static)>) -> SmtpErrorC
             return if text.contains("failed to lookup address") || text.contains("could not resolve") {
                 C::Dns
             } else if io.kind() == io::ErrorKind::InvalidData {
-                // rustls riporta così gli errori di protocollo e di certificato, anche dopo l'handshake
+                // rustls reports protocol and certificate errors this way, also after the handshake
                 C::Tls
             } else {
                 C::Connect
@@ -138,7 +138,7 @@ pub struct Email {
     pub subject: String,
     pub text: String,
     pub html: Option<String>,
-    /// Nome mostrato del mittente; l'indirizzo resta sempre quello configurato.
+    /// Display name of the sender; the address always stays the configured one.
     pub from_name: Option<String>,
 }
 
@@ -147,7 +147,7 @@ impl Email {
         Self { to: vec![to.into()], subject: subject.into(), text: body.into(), html: None, from_name: None }
     }
 
-    /// Messaggio `multipart/alternative`: testo semplice di ripiego e versione HTML.
+    /// `multipart/alternative` message: plain-text fallback and HTML version.
     pub fn alternative(
         to: impl Into<String>,
         subject: impl Into<String>,
@@ -166,7 +166,7 @@ impl Email {
 #[async_trait]
 pub trait Mailer: Send + Sync {
     async fn send(&self, email: &Email) -> Result<(), MailError>;
-    /// Verifica che il trasporto sia raggiungibile (per `/health/ready`).
+    /// Checks that the transport is reachable (for `/health/ready`).
     async fn health(&self) -> Result<(), MailError> {
         Ok(())
     }
@@ -179,20 +179,20 @@ pub struct SmtpConfig {
     pub user: Option<String>,
     pub password: Option<String>,
     pub security: SmtpSecurity,
-    /// Indirizzo già validato dal chiamante: la connessione va lì senza risolvere `host`, che resta il nome
-    /// su cui si verifica il certificato. Richiede TLS, salvo [`SmtpMailer::new_allowing_plaintext`].
+    /// Address already validated by the caller: the connection goes there without resolving `host`, which remains the name
+    /// used to verify the certificate. Requires TLS, except [`SmtpMailer::new_allowing_plaintext`].
     pub connect_addr: Option<IpAddr>,
     pub from: String,
 }
 
-/// Protezione del canale SMTP. Il certificato è sempre verificato.
+/// Protection of the SMTP channel. The certificate is always verified.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SmtpSecurity {
-    /// Testo in chiaro: catcher di sviluppo (Mailpit/MailHog) o relay in rete interna.
+    /// Plain text: development catcher (Mailpit/MailHog) or relay on the internal network.
     None,
-    /// STARTTLS obbligatorio (di norma porta 587).
+    /// STARTTLS mandatory (usually port 587).
     StartTls,
-    /// TLS implicito fin dalla connessione (di norma porta 465).
+    /// Implicit TLS from the connection (usually port 465).
     Tls,
 }
 
@@ -210,8 +210,8 @@ impl SmtpMailer {
         Self::new_allowing_plaintext(cfg)
     }
 
-    /// Come [`SmtpMailer::new`], ma accetta anche un indirizzo fissato con [`SmtpSecurity::None`]:
-    /// credenziali e messaggi viaggiano in chiaro. Solo per chi ha un consenso esplicito a farlo.
+    /// Like [`SmtpMailer::new`], but also accepts an address set with [`SmtpSecurity::None`]:
+    /// credentials and messages travel in plain text. Only for those who have explicit consent to do so.
     pub fn new_allowing_plaintext(cfg: &SmtpConfig) -> Result<Self, MailError> {
         let from: Mailbox = cfg.from.parse().map_err(|_| MailError::InvalidAddress(cfg.from.clone()))?;
         let server = cfg.connect_addr.map_or_else(|| cfg.host.clone(), |ip| ip.to_string());
@@ -231,7 +231,7 @@ impl SmtpMailer {
         Ok(Self { transport: builder.build(), from, timeout: SMTP_TIMEOUT })
     }
 
-    /// Esegue un'operazione SMTP entro il limite di tempo.
+    /// Runs an SMTP operation within the time limit.
     async fn bounded<T>(&self, operation: impl Future<Output = Result<T, SmtpError>>) -> Result<T, MailError> {
         match tokio::time::timeout(self.timeout, operation).await {
             Ok(result) => result.map_err(transport_error),
@@ -246,7 +246,7 @@ fn build_message(from: &Mailbox, email: &Email) -> Result<Message, MailError> {
     if email.to.is_empty() {
         return Err(MailError::Build("nessun destinatario".into()));
     }
-    // il nome del mittente è testo libero dell'utente: lo si ripulisce da ritorni a capo e virgolette
+    // The sender name is free text from the user: it is cleaned of line breaks and quotes
     let from = match email.from_name.as_deref() {
         Some(name) => {
             let clean: String =
@@ -289,8 +289,8 @@ impl Mailer for SmtpMailer {
     }
 }
 
-/// Nessun SMTP configurato: ogni invio fallisce in modo esplicito (mai una
-/// perdita silenziosa di OTP o newsletter).
+/// No SMTP configured: every send fails explicitly (never a
+/// silent loss of OTPs or newsletters).
 pub struct NotConfiguredMailer;
 
 #[async_trait]
@@ -300,7 +300,7 @@ impl Mailer for NotConfiguredMailer {
     }
 }
 
-/// Raccoglie i messaggi in memoria (test e sviluppo).
+/// Collects the messages in memory (tests and development).
 #[derive(Default)]
 pub struct MemoryMailer {
     sent: Mutex<Vec<Email>>,
@@ -341,8 +341,8 @@ mod tests {
         }
     }
 
-    /// Server che risponde alle righe con le risposte date, in ordine (la prima è il saluto, inviata subito),
-    /// poi restituisce i primi byte successivi e chiude.
+    /// Server that answers the lines with the given responses, in order (the first is the greeting, sent at once),
+    /// then returns the next bytes and closes.
     async fn scripted_smtp(replies: &'static [&'static str]) -> (u16, tokio::task::JoinHandle<Vec<u8>>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -358,7 +358,7 @@ mod tests {
             let mut buf = vec![0; 4096];
             let n = sock.read(&mut buf).await.unwrap();
             buf.truncate(n);
-            // risposta non TLS: fa fallire un eventuale handshake
+            // non-TLS response: makes a possible handshake fail
             let _ = sock.get_mut().write_all(b"500 not tls\r\n").await;
             buf
         });
@@ -416,7 +416,7 @@ mod tests {
     #[tokio::test]
     async fn the_opt_in_sends_in_clear_text_to_the_pinned_address() {
         let (port, server) = fake_smtp().await;
-        // il nome non risolve: la consegna riesce solo passando dall'indirizzo fissato
+        // the name does not resolve: delivery succeeds only by going through the fixed address
         let cfg = SmtpConfig {
             host: "smtp.example.invalid".into(),
             connect_addr: Some("127.0.0.1".parse().unwrap()),
@@ -430,7 +430,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_silent_server_times_out() {
-        // il listener accetta la connessione nel backlog ma non invia mai il saluto
+        // the listener accepts the connection into the backlog but never sends the greeting
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         for security in [SmtpSecurity::None, SmtpSecurity::Tls] {
@@ -479,18 +479,18 @@ mod tests {
 
     #[tokio::test]
     async fn connection_and_dns_failures_are_recognized() {
-        // porta appena liberata: nessuno in ascolto
+        // port just freed: nobody listening
         let port = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
         let err = send_error(&config(port, SmtpSecurity::None)).await;
         assert_eq!(err.category(), SmtpErrorCategory::Connect, "{err}");
-        // la risoluzione dei nomi non si prova dal vivo: nessuna rete nei test
+        // name resolution is not tested live: no network in the tests
         let dns = io::Error::other("failed to lookup address information: Name or service not known");
         assert_eq!(classify_sources(Some(&dns)), SmtpErrorCategory::Dns);
         assert_eq!(classify_sources(None), SmtpErrorCategory::Other);
         assert_eq!(MailError::NotConfigured.category(), SmtpErrorCategory::Other);
     }
 
-    /// Server SMTP minimale: accetta una sessione e restituisce i dati ricevuti.
+    /// Minimal SMTP server: accepts one session and returns the received data.
     async fn fake_smtp() -> (u16, tokio::task::JoinHandle<String>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -552,7 +552,7 @@ mod tests {
     async fn sender_name_is_sanitized_and_the_address_never_changes() {
         let (port, server) = fake_smtp().await;
         let mailer = SmtpMailer::new(&config(port, SmtpSecurity::None)).unwrap();
-        // un nome con ritorni a capo e un indirizzo finto non può iniettare intestazioni né cambiare il mittente
+        // a name with line breaks and a fake address cannot inject headers or change the sender
         let email = Email::alternative("lettore@example.com", "Ciao", "testo", "<p>testo</p>")
             .with_from_name("Redazione\r\nBcc: x@example.com <evil@example.net>");
         mailer.send(&email).await.unwrap();
@@ -564,7 +564,7 @@ mod tests {
             transcript.contains("RCPT TO:<lettore@example.com>") && !transcript.contains("RCPT TO:<x@"),
             "{transcript}"
         );
-        // il nome è codificato (RFC 2047) e l'indirizzo dopo di esso è sempre quello configurato
+        // the name is encoded (RFC 2047) and the address after it is always the configured one
         assert!(transcript.contains("=?utf-8?b?") && transcript.contains("<no-reply@example.com>"), "{transcript}");
         assert_eq!(Email::text("a@example.com", "s", "b").with_from_name("  ").from_name, None);
     }

@@ -1,4 +1,4 @@
-//! Handler `custom` del crate: le rotte pubbliche di configurazione e footer.
+//! `custom` handlers of the crate: the public configuration and footer routes.
 
 use noct_core::{ApiError, RouteCtx};
 use serde_json::{Map, Value, json};
@@ -7,7 +7,7 @@ pub async fn public_config(ctx: RouteCtx) -> Result<Value, ApiError> {
     let st = &ctx.state;
     let mut conn = st.db.acquire().await?;
     let platform = crate::get_in(&mut conn).await?;
-    // null in `platform`, prima dell'installazione e se il blog primario è in cancellazione
+    // null in `platform`, before installation and if the primary blog is being deleted
     let primary_blog_slug: Option<String> = sqlx::query_scalar(
         "SELECT b.slug FROM platform_config p JOIN blogs b ON b.id = p.primary_blog_id
          WHERE p.id = 1 AND b.deleted_at IS NULL",
@@ -44,7 +44,7 @@ pub async fn public_footer(ctx: RouteCtx) -> Result<Value, ApiError> {
     Ok(json!({"column1": row.0, "column2": row.1, "column3": row.2, "bottom_bar": row.3}))
 }
 
-// ---- testi dell'interfaccia ------------------------------------------------------------------------------------------
+// ---- interface texts ------------------------------------------------------------------------------------------
 
 pub async fn texts_of(conn: &mut sqlx::PgConnection, locale: &str) -> Result<Value, ApiError> {
     let rows: Vec<(String, String)> =

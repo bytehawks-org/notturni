@@ -1,6 +1,6 @@
-//! Lo stesso contratto verificato su entrambi i backend: sostituirli non deve
-//! cambiare il comportamento osservabile. Il test S3 richiede un server
-//! S3-compatible (`NOCT_TEST_S3_ENDPOINT`, es. moto o Garage; credenziali `test`/`test`).
+//! The same contract verified on both backends: replacing them must not
+//! change the observable behavior. The S3 test requires an S3-compatible server
+//! (`NOCT_TEST_S3_ENDPOINT`, e.g. moto or Garage; credentials `test`/`test`).
 
 use bytes::Bytes;
 use noct_storage::{LocalStorage, S3Config, S3Storage, Storage};
@@ -31,7 +31,7 @@ async fn contract(s: &dyn Storage, bucket: &str) {
     s.delete(bucket, "avatar/u1.png").await.unwrap(); // idempotente
     assert_eq!(s.get(bucket, "avatar/u1.png").await.unwrap(), None);
 
-    // chiavi pericolose rifiutate prima di toccare il backend
+    // dangerous keys rejected before touching the backend
     for bad in ["../fuori", "a/../../b", "/assoluta", "a//b", ""] {
         assert!(s.put(bucket, bad, Bytes::new(), "text/plain").await.is_err(), "{bad:?}");
         assert!(s.get(bucket, bad).await.is_err(), "{bad:?}");
@@ -76,7 +76,7 @@ async fn s3_backend_honours_the_contract() {
     assert_eq!(body, b"cover");
 }
 
-/// GET minimale via TCP, per non aggiungere un client HTTP solo al test.
+/// Minimal GET over TCP, to avoid adding an HTTP client just for the test.
 async fn reqwest_get(url: &str) -> Vec<u8> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let rest = url.strip_prefix("http://").expect("endpoint di test in chiaro");

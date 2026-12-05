@@ -1,5 +1,5 @@
-//! Ciò che i modelli devono sapere dell'installazione: i dati del titolare inseriti dall'amministratore e le
-//! funzioni attive / i valori dedotti dalla configurazione (così il testo descrive ciò che il Servizio fa davvero).
+//! What the templates must know about the installation: the controller data entered by the administrator and the
+//! active features and the values derived from the configuration (so the text describes what the Service really does).
 
 use chrono::Utc;
 use noct_core::{ApiError, AppState};
@@ -7,7 +7,7 @@ use noct_manifest::ConfigValue;
 use sqlx::FromRow;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Giorni entro cui si risponde a una richiesta GDPR (art. 12): stessa costante del modulo `gdpr`.
+/// Days within which a GDPR request is answered (art. 12): same constant as the `gdpr` module.
 const DEADLINE_DAYS: i64 = 30;
 
 #[derive(Debug, Default, Clone, FromRow)]
@@ -32,12 +32,12 @@ impl Settings {
         Ok(sqlx::query_as(SETTINGS_SELECT).fetch_optional(db).await?.unwrap_or_default())
     }
 
-    /// Come [`load`](Self::load), dentro una transazione già aperta (vede le modifiche non ancora confermate).
+    /// Like [`load`](Self::load), inside an already open transaction (it sees changes not yet committed).
     pub async fn load_in(conn: &mut sqlx::PgConnection) -> Result<Settings, sqlx::Error> {
         Ok(sqlx::query_as(SETTINGS_SELECT).fetch_optional(conn).await?.unwrap_or_default())
     }
 
-    /// Campo per campo, come testo («» se vuoto).
+    /// Field by field, as text (`«»` if empty).
     pub fn values(&self) -> BTreeMap<String, String> {
         let t = |v: &Option<String>| v.clone().unwrap_or_default();
         [
@@ -61,7 +61,7 @@ impl Settings {
 #[derive(Debug, Clone)]
 pub struct Facts {
     pub flags: BTreeMap<String, bool>,
-    /// dati del titolare più valori dedotti (`instance_fqdn`, `session_days`...), senza `last_update`
+    /// controller data plus derived values (`instance_fqdn`, `session_days`...), without `last_update`
     pub values: BTreeMap<String, String>,
 }
 
@@ -72,11 +72,11 @@ fn int(st: &AppState, module: &str, key: &str) -> Option<i64> {
     }
 }
 
-/// Vero se gli indirizzi della newsletter possono passare per un SMTP scelto da un blog o da un utente.
-/// Richiede il modulo `newsletter` attivo, le sue tabelle (assenti se il modulo non è mai stato attivato,
-/// quindi controllate con `to_regclass`) e almeno una di queste condizioni: una riga SMTP di blog o utente
-/// salvata oppure, solo in modalità `platform`, l'interruttore di piattaforma acceso. In `solo` l'SMTP
-/// proprio è sempre permesso: conta soltanto una configurazione salvata.
+/// `true` if the newsletter addresses can go through an SMTP chosen by a blog or by a user.
+/// It requires the `newsletter` module to be active, and its tables (absent if the module was never enabled,
+/// so check them with `to_regclass`) and at least one of these conditions: a saved SMTP row of a blog or user
+/// or, only in `platform` mode, the platform switch turned on. In `solo` the own SMTP
+/// is always allowed: only a saved configuration counts.
 async fn tenant_smtp(st: &AppState, newsletter_on: bool) -> Result<bool, sqlx::Error> {
     if !newsletter_on {
         return Ok(false);
@@ -216,7 +216,7 @@ pub async fn compute(st: &AppState, settings: &Settings) -> Result<Facts, ApiErr
     // reader sign-up (solo only): enabled by the admin, with SMTP and a captcha, as in `GET /config`
     let reader_accounts =
         st.is_solo() && platform.reader_signup_enabled && st.config.smtp.is_some() && st.captcha_secret().is_some();
-    // la verifica anti-abuso (commenti aperti a tutti, registrazione dei lettori) esiste solo con le chiavi di
+    // The anti-abuse check (comments open to everyone, reader sign-up) exists only with the keys of
     // Cloudflare Turnstile
     let turnstile =
         (on("comments") || reader_accounts) && st.config.turnstile_site_key.is_some() && st.captcha_secret().is_some();
@@ -243,16 +243,16 @@ pub async fn compute(st: &AppState, settings: &Settings) -> Result<Facts, ApiErr
         // reader accounts (solo only): sign-up with email verification, as in `GET /config`
         ("reader_accounts", reader_accounts),
         ("solo", st.module_config_str("auth", "deployment_mode") == Some("solo")),
-        // soggetti che possono trattare dati fuori dallo SEE per le funzioni attive
+        // Recipients that may process data outside the EEA for the active features
         ("transfers", sso || turnstile),
-        // SMTP proprio di blog o utente: gli indirizzi della newsletter passano per il fornitore scelto
+        // Own SMTP of a blog or user: the newsletter addresses pass through the chosen provider
         ("tenant_smtp", tenant_smtp),
-        // ricerca federata, lato che cerca: il testo digitato va alle istanze elencate
+        // Federated search, querying side: the typed text goes to the listed instances
         ("federation_hub", !roles.hub.is_empty()),
-        // ricerca federata, lato che risponde: post pubblici degli spazi condivisi alle istanze elencate
+        // Federated search, answering side: public posts of the shared spaces go to the listed instances
         ("federation_origin", !roles.origin.is_empty()),
         ("federation", !roles.hub.is_empty() || !roles.origin.is_empty()),
-        // risultati remoti in cache: 15 minuti in memoria del processo, 60 minuti con Redis/Valkey
+        // Remote results in cache: 15 minutes in process memory, 60 minutes with Redis/Valkey
         ("federation_cache_redis", st.services.cache.backend() == "redis"),
     ]
     .into_iter()
@@ -276,7 +276,7 @@ pub async fn compute(st: &AppState, settings: &Settings) -> Result<Facts, ApiErr
     Ok(Facts { flags, values })
 }
 
-/// Data di aggiornamento da scrivere nel testo: quella di pubblicazione, o oggi per l'anteprima.
+/// Update date to write in the text: the publication date, or today for the preview.
 pub fn today() -> String {
     Utc::now().format("%Y-%m-%d").to_string()
 }

@@ -1,4 +1,4 @@
-# Compatibile con GET/POST/PATCH/DELETE /api/v1/blogs/{slug}/categories della v1.
+# Compatible with GET/POST/PATCH/DELETE /api/v1/blogs/{slug}/categories of v1.
 
 [type.Category]
 id = "uuid"
@@ -6,12 +6,12 @@ name = "string"
 slug = "string"
 
 [type.CategoryCreate]
-name = { type = "string", max = 50, non_blank = true, message = "Il nome della categoria deve essere non vuoto, max 50 caratteri." }
-slug = { type = "string", max = 60, pattern = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Lo slug della categoria deve contenere solo lettere minuscole, cifre e trattini singoli, max 60 caratteri." }
+name = { type = "string", max = 50, non_blank = true, message = "taxonomy.name_invalid" }
+slug = { type = "string", max = 60, pattern = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "taxonomy.slug_invalid" }
 
 [type.CategoryUpdate]
-name = { type = "string", max = 50, non_blank = true, optional = true, message = "Il nome della categoria deve essere non vuoto, max 50 caratteri." }
-slug = { type = "string", max = 60, pattern = "^[a-z0-9]+(-[a-z0-9]+)*$", optional = true, message = "Lo slug della categoria deve contenere solo lettere minuscole, cifre e trattini singoli, max 60 caratteri." }
+name = { type = "string", max = 50, non_blank = true, optional = true, message = "taxonomy.name_invalid" }
+slug = { type = "string", max = 60, pattern = "^[a-z0-9]+(-[a-z0-9]+)*$", optional = true, message = "taxonomy.slug_invalid" }
 
 [[route]]
 id = "list_categories"
@@ -35,7 +35,7 @@ table = "categories"
 scope = { blog = "slug" }
 request = "CategoryCreate"
 response = "Category"
-conflict = [{ constraint = "uq_category_blog_slug", status = 409, message = "Esiste già una categoria con questo slug." }]
+conflict = [{ constraint = "uq_category_blog_slug", status = 409, message = "taxonomy.slug_taken" }]
 summary = "Crea una categoria"
 
 [[route]]
@@ -49,8 +49,8 @@ scope = { blog = "slug" }
 key = { param = "category_id", column = "id" }
 request = "CategoryUpdate"
 response = "Category"
-not_found = "Categoria non trovata."
-conflict = [{ constraint = "uq_category_blog_slug", status = 409, message = "Esiste già una categoria con questo slug." }]
+not_found = "taxonomy.category_not_found"
+conflict = [{ constraint = "uq_category_blog_slug", status = 409, message = "taxonomy.slug_taken" }]
 summary = "Modifica nome o slug di una categoria"
 
 [[route]]
@@ -62,5 +62,5 @@ kind = "delete"
 table = "categories"
 scope = { blog = "slug" }
 key = { param = "category_id", column = "id" }
-not_found = "Categoria non trovata."
+not_found = "taxonomy.category_not_found"
 summary = "Elimina una categoria"

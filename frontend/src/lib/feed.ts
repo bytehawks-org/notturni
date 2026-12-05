@@ -4,15 +4,15 @@ import { excerpt } from "./markdown";
 import { siteUrl } from "./site";
 import type { Post } from "./types";
 
-/** RSS 2.0 / Atom 1.0 (richiesta esplicita): feed di piattaforma
- * (`app/feed.xml`, `app/atom.xml`) e per blog (`app/[blogSlug]/feed.xml`,
- * `.../atom.xml`) — vedi le route handler in `app/`. Solo escape/formato
- * XML qui: i dati arrivano già filtrati per visibilità pubblica dagli stessi
- * endpoint usati dal resto del sito (`getPublicFeed`/`getPublicBlogPosts`).
- * Solo titolo + estratto per ogni voce, non il contenuto completo: un post
- * può avere immagini segnalate sensibili (sfocate via CSS sulla pagina, un
- * trucco che un lettore di feed non applica) — l'estratto è testo puro,
- * nessun rischio di mostrarle senza avviso. */
+/** RSS 2.0 / Atom 1.0 (explicit request): platform feeds
+ * (`app/feed.xml`, `app/atom.xml`) and blog feeds (`app/[blogSlug]/feed.xml`,
+ * `.../atom.xml`). See the route handlers in `app/`. Only XML escaping and
+ * formatting here: the data is already filtered for public visibility by the same
+ * endpoints used by the rest of the site (`getPublicFeed`/`getPublicBlogPosts`).
+ * Only title + excerpt for each entry, not the full content: a post
+ * may have images flagged as sensitive (blurred via CSS on the page, a
+ * trick that feed readers do not apply). The excerpt is plain text,
+ * so there is no risk of showing them without a warning. */
 
 const FEED_ITEM_LIMIT_CHARS = 400;
 
@@ -28,9 +28,9 @@ function escapeXml(value: string): string {
 export interface FeedMeta {
   title: string;
   description: string;
-  /** URL assoluta della pagina HTML che questo feed rappresenta. */
+  /** Absolute URL of the HTML page this feed represents. */
   link: string;
-  /** URL assoluta del feed stesso (self-link, richiesto da molti validator). */
+  /** Absolute URL of the feed itself (self-link, required by many validators). */
   feedUrl: string;
   language: string;
 }
@@ -44,8 +44,8 @@ export interface FeedItem {
   author: string | null;
 }
 
-/** Un post → voce di feed: solo titolo/estratto, mai il Markdown completo —
- * vedi la nota in cima al file sul perché. */
+/** A post to a feed entry: only title and excerpt, never the full Markdown.
+ * See the note at the top of the file for the reason. */
 export function postToFeedItem(post: Post): FeedItem {
   return {
     title: post.title,

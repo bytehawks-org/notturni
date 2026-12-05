@@ -7,29 +7,29 @@ import { SearchTrigger } from "@/components/SearchTrigger";
 import { PlatformMark } from "./PlatformMark";
 
 export interface BlogNavProps {
-  /** Slug del blog: ambito della ricerca aperta dalla voce "ricerca". */
+  /** Blog slug. It sets the scope of the search opened from the "search" item. */
   blogSlug: string;
-  /** Prefisso dei link interni al blog: `/{slug}` se la pagina è raggiunta
-   * path-based, stringa vuota se raggiunta dal proprio sottodominio — vedi
-   * `src/lib/blog-path.ts::blogBasePath`. Ogni chiamante lo calcola dal
-   * proprio `params`/host, BlogHeader non lo ricava da solo per restare un
-   * Server Component senza bisogno di rileggere l'header Host più volte. */
+  /** Prefix for internal blog links. It is `/{slug}` if the page is reached
+   * path-based. It is an empty string if the page is reached through its own subdomain.
+   * See `src/lib/blog-path.ts::blogBasePath`. Each caller computes it from its own
+   * `params` and host. BlogHeader does not derive it, so it stays a Server Component
+   * and does not need to read the Host header several times. */
   basePath: string;
-  /** Href della home del blog (`links.homeHref` da `blogLinks`). Omesso: `basePath || "/"`. Diverso da
-   * `basePath` solo per il blog primario in solo, la cui home è `/` anche se le sottopagine stanno su `/{slug}`. */
+  /** Href of the blog home (`links.homeHref` from `blogLinks`). If omitted: `basePath || "/"`. It differs from
+   * `basePath` only for the primary blog in solo mode. Its home is `/`, even though its subpages live under `/{slug}`. */
   homeHref?: string;
   name: string;
   current: "posts" | "publications" | "bibliography" | "media" | "links" | "map" | "search";
   hasPublications?: boolean;
-  /** Voce "Mappa" (`/{slug}/mappa`): solo se il proprietario ha abilitato la mappa pubblica. */
+  /** "Map" item (`/{slug}/mappa`). Shown only if the owner enabled the public map. */
   hasMap?: boolean;
   actions?: ReactNode;
 }
 
 /**
- * Header pubblico del blog (mockup 1a/2a/3f): nome + nav secondaria. Su mobile
- * diventa una riga di tab scorrevole. "Pubblicazioni" appare solo se
- * hasPublications (blocco B9, nessun chiamante lo passa oggi).
+ * Public blog header (mockup 1a/2a/3f): name plus secondary nav. On mobile it becomes
+ * a scrollable row of tabs. "Publications" appears only if hasPublications is set
+ * (block B9; no caller passes it today).
  */
 export async function BlogHeader({ blogSlug, basePath, homeHref, name, current, hasPublications, hasMap, actions }: BlogNavProps) {
   const t = await getTranslations("BlogNav");

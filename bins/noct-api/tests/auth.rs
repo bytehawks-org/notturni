@@ -1,4 +1,4 @@
-//! Prove end-to-end dell'autenticazione, con Postgres vero e il router reale.
+//! End-to-end authentication tests, with a real Postgres and the real router.
 
 mod common;
 
@@ -37,7 +37,7 @@ async fn login(env: &Env, email: &str, password: &str, headers: &[(&str, String)
     env.send(req(Method::POST, "/auth/login", Some(json!({"email": email, "password": password})), headers)).await
 }
 
-/// Cookie `Cookie:` + header CSRF come li invierebbe il browser dopo un login/refresh.
+/// `Cookie:` header and CSRF header, as the browser sends them after a login or refresh.
 fn browser_headers(res: &HeaderMap) -> Vec<(&'static str, String)> {
     let refresh = set_cookie_value(res, "noct_refresh_token").expect("cookie di refresh");
     let csrf = set_cookie_value(res, "noct_csrf_token").expect("cookie csrf");
@@ -52,7 +52,7 @@ async fn audit_actions(env: &Env) -> Vec<String> {
     sqlx::query_scalar("SELECT action FROM audit_log ORDER BY occurred_at, id").fetch_all(&env.pool).await.unwrap()
 }
 
-// ---- registrazione ------------------------------------------------------------------
+// ---- registration ------------------------------------------------------------------
 
 #[tokio::test]
 async fn registration_validates_and_rejects_duplicates() {
@@ -66,14 +66,14 @@ async fn registration_validates_and_rejects_duplicates() {
     assert!(u.get("hashed_password").is_none(), "l'hash non esce mai");
     assert!(u["display_name"].is_null() && u["ui_locale"].is_null());
 
-    // l'hash è salvato come Argon2id
+    // the hash is stored as Argon2id
     let hash: String = sqlx::query_scalar("SELECT hashed_password FROM users WHERE username = 'anna'")
         .fetch_one(&env.pool)
         .await
         .unwrap();
     assert!(hash.starts_with("$argon2id$"));
 
-    // duplicati: stesso messaggio per username ed email (409)
+    // duplicates: same message for username and email (409)
     let (s, j) = register(&env, "anna").await;
     assert_eq!((s, detail(&j)), (StatusCode::CONFLICT, "Username o email già in uso."));
     let (s, j) = env
@@ -110,7 +110,7 @@ async fn registration_modes_and_solo_deployment() {
     assert!(detail(&register(&invite, "anna").await.1).contains("su invito"));
     invite.teardown().await;
 
-    // "solo": il primo utente è Super Admin, poi la registrazione si chiude
+    // "solo": the first user is Super Admin, then registration closes
     let solo = setup(&["taxonomy"], &[("NOCT_DEPLOYMENT_MODE", "solo")]).await;
     let (s, first) = register(&solo, "anna").await;
     assert_eq!((s, first["platform_role"].as_str()), (StatusCode::CREATED, Some("super_admin")));
@@ -134,7 +134,7 @@ async fn concurrent_solo_registrations_create_exactly_one_super_admin() {
     env.teardown().await;
 }
 
-/// Esegue le richieste in modo concorrente, intrecciando le query sul database.
+/// Runs the requests concurrently, interleaving the database queries.
 async fn futures_join<F: std::future::Future>(futs: impl IntoIterator<Item = F>) -> Vec<F::Output> {
     futures::future::join_all(futs).await
 }
@@ -159,7 +159,7 @@ async fn username_availability() {
     env.teardown().await;
 }
 
-// ---- login, sessione, refresh, logout ------------------------------------------------------
+// ---- login, session, refresh, logout ------------------------------------------------------
 
 #[tokio::test]
 async fn login_issues_access_token_and_hardened_cookies() {
@@ -184,7 +184,7 @@ async fn login_issues_access_token_and_hardened_cookies() {
     let csrf = set_cookie_header(&headers, "noct_csrf_token").expect("cookie csrf");
     assert!(!csrf.contains("HttpOnly") && csrf.contains("Path=/;"), "il CSRF deve essere leggibile da JS: {csrf}");
 
-    // il refresh token è salvato solo come hash
+    // the refresh token is stored only as a hash
     let plain = set_cookie_value(&headers, "noct_refresh_token").unwrap();
     assert!(plain.starts_with("noct_sess_"));
     let stored: String =
@@ -192,12 +192,12 @@ async fn login_issues_access_token_and_hardened_cookies() {
     assert_ne!(stored, plain);
     assert_eq!(stored, noct_core::security::token::sha256_hex(&plain));
 
-    // l'access token apre /auth/me
+    // the access token opens /auth/me
     let (s, _, me) = env.send(req(Method::GET, "/auth/me", None, &bearer(access))).await;
     assert_eq!((s, me["username"].as_str()), (StatusCode::OK, Some("anna")));
     assert_eq!(env.get("/auth/me", None).await.0, StatusCode::UNAUTHORIZED);
 
-    // audit: registrazione e login, con l'IP del client dietro il proxy fidato
+    // audit: registration and login, with the client IP behind the trusted proxy
     assert_eq!(audit_actions(&env).await, ["auth.register", "auth.login"]);
     let ip: Option<String> =
         sqlx::query_scalar("SELECT ip FROM audit_log WHERE action = 'auth.login'").fetch_one(&env.pool).await.unwrap();
@@ -220,12 +220,12 @@ async fn failed_logins_are_indistinguishable_and_audited() {
     assert_eq!(detail(&wrong.2), "Email o password non corrette.");
     assert!(set_cookie_value(&wrong.1, "noct_refresh_token").is_none());
 
-    // account disattivato: password giusta ma accesso negato
+    // disabled account: correct password, but access is denied
     sqlx::query("UPDATE users SET is_active = false WHERE username = 'anna'").execute(&env.pool).await.unwrap();
     let (s, _, j) = login(&env, "anna@example.com", PASSWORD, &[]).await;
     assert_eq!((s, detail(&j)), (StatusCode::UNAUTHORIZED, "Utente disattivato."));
 
-    // i tentativi falliti restano nell'audit anche se l'azione non è riuscita
+    // failed attempts stay in the audit even if the action does not succeed
     let failed: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM audit_log WHERE action = 'auth.login_failed' AND actor_type = 'anonymous'",
     )
@@ -247,7 +247,7 @@ async fn failed_logins_are_indistinguishable_and_audited() {
 async fn login_is_rate_limited_per_email_and_per_ip() {
     let env = setup(&["taxonomy"], &[]).await;
     register(&env, "anna").await;
-    // per email: 5 tentativi ogni 5 minuti, da IP diversi
+    // per email: 5 attempts every 5 minutes, from different IPs
     for i in 0..5 {
         let (s, _, _) =
             login(&env, "anna@example.com", "sbagliata-sbagliata", &[("x-forwarded-for", format!("198.51.100.{i}"))])
@@ -258,7 +258,7 @@ async fn login_is_rate_limited_per_email_and_per_ip() {
     assert_eq!(s, StatusCode::TOO_MANY_REQUESTS, "anche con la password giusta");
     assert!(h.get(header::RETRY_AFTER).is_some());
 
-    // per IP: 20 tentativi, su email diverse
+    // per IP: 20 attempts, on different emails
     for i in 0..20 {
         let (s, _, _) =
             login(&env, &format!("x{i}@example.com"), "boh-boh-boh", &[("x-forwarded-for", "192.0.2.50".into())]).await;
@@ -273,13 +273,13 @@ async fn login_is_rate_limited_per_email_and_per_ip() {
 async fn client_cannot_spoof_the_ip_used_for_audit_and_limits() {
     let env = setup(&["taxonomy"], &[]).await;
     register(&env, "anna").await;
-    // il client antepone un IP falso e prova a impostare l'header interno del peer
+    // the client prepends a fake IP and tries to set the internal peer header
     let headers = [("x-forwarded-for", "6.6.6.6, 203.0.113.77".to_string()), ("x-noct-peer-ip", "7.7.7.7".to_string())];
     login(&env, "anna@example.com", PASSWORD, &headers).await;
     let ip: Option<String> =
         sqlx::query_scalar("SELECT ip FROM audit_log WHERE action = 'auth.login'").fetch_one(&env.pool).await.unwrap();
     assert_eq!(ip.as_deref(), Some("203.0.113.77"), "vale il valore scritto dal proxy fidato");
-    // senza X-Forwarded-For l'header interno inviato dal client viene scartato
+    // without X-Forwarded-For, the internal header sent by the client is discarded
     login(&env, "anna@example.com", PASSWORD, &[("x-noct-peer-ip", "7.7.7.7".to_string())]).await;
     let ips: Vec<Option<String>> =
         sqlx::query_scalar("SELECT ip FROM audit_log WHERE action = 'auth.login' ORDER BY occurred_at")
@@ -297,7 +297,7 @@ async fn refresh_rotates_the_token_and_rejects_reuse() {
     let (_, h1, _) = login(&env, "anna@example.com", PASSWORD, &[]).await;
     let first = browser_headers(&h1);
 
-    // senza CSRF: 403; senza cookie: 401
+    // without CSRF: 403; without cookie: 401
     let (s, _, j) = env.send(req(Method::POST, "/auth/refresh", None, &[first[0].clone()])).await;
     assert_eq!((s, detail(&j)), (StatusCode::FORBIDDEN, "CSRF token mancante o non valido."));
     let (s, _, _) = env
@@ -309,25 +309,25 @@ async fn refresh_rotates_the_token_and_rejects_reuse() {
         ))
         .await;
     assert_eq!(s, StatusCode::UNAUTHORIZED);
-    // CSRF che non coincide
+    // CSRF that does not match
     let (s, _, _) =
         env.send(req(Method::POST, "/auth/refresh", None, &[first[0].clone(), ("x-csrf-token", "altro".into())])).await;
     assert_eq!(s, StatusCode::FORBIDDEN);
 
-    // refresh valido: nuovo access + nuovo refresh, diverso dal precedente
+    // valid refresh: new access + new refresh, different from the previous one
     let (s, h2, body) = env.send(req(Method::POST, "/auth/refresh", None, &first)).await;
     assert_eq!(s, StatusCode::OK, "{body}");
     assert_ne!(set_cookie_value(&h2, "noct_refresh_token"), set_cookie_value(&h1, "noct_refresh_token"));
     let access = body["access_token"].as_str().unwrap();
     assert_eq!(env.send(req(Method::GET, "/auth/me", None, &bearer(access))).await.0, StatusCode::OK);
 
-    // riuso del vecchio refresh token: respinto, e il cookie viene cancellato
+    // reuse of the old refresh token: rejected, and the cookie is deleted
     let (s, h3, j) = env.send(req(Method::POST, "/auth/refresh", None, &first)).await;
     assert_eq!((s, detail(&j)), (StatusCode::UNAUTHORIZED, "Refresh token non valido o revocato."));
     let cleared = set_cookie_header(&h3, "noct_refresh_token").expect("cookie azzerato");
     assert!(cleared.contains("Max-Age=0"), "{cleared}");
 
-    // il nuovo token invece funziona
+    // the new token, instead, works
     let second = browser_headers(&h2);
     assert_eq!(env.send(req(Method::POST, "/auth/refresh", None, &second)).await.0, StatusCode::OK);
     env.teardown().await;
@@ -367,7 +367,7 @@ async fn logout_revokes_the_session_and_clears_cookies() {
     register(&env, "anna").await;
     let (_, h, _) = login(&env, "anna@example.com", PASSWORD, &[]).await;
     let headers = browser_headers(&h);
-    // CSRF obbligatorio anche per il logout
+    // CSRF is required for logout too
     assert_eq!(env.send(req(Method::POST, "/auth/logout", None, &[headers[0].clone()])).await.0, StatusCode::FORBIDDEN);
 
     let (s, out, _) = env.send(req(Method::POST, "/auth/logout", None, &headers)).await;
@@ -413,7 +413,7 @@ async fn tampered_expired_and_foreign_tokens_are_rejected() {
         StatusCode::UNAUTHORIZED,
         "utente inesistente"
     );
-    // un access token non è un API token e viceversa
+    // an access token is not an API token, and the other way round
     assert_eq!(
         env.send(req(Method::GET, "/auth/me", None, &[("authorization", "Basic YTpi".into())])).await.0,
         StatusCode::UNAUTHORIZED
@@ -432,7 +432,7 @@ async fn changing_the_password_revokes_every_session_and_old_access_tokens() {
     let (_, h, body) = login(&env, "anna@example.com", PASSWORD, &[]).await;
     let old_access = body["access_token"].as_str().unwrap().to_string();
     login(&env, "anna@example.com", PASSWORD, &[]).await; // una seconda sessione
-    // `iat` è in secondi interi: il confronto con il cambio è al secondo
+    // `iat` is in whole seconds: the comparison with the password change is per second
     tokio::time::sleep(Duration::from_millis(1100)).await;
 
     let change = |cur: &str, new: &str, token: &str| {
@@ -450,7 +450,7 @@ async fn changing_the_password_revokes_every_session_and_old_access_tokens() {
     let (s, _, j) = change(PASSWORD, "nuova-password-123", &old_access).await;
     assert_eq!((s, j), (StatusCode::OK, json!({"status": "ok"})));
 
-    // access token precedente: invalidato; tutte le sessioni di refresh: cancellate
+    // previous access token: invalidated; all refresh sessions: deleted
     assert_eq!(env.send(req(Method::GET, "/auth/me", None, &bearer(&old_access))).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(
         env.send(req(Method::POST, "/auth/refresh", None, &browser_headers(&h))).await.0,
@@ -459,7 +459,7 @@ async fn changing_the_password_revokes_every_session_and_old_access_tokens() {
     let sessions: i64 = sqlx::query_scalar("SELECT count(*) FROM user_sessions").fetch_one(&env.pool).await.unwrap();
     assert_eq!(sessions, 0);
 
-    // vecchia password rifiutata, nuova accettata, e il nuovo access token vale subito
+    // old password rejected, new one accepted, and the new access token is valid at once
     assert_eq!(login(&env, "anna@example.com", PASSWORD, &[]).await.0, StatusCode::UNAUTHORIZED);
     let (s, _, body) = login(&env, "anna@example.com", "nuova-password-123", &[]).await;
     assert_eq!(s, StatusCode::OK);
@@ -474,7 +474,7 @@ async fn password_change_requires_a_session_and_a_local_password() {
     let env = setup(&["taxonomy"], &[]).await;
     let body = json!({"current_password": "x", "new_password": "nuova-password-123"});
     assert_eq!(env.post("/users/me/password", None, body.clone()).await.0, StatusCode::UNAUTHORIZED);
-    // utente senza password locale (SSO)
+    // user without a local password (SSO)
     let sso = env.user("sso", "utente").await;
     let (s, j) = env.post("/users/me/password", Some(sso), body).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
@@ -489,13 +489,13 @@ async fn password_reset_flow_end_to_end() {
     let (_, h, _) = login(&env, "anna@example.com", PASSWORD, &[]).await;
     let background = env.registry.start_background(&env.enabled, &env.state).await.unwrap();
 
-    // 202 identico per un'email registrata e per una sconosciuta
+    // identical 202 for a registered email and for an unknown one
     let known = env.post("/auth/password/forgot", None, json!({"email": "Anna@example.com"})).await;
     let unknown = env.post("/auth/password/forgot", None, json!({"email": "nessuno@example.com"})).await;
     assert_eq!((known.0, unknown.0), (StatusCode::ACCEPTED, StatusCode::ACCEPTED));
     assert_eq!(known.1, unknown.1);
 
-    // l'email parte dal job: una sola, solo all'indirizzo registrato
+    // the email is sent by the job: only one, only to the registered address
     let mailer = env.mailer.clone();
     for _ in 0..100 {
         if !mailer.sent().is_empty() {
@@ -509,7 +509,7 @@ async fn password_reset_flow_end_to_end() {
     let code: String = sent[0].text.split_whitespace().skip_while(|w| *w != "è:").nth(1).unwrap().to_string();
     assert_eq!(code.len(), 6, "{}", sent[0].text);
 
-    // il codice non compare né nel database né nell'outbox: si rigenera dall'id
+    // the code does not appear in the database or in the outbox: it is regenerated from the id
     let leaked: i64 = sqlx::query_scalar("SELECT count(*) FROM noct_outbox WHERE payload::text LIKE $1")
         .bind(format!("%{code}%"))
         .fetch_one(&env.pool)
@@ -526,7 +526,7 @@ async fn password_reset_flow_end_to_end() {
     let reset = |email: &str, code: &str, pw: &str| {
         env.post("/auth/password/reset", None, json!({"email": email, "code": code, "new_password": pw}))
     };
-    // codice sbagliato, email sconosciuta, password debole: messaggi coerenti
+    // wrong code, unknown email, weak password: consistent messages
     let wrong = if code == "000000" { "000001" } else { "000000" };
     let (s, j) = reset("anna@example.com", wrong, "password-nuova-1").await;
     assert_eq!((s, detail(&j)), (StatusCode::BAD_REQUEST, "Codice non valido o scaduto."));
@@ -538,7 +538,7 @@ async fn password_reset_flow_end_to_end() {
     );
     assert_eq!(reset("anna@example.com", &code, "corta").await.0, StatusCode::BAD_REQUEST);
 
-    // reset riuscito: 204, sessioni cancellate, login con la nuova password
+    // reset succeeded: 204, sessions deleted, login with the new password
     tokio::time::sleep(Duration::from_millis(1100)).await;
     assert_eq!(reset("anna@example.com", &code, "password-nuova-1").await.0, StatusCode::NO_CONTENT);
     assert_eq!(
@@ -547,7 +547,7 @@ async fn password_reset_flow_end_to_end() {
     );
     assert_eq!(login(&env, "anna@example.com", PASSWORD, &[]).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(login(&env, "anna@example.com", "password-nuova-1", &[]).await.0, StatusCode::OK);
-    // il codice è monouso
+    // the code is single use
     let (s, _) = reset("anna@example.com", &code, "password-ancora-2").await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     assert!(audit_actions(&env).await.contains(&"auth.password_reset".to_string()));
@@ -578,7 +578,7 @@ async fn only_the_latest_reset_code_works_and_codes_expire() {
     };
 
     assert_eq!(reset(otp(ids[0])).await.0, StatusCode::BAD_REQUEST, "il primo codice è stato invalidato dal secondo");
-    // scaduto
+    // expired
     sqlx::query("UPDATE password_reset_codes SET expires_at = now() - interval '1 second' WHERE id = $1")
         .bind(ids[1])
         .execute(&env.pool)
@@ -610,7 +610,7 @@ async fn reset_attempts_are_rate_limited_per_email() {
             .await;
         assert_eq!(s, StatusCode::BAD_REQUEST);
     }
-    // 5 per email in 5 minuti (la richiesta del codice ne ha già usata una): la successiva è bloccata
+    // 5 per email in 5 minutes (the code request has already used one): the next one is blocked
     let (s, _) = env
         .post(
             "/auth/password/reset",
@@ -646,12 +646,12 @@ async fn api_tokens_lifecycle_for_user_owners() {
     assert_eq!(created["token_prefix"], token[..16]);
     let id = created["id"].as_str().unwrap().to_string();
 
-    // in DB solo l'hash
+    // only the hash in the DB
     let stored: String = sqlx::query_scalar("SELECT token_hash FROM api_tokens").fetch_one(&env.pool).await.unwrap();
     assert_eq!(stored, noct_core::security::token::sha256_hex(&token));
     assert!(!stored.contains(&token));
 
-    // il token autentica sulle rotte `user_or_token`, ma non su quelle riservate alle sessioni
+    // the token authenticates on the `user_or_token` routes, but not on those reserved for sessions
     let (s, _, list) = env.send(req(Method::GET, "/tokens", None, &bearer(&token))).await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(list.as_array().unwrap().len(), 1);
@@ -660,7 +660,7 @@ async fn api_tokens_lifecycle_for_user_owners() {
     assert!(!list[0]["last_used_at"].is_null(), "l'uso viene tracciato");
     assert_eq!(env.send(req(Method::GET, "/auth/me", None, &bearer(&token))).await.0, StatusCode::UNAUTHORIZED);
 
-    // un altro utente non vede né revoca i token altrui
+    // another user neither sees nor revokes others' tokens
     let (_, _, theirs) = env.send(req(Method::GET, "/tokens", None, &bearer(&env.access_token(bruno)))).await;
     assert_eq!(theirs, json!([]));
     let (s, _, j) =
@@ -673,7 +673,7 @@ async fn api_tokens_lifecycle_for_user_owners() {
         StatusCode::UNPROCESSABLE_ENTITY
     );
 
-    // revoca: il token smette di funzionare ma resta in elenco, marcato
+    // revoke: the token stops working but stays in the list, marked
     assert_eq!(
         env.send(req(Method::DELETE, &format!("/tokens/{id}"), None, &bearer(&jwt))).await.0,
         StatusCode::NO_CONTENT
@@ -684,7 +684,7 @@ async fn api_tokens_lifecycle_for_user_owners() {
 
     let actions = audit_actions(&env).await;
     assert!(actions.contains(&"api_token.created".to_string()) && actions.contains(&"api_token.revoked".to_string()));
-    // l'audit non contiene mai il valore del token
+    // the audit never contains the token value
     let leaked: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE payload::text LIKE $1")
         .bind(format!("%{token}%"))
         .fetch_one(&env.pool)
@@ -717,7 +717,7 @@ async fn core_tokens_are_separate_from_user_tokens() {
     let anna = env.user("anna", "utente").await;
     create_token(&env, &env.access_token(anna), "di-anna").await;
 
-    // un token core (machine-to-machine) si crea fuori dall'API, come fa `noct-ctl token create`
+    // a core token (machine-to-machine) is created outside the API, as `noct-ctl token create` does
     let (plain, prefix, hash) = noct_core::security::token::generate_api_token();
     sqlx::query(
         "INSERT INTO api_tokens (name, owner_type, token_prefix, token_hash) VALUES ('motore', 'core', $1, $2)",
@@ -733,7 +733,7 @@ async fn core_tokens_are_separate_from_user_tokens() {
     let names: Vec<_> = list.as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["motore"], "il core non vede i token degli utenti");
 
-    // emette nuovi token core, non utente
+    // issues new core tokens, not user tokens
     let (s, created) = create_token(&env, &plain, "rotazione").await;
     assert_eq!(s, StatusCode::CREATED);
     let owner: String = sqlx::query_scalar("SELECT owner_type::text FROM api_tokens WHERE name = 'rotazione'")
@@ -742,7 +742,7 @@ async fn core_tokens_are_separate_from_user_tokens() {
         .unwrap();
     assert_eq!(owner, "core");
     let _ = created;
-    // e non può revocare quelli di un utente
+    // and cannot revoke those of a user
     let anna_token: Uuid =
         sqlx::query_scalar("SELECT id FROM api_tokens WHERE name = 'di-anna'").fetch_one(&env.pool).await.unwrap();
     assert_eq!(
@@ -759,7 +759,7 @@ async fn core_tokens_are_separate_from_user_tokens() {
     env.teardown().await;
 }
 
-// ---- Super Admin e configurazione --------------------------------------------------------------
+// ---- Super Admin and configuration --------------------------------------------------------------
 
 #[tokio::test]
 async fn super_admin_is_provisioned_once_at_startup() {
@@ -779,7 +779,7 @@ async fn super_admin_is_provisioned_once_at_startup() {
     let (s, _, _) = login(&env, "root@example.com", "password-del-super-admin", &[]).await;
     assert_eq!(s, StatusCode::OK);
 
-    // idempotente: un secondo avvio non duplica né fallisce
+    // idempotent: a second start-up neither duplicates nor fails
     env.registry.run_startup(&env.enabled, &env.state).await.unwrap();
     let n: i64 = sqlx::query_scalar("SELECT count(*) FROM users").fetch_one(&env.pool).await.unwrap();
     assert_eq!(n, 1);
@@ -788,7 +788,7 @@ async fn super_admin_is_provisioned_once_at_startup() {
 
 #[tokio::test]
 async fn invalid_provisioning_never_blocks_startup_but_bad_config_does() {
-    // password debole nel provisioning: l'avvio prosegue, l'utente non viene creato
+    // weak password in the provisioning: the start-up continues, the user is not created
     let weak = [
         ("NOCT_SUPER_ADMIN_USERNAME", "root-admin"),
         ("NOCT_SUPER_ADMIN_EMAIL", "r@example.com"),
@@ -799,7 +799,7 @@ async fn invalid_provisioning_never_blocks_startup_but_bad_config_does() {
     assert_eq!(n, 0);
     env.teardown().await;
 
-    // configurazione incoerente: l'avvio si ferma con un messaggio chiaro
+    // inconsistent configuration: the start-up stops with a clear message
     let registry = noct_core::Registry::new(noct_bundle::all()).unwrap();
     let enabled = registry.resolve_enabled(Some(&["taxonomy".to_string()])).unwrap();
     for (var, value, needle) in [

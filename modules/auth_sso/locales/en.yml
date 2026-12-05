@@ -1,0 +1,5 @@
+auth_sso:
+  provider_not_configured: "Provider '%{name}' is not configured."
+  provider_disabled: "Provider '%{name}' has been disabled by the administrator."
+  providers_not_list: "`sso_providers` must be a list."
+  providers_unknown: "Unknown providers: %{list}."

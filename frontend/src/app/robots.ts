@@ -3,20 +3,18 @@ import type { MetadataRoute } from "next";
 import { getCrawlDirectives, getSiteSeo } from "@/lib/server-api";
 import { siteUrl } from "@/lib/site";
 
-// Senza questo, Next prova a pre-renderizzare /robots.txt in fase di build
-// (route "cacheata di default" per le route speciali, vedi doc Next.js) e la
-// build fallisce se il backend non è raggiungibile in quel momento — a
-// runtime resta comunque cacheato dalla finestra REVALIDATE_SECONDS del
-// fetch in getCrawlDirectives, non da qui.
+// Without this, Next tries to prerender /robots.txt at build time (special routes are
+// "cached by default", see the Next.js docs). The build then fails if the backend is not reachable at that moment.
+// At runtime the response is still cached by the REVALIDATE_SECONDS window of the
+// fetch in getCrawlDirectives, not here.
 export const dynamic = "force-dynamic";
 
-/** Robots.txt generato dinamicamente (punto 6: opt-in per crawler a livello
- * di blog/post — vedi crates/noct-posts/src/seo.rs). Un gruppo user-agent
- * specifico sostituisce interamente `User-agent: *` per quel bot, non lo
- * integra: `ai_disallow` è quindi già un superset di `search_disallow` (vedi
- * commento in build_crawl_directives), non serve unirli qui. */
+/** Dynamically generated robots.txt (point 6: opt-in for crawlers at blog/post level,
+ * see crates/noct-posts/src/seo.rs). A specific user-agent group fully replaces `User-agent: *` for that bot.
+ * It does not merge with it. So `ai_disallow` is already a superset of `search_disallow` (see the
+ * comment in build_crawl_directives). There is no need to merge them here. */
 export default async function robots(): Promise<MetadataRoute.Robots> {
-  // portale chiuso agli indici (`/admin/seo`): nessun crawler è ammesso e non c'è nulla da segnalare
+  // Portal closed to indexing (`/admin/seo`): no crawler is allowed, and there is nothing to report
   if ((await getSiteSeo("it"))?.noindex) return { rules: [{ userAgent: "*", disallow: "/" }] };
   const { search_disallow, ai_disallow, ai_user_agents } = await getCrawlDirectives();
 

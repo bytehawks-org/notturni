@@ -5,9 +5,9 @@ import { useState, type MouseEvent, type ReactNode } from "react";
 import { SearchModal } from "@/components/SearchModal";
 import type { SearchScope } from "@/lib/search";
 
-/** Voce "ricerca" dell'header di un blog: senza JavaScript è un link alla pagina
- * `/search` del blog; con un clic semplice apre il modal con l'ambito del blog.
- * Clic con modificatori o rotella lasciano il comportamento del link. */
+/** "Search" item in a blog header. Without JavaScript it is a link to the blog's
+ * `/search` page. A plain click opens the modal scoped to the blog. A click with
+ * modifier keys or the wheel keeps the link behavior. */
 export function SearchTrigger({
   blogSlug,
   basePath,

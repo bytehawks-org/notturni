@@ -22,7 +22,7 @@ import {
   getPublicUserPosts,
   getPublicUserProfile,
 } from "@/lib/server-api";
-import { getSocialPlatform } from "@/lib/social-platforms";
+import { getSocialPlatform, socialPlatformLabel } from "@/lib/social-platforms";
 import type { Profile } from "@/lib/types";
 
 interface PageParams {
@@ -37,12 +37,12 @@ function countryName(code: string, locale: string): string {
   }
 }
 
-/** Nome "personale" mostrato in testa al profilo pubblico: stessa
- * preferenza `post_author_name_style` usata per firmare i post
- * (dashboard/profilo, "Firma i miei post come" — mirror di
- * `app/domain/display_names.py::resolve_personal_display_name`, che qui non
- * si può importare da un Server Component frontend). Lo username resta
- * comunque sempre visibile sotto, come @username. */
+/** "Personal" name shown at the top of the public profile. It uses the same
+ * `post_author_name_style` preference used to sign posts
+ * (dashboard/profilo, "Firma i miei post come"). It mirrors
+ * `app/domain/display_names.py::resolve_personal_display_name`, which cannot be
+ * imported here from a frontend Server Component. The username always stays
+ * visible below, as @username. */
 function resolvePersonalDisplayName(profile: Profile): string {
   if (profile.post_author_name_style === "full_name") {
     const full = [profile.first_name, profile.last_name].filter(Boolean).join(" ").trim();
@@ -57,19 +57,19 @@ function resolvePersonalDisplayName(profile: Profile): string {
   return profile.username;
 }
 
-/** Profilo pubblico (mockup 3e): intestazione con avatar, luogo e lingue,
- * bio, statistiche, link social e tab Post/Blog/Commenti
- * (`GET /users/{username}/posts|blogs|comments`, solo contenuti firmati con
- * lo username — CLAUDE.md #8). Server Component: tutto il contenuto è
- * risolto lato server (SEO — prima era interamente client-side, invisibile
- * ai crawler che non eseguono JS). Solo il follow/unfollow resta un client
- * component isolato (`FollowUserButton`), richiede la sessione del
- * visitatore, mai disponibile a un Server Component. */
+/** Public profile (mockup 3e): header with avatar, location and languages,
+ * bio, statistics, social links, and Post/Blog/Comment tabs
+ * (`GET /users/{username}/posts|blogs|comments`, only content signed with
+ * the username, CLAUDE.md #8). Server Component: all content is
+ * resolved on the server (SEO; it was fully client-side before, invisible
+ * to crawlers that do not run JS). Only follow/unfollow stays an isolated client
+ * component (`FollowUserButton`). It needs the visitor's session, which a Server Component
+ * never has. */
 export default async function PublicProfilePage({ params }: { params: Promise<PageParams> }) {
   const { username } = await params;
-  // In solo gli interessi non sono esposti: non si chiama GET /interests.
+  // In solo mode interests are not exposed: GET /interests is not called.
   const solo = isSolo();
-  const [profile, posts, blogs, comments, followers, interestsList, locale, t, tTier] = await Promise.all([
+  const [profile, posts, blogs, comments, followerList, interestsList, locale, t, tTier, tSocial] = await Promise.all([
     getPublicUserProfile(username),
     getPublicUserPosts(username),
     getPublicUserBlogs(username),
@@ -79,9 +79,12 @@ export default async function PublicProfilePage({ params }: { params: Promise<Pa
     getLocale(),
     getTranslations("PublicProfile"),
     getTranslations("VerificationTier"),
+    getTranslations("SocialPlatforms"),
   ]);
   if (!profile) notFound();
 
+  const followers = followerList.usernames;
+  const followersPrivate = followerList.private;
   const displayHeading = resolvePersonalDisplayName(profile);
   const languages = [profile.native_language, ...profile.fallback_languages].filter((l): l is string => !!l);
   const interestsMap = interestsByKey(interestsList);
@@ -132,16 +135,20 @@ export default async function PublicProfilePage({ params }: { params: Promise<Pa
                 </div>
               )}
               <div className="flex flex-wrap items-center gap-5 pt-1 text-sm">
-                <span>
-                  <span className="font-semibold text-foreground">{followers.length}</span>{" "}
-                  <span className="text-muted">{t("followers", { count: followers.length })}</span>
-                </span>
+                {followersPrivate ? (
+                  <span className="text-muted">{t("followersPrivate")}</span>
+                ) : (
+                  <span>
+                    <span className="font-semibold text-foreground">{followers.length}</span>{" "}
+                    <span className="text-muted">{t("followers", { count: followers.length })}</span>
+                  </span>
+                )}
                 <span className="text-muted">
                   {t("memberSince", { date: formatDate(profile.created_at, locale, { month: "long", year: "numeric" }) })}
                 </span>
               </div>
             </div>
-            <FollowUserButton username={username} initialFollowers={followers} />
+            <FollowUserButton username={username} />
           </header>
 
           {profile.social_links.length > 0 && (
@@ -150,17 +157,18 @@ export default async function PublicProfilePage({ params }: { params: Promise<Pa
               <ul className="flex flex-wrap gap-4">
                 {profile.social_links.map((link) => {
                   const platform = getSocialPlatform(link.label);
+                  const platformLabel = socialPlatformLabel(platform, tSocial("website"));
                   return (
                     <li key={link.id}>
                       <a
                         href={link.url}
                         target="_blank"
                         rel="nofollow ugc noopener noreferrer"
-                        title={platform.label}
+                        title={platformLabel}
                         className="flex items-center gap-1.5 text-sm text-muted no-underline hover:text-primary"
                       >
                         <platform.Icon />
-                        {platform.label}
+                        {platformLabel}
                       </a>
                     </li>
                   );

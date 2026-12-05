@@ -1,5 +1,5 @@
-//! Regole degli slug dei blog in modalità solo: solo formato e collisione con le rotte reali
-//! del frontend. La modalità platform resta invariata.
+//! Blog slug rules in solo mode: only format and collision with the real routes
+//! of the frontend. The platform mode is unchanged.
 
 mod common;
 
@@ -54,7 +54,7 @@ async fn solo_still_checks_the_format() {
 async fn platform_keeps_its_slug_rules() {
     let env = setup(&[], &[]).await;
     let anna = env.user("anna", "utente").await;
-    // "www" (3 caratteri) cade prima sul limite di lunghezza
+    // "www" (3 characters) fails first on the length limit
     let (s, b) = env.post("/blogs", Some(anna), new_blog("www")).await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "{b}");
     assert!(detail(&b).contains("almeno 4"), "{b}");
@@ -78,8 +78,8 @@ fn proxy_reserved_subdomains_equal_the_infrastructure_slugs() {
     assert_eq!(found, INFRASTRUCTURE_SLUGS.iter().copied().collect());
 }
 
-/// Ogni cartella di primo livello di `frontend/src/app` che corrisponde a una rotta statica
-/// deve comparire in `SOLO_ROUTE_COLLISIONS`, così l'elenco non si scosta dal frontend.
+/// Every top-level folder of `frontend/src/app` that matches a static route
+/// must appear in `SOLO_ROUTE_COLLISIONS`, so that the list does not drift from the frontend.
 #[test]
 fn route_collisions_cover_every_static_frontend_route() {
     let app = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../frontend/src/app");
@@ -91,8 +91,8 @@ fn route_collisions_cover_every_static_frontend_route() {
             continue;
         }
         let name = entry.file_name().to_string_lossy().into_owned();
-        // rotte dinamiche/di gruppo e interne di Next.js: non sono nomi di spazio fissi
-        // i nomi con il punto (feed.xml, sitemap.xml...) non passano il formato dello slug
+        // dynamic/group routes and Next.js internals: they are not fixed space names
+        // names with a dot (feed.xml, sitemap.xml...) do not pass the slug format
         if name.starts_with(['[', '(', '_']) || name.contains('.') {
             continue;
         }

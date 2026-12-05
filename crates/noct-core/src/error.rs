@@ -21,13 +21,13 @@ impl AccessRequirement {
     }
 }
 
-/// Errore restituito al client come `{"detail": "..."}` (stessa forma dell'API v1).
+/// Error returned to the client as `{"detail": "..."}` (same shape as API v1).
 #[derive(Debug, Clone)]
 pub struct ApiError {
     pub status: StatusCode,
     pub detail: String,
     pub retry_after: Option<u64>,
-    /// Marcatore stabile per il client, nel corpo come `code` (assente se non impostato).
+    /// Stable marker for the client, in the body as `code` (absent if not set).
     pub code: Option<&'static str>,
     /// Set only by `access_required`: emitted as `requires` in the body.
     pub requires: Option<AccessRequirement>,
@@ -68,7 +68,7 @@ impl ApiError {
     pub fn too_many_requests(retry_after: u64) -> Self {
         Self {
             status: StatusCode::TOO_MANY_REQUESTS,
-            detail: "Troppe richieste, riprova più tardi.".into(),
+            detail: crate::tr!("core.too_many_requests"),
             retry_after: Some(retry_after),
             code: None,
             requires: None,
@@ -77,14 +77,14 @@ impl ApiError {
     /// The one response shape for "this exists, but you need access": `401` with
     /// `{"code": "access_required", "requires": ...}`.
     pub fn access_required(requires: AccessRequirement) -> Self {
-        let mut e = Self::unauthorized("Accesso richiesto.").with_code("access_required");
+        let mut e = Self::unauthorized(crate::tr!("core.access_required")).with_code("access_required");
         e.requires = Some(requires);
         e
     }
-    /// Il dettaglio reale va nei log, mai al client.
+    /// The real detail goes to the logs, never to the client.
     pub fn internal(err: impl std::fmt::Display) -> Self {
         tracing::error!(error = %err, "errore interno");
-        Self::new(500, "Errore interno del server.")
+        Self::new(500, crate::tr!("core.internal_error"))
     }
 }
 

@@ -1,8 +1,8 @@
-# Informativa privacy e cookie policy: dati del titolare, testi per lingua e pubblicazione come pagine del sito.
-# Tutto riservato agli amministratori, tranne l'elenco pubblico dei documenti pubblicati (per i link nel footer).
+# Privacy notice and cookie policy: controller data, texts per language and publishing as site pages.
+# All restricted to administrators, except the public list of published documents (for the footer links).
 
 [type.LegalSettingsIn]
-# i campi assenti o vuoti si azzerano (il PUT sostituisce l'insieme)
+# absent or empty fields are cleared (PUT replaces the whole set)
 controller_name = { type = "string", max = 255, optional = true }
 controller_address = { type = "string", max = 500, optional = true }
 controller_email = { type = "string", max = 255, optional = true }
@@ -16,7 +16,7 @@ minimum_age = "int?"
 
 [type.LegalOverviewOut]
 settings = "json"
-# valori dedotti dall'installazione (dominio, durate...) e funzioni attive, che i modelli usano
+# values derived from the installation (domain, durations...) and active features, which the templates use
 values = "json"
 flags = "json"
 documents = "json"
@@ -27,25 +27,25 @@ title = { type = "string", max = 255 }
 content = { type = "string", max = 60000 }
 
 [type.LegalResetIn]
-# lingua da cui ripartire; assente = il modello della stessa lingua (solo it/en)
+# language to start from; absent = the template of the same language (only it/en)
 from = { type = "string", max = 2, optional = true }
 
 [type.LegalPublishIn]
-# conferma la sostituzione di una pagina con lo stesso indirizzo non creata da qui
+# confirms the replacement of a page with the same address not created here
 replace_existing = "bool?"
 
 [type.LegalDocOut]
 doc = "string"
 locale = "string"
 title = "string"
-# testo sorgente (con variabili e condizioni)
+# source text (with variables and conditions)
 content = "string"
 default_content = { type = "string", nullable = true }
-# testo risolto con i dati del titolare e le funzioni attive: quello che si pubblica
+# text resolved with the controller data and the active features: what gets published
 rendered = "string"
 customized = "bool"
 published = "bool"
-# `true` se testo, dati o funzioni attive sono cambiati dopo l'ultima pubblicazione
+# `true` if text, data or active features changed after the last publication
 stale = "bool"
 missing = "string[]"
 issues = "string[]"

@@ -4,11 +4,11 @@ import { useRef, type ClipboardEvent, type KeyboardEvent } from "react";
 
 const OTP_LENGTH = 6;
 
-/** Sei caselle per cifra (mockup 1h), condiviso da login e reset password.
- * `legend`/`digitLabel` sono a carico del chiamante (entrambi via i18n
- * `next-intl`): componente condiviso da flussi in più lingue, un testo
- * fisso qui annuncerebbe sempre in italiano allo screen reader anche in
- * pagine EN (bug segnalato dalla review Copilot). */
+/** Six input boxes, one per digit (mockup 1h), shared by login and password reset.
+ * The caller sets `legend` and `digitLabel` (both through i18n
+ * `next-intl`). This component is shared by flows in several languages. A fixed
+ * text here would always announce in Italian to the screen reader, even on
+ * EN pages (bug reported in the Copilot review). */
 export function OtpInput({
   value,
   onChange,

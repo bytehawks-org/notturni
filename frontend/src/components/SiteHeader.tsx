@@ -17,15 +17,15 @@ import type { SearchScope } from "@/lib/search";
 
 const PORTAL_SCOPE: SearchScope = { kind: "portal" };
 
-/** Ricerca in solo: l'ambito è il blog primario (`basePath` vuoto). Montato solo quando il modal è aperto,
- * così lo slug è letto (o richiesto, se manca nel provider) solo all'apertura. Senza slug: ambito piattaforma. */
+/** Search in solo mode: the scope is the primary blog (`basePath` is empty). It mounts only while the modal
+ * is open, so the slug is read (or requested, if the provider lacks it) only on opening. Without a slug, the scope is the platform. */
 function SoloSearch({ onClose }: { onClose: () => void }) {
   const slug = usePrimaryBlogSlug();
   const scope: SearchScope = slug ? { kind: "blog", slug, basePath: "" } : PORTAL_SCOPE;
   return <SearchModal open onClose={onClose} scope={scope} />;
 }
 
-/** Header della piattaforma (mockup 4a/1c). "Pubblicazioni" arriverà con il blocco B9. */
+/** Platform header (mockup 4a/1c). "Publications" will arrive with block B9. */
 export function SiteHeader() {
   const { user, loading } = useAuth();
   const path = usePathname();

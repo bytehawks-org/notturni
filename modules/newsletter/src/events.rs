@@ -1,4 +1,4 @@
-//! Handler degli eventi a cui il modulo è iscritto (`[events] subscribes`).
+//! Handlers of the events the module subscribes to (`[events] subscribes`).
 
 use crate::handlers_impl::{SUBJECT_CAMPAIGN, load_settings};
 use chrono::{DateTime, Utc};
@@ -15,11 +15,11 @@ fn retry(e: impl ToString) -> HandlerError {
     HandlerError::Retry(e.to_string())
 }
 
-/// Alla pubblicazione di un post nasce la campagna di notifica agli iscritti del blog: una sola per
-/// post (vincolo di unicità su `post_id`), anche se l'evento viene consegnato più volte o il post
-/// viene ripubblicato. Un post pianificato nel futuro dà una campagna pianificata alla stessa ora.
+/// When a post is published, a notification campaign is created for the blog subscribers: only one per
+/// post (unique constraint on `post_id`), even if the event is delivered more than once or the post
+/// is published again. A post scheduled in the future gives a campaign scheduled at the same time.
 pub async fn on_posts_post_published(st: AppState, msg: Message) -> Result<(), HandlerError> {
-    // l'evento porta i dati del post sotto `data` (insieme a `module`, `blog_id` e `actor_id`)
+    // The event carries the post data under `data` (together with `module`, `blog_id` and `actor_id`)
     let post = msg
         .payload
         .pointer("/data/post_id")
@@ -34,7 +34,7 @@ pub async fn on_posts_post_published(st: AppState, msg: Message) -> Result<(), H
     .fetch_optional(&st.db)
     .await
     .map_err(retry)?;
-    // post cancellato nel frattempo: niente da notificare
+    // Post deleted in the meantime: nothing to notify
     let Some((blog, blog_title, post_title, status, hidden, published_at)) = row else { return Ok(()) };
     if status != "published" || hidden || !load_settings(&st.db, Some(blog)).await.map_err(retry)?.auto_notify_enabled {
         return Ok(());

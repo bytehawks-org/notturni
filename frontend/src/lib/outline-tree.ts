@@ -1,6 +1,6 @@
 import type { OutlineNode } from "./types";
 
-/** Antenati di `id` dalla radice fino al padre diretto (vuoto per una radice o un id sconosciuto). */
+/** Ancestors of `id` from the root down to the direct parent (empty for a root or an unknown id). */
 export function ancestorsOf(nodes: OutlineNode[], id: string): OutlineNode[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const chain: OutlineNode[] = [];
@@ -14,14 +14,14 @@ export function ancestorsOf(nodes: OutlineNode[], id: string): OutlineNode[] {
   return chain;
 }
 
-/** Pagina precedente e successiva in ordine di lettura (depth-first), come nei manuali. */
+/** Previous and next page in reading order (depth-first), as in manuals. */
 export function neighbours(nodes: OutlineNode[], id: string): { prev: OutlineNode | null; next: OutlineNode | null } {
   const i = nodes.findIndex((n) => n.id === id);
   if (i < 0) return { prev: null, next: null };
   return { prev: nodes[i - 1] ?? null, next: nodes[i + 1] ?? null };
 }
 
-/** Figli diretti di `id` (o le radici se `null`), nell'ordine dell'indice. */
+/** Direct children of `id` (or the roots if `null`), in index order. */
 export function childrenOf(nodes: OutlineNode[], id: string | null): OutlineNode[] {
   return nodes.filter((n) => n.parent_id === id);
 }

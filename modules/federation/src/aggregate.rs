@@ -221,16 +221,15 @@ pub async fn federated_search(ctx: RouteCtx) -> Result<Response, ApiError> {
     let st = &ctx.state;
     let q = ctx.query.get("q").map(|q| q.trim()).unwrap_or_default();
     if q.is_empty() || q.chars().count() > MAX_QUERY_CHARS || q.chars().any(char::is_control) {
-        return Err(ApiError::bad_request("`q` must have 1 to 200 characters.").with_code("invalid_request"));
+        return Err(ApiError::bad_request(noct_core::tr!("federation.query_length")).with_code("invalid_request"));
     }
     // the origin ignores case
     let q: Arc<str> = q.to_ascii_lowercase().into();
     let cursor = match ctx.query.get("cursor") {
         None => None,
-        Some(raw) => Some(
-            hub::decode_cursor(raw)
-                .ok_or_else(|| ApiError::bad_request("Invalid cursor.").with_code("invalid_cursor"))?,
-        ),
+        Some(raw) => Some(hub::decode_cursor(raw).ok_or_else(|| {
+            ApiError::bad_request(noct_core::tr!("federation.cursor_invalid")).with_code("invalid_cursor")
+        })?),
     };
 
     // only names of effective links are ever used: the cursor just selects and positions them

@@ -7,7 +7,7 @@ fn err(e: redis::RedisError) -> CacheError {
     CacheError::Backend(e.to_string())
 }
 
-/// INCR atomico che imposta la scadenza al primo incremento; restituisce {conteggio, ttl_ms}.
+/// Atomic INCR that sets the expiry on the first increment; returns {count, ttl_ms}.
 const INCR_WINDOW: &str = r#"
 local c = redis.call('INCR', KEYS[1])
 if c == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
@@ -16,7 +16,7 @@ if ttl < 0 then redis.call('PEXPIRE', KEYS[1], ARGV[1]); ttl = tonumber(ARGV[1])
 return {c, ttl}
 "#;
 
-/// Rilascio sicuro: cancella solo se il valore è ancora il nostro token.
+/// Safe release: deletes only if the value is still our token.
 const UNLOCK: &str = r#"
 if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end
 "#;
@@ -27,7 +27,7 @@ pub struct RedisCache {
 }
 
 impl RedisCache {
-    /// `url`: es. `redis://localhost:6379/0`. La connessione si ristabilisce da sola.
+    /// `url`: e.g. `redis://localhost:6379/0`. The connection re-establishes itself.
     pub async fn connect(url: &str) -> Result<Self, CacheError> {
         let client = redis::Client::open(url).map_err(err)?;
         let conn = tokio::time::timeout(Duration::from_secs(3), ConnectionManager::new(client))

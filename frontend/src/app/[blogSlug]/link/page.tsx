@@ -46,8 +46,8 @@ function hostOf(url: string): string {
   }
 }
 
-/** /{blog}/link (mockup 2c/3a): tutti gli URL citati nei post pubblicati,
- * raggruppati per sito e ordinati per numero di link. */
+/** /{blog}/link (mockup 2c/3a): all URLs cited in published posts,
+ * grouped by site and sorted by number of links. */
 export default async function BlogLinksBibliographyPage({ params, searchParams }: { params: Promise<PageParams>; searchParams: Promise<ArchiveParams> }) {
   const [{ blogSlug }, sp] = await Promise.all([params, searchParams]);
   const query = parseArchiveQuery(sp);

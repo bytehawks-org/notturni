@@ -1,5 +1,7 @@
 # Notturni
 
+[![Release pipeline](https://github.com/bytehawks-org/notturni/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/bytehawks-org/notturni/actions/workflows/release.yml) [![Develop pipeline](https://github.com/bytehawks-org/notturni/actions/workflows/develop.yml/badge.svg?branch=develop)](https://github.com/bytehawks-org/notturni/actions/workflows/develop.yml) [![CI](https://github.com/bytehawks-org/notturni/actions/workflows/ci.yml/badge.svg?event=push)](https://github.com/bytehawks-org/notturni/actions/workflows/ci.yml) [![SAST](https://img.shields.io/badge/SAST-CodeQL-blue)](https://github.com/bytehawks-org/notturni/security/code-scanning) [![DAST](https://img.shields.io/badge/DAST-OWASP%20ZAP-blue)](https://github.com/bytehawks-org/notturni/actions/workflows/release.yml) [![SBOM](https://img.shields.io/badge/SBOM-CycloneDX%20%2B%20grype-blue)](https://github.com/bytehawks-org/notturni/actions/workflows/release.yml) [![Languages](https://img.shields.io/github/languages/top/bytehawks-org/notturni)](https://github.com/bytehawks-org/notturni) [![Language count](https://img.shields.io/github/languages/count/bytehawks-org/notturni)](https://github.com/bytehawks-org/notturni) [![Version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbytehawks-org%2Fnotturni%2Fmain%2FCargo.toml&query=%24.workspace.package.version&label=version)](https://github.com/bytehawks-org/notturni/blob/main/Cargo.toml) [![License](https://img.shields.io/github/license/bytehawks-org/notturni)](https://github.com/bytehawks-org/notturni/blob/main/LICENSE)
+
 Open-source, multilingual microblogging platform, EU-centric and GDPR compliant.
 
 This file describes the repository layout and how to start the development
@@ -9,17 +11,18 @@ test run, see [GETTING_STARTED.md](GETTING_STARTED.md). For full installations
 [docs/INSTALL.md](docs/INSTALL.md). For the full list of product specifications
 and their status, see [ROADMAP.md](ROADMAP.md). For the product abstract, see
 [docs/ABSTRACT.md](docs/ABSTRACT.md). For the change history, see
-[CHANGELOG.md](CHANGELOG.md).
+[CHANGELOG.md](CHANGELOG.md). For the User Manual and the Administrator Manual
+(English and Italian), see [docs/book/README.md](docs/book/README.md).
 
 ## Stack
 
 - **Frontend:** Next.js (App Router), Tailwind CSS
-- **Backend:** Rust (Cargo workspace, `unsafe` forbidden), axum, sqlx. Declarative modules
+- **Backend:** Rust 1.99 (edition 2024; Cargo workspace, `unsafe` forbidden), axum, sqlx. Declarative modules
   (`module.toml`/`api.toml`/`db.toml`) from which DTOs, routes and migrations are generated; core and
   optional modules can be enabled at runtime (hot). See [docs/BACKEND.md](docs/BACKEND.md)
 - **Authentication:** password (Argon2) + JWT sessions, MFA (TOTP encrypted at rest / email), SSO
   OAuth2/OIDC, API tokens for direct access / the core engine
-- **Database:** PostgreSQL 16+
+- **Database:** PostgreSQL 16 or later (CI tests on 16, 17 and 18)
 - **Cache & State:** Redis 7+ (rate limiting, locks)
 - **Message Broker:** NATS JetStream (events and jobs, transactional outbox in the database)
 - **Object Storage:** S3-compatible backend (AWS SDK for Rust) (Garage locally and in production, the
@@ -27,7 +30,8 @@ and their status, see [ROADMAP.md](ROADMAP.md). For the product abstract, see
   auth via access key or AWS role), or local filesystem (`NOCT_STORAGE_BACKEND=localstorage`, an
   alternative for `solo` installations without S3 storage)
 - **Local development:** Podman (rootless, without Kubernetes)
-- **Production:** Kubernetes (K3s), Traefik (ingress), Longhorn (storage), cert-manager
+- **Production:** Kubernetes (K3s), Traefik (ingress), cert-manager. Storage classes are `local-path` in the
+  manifests today; Longhorn is the target for a multi-node cluster
 
 ## Implemented features
 
@@ -126,8 +130,8 @@ and their status, see [ROADMAP.md](ROADMAP.md). For the product abstract, see
   last name, or alias), avatar (upload to Garage/S3), and fixed social links with
   a monochrome icon from an easily editable configuration file. **Profile
   verification:** a custom domain verified through a DNS record (Bluesky style)
-  grants a bronze verification badge (*bronzo*; silver, gold and blue are reserved
-  for the future). Fediverse IDs (AT Protocol + ActivityPub) are created as
+  grants a bronze verification badge (*bronzo*). Silver, gold and blue are assigned
+  from lists that a Super Admin maintains in `/admin/impostazioni` (section "Verifica"). Fediverse IDs (AT Protocol + ActivityPub) are created as
   placeholders and shown in the profile, in preparation for a federation that is
   not yet active.
 - **Follow:** users can follow other users or blogs, including anonymously. For a
@@ -209,9 +213,9 @@ status of each feature, including those that are partial or not yet started, see
 
 At a high level (the full, spec-by-spec list is in [ROADMAP.md](ROADMAP.md)):
 
-- **Subdomain routing** (`https://nomeutente.notturni.eu`) and a custom domain
-  associated with a blog. Today every post is still reachable without a subdomain,
-  via a permalink on `notturni.eu`.
+- **Custom domain for a blog.** Blogs are served at `{blog_slug}.<domain>` (per-blog
+  subdomains, enabled by `NOCT_SUBDOMAINS_ENABLED`) or by path. A blog on its own
+  domain is not built yet. Solo sub-pages at the domain root are partial (see ROADMAP).
 - **GDPR consent register** (export, deletion with a queue and second approval;
   blog deletion with a grace period is already present).
 - **Distributed locks** on Redis (rate limiting, by contrast, is already in use, on
@@ -248,6 +252,7 @@ At a high level (the full, spec-by-spec list is in [ROADMAP.md](ROADMAP.md)):
 ├── k8s/                  # Kubernetes manifests (Kustomize, platform reference)
 ├── helm/notturni/        # Helm chart (solo by default, platform through values)
 ├── garage/, s3-public/  # Garage configuration and the proxy for public reads
+├── scripts/             # gen-env.sh: creates .env from .env.example with random secrets
 ├── compose.yaml         # local stack via Podman/Docker compose: solo by default, platform components behind profiles
 ├── compose.platform.yaml # override that wires backend and worker to the platform services
 ├── deny.toml            # cargo-deny: licenses, sources, vulnerabilities
@@ -320,35 +325,71 @@ the `NOCT_TEST_*` variables and the test services are described in
 
 ## CI and security
 
-Four GitHub Actions workflows in [.github/workflows/](.github/workflows/):
+The workflows are in [.github/workflows/](.github/workflows/). They follow a branch flow:
+feature branches are checked, `develop` is integrated and gated, and `main` is released.
 
-- [ci.yml](.github/workflows/ci.yml) — on every push and pull request: `cargo fmt`,
-  `cargo clippy` with warnings treated as errors, consistency of manifests and
-  migrations (`noct-ctl validate`, `migrate plan/apply/verify`), the full test suite on
-  Postgres, Redis, NATS and a fake S3, dependency licenses and sources
-  (`cargo-deny`), and known vulnerabilities (RustSec, `cargo-audit`).
-- [codeql.yml](.github/workflows/codeql.yml) — SAST (static analysis) via CodeQL on the
-  backend (Rust), the moderation service (Python) and the frontend
-  (TypeScript/JavaScript). Reports appear in the **Security → Code scanning** tab of the
-  repository, not as artifacts. Runs on push/PR to `main`/`develop`, on manual start,
-  and on a weekly schedule.
-- [sbom.yml](.github/workflows/sbom.yml) — SBOM (Software Bill of Materials, CycloneDX
-  format): an inventory of dependencies, not a vulnerability analysis. One layer comes
-  from the sources (`Cargo.lock`, frontend, moderation; always fast), and one from the
-  container images actually built (backend/frontend). Reports are uploaded as workflow
-  artifacts. Same triggers as `codeql.yml`.
-- [dast.yml](.github/workflows/dast.yml) — DAST (dynamic analysis): starts the whole
-  stack from `compose.yaml` (with Docker instead of Podman; the file contains no
-  Podman-specific syntax) and runs OWASP ZAP against the frontend's public pages and the
-  backend API (from `/api/v1/openapi.json`). It is heavier than the others: manual start
-  and weekly schedule only, never on every push/PR. Reports are uploaded as workflow
-  artifacts.
-- [publish-images.yml](.github/workflows/publish-images.yml) — multi-arch images (amd64
-  and arm64) of backend, frontend and moderation, published to GHCR.
+- **Feature branches.** A push to any branch except `main` and `develop` runs
+  [ci.yml](.github/workflows/ci.yml): `cargo fmt`, `cargo clippy` with warnings as errors,
+  consistency of manifests and migrations (`noct-ctl validate`, `migrate plan`), the Helm chart
+  checks, the test suite on PostgreSQL 16 with Redis, NATS and a fake S3, the frontend (`tsc`,
+  lint, tests, build), and dependency licenses, sources and known vulnerabilities (`cargo-deny`,
+  `cargo-audit`). Pushes that change only `*.md` files or `docs/` do not run it. There is no
+  `pull_request` trigger: the branch push already runs on the same commit. A new push to the
+  same branch cancels the previous run.
+- **Pull requests into `main`.** [pr-source.yml](.github/workflows/pr-source.yml) fails unless
+  the source branch is `develop`.
+- **Develop pipeline.** A merge into `develop` runs [develop.yml](.github/workflows/develop.yml):
+  [codeql.yml](.github/workflows/codeql.yml) (SAST) and [dast.yml](.github/workflows/dast.yml)
+  (DAST, baseline scan only) run in parallel, then [sbom.yml](.github/workflows/sbom.yml), then
+  [publish-images.yml](.github/workflows/publish-images.yml) and
+  [publish-chart.yml](.github/workflows/publish-chart.yml) with the `develop` channel. Each stage
+  starts only when the previous one passes. A newer run cancels a running one.
+- **Release pipeline.** A merge of `develop` into `main` runs [release.yml](.github/workflows/release.yml):
+  the full `ci.yml` (PostgreSQL 16, 17 and 18), SAST, and DAST with the full active scan, in
+  parallel; then SBOM, images and chart with the `release` channel. Runs are never cancelled.
+- **Manual runs.** `ci.yml` (input `full_matrix`), `codeql.yml`, `dast.yml` (input `full_scan`)
+  and `sbom.yml` can be started by hand from the Actions tab. They do not publish anything.
+  `publish-images.yml` and `publish-chart.yml` run only from the pipelines above.
 
-SAST, SBOM and DAST do not fail the build when they report findings (`fail_action:
-false`, or no threshold check). They produce a report to review, not a gate that blocks
-a merge. A threshold could be added in the future. `ci.yml`, by contrast, blocks.
+### Gates
+
+A failed gate stops the pipeline before anything is published.
+
+| Check | Fails the job when | Where to read the findings |
+|---|---|---|
+| SAST (CodeQL) | a result has `security-severity` 7.0 or higher (High and Critical) | Security tab, Code scanning; job summary |
+| DAST (OWASP ZAP) | a scan reports an alert with `riskcode` 3 (High) | run summary; artifacts `zap-*` |
+| SBOM (grype) | a vulnerability of severity Critical is found in any SBOM | artifacts `grype-*` (SARIF) |
+| Version | `helm/notturni/Chart.yaml` `version` or `appVersion` differs from `[workspace.package] version` in `Cargo.toml` | publish-images and publish-chart logs |
+
+SBOM files (CycloneDX) are artifacts of `sbom.yml`. They list the dependencies of the sources
+and of the built images (backend, frontend, moderation).
+
+### Published versions
+
+The version comes from `Cargo.toml`. Images are published to GHCR (multi-arch, amd64 and arm64)
+and the chart to `oci://ghcr.io/bytehawks-org/charts/notturni`.
+
+| Channel | Images | Chart (`version` and `appVersion`) |
+|---|---|---|
+| `develop` (merge into `develop`) | `X.Y.Z-develop`, `sha-<short>` | `X.Y.Z-develop` |
+| `release` (merge into `main`) | `X.Y.Z`, `X.Y`, `latest`, `sha-<short>` | `X.Y.Z` |
+
+The `develop` tags are overwritten by each run. Only `sha-<short>` identifies one build.
+
+### Required checks (branch protection)
+
+- `main`: `main-accepts-develop-only` (from `pr-source.yml`).
+- Feature branches and `develop`: the job names of `ci.yml` (`Formattazione e clippy`,
+  `Manifest, migrazioni e OpenAPI`, `Chart Helm (lint, template, test)`,
+  `Test (Postgres 16, Redis, NATS, S3)`, `Frontend (tsc, lint, test, build)`,
+  `Licenze e vulnerabilità (cargo-deny, cargo-audit)`).
+
+### Permissions
+
+Callers grant `GITHUB_TOKEN` permissions per job only (`security-events` for CodeQL, `packages`
+for publishing). No secret is passed to the workflows, and no job has write access to the
+repository contents.
 
 ## Backend and frontend locally (without containers)
 

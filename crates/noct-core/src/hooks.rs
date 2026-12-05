@@ -1,11 +1,11 @@
-//! Punti di aggancio del login per i moduli opzionali.
+//! Login hook points for the optional modules.
 //!
-//! Dopo la verifica delle credenziali (password o provider esterno) ogni [`LoginGate`] può
-//! fermare l'accesso e rispondere con una sfida da completare (es. `auth_mfa` chiede il codice
-//! a due fattori). Senza gate attivi il login emette subito la sessione.
+//! After the credentials check (password or external provider), each [`LoginGate`] can
+//! stop the access and reply with a challenge to complete (for example `auth_mfa` asks for the
+//! two-factor code). Without active gates, the login issues the session at once.
 //!
-//! [`PersonalData`] è l'altro punto di aggancio: ogni modulo che tiene dati personali di un utente
-//! li espone per l'esportazione e li cancella quando l'account viene eliminato (modulo `gdpr`).
+//! [`PersonalData`] is the other hook point: each module that keeps personal data of a user
+//! exposes it for export and deletes it when the account is deleted (`gdpr` module).
 
 use crate::{ApiError, AppState, JsonMap};
 use async_trait::async_trait;
@@ -18,26 +18,26 @@ use uuid::Uuid;
 pub trait LoginGate: Send + Sync {
     fn module(&self) -> &'static str;
 
-    /// `Some(corpo)`: il login si ferma e la risposta 200 è `corpo` (nessuna sessione emessa).
-    /// `extra` porta ciò che il chiamante vuole far sopravvivere alla sfida (es. il profilo
-    /// esterno di un collegamento SSO da completare dopo la verifica).
+    /// `Some(body)`: the login stops and the 200 response is `body` (no session issued).
+    /// `extra` carries what the caller wants to keep alive through the challenge (for example the
+    /// external profile of an SSO link to complete after the check).
     async fn challenge(&self, st: &AppState, user_id: Uuid, extra: Option<Value>) -> Result<Option<Value>, ApiError>;
 
-    /// La sfida è stata superata e la sessione sta per essere emessa: ogni gate può completare
-    /// ciò che aspettava (es. `auth_sso` collega l'identità esterna dopo la verifica MFA).
-    /// `extra` è quello passato a [`LoginGate::challenge`].
+    /// The challenge was passed and the session is about to be issued: each gate can complete
+    /// what it was waiting for (for example `auth_sso` links the external identity after the MFA check).
+    /// `extra` is the one passed to [`LoginGate::challenge`].
     async fn completed(&self, _st: &AppState, _user_id: Uuid, _extra: &Value) -> Result<(), ApiError> {
         Ok(())
     }
 
-    /// `true` se il gate verifica un secondo fattore con [`LoginGate::second_factor`]: spegnere il suo
-    /// modulo indebolisce ogni accesso.
+    /// `true` if the gate checks a second factor with [`LoginGate::second_factor`]: turning off its
+    /// module weakens every access.
     fn provides_second_factor(&self) -> bool {
         false
     }
 
-    /// Verifica il secondo fattore di un utente già autenticato (step-up). Un codice accettato è
-    /// consumato. Senza `code` il gate può spedirne uno.
+    /// Checks the second factor of an already authenticated user (step-up). An accepted code is
+    /// consumed. Without `code` the gate can send one.
     async fn second_factor(
         &self,
         _st: &AppState,
@@ -48,8 +48,8 @@ pub trait LoginGate: Send + Sync {
     }
 }
 
-/// Esito di [`LoginGate::second_factor`]. `NotConfigured` non dice che l'utente è senza MFA: il
-/// chiamante controlla `users.mfa_enabled` (il modulo potrebbe essere spento).
+/// Result of [`LoginGate::second_factor`]. `NotConfigured` does not say that the user has no MFA: the
+/// caller checks `users.mfa_enabled` (the module might be off).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SecondFactor {
     NotConfigured,
@@ -58,7 +58,7 @@ pub enum SecondFactor {
     Rejected,
 }
 
-/// I gate dei moduli attivi.
+/// The gates of the active modules.
 #[derive(Clone, Default)]
 pub struct LoginGates {
     list: Arc<Vec<Arc<dyn LoginGate>>>,
@@ -73,7 +73,7 @@ impl LoginGates {
         self.list.is_empty()
     }
 
-    /// La prima sfida richiesta da un gate, se c'è.
+    /// The first challenge requested by a gate, if any.
     pub async fn challenge(
         &self,
         st: &AppState,
@@ -88,12 +88,12 @@ impl LoginGates {
         Ok(None)
     }
 
-    /// Il modulo `name` è attivo e fornisce un secondo fattore.
+    /// The module `name` is active and provides a second factor.
     pub fn is_second_factor_module(&self, name: &str) -> bool {
         self.list.iter().any(|g| g.module() == name && g.provides_second_factor())
     }
 
-    /// L'esito del primo gate che ha un secondo fattore per l'utente.
+    /// The result of the first gate that has a second factor for the user.
     pub async fn second_factor(
         &self,
         st: &AppState,
@@ -109,7 +109,7 @@ impl LoginGates {
         Ok(SecondFactor::NotConfigured)
     }
 
-    /// Notifica a tutti i gate che la sfida è stata superata.
+    /// Notifies all gates that the challenge was passed.
     pub async fn completed(&self, st: &AppState, user_id: Uuid, extra: &Value) -> Result<(), ApiError> {
         for gate in self.list.iter() {
             gate.completed(st, user_id, extra).await?;
@@ -118,31 +118,31 @@ impl LoginGates {
     }
 }
 
-/// Un oggetto su storage da cancellare dopo il commit (la riga è già andata: un orfano non deve far
-/// fallire la richiesta).
+/// An object in storage to delete after the commit (the row is already gone: an orphan must not
+/// fail the request).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredObject {
     pub bucket: String,
     pub key: String,
 }
 
-/// Dati personali di un modulo: portabilità (GDPR art. 20) e cancellazione (art. 17).
+/// Personal data of a module: portability (GDPR art. 20) and erasure (art. 17).
 #[async_trait]
 pub trait PersonalData: Send + Sync {
     fn module(&self) -> &'static str;
 
-    /// Sezioni JSON dell'esportazione (chiave → valore). Due moduli possono contribuire alla stessa
-    /// sezione se entrambi i valori sono oggetti: vengono uniti.
+    /// JSON sections of the export (key → value). Two modules can contribute to the same
+    /// section if both values are objects: they are merged.
     async fn export(&self, st: &AppState, user_id: Uuid) -> Result<JsonMap, ApiError>;
 
-    /// Cancella i dati puramente personali dell'utente nella transazione `conn`. Blog, post e
-    /// commenti non si toccano (diritti di terzi, art. 17.3): restano con l'autore anonimizzato.
-    /// Restituisce gli oggetti su storage da eliminare dopo il commit.
+    /// Deletes the purely personal data of the user in the transaction `conn`. Blogs, posts and
+    /// comments are not touched (third-party rights, art. 17.3): they stay with the anonymized author.
+    /// Returns the objects in storage to delete after the commit.
     async fn erase(&self, conn: &mut PgConnection, st: &AppState, user_id: Uuid)
     -> Result<Vec<StoredObject>, ApiError>;
 }
 
-/// I fornitori di dati personali dei moduli attivi.
+/// The personal data providers of the active modules.
 #[derive(Clone, Default)]
 pub struct PersonalDataProviders {
     list: Arc<Vec<Arc<dyn PersonalData>>>,
@@ -157,7 +157,7 @@ impl PersonalDataProviders {
         self.list.is_empty()
     }
 
-    /// Le sezioni di tutti i moduli, unite per chiave.
+    /// The sections of all modules, merged by key.
     pub async fn export(&self, st: &AppState, user_id: Uuid) -> Result<JsonMap, ApiError> {
         let mut out = JsonMap::new();
         for provider in self.list.iter() {
@@ -179,7 +179,7 @@ impl PersonalDataProviders {
         Ok(out)
     }
 
-    /// Cancella i dati personali in tutti i moduli, nella stessa transazione.
+    /// Deletes the personal data in all modules, in the same transaction.
     pub async fn erase(
         &self,
         conn: &mut PgConnection,
@@ -194,41 +194,41 @@ impl PersonalDataProviders {
     }
 }
 
-/// Contributo di un modulo all'amministrazione di piattaforma: contatori della panoramica e
-/// impostazioni di piattaforma che appartengono al modulo (provider SSO, commenti anonimi…). Il
-/// crate `admin` non conosce nessun modulo: compone ciò che i moduli attivi dichiarano.
+/// Contribution of a module to the platform administration: overview counters and
+/// platform settings that belong to the module (SSO providers, anonymous comments...). The
+/// `admin` crate knows no module: it composes what the active modules declare.
 #[async_trait]
 pub trait AdminSection: Send + Sync {
     fn module(&self) -> &'static str;
 
-    /// Contatori per `GET /admin/overview` (nome → numero).
+    /// Counters for `GET /admin/overview` (name → number).
     async fn overview(&self, _st: &AppState) -> Result<JsonMap, ApiError> {
         Ok(JsonMap::new())
     }
 
-    /// Valori pubblici per `GET /config` (es. i provider di accesso abilitati).
+    /// Public values for `GET /config` (for example the enabled login providers).
     async fn public_config(&self, _st: &AppState) -> Result<JsonMap, ApiError> {
         Ok(JsonMap::new())
     }
 
-    /// File che il modulo aggiunge all'esportazione di un blog (`GET /blogs/{slug}/export`):
-    /// (percorso nello zip, contenuto).
+    /// Files that the module adds to the export of a blog (`GET /blogs/{slug}/export`):
+    /// (path in the zip, content).
     async fn blog_export(&self, _st: &AppState, _blog_id: Uuid) -> Result<Vec<(String, Vec<u8>)>, ApiError> {
         Ok(Vec::new())
     }
 
-    /// Chiavi di `GET|PATCH /admin/config` gestite da questa sezione.
+    /// Keys of `GET|PATCH /admin/config` handled by this section.
     fn settings_keys(&self) -> &'static [&'static str] {
         &[]
     }
 
-    /// Valori correnti delle chiavi dichiarate in [`AdminSection::settings_keys`].
+    /// Current values of the keys declared in [`AdminSection::settings_keys`].
     async fn settings(&self, _st: &AppState) -> Result<JsonMap, ApiError> {
         Ok(JsonMap::new())
     }
 
-    /// Applica le sole chiavi della sezione presenti in `patch`, nella transazione `conn`. Ritorna
-    /// `{campo: {from, to}}` per ciò che è davvero cambiato (finisce nel registro di audit).
+    /// Applies only the keys of the section present in `patch`, in the transaction `conn`. Returns
+    /// `{field: {from, to}}` for what really changed (it goes to the audit log).
     async fn apply_settings(
         &self,
         _conn: &mut PgConnection,
@@ -239,7 +239,7 @@ pub trait AdminSection: Send + Sync {
     }
 }
 
-/// Le sezioni di amministrazione dei moduli attivi.
+/// The administration sections of the active modules.
 #[derive(Clone, Default)]
 pub struct AdminSections {
     list: Arc<Vec<Arc<dyn AdminSection>>>,
@@ -282,7 +282,7 @@ impl AdminSections {
         Ok(out)
     }
 
-    /// Passa a ogni sezione le sole chiavi che dichiara; unisce i cambiamenti.
+    /// Passes each section only the keys it declares; merges the changes.
     pub async fn apply_settings(
         &self,
         conn: &mut PgConnection,

@@ -19,8 +19,8 @@ import { type AdminComment, type CommentStatus } from "@/lib/types";
 type Filter = CommentStatus | "reported";
 const FILTERS: Filter[] = ["reported", "pending", "approved", "rejected"];
 
-/** Moderazione commenti di piattaforma (mockup 5d "escalations"): i commenti
- * segnalati dai blog (con nota) più le code per stato di tutti i blog. */
+/** Platform comment moderation (mockup 5d "escalations"): comments
+ * reported by blogs (with a note), plus the queues by status for all blogs. */
 export default function DashboardCommentModerationPage() {
   const { authFetch } = useAuth();
   const primarySlug = usePrimaryBlogSlug();
@@ -38,6 +38,16 @@ export default function DashboardCommentModerationPage() {
   }, [authFetch, filter, tc]);
 
   useEffect(load, [load]);
+
+  /** Clears the platform report: the comment leaves the Reported list at once. */
+  async function dismissReport(commentId: string) {
+    try {
+      await authFetch((token) => api.admin.dismissCommentReport(token, commentId));
+      setComments((prev) => prev?.filter((c) => c.id !== commentId) ?? prev);
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : tc("unexpectedError"));
+    }
+  }
 
   async function moderate(commentId: string, action: "approve" | "reject") {
     try {
@@ -99,6 +109,11 @@ export default function DashboardCommentModerationPage() {
                 {c.status !== "rejected" && (
                   <Button size="sm" variant="secondary" onClick={() => moderate(c.id, "reject")}>
                     {t("hide")}
+                  </Button>
+                )}
+                {c.reported_to_platform && (
+                  <Button size="sm" variant="secondary" onClick={() => dismissReport(c.id)}>
+                    {t("dismissReport")}
                   </Button>
                 )}
               </div>

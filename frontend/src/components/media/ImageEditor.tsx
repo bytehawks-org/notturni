@@ -160,7 +160,7 @@ export function ImageEditor({ src, alt, useAsCover = false, onSave, onClose }: I
       <p className="text-[13px] text-muted">{useAsCover ? t("coverNote") : t("copyNote")}</p>
 
       {/* Source of the canvas drawing; never shown. */}
-      {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- external URL storage */}
       <img
         ref={imageRef}
         src={src}

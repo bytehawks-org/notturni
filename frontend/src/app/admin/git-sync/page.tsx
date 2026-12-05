@@ -25,8 +25,8 @@ const lines = (text: string) =>
     .map((l) => l.trim())
     .filter(Boolean);
 
-/** Impronte attese delle host key SSH dei provider (solo Super Admin): la sincronizzazione Git fissa solo le
- * chiavi rilevate che hanno una di queste impronte. Si aggiornano quando un provider ruota le chiavi. */
+/** Expected fingerprints of the SSH host keys of the providers (Super Admin only). Git sync pins only the
+ * detected keys that match one of these fingerprints. Update them when a provider rotates its keys. */
 export default function AdminGitSyncPage() {
   const { authFetch } = useAuth();
   const t = useTranslations("AdminGitSync");

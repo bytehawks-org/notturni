@@ -1,4 +1,4 @@
-//! Estensione di `posts`: `category_id` (tri-stato: assente non tocca, `null` rimuove) in
+//! Extension of `posts`: `category_id` (tri-state: absent leaves it, `null` removes it) on
 //! ingresso, `category_id` e `category` in uscita.
 
 use async_trait::async_trait;
@@ -28,7 +28,7 @@ impl EntityExtension for PostCategory {
 
     async fn apply(&self, conn: &mut PgConnection, ctx: &ExtCtx<'_>, input: &JsonMap) -> Result<(), ApiError> {
         match input.get("category_id") {
-            // una traduzione senza categoria propria eredita quella dell'originale
+            // A translation without its own category inherits the one of the original
             None if ctx.op == Op::Translate => {
                 if let Some(source) = ctx.source_id {
                     sqlx::query(
@@ -46,7 +46,7 @@ impl EntityExtension for PostCategory {
                 sqlx::query("DELETE FROM post_categories WHERE post_id = $1").bind(ctx.entity_id).execute(conn).await?;
             }
             Some(Value::String(raw)) => {
-                let invalid = || ApiError::bad_request("Categoria non valida per questo blog.");
+                let invalid = || ApiError::bad_request(noct_core::tr!("taxonomy.category_invalid_for_blog"));
                 let id: Uuid = raw.parse().map_err(|_| invalid())?;
                 let belongs: Option<(Uuid,)> =
                     sqlx::query_as("SELECT id FROM categories WHERE id = $1 AND blog_id = $2")
@@ -66,7 +66,7 @@ impl EntityExtension for PostCategory {
                 .execute(conn)
                 .await?;
             }
-            Some(_) => return Err(ApiError::bad_request("`category_id` deve essere un UUID oppure null.")),
+            Some(_) => return Err(ApiError::bad_request(noct_core::tr!("taxonomy.category_id_invalid"))),
         }
         Ok(())
     }

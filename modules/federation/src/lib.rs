@@ -2,6 +2,8 @@
 //! verification of remote instances and signed requests in both directions. It behaves the same in `solo` and `platform`; only the
 //! declared kind and the accepted link types differ.
 
+rust_i18n::i18n!("locales", fallback = "it");
+
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
 mod admin;

@@ -6,19 +6,17 @@ import { getPlatformFooter, getPublicLegalLinks } from "@/lib/server-api";
 import type { BlogConfig } from "@/lib/types";
 
 interface SiteFooterProps {
-  /** Presente solo quando il footer compare dentro un blog: le colonne 1/2
-   * possono essere sovrascritte da `blogConfig.footer` (mai la 3 né la barra
-   * inferiore, sempre e solo di piattaforma) — vedi
-   * `crates/noct-blogs/src/rules.rs`. */
+  /** Present only when the footer appears inside a blog. Columns 1 and 2
+   * can be overridden by `blogConfig.footer`. Column 3 and the bottom bar cannot.
+   * They are always platform-only. See `crates/noct-blogs/src/rules.rs`. */
   blogConfig?: BlogConfig | null;
 }
 
-/** Footer mostrato su ogni pagina pubblica, di piattaforma e di ogni blog
- * (richiesta esplicita): 3 colonne di Markdown libero (immagini/link
- * inclusi) più una barra inferiore sempre e solo di piattaforma. Server
- * Component asincrono: non importabile da un Client Component (vedi
- * `app/u/[username]/layout.tsx`, che lo rende al posto della pagina). Assente
- * ovunque non ci sia nulla di configurato, invece di un footer vuoto. */
+/** Footer shown on every public page, both platform and blog pages (explicit request).
+ * It has 3 columns of free Markdown (images and links included) plus a bottom bar that is
+ * always platform-only. It is an async Server Component, so a Client Component cannot import it
+ * (see `app/u/[username]/layout.tsx`, which renders it in place of the page). It is absent
+ * wherever nothing is configured, instead of showing an empty footer. */
 export async function SiteFooter({ blogConfig }: SiteFooterProps = {}) {
   const locale = await getLocale();
   const [footer, legalLinks, t] = await Promise.all([getPlatformFooter(), getPublicLegalLinks(locale), getTranslations("Footer")]);

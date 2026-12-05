@@ -2,13 +2,13 @@ import { SITEMAP_CHUNK, sitemapIndexXml, urlsetXml, xmlResponse } from "@/lib/si
 import { getRootSitemapPage } from "@/lib/primary-feed";
 import { siteUrl } from "@/lib/site";
 
-// Come robots.txt: senza questo Next prova a pre-renderizzare la route in fase di build e fallisce se il backend
-// non è raggiungibile; a runtime resta comunque cacheata dalla finestra del fetch.
+// Same as robots.txt: without this, Next tries to prerender the route at build time and fails if the backend
+// is not reachable. At runtime it is still cached by the fetch window.
 export const dynamic = "force-dynamic";
 
-/** Sitemap globale: un solo `<urlset>` finché sta in una pagina, poi un indice che punta a `/sitemaps/{n}.xml`.
- * In solo include anche le pagine e le pubblicazioni del blog primario, a URL root (vedi `getRootSitemapPage`).
- * Il portale chiuso agli indici (`noindex`) risponde con un elenco vuoto. */
+/** Global sitemap: a single `<urlset>` while it fits on one page, then an index pointing to `/sitemaps/{n}.xml`.
+ * In solo mode it also includes the pages and publications of the primary blog, at root URLs (see `getRootSitemapPage`).
+ * A portal closed to indexing (`noindex`) returns an empty list. */
 export async function GET(): Promise<Response> {
   const page = await getRootSitemapPage(0, SITEMAP_CHUNK);
   if (!page) return new Response("Sitemap non disponibile", { status: 503 });

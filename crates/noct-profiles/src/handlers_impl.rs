@@ -25,12 +25,15 @@ use serde_json::{Value, json};
 use sqlx::{PgConnection, Postgres, QueryBuilder};
 use uuid::Uuid;
 
-/// Un blog compare negli elenchi pubblici solo se è pubblico, non sospeso, non in pausa e non
-/// in cancellazione (alias `b`).
+/// A blog appears in the public lists only if it is public, not suspended, not paused and not
+/// in deletion (alias `b`).
 const LISTABLE: &str = "b.visibility = 'public' AND NOT b.is_suspended AND NOT b.is_paused AND b.deleted_at IS NULL";
 
 fn user_id(ctx: &RouteCtx) -> Result<Uuid, ApiError> {
-    ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))
+    ctx.actor
+        .as_ref()
+        .map(|a| a.user_id)
+        .ok_or_else(|| ApiError::unauthorized(noct_core::tr!("profiles.authentication_required")))
 }
 
 fn identifier(ctx: &RouteCtx) -> &str {
@@ -44,11 +47,11 @@ fn int_param(ctx: &RouteCtx, name: &str, default: i64, min: i64, max: i64) -> Re
             .trim()
             .parse::<i64>()
             .map(|n| n.clamp(min, max))
-            .map_err(|_| ApiError::unprocessable(format!("`{name}` deve essere un intero."))),
+            .map_err(|_| ApiError::unprocessable(noct_core::tr!("profiles.name_must_be_integer", name = name))),
     }
 }
 
-/// `%` e `_` del testo cercato sono letterali, non caratteri jolly.
+/// The `%` and `_` of the searched text are literals, not wildcards.
 fn like_escape(s: &str) -> String {
     s.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
 }
@@ -81,9 +84,9 @@ pub async fn get_profile(ctx: RouteCtx) -> Result<Value, ApiError> {
     view::public_json(&ctx.state, &u).await
 }
 
-/// Chiavi degli interessi di piattaforma; vuoto se il modulo è spento (nessun interesse scegliibile).
+/// Keys of the platform interests; empty if the module is off (no selectable interest).
 async fn available_interests(st: &AppState) -> Result<Vec<String>, ApiError> {
-    // solo: nessun interesse offerto, anche se il modulo è attivo nella tabella dei moduli
+    // Solo: no interest offered, even if the module is active in the modules table
     if st.is_solo() || !st.module_enabled("interests") {
         return Ok(Vec::new());
     }
@@ -107,7 +110,7 @@ pub async fn update_my_profile(ctx: RouteCtx, body: ProfileUpdate) -> Result<Val
     let me = user_id(&ctx)?;
     let bad = ApiError::bad_request;
 
-    // validazioni che non dipendono dal database, prima di aprire la transazione
+    // Validations that do not depend on the database, before opening the transaction
     let ui_locale = body.ui_locale.as_deref().map(rules::normalize_ui_locale).transpose().map_err(bad)?;
     let country = body.country.as_deref().map(rules::normalize_country).transpose().map_err(bad)?;
     let native = body.native_language.as_deref().map(rules::normalize_native_language).transpose().map_err(bad)?;
@@ -134,10 +137,10 @@ pub async fn update_my_profile(ctx: RouteCtx, body: ProfileUpdate) -> Result<Val
             if let Some(at) = changed_at {
                 let ends = at + Duration::days(USERNAME_COOLDOWN_DAYS);
                 if Utc::now() < ends {
-                    return Err(ApiError::conflict(format!(
-                        "Puoi cambiare username al massimo una volta ogni {USERNAME_COOLDOWN_DAYS} giorni. \
-                         Prossimo cambio consentito dal {}.",
-                        ends.format("%d/%m/%Y")
+                    return Err(ApiError::conflict(noct_core::tr!(
+                        "profiles.username_cooldown",
+                        days = USERNAME_COOLDOWN_DAYS,
+                        date = ends.format("%d/%m/%Y")
                     )));
                 }
             }
@@ -164,9 +167,7 @@ pub async fn update_my_profile(ctx: RouteCtx, body: ProfileUpdate) -> Result<Val
     if let Some(v) = &body.post_author_name_style {
         let style = v.trim().to_lowercase();
         if !rules::NAME_STYLES.contains(&style.as_str()) {
-            return Err(ApiError::unprocessable(
-                "`post_author_name_style` deve essere uno tra: username, full_name, display_name, verified_domain.",
-            ));
+            return Err(ApiError::unprocessable(noct_core::tr!("profiles.post_author_name_style_invalid")));
         }
         qb.push(", post_author_name_style = ").push_bind(style).push("::post_author_name_style");
     }
@@ -186,17 +187,16 @@ pub async fn update_my_profile(ctx: RouteCtx, body: ProfileUpdate) -> Result<Val
         qb.push(", interests = ").push_bind(v);
     }
     qb.push(" WHERE id = ").push_bind(me);
-    qb.build()
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| map_db_error(e, &[("uq_users_username", 409, "Username già in uso.")]))?;
+    qb.build().execute(&mut *tx).await.map_err(|e| {
+        map_db_error(e, &[("uq_users_username", 409, noct_core::tr!("profiles.username_taken").as_str())])
+    })?;
     let was_renamed = renamed.is_some();
     if let Some(new) = renamed {
         audit(&mut tx, &ctx, "user.username_changed", me, json!({"old_username": current, "new_username": new}))
             .await?;
     }
     tx.commit().await?;
-    // dopo una rinomina la pagina col vecchio username non esiste più
+    // After a rename the page with the old username no longer exists
     let old_names: Vec<String> = was_renamed.then(|| current.clone()).into_iter().collect();
     revalidate::invalidate_user(st, me, &old_names).await;
     view::me_json(st, &view::fetch(st, me).await?).await
@@ -255,7 +255,7 @@ pub async fn add_social_link(ctx: RouteCtx, body: SocialLinkCreate) -> Result<Va
     let (label, url) = (body.label.trim().to_string(), body.url.trim().to_string());
     rules::validate_social_url(&url).map_err(ApiError::bad_request)?;
     let mut tx = ctx.state.db.begin().await?;
-    // la riga utente serializza due aggiunte concorrenti: il tetto non si aggira con due richieste
+    // The user row serializes two concurrent additions: the cap cannot be bypassed with two requests
     sqlx::query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE").bind(me).execute(&mut *tx).await?;
     let (count, next): (i64, i32) =
         sqlx::query_as("SELECT count(*), COALESCE(max(position) + 1, 0) FROM social_links WHERE user_id = $1")
@@ -263,7 +263,7 @@ pub async fn add_social_link(ctx: RouteCtx, body: SocialLinkCreate) -> Result<Va
             .fetch_one(&mut *tx)
             .await?;
     if count >= MAX_SOCIAL_LINKS {
-        return Err(ApiError::bad_request(format!("Massimo {MAX_SOCIAL_LINKS} link social per profilo.")));
+        return Err(ApiError::bad_request(noct_core::tr!("profiles.social_links_max", max = MAX_SOCIAL_LINKS)));
     }
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO social_links (user_id, label, url, position) VALUES ($1, $2, $3, $4) RETURNING id",
@@ -292,7 +292,7 @@ pub async fn delete_social_link(ctx: RouteCtx) -> Result<(), ApiError> {
         None => 0,
     };
     if done == 0 {
-        return Err(ApiError::not_found("Link non trovato."));
+        return Err(ApiError::not_found(noct_core::tr!("profiles.link_not_found")));
     }
     revalidate::invalidate_user(&ctx.state, me, &[]).await;
     Ok(())
@@ -300,9 +300,15 @@ pub async fn delete_social_link(ctx: RouteCtx) -> Result<(), ApiError> {
 
 // ---- cambio email -------------------------------------------------------------------------------------------------
 
-const MSG_NO_REQUEST: &str = "Nessuna richiesta di cambio email in corso.";
-const MSG_BAD_CODE: &str = "Codice non valido o scaduto.";
-const MSG_IN_USE: &str = "Email già in uso da un altro account.";
+fn msg_no_request() -> String {
+    noct_core::tr!("profiles.email_change_none_pending")
+}
+fn msg_bad_code() -> String {
+    noct_core::tr!("profiles.code_invalid_or_expired")
+}
+fn msg_in_use() -> String {
+    noct_core::tr!("profiles.email_in_use")
+}
 
 struct Pending {
     id: Uuid,
@@ -351,12 +357,12 @@ pub async fn request_email_change(ctx: RouteCtx, body: EmailChangeRequestIn) -> 
     let current: String =
         sqlx::query_scalar("SELECT email FROM users WHERE id = $1 FOR UPDATE").bind(me).fetch_one(&mut *tx).await?;
     if new_email == current.to_lowercase() {
-        return Err(ApiError::bad_request("Il nuovo indirizzo coincide con quello attuale."));
+        return Err(ApiError::bad_request(noct_core::tr!("profiles.email_same_as_current")));
     }
     if email_in_use(&mut tx, &new_email, me).await? {
-        return Err(ApiError::bad_request(MSG_IN_USE));
+        return Err(ApiError::bad_request(msg_in_use()));
     }
-    // una richiesta precedente non completata viene sostituita
+    // A previous unfinished request is replaced
     sqlx::query("DELETE FROM email_change_requests WHERE user_id = $1 AND completed_at IS NULL")
         .bind(me)
         .execute(&mut *tx)
@@ -381,15 +387,15 @@ pub async fn verify_current_email(ctx: RouteCtx, body: EmailChangeCode) -> Resul
     let st = &ctx.state;
     let me = user_id(&ctx)?;
     let mut tx = st.db.begin().await?;
-    let p = pending(&mut tx, me).await?.ok_or_else(|| ApiError::bad_request(MSG_NO_REQUEST))?;
+    let p = pending(&mut tx, me).await?.ok_or_else(|| ApiError::bad_request(msg_no_request()))?;
     if p.old_consumed_at.is_some() {
-        return Err(ApiError::bad_request("Passo già completato."));
+        return Err(ApiError::bad_request(noct_core::tr!("profiles.step_already_done")));
     }
     if p.old_expires_at <= Utc::now() || !code_matches(st, PURPOSE_EMAIL_OLD, p.id, &body.code) {
-        return Err(ApiError::bad_request(MSG_BAD_CODE));
+        return Err(ApiError::bad_request(msg_bad_code()));
     }
     if email_in_use(&mut tx, &p.new_email, me).await? {
-        return Err(ApiError::bad_request(MSG_IN_USE));
+        return Err(ApiError::bad_request(msg_in_use()));
     }
     sqlx::query(
         "UPDATE email_change_requests SET old_consumed_at = now(), new_expires_at = now() + make_interval(mins => $2),
@@ -421,12 +427,12 @@ pub async fn verify_new_email(ctx: RouteCtx, body: EmailChangeCode) -> Result<Va
     let p = pending(&mut tx, me)
         .await?
         .filter(|p| p.old_consumed_at.is_some())
-        .ok_or_else(|| ApiError::bad_request("Nessuna richiesta di cambio email pronta per la conferma finale."))?;
+        .ok_or_else(|| ApiError::bad_request(noct_core::tr!("profiles.email_change_not_ready")))?;
     if p.new_expires_at.is_none_or(|t| t <= Utc::now()) || !code_matches(st, PURPOSE_EMAIL_NEW, p.id, &body.code) {
-        return Err(ApiError::bad_request(MSG_BAD_CODE));
+        return Err(ApiError::bad_request(msg_bad_code()));
     }
     if email_in_use(&mut tx, &p.new_email, me).await? {
-        return Err(ApiError::bad_request(MSG_IN_USE));
+        return Err(ApiError::bad_request(msg_in_use()));
     }
     let old: String =
         sqlx::query_scalar("SELECT email FROM users WHERE id = $1 FOR UPDATE").bind(me).fetch_one(&mut *tx).await?;
@@ -435,7 +441,7 @@ pub async fn verify_new_email(ctx: RouteCtx, body: EmailChangeCode) -> Result<Va
         .bind(&p.new_email)
         .execute(&mut *tx)
         .await
-        .map_err(|e| map_db_error(e, &[("uq_users_email", 400, MSG_IN_USE)]))?;
+        .map_err(|e| map_db_error(e, &[("uq_users_email", 400, msg_in_use().as_str())]))?;
     sqlx::query(
         "UPDATE email_change_requests SET new_consumed_at = now(), completed_at = now(), updated_at = now() WHERE id = $1",
     )
@@ -447,17 +453,17 @@ pub async fn verify_new_email(ctx: RouteCtx, body: EmailChangeCode) -> Result<Va
     view::me_json(st, &view::fetch(st, me).await?).await
 }
 
-// ---- directory e viste pubbliche ----------------------------------------------------------------------------------
+// ---- directory and public views ----------------------------------------------------------------------------------
 
 pub async fn list_users(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let st = &ctx.state;
     let limit = int_param(&ctx, "limit", 30, 1, 100)?;
     let offset = int_param(&ctx, "offset", 0, 0, i64::MAX)?;
-    // i follow sono del modulo `discovery`: spento, nessun conteggio e niente ordinamento per follower
+    // Follows belong to the `discovery` module: when off, no count and no sorting by followers
     let follows = st.module_enabled("discovery");
     let followers_sql =
         if follows { "(SELECT count(*) FROM user_follows f WHERE f.followed_user_id = u.id)" } else { "0::bigint" };
-    // il Super Admin non compare mai nella directory, qualunque sia la sua impostazione
+    // The Super Admin never appears in the directory, whatever its setting
     let mut qb = QueryBuilder::<Postgres>::new(format!(
         "SELECT {USER_COLUMNS}, {followers_sql} AS follower_count FROM users u
          WHERE u.is_active AND u.directory_listed AND NOT u.is_reader AND u.platform_role <> 'super_admin'"
@@ -505,8 +511,8 @@ pub async fn list_users(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
         .collect())
 }
 
-/// Blog pubblici dell'utente. Un blog che si presenta con un alias diverso dallo username non
-/// compare: collegherebbe l'alias all'identità reale.
+/// Public blogs of the user. A blog presented with an alias different from the username does not
+/// appear: it would link the alias to the real identity.
 pub async fn list_user_blogs(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let st = &ctx.state;
     let u = view::find_public(st, identifier(&ctx)).await?;
@@ -528,7 +534,7 @@ pub async fn list_user_blogs(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     noct_blogs::view::render(st, rows, None).await
 }
 
-/// Post pubblicati dell'utente su blog pubblici, solo quelli firmati con lo username (mai con un alias).
+/// Published posts of the user on public blogs, only those signed with the username (never with an alias).
 pub async fn list_user_posts(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let st = &ctx.state;
     let u = view::find_public(st, identifier(&ctx)).await?;
@@ -538,7 +544,7 @@ pub async fn list_user_posts(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
         "{} WHERE {VISIBLE_SQL} AND {LISTABLE} AND p.author_id = ",
         PostRow::SELECT
     ));
-    // firmati con lo username o con il proprio dominio verificato (entrambi identità pubbliche)
+    // Signed with the username or with the own verified domain (both public identities)
     qb.push_bind(u.id)
         .push(" AND lower(p.author_display_name) IN (lower(")
         .push_bind(u.username.clone())

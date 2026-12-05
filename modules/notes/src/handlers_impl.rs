@@ -1,4 +1,4 @@
-//! Handler `custom` del modulo: libreria note del blog, import/export BibTeX, bibliografie.
+//! Custom handlers of the module: blog notes library, BibTeX import/export, bibliographies.
 
 use crate::rules::{self, BibNote};
 use crate::{BlogNoteCreate, BlogNoteUpdate, NoteImport, NoteMerge};
@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use uuid::Uuid;
 
-/// Le note della libreria alimentano la bibliografia pubblica del blog.
+/// The library notes feed the public bibliography of the blog.
 fn revalidate_blog(ctx: &RouteCtx) {
     if let Some(b) = &ctx.blog {
         ctx.state.services.revalidate.spawn(vec![revalidate::blog(&b.slug)]);
@@ -25,20 +25,23 @@ fn blog_of(ctx: &RouteCtx) -> Result<&BlogRef, ApiError> {
 }
 
 fn user_id(ctx: &RouteCtx) -> Result<Uuid, ApiError> {
-    ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))
+    ctx.actor
+        .as_ref()
+        .map(|a| a.user_id)
+        .ok_or_else(|| ApiError::unauthorized(noct_core::tr!("notes.not_authenticated")))
 }
 
 fn note_id(ctx: &RouteCtx) -> Result<Uuid, ApiError> {
     parse_uuid(ctx.path.get("note_id").map(String::as_str).unwrap_or_default())
 }
 
-/// Libreria: proprietario o collaboratore (qualunque ruolo).
+/// Library: owner or collaborator (any role).
 async fn require_member(ctx: &RouteCtx, blog: &BlogRef) -> Result<(), ApiError> {
     let user = user_id(ctx)?;
     if blog.owner_id == user || membership_role(&ctx.state, user, blog.id).await?.is_some() {
         return Ok(());
     }
-    Err(ApiError::forbidden("Serve essere proprietario o collaboratore del blog."))
+    Err(ApiError::forbidden(noct_core::tr!("notes.blog_member_required")))
 }
 
 #[derive(sqlx::FromRow, Clone)]
@@ -68,11 +71,11 @@ async fn get_note(ctx: &RouteCtx, blog: &BlogRef, id: Uuid) -> Result<NoteRow, A
         .bind(blog.id)
         .fetch_optional(&ctx.state.db)
         .await?
-        .ok_or_else(|| ApiError::not_found("Nota non trovata."))
+        .ok_or_else(|| ApiError::not_found(noct_core::tr!("notes.not_found")))
 }
 
-/// Risposta per `notes`: i post che le citano (una query) e i possibili duplicati calcolati su
-/// `dup_pool` (default: le stesse note).
+/// Response for `notes`: the posts that cite them (one query) and the possible duplicates computed on
+/// `dup_pool` (default: the same notes).
 async fn notes_out(ctx: &RouteCtx, notes: &[NoteRow], dup_pool: Option<&[NoteRow]>) -> Result<Vec<Value>, ApiError> {
     let ids: Vec<Uuid> = notes.iter().map(|n| n.id).collect();
     let usages: Vec<(Uuid, i32, Uuid, String, String)> = sqlx::query_as(
@@ -108,7 +111,7 @@ fn check_kind(kind: &str) -> Result<(), ApiError> {
     if rules::NOTE_KINDS.contains(&kind) {
         Ok(())
     } else {
-        Err(ApiError::bad_request(format!("Tipo non valido: usare uno tra {}.", rules::NOTE_KINDS.join(", "))))
+        Err(ApiError::bad_request(noct_core::tr!("notes.type_invalid", kinds = rules::NOTE_KINDS.join(", "))))
     }
 }
 
@@ -136,7 +139,7 @@ pub async fn create_blog_note(ctx: RouteCtx, body: BlogNoteCreate) -> Result<Val
     let blog = blog_of(&ctx)?;
     let content = body.content.trim();
     if content.is_empty() {
-        return Err(ApiError::bad_request("Il testo della nota è obbligatorio."));
+        return Err(ApiError::bad_request(noct_core::tr!("notes.content_required")));
     }
     let kind = body.kind.as_deref().unwrap_or("note");
     check_kind(kind)?;
@@ -206,7 +209,7 @@ pub async fn update_blog_note(ctx: RouteCtx, body: BlogNoteUpdate) -> Result<Val
     if let Some(c) = &body.content {
         let c = c.trim();
         if c.is_empty() {
-            return Err(ApiError::bad_request("Il testo della nota è obbligatorio."));
+            return Err(ApiError::bad_request(noct_core::tr!("notes.content_required")));
         }
         let c: String = c.chars().take(rules::MAX_NOTE_LENGTH).collect();
         qb.push(", content = ").push_bind(c.clone()).push(", normalized = ").push_bind(rules::normalize_note(&c));
@@ -214,7 +217,7 @@ pub async fn update_blog_note(ctx: RouteCtx, body: BlogNoteUpdate) -> Result<Val
     }
     qb.push(" WHERE id = ").push_bind(current.id).push(format!(" RETURNING {NOTE_COLS}"));
     let row: NoteRow = qb.build_query_as().fetch_one(&mut *tx).await?;
-    // bibliografia e note a piè di pagina dei post restano coerenti con la libreria
+    // The bibliography and the footnotes of posts stay consistent with the library
     if let Some(c) = new_content {
         sqlx::query("UPDATE post_notes SET content = $1 WHERE note_id = $2")
             .bind(c)
@@ -231,14 +234,14 @@ pub async fn delete_blog_note(ctx: RouteCtx) -> Result<(), ApiError> {
     let blog = blog_of(&ctx)?;
     let note = get_note(&ctx, blog, note_id(&ctx)?).await?;
     let mut tx = ctx.state.db.begin().await?;
-    // lock sulla nota: un salvataggio concorrente non può agganciarla mentre la si elimina
+    // Lock on the note: a concurrent save cannot link it while it is being deleted
     sqlx::query("SELECT id FROM blog_notes WHERE id = $1 FOR UPDATE").bind(note.id).execute(&mut *tx).await?;
     let used: i64 = sqlx::query_scalar("SELECT count(*) FROM post_notes WHERE note_id = $1")
         .bind(note.id)
         .fetch_one(&mut *tx)
         .await?;
     if used > 0 {
-        return Err(ApiError::conflict("La nota è citata in un post: rimuovila prima dal post o uniscila a un'altra."));
+        return Err(ApiError::conflict(noct_core::tr!("notes.cited_in_post")));
     }
     sqlx::query("DELETE FROM blog_notes WHERE id = $1").bind(note.id).execute(&mut *tx).await?;
     tx.commit().await?;
@@ -251,7 +254,7 @@ pub async fn merge_blog_note(ctx: RouteCtx, body: NoteMerge) -> Result<Value, Ap
     let source_id = note_id(&ctx)?;
     let into_id = parse_uuid(&body.into_id)?;
     if into_id == source_id {
-        return Err(ApiError::bad_request("Scegli una nota diversa in cui unire."));
+        return Err(ApiError::bad_request(noct_core::tr!("notes.merge_target_required")));
     }
     let source = get_note(&ctx, blog, source_id).await?;
     let target = get_note(&ctx, blog, into_id).await?;
@@ -303,7 +306,7 @@ pub async fn import_blog_notes(ctx: RouteCtx, body: NoteImport) -> Result<Vec<Va
     let blog = blog_of(&ctx)?;
     let parsed = bad(rules::parse_bibtex(&body.bibtex))?;
     if parsed.is_empty() {
-        return Err(ApiError::bad_request("Nessuna voce BibTeX riconosciuta."));
+        return Err(ApiError::bad_request(noct_core::tr!("notes.bibtex_none")));
     }
     let user = user_id(&ctx)?;
     let mut tx = ctx.state.db.begin().await?;
@@ -350,7 +353,7 @@ pub async fn import_blog_notes(ctx: RouteCtx, body: NoteImport) -> Result<Vec<Va
     notes_out(&ctx, &created, None).await
 }
 
-// ---- bibliografie -------------------------------------------------------------------------------------------------------
+// ---- bibliographies -------------------------------------------------------------------------------------------------------
 
 #[derive(sqlx::FromRow)]
 struct CitationRow {
@@ -373,12 +376,12 @@ struct CitationRow {
     url: Option<String>,
 }
 
-/// L'URL finisce in un `href`: righe create prima della validazione possono avere schemi pericolosi.
+/// The URL ends up in an `href`: rows created before validation may have dangerous schemes.
 fn safe_url(url: Option<String>) -> Option<String> {
     url.filter(|u| u.starts_with("http://") || u.starts_with("https://"))
 }
 
-/// Raggruppa le citazioni per testo identico, nell'ordine di arrivo.
+/// Groups the citations by identical text, in arrival order.
 fn group(rows: Vec<CitationRow>, links: &Permalinks, with_blog: bool) -> Vec<Value> {
     let mut order: Vec<String> = Vec::new();
     let mut entries: HashMap<String, Value> = HashMap::new();
@@ -426,8 +429,8 @@ pub async fn get_blog_bibliography(ctx: RouteCtx) -> Result<Vec<Value>, ApiError
     Ok(group(rows, &links, false))
 }
 
-/// Vista autore (qualunque stato dei post) sui blog di cui l'utente è proprietario o collaboratore,
-/// esclusi quelli in cancellazione.
+/// Author view (any post state) on the blogs the user owns or collaborates on,
+/// excluding those being deleted.
 pub async fn get_my_bibliography(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let user = user_id(&ctx)?;
     let rows: Vec<CitationRow> = sqlx::query_as(&format!(

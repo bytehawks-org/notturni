@@ -5,8 +5,8 @@ import { useState, type FormEvent } from "react";
 
 import { Button } from "./Button";
 
-/** Nota obbligatoria per le azioni admin (mockup 5e "Note for the audit
- * register"): il backend rifiuta le azioni senza nota (B5). */
+/** Required note for admin actions (mockup 5e "Note for the audit register").
+ * The backend rejects actions without a note (B5). */
 export function NoteDialog({
   open,
   title,
@@ -62,10 +62,9 @@ export function NoteDialog({
             variant="secondary"
             size="sm"
             onClick={() => {
-              // Il componente resta montato tra un'apertura e l'altra (`open`
-              // controlla solo il render, non lo smontaggio): senza questo la
-              // nota della volta precedente restava nello stato e poteva
-              // essere inviata per un'azione diversa alla riapertura.
+              // The component stays mounted between openings (`open` controls only
+              // the render, not the unmount). Without this, the note from the previous
+              // time stayed in the state and could be sent for a different action when the dialog reopened.
               setNote("");
               onCancel();
             }}

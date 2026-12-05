@@ -1,4 +1,4 @@
-//! Dati personali del modulo: sezioni dell'esportazione e cancellazione (modulo `gdpr`).
+//! Personal data of the module: export and erasure sections (`gdpr` module).
 
 use async_trait::async_trait;
 use noct_core::{ApiError, AppState, JsonMap, PersonalData, StoredObject};
@@ -37,8 +37,8 @@ impl PersonalData for Provider {
         })))
     }
 
-    /// I commenti restano (con l'autore anonimizzato). Nelle liste dei bloccati di un blog l'etichetta
-    /// è il nome dell'utente: si sostituisce, la voce resta a impedirgli di tornare.
+    /// Comments stay (with the author anonymized). In a blog's blocked lists the label
+    /// is the user's name: it is replaced, and the entry stays to stop them from returning.
     async fn erase(&self, conn: &mut PgConnection, _: &AppState, user: Uuid) -> Result<Vec<StoredObject>, ApiError> {
         sqlx::query("UPDATE blog_blocked_authors SET label = 'Utente eliminato', note = NULL WHERE user_id = $1")
             .bind(user)

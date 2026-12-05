@@ -1,4 +1,4 @@
-//! Contributo del modulo all'esportazione completa di un blog.
+//! Contribution of the module to the full export of a blog.
 
 use async_trait::async_trait;
 use noct_core::{AdminSection, ApiError, AppState};
@@ -22,7 +22,7 @@ impl AdminSection for Export {
         "notes"
     }
 
-    /// La libreria delle note del blog e le note citate da ogni post.
+    /// The blog notes library and the notes cited by each post.
     async fn blog_export(&self, st: &AppState, blog_id: Uuid) -> Result<Vec<(String, Vec<u8>)>, ApiError> {
         type Library = (Uuid, String, String, Option<String>, Option<String>, Option<String>);
         let library: Vec<Library> = sqlx::query_as(

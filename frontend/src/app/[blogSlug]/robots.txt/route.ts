@@ -3,7 +3,7 @@ import { siteUrl } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
-/** Riscrive i percorsi del portale (`/{slug}/post`) per il sottodominio dello Spazio, dove il prefisso non c'è. */
+/** Rewrites the portal paths (`/{slug}/post`) for the Space subdomain, where the prefix is absent. */
 function forSubdomain(paths: string[], slug: string): string[] {
   const prefix = `/${slug}`;
   const out = paths
@@ -12,8 +12,8 @@ function forSubdomain(paths: string[], slug: string): string[] {
   return Array.from(new Set(out));
 }
 
-/** `robots.txt` di `{slug}.{dominio}`: stesse esclusioni del portale per quello Spazio (motori di ricerca e crawler
- * di IA) e rimando alla sua sitemap. Su un percorso `/{slug}/robots.txt` risponde allo stesso modo. */
+/** `robots.txt` of `{slug}.{domain}`. It applies the same exclusions as the portal to that Space (search engines and
+ * AI crawlers) and points to its sitemap. The path `/{slug}/robots.txt` returns the same response. */
 export async function GET(_req: Request, { params }: { params: Promise<{ blogSlug: string }> }): Promise<Response> {
   const { blogSlug } = await params;
   const [directives, sitemap] = await Promise.all([getCrawlDirectives(), getSpaceSitemap(blogSlug)]);
@@ -21,7 +21,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ blogSlu
   const group = (agent: string, disallow: string[]) => {
     lines.push(`User-agent: ${agent}`, "Allow: /", ...disallow.map((d) => `Disallow: ${d}`), "");
   };
-  // Spazio non indicizzabile (privato, escluso, in pausa…): nessuna sitemap e nulla da scansionare
+  // Space not indexable (private, excluded, paused…): no sitemap and nothing to crawl
   const search = sitemap ? forSubdomain(directives.search_disallow, blogSlug) : ["/"];
   group("*", search);
   const ai = sitemap ? forSubdomain(directives.ai_disallow, blogSlug) : ["/"];

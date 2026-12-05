@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 noct-core.workspace = true
+rust-i18n.workspace = true
 noct-audit.workspace = true
 noct-blogs.workspace = true
 noct-posts.workspace = true

@@ -1,4 +1,4 @@
-//! Costruzione pura del grafo a partire dalle righe lette dal database, con i test.
+//! Pure construction of the graph from the rows read from the database, with the tests.
 
 use chrono::{DateTime, Utc};
 use noct_core::permalink::permalink_for;
@@ -31,11 +31,11 @@ pub struct Inputs {
     pub tags: Vec<(Uuid, String)>,
     /// `(post, id categoria, nome)`
     pub categories: Vec<(Uuid, Uuid, String)>,
-    /// URL citati nel testo dei post: `(post, url)`
+    /// URLs cited in the text of posts: `(post, url)`
     pub urls: Vec<(Uuid, String)>,
-    /// link interni `[[slug]]`: `(post, slug di destinazione)`, nello stesso Spazio
+    /// internal links `[[slug]]`: `(post, target slug)`, in the same Space
     pub wikilinks: Vec<(Uuid, String)>,
-    /// Slug del blog primario in modalità `solo`: i suoi post hanno percorso `/post/<slug>`.
+    /// Slug of the primary blog in `solo` mode: its posts have the path `/post/<slug>`.
     pub primary_slug: Option<String>,
 }
 
@@ -44,14 +44,14 @@ pub struct Graph {
     pub edges: Vec<Value>,
 }
 
-/// `(slug dello Spazio, slug del post)` a cui punta un URL del sito: `https://{fqdn}/{blog}/{post}`,
-/// `https://{blog}.{fqdn}/{post}` oppure il percorso relativo `/{blog}/{post}`. `None` per tutto il resto
-/// (siti esterni, pagine che non sono post, domini personali).
+/// `(Space slug, post slug)` that a site URL points to: `https://{fqdn}/{blog}/{post}`,
+/// `https://{blog}.{fqdn}/{post}` or the relative path `/{blog}/{post}`. `None` for everything else
+/// (external sites, pages that are not posts, personal domains).
 pub fn link_target(raw: &str, fqdn: &str) -> Option<(String, String)> {
     link_target_with_primary(raw, fqdn, None)
 }
 
-/// Come `link_target`, con il blog primario della modalità `solo`: `/post/<slug>` (sul dominio del sito)
+/// Like `link_target`, with the primary blog of `solo` mode: `/post/<slug>` (on the site domain)
 /// punta al primario. I link `/{primary}/{slug}` restano riconosciuti.
 pub fn link_target_with_primary(raw: &str, fqdn: &str, primary: Option<&str>) -> Option<(String, String)> {
     let fqdn = fqdn.trim().to_ascii_lowercase();
@@ -79,9 +79,9 @@ pub fn link_target_with_primary(raw: &str, fqdn: &str, primary: Option<&str>) ->
     (!segments.is_empty() && !blog.contains('.')).then(|| (blog.to_string(), segments[0].to_string()))
 }
 
-/// Il grafo: nodi `blog`, `post`, `tag`, `category`; archi `in` (post → Spazio), `tag`, `category` e `link`
-/// (post → post, con `via` = `url` o `wiki`). Un tag o una categoria compaiono solo se collegano post inclusi;
-/// i link verso post fuori dall'insieme, verso se stessi o duplicati sono scartati.
+/// The graph: nodes `blog`, `post`, `tag`, `category`; edges `in` (post → Space), `tag`, `category` and `link`
+/// (post → post, with `via` = `url` or `wiki`). A tag or a category appears only if it links included posts;
+/// links to posts outside the set, to themselves or duplicates are discarded.
 pub fn build(inputs: &Inputs, fqdn: &str) -> Graph {
     let post_ids: HashSet<Uuid> = inputs.posts.iter().map(|p| p.id).collect();
     let mut nodes: Vec<Value> = Vec::new();

@@ -1,11 +1,11 @@
-//! Recupero dell'anteprima di una pagina esterna. L'endpoint è pubblico e fa una richiesta
-//! verso un URL scelto dal chiamante, quindi il fetch è rigido contro SSRF:
+//! Fetching the preview of an external page. The endpoint is public and makes a request
+//! toward a URL chosen by the caller, so the fetch is strict against SSRF:
 //!
-//! * solo `http`/`https` con un host esplicito;
-//! * l'host viene risolto *qui* e ogni indirizzo deve essere pubblico; la connessione va poi
-//!   proprio a quell'indirizzo verificato (`ClientBuilder::resolve`), senza un secondo giro di
-//!   DNS che un server malevolo potrebbe far rispondere in modo diverso (DNS rebinding);
-//! * nessun proxy di sistema, nessun redirect seguito, timeout stretti, corpo troncato.
+//! * only `http`/`https` with an explicit host;
+//! * the host is resolved *here* and every address must be public; the connection then goes
+//!   to that verified address (`ClientBuilder::resolve`), without a second round of
+//!   DNS that a malicious server could answer differently (DNS rebinding);
+//! * no system proxy, no redirect followed, strict timeouts, truncated body.
 
 use regex::Regex;
 use reqwest::Url;
@@ -18,7 +18,7 @@ use std::{
 const TIMEOUT: Duration = Duration::from_secs(8);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const DNS_TIMEOUT: Duration = Duration::from_secs(3);
-/// Tetto di sicurezza per pagine senza `</head>`: alcuni siti mettono molti dati prima dei meta tag.
+/// Safety cap for pages without `</head>`: some sites put a lot of data before the meta tags.
 const MAX_BYTES: usize = 3 * 1024 * 1024;
 const MAX_OEMBED_BYTES: usize = 64 * 1024;
 const USER_AGENT: &str = "NotturniLinkPreview/1.0";
@@ -39,9 +39,9 @@ impl Preview {
 
 pub use noct_security::net::is_blocked;
 
-/// Un URL idoneo all'anteprima: schema http/https e host esplicito.
+/// A URL eligible for the preview: http/https scheme and an explicit host.
 pub fn parse_url(raw: &str) -> Result<Url, String> {
-    let invalid = || "URL non valido: solo http/https con un host esplicito.".to_string();
+    let invalid = || noct_core::tr!("link_preview.url_invalid");
     let url = Url::parse(raw.trim()).map_err(|_| invalid())?;
     if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none_or(str::is_empty) {
         return Err(invalid());
@@ -49,8 +49,8 @@ pub fn parse_url(raw: &str) -> Result<Url, String> {
     Ok(url)
 }
 
-/// Risolve l'host e restituisce l'indirizzo verificato a cui connettersi. `None` se non
-/// risolve o se *uno qualunque* degli indirizzi è privato (un host con record misti è sospetto).
+/// Resolves the host and returns the verified address to connect to. `None` if it does not
+/// resolve or if *any* of the addresses is private (a host with mixed records is suspicious).
 pub async fn resolve_public(url: &Url, allow_private: bool) -> Option<SocketAddr> {
     let host = url.host_str()?;
     let port = url.port_or_known_default()?;
@@ -103,7 +103,7 @@ static META_REVERSED: LazyLock<Regex> = LazyLock::new(|| {
 static TITLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?is)<title[^>]*>([^<]*)</title>").expect("regex valida"));
 
-/// Estrae titolo, descrizione e immagine dall'HTML (Open Graph, poi `<title>`/`description`).
+/// Extracts title, description and image from the HTML (Open Graph, then `<title>`/`description`).
 pub fn parse_html(url: &str, html: &str) -> Preview {
     let mut meta = std::collections::HashMap::<String, String>::new();
     for c in META.captures_iter(html) {
@@ -125,7 +125,7 @@ pub fn parse_html(url: &str, html: &str) -> Preview {
     }
 }
 
-/// Client che si connette solo all'indirizzo pubblico verificato per `url`, con la GET già inviata.
+/// Client that connects only to the verified public address for `url`, with the GET already sent.
 async fn get(url: Url, allow_private: bool) -> Option<reqwest::Response> {
     let addr = resolve_public(&url, allow_private).await?;
     let host = url.host_str().map(|h| h.trim_matches(['[', ']']).to_string())?;
@@ -136,13 +136,13 @@ async fn get(url: Url, allow_private: bool) -> Option<reqwest::Response> {
         .timeout(TIMEOUT)
         .connect_timeout(CONNECT_TIMEOUT)
         .user_agent(USER_AGENT);
-    // per un IP letterale non serve (né si può) fissare la risoluzione
+    // For a literal IP the resolution need not (and cannot) be pinned
     let builder = if host.parse::<IpAddr>().is_ok() { builder } else { builder.resolve(&host, addr) };
     builder.build().ok()?.get(url).send().await.ok()
 }
 
-/// `true` per gli host di YouTube, che verso un client senza cookie/consenso restituiscono una
-/// pagina generica (stesso titolo e descrizione per qualunque video) invece dei meta del video.
+/// `true` for YouTube hosts, which toward a client without cookies/consent return a
+/// generic page (same title and description for any video) instead of the video meta tags.
 fn is_youtube(url: &Url) -> bool {
     matches!(
         url.host_str().map(str::to_ascii_lowercase).as_deref(),
@@ -150,7 +150,7 @@ fn is_youtube(url: &Url) -> bool {
     )
 }
 
-/// Anteprima di un video YouTube dall'endpoint oEmbed pubblico: titolo, canale e miniatura.
+/// Preview of a YouTube video from the public oEmbed endpoint: title, channel and thumbnail.
 async fn fetch_youtube(raw: &str, allow_private: bool) -> Option<Preview> {
     let mut endpoint = Url::parse("https://www.youtube.com/oembed").ok()?;
     endpoint.query_pairs_mut().append_pair("format", "json").append_pair("url", raw);
@@ -176,8 +176,8 @@ async fn fetch_youtube(raw: &str, allow_private: bool) -> Option<Preview> {
     (!preview.is_empty()).then_some(preview)
 }
 
-/// Non fallisce mai per problemi di rete o di parsing: restituisce un'anteprima con il solo
-/// `url`, così chi chiama può ripiegare su un link semplice.
+/// Never fails for network or parsing problems: it returns a preview with only the
+/// `url`, so the caller can fall back to a plain link.
 pub async fn fetch(raw: &str, allow_private: bool) -> Preview {
     let bare = Preview { url: raw.to_string(), ..Preview::default() };
     let Ok(url) = parse_url(raw) else { return bare };
@@ -198,7 +198,7 @@ pub async fn fetch(raw: &str, allow_private: bool) -> Preview {
     }
     let mut body: Vec<u8> = Vec::new();
     while let Ok(Some(chunk)) = resp.chunk().await {
-        // ci si ferma alla chiusura dell'<head>: i meta tag sono tutti lì
+        // Stop at the closing `<head>`: all the meta tags are there
         if append_html_chunk(&mut body, &chunk) {
             break;
         }

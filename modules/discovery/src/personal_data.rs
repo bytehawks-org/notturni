@@ -1,4 +1,4 @@
-//! Dati personali del modulo: sezioni dell'esportazione e cancellazione (modulo `gdpr`).
+//! Personal data of the module: export and erasure sections (`gdpr` module).
 
 use async_trait::async_trait;
 use noct_core::{ApiError, AppState, JsonMap, PersonalData, StoredObject};
@@ -38,18 +38,28 @@ impl PersonalData for Provider {
             .bind(user)
             .fetch_all(&st.db)
             .await?;
+        let private: bool =
+            sqlx::query_scalar("SELECT follow_lists_private FROM discovery_user_settings WHERE user_id = $1")
+                .bind(user)
+                .fetch_optional(&st.db)
+                .await?
+                .unwrap_or(false);
         Ok(sections(json!({
-            "follows": {"following_user_ids": following, "follower_user_ids": followers, "blogs_followed_ids": blogs},
+            "follows": {
+                "following_user_ids": following, "follower_user_ids": followers, "blogs_followed_ids": blogs,
+                "follow_lists_private": private,
+            },
         })))
     }
 
-    /// I follow, in entrambe le direzioni.
+    /// Follows, in both directions.
     async fn erase(&self, conn: &mut PgConnection, _: &AppState, user: Uuid) -> Result<Vec<StoredObject>, ApiError> {
         sqlx::query("DELETE FROM user_follows WHERE follower_id = $1 OR followed_user_id = $1")
             .bind(user)
             .execute(&mut *conn)
             .await?;
         sqlx::query("DELETE FROM blog_follows WHERE follower_id = $1").bind(user).execute(&mut *conn).await?;
+        sqlx::query("DELETE FROM discovery_user_settings WHERE user_id = $1").bind(user).execute(&mut *conn).await?;
         Ok(Vec::new())
     }
 }

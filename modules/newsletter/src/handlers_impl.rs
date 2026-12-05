@@ -1,4 +1,4 @@
-//! Handler `custom` del modulo.
+//! Custom handlers of the module.
 
 use crate::{
     AdminNewsletterSettingsUpdate, CONFIRM_TTL_HOURS, CampaignCreate, CampaignUpdate, NewsletterSettingsUpdate,
@@ -30,7 +30,10 @@ fn ok() -> StatusOut {
 }
 
 fn user_id(ctx: &RouteCtx) -> Result<Uuid, ApiError> {
-    ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))
+    ctx.actor
+        .as_ref()
+        .map(|a| a.user_id)
+        .ok_or_else(|| ApiError::unauthorized(noct_core::tr!("newsletter.auth_required")))
 }
 
 fn secret(st: &AppState) -> &[u8] {
@@ -46,7 +49,7 @@ pub(crate) struct Settings {
     pub banner_alt_text: String,
 }
 
-/// Senza riga valgono i default: invio automatico attivo, nessun banner né nome del mittente.
+/// Without a row the defaults apply: automatic sending on, no banner and no sender name.
 pub(crate) async fn load_settings(db: &sqlx::PgPool, blog: Option<Uuid>) -> Result<Settings, sqlx::Error> {
     let row: Option<(bool, Option<String>, Option<String>, String)> =
         match blog {
@@ -92,8 +95,8 @@ fn settings_json(s: &Settings, with_auto: bool) -> Value {
     v
 }
 
-/// Un campo assente dal corpo resta invariato, `null` lo azzera: i tipi delle rotte `custom` non
-/// distinguono i due casi, quindi si guarda il corpo grezzo.
+/// A field absent from the body stays unchanged, `null` clears it: the types of the `custom` routes do not
+/// distinguish the two cases, so the raw body is checked.
 fn tri<T: Clone>(body: &JsonMap, key: &str, value: &Option<T>) -> Patch<T> {
     match (body.contains_key(key), value) {
         (false, _) => Patch::Absent,
@@ -110,13 +113,13 @@ fn clean_text(patch: &Patch<String>) -> Option<Option<String>> {
     }
 }
 
-/// Il banner finisce in un `<img src>` dell'email: solo URL http(s).
+/// The banner ends up in an `<img src>` of the email: only http(s) URLs.
 fn clean_banner_url(patch: &Patch<String>) -> Result<Option<Option<String>>, ApiError> {
     let cleaned = clean_text(patch);
     if let Some(Some(url)) = &cleaned
         && !(url.starts_with("http://") || url.starts_with("https://"))
     {
-        return Err(ApiError::bad_request("L'URL del banner deve iniziare con http:// o https://."));
+        return Err(ApiError::bad_request(noct_core::tr!("newsletter.banner_url_invalid")));
     }
     Ok(cleaned)
 }
@@ -201,13 +204,13 @@ pub async fn get_admin_settings(ctx: RouteCtx) -> Result<Value, ApiError> {
 }
 
 pub async fn update_admin_settings(ctx: RouteCtx, body: AdminNewsletterSettingsUpdate) -> Result<Value, ApiError> {
-    // gli interruttori dell'SMTP proprio sono riservati al super admin: si controlla prima di scrivere altro
+    // The own-SMTP switches are reserved for the super admin: this is checked before writing anything else
     let super_admin = ctx.actor.as_ref().is_some_and(|a| a.platform_role == "super_admin");
     if body.custom_smtp_allowed.is_some() && !super_admin {
-        return Err(ApiError::forbidden("Solo il super admin può cambiare `custom_smtp_allowed`."));
+        return Err(ApiError::forbidden(noct_core::tr!("newsletter.custom_smtp_allowed_super_admin_only")));
     }
     if body.custom_smtp_plaintext_allowed.is_some() && !super_admin {
-        return Err(ApiError::forbidden("Solo il super admin può cambiare `custom_smtp_plaintext_allowed`."));
+        return Err(ApiError::forbidden(noct_core::tr!("newsletter.custom_smtp_plaintext_super_admin_only")));
     }
     let raw = body_map(&ctx.body);
     let s = patch_settings(
@@ -242,7 +245,7 @@ pub async fn subscribe(ctx: RouteCtx, body: SubscribeRequest) -> Result<StatusOu
         }
         None => None,
     };
-    // oltre al limite per IP della rotta: chi vuole spedire email a un indirizzo altrui da più IP si ferma qui
+    // In addition to the per-IP limit of the route: whoever sends emails to someone else's address from several IPs stops here
     st.limiter
         .check(&format!("newsletter:subscribe:email:{email}"), EMAIL_LIMIT, EMAIL_WINDOW)
         .await
@@ -251,7 +254,7 @@ pub async fn subscribe(ctx: RouteCtx, body: SubscribeRequest) -> Result<StatusOu
     let viewer = ctx.actor.as_ref().map(|a| a.user_id);
     let blog_id = match body.blog_slug.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         Some(slug) => {
-            let not_found = || ApiError::not_found("Blog non trovato.");
+            let not_found = || ApiError::not_found(noct_core::tr!("newsletter.blog_not_found"));
             let blog = load_blog(st, slug).await?.ok_or_else(not_found)?;
             if !can_view_blog(st, viewer, &blog).await? {
                 return Err(not_found());
@@ -264,8 +267,8 @@ pub async fn subscribe(ctx: RouteCtx, body: SubscribeRequest) -> Result<StatusOu
     let nonce = Uuid::new_v4();
     let user_agent = ctx.meta.user_agent.as_deref().map(|u| u.chars().take(MAX_USER_AGENT).collect::<String>());
     let mut tx = st.db.begin().await?;
-    // un iscritto già confermato non cambia (la `WHERE` non fa scattare l'aggiornamento) e la risposta
-    // resta identica: nessun segnale su chi è già in lista
+    // An already confirmed subscriber does not change (the `WHERE` does not trigger the update) and the response
+    // stays identical: no signal about who is already on the list
     let id: Option<Uuid> = sqlx::query_scalar(
         "INSERT INTO newsletter_subscribers
             (list_key, blog_id, email, locale, user_id, confirm_nonce, confirm_expires_at, consent_ip, consent_user_agent)
@@ -301,7 +304,8 @@ pub async fn subscribe(ctx: RouteCtx, body: SubscribeRequest) -> Result<StatusOu
 
 pub async fn confirm_subscription(ctx: RouteCtx) -> Result<StatusOut, ApiError> {
     let st = &ctx.state;
-    let token = ctx.query.get("token").ok_or_else(|| ApiError::unprocessable("Parametro `token` mancante."))?;
+    let token =
+        ctx.query.get("token").ok_or_else(|| ApiError::unprocessable(noct_core::tr!("newsletter.token_missing")))?;
     let status = |s: &str| Ok(StatusOut { status: s.into() });
     let Some(id) = tokens::confirm_token_subject(token) else { return status("invalid") };
     let mut tx = st.db.begin().await?;
@@ -316,9 +320,9 @@ pub async fn confirm_subscription(ctx: RouteCtx) -> Result<StatusOut, ApiError> 
         return status("invalid");
     }
     match current.as_str() {
-        // il secondo clic dello stesso link (doppio clic, client che precarica i link) è il caso normale
+        // A second click on the same link (double click, client that prefetches links) is the normal case
         "confirmed" => return status("already_confirmed"),
-        // chi si è disiscritto non si ri-iscrive con un vecchio link: serve una nuova richiesta
+        // Whoever unsubscribed does not re-subscribe with an old link: a new request is needed
         "pending" if expires.is_none_or(|t| t > Utc::now()) => {}
         _ => return status("invalid"),
     }
@@ -332,9 +336,9 @@ pub async fn confirm_subscription(ctx: RouteCtx) -> Result<StatusOut, ApiError> 
 
 pub async fn unsubscribe(ctx: RouteCtx, body: UnsubscribeRequest) -> Result<StatusOut, ApiError> {
     let id = tokens::verify_unsubscribe_token(secret(&ctx.state), &body.token)
-        .ok_or_else(|| ApiError::bad_request("Link di disiscrizione non valido."))?;
+        .ok_or_else(|| ApiError::bad_request(noct_core::tr!("newsletter.unsubscribe_link_invalid")))?;
     let reason = body.reason.as_deref().map(str::trim).filter(|r| !r.is_empty());
-    // idempotente: un link valido per un'iscrizione già disiscritta o cancellata risponde comunque ok
+    // Idempotent: a valid link for a subscription already unsubscribed or deleted still answers ok
     sqlx::query(
         "UPDATE newsletter_subscribers SET status = 'unsubscribed', unsubscribed_at = now(), unsubscribe_reason = $2,
                 confirm_nonce = NULL, updated_at = now()
@@ -349,7 +353,7 @@ pub async fn unsubscribe(ctx: RouteCtx, body: UnsubscribeRequest) -> Result<Stat
 
 pub async fn unsubscribe_and_delete(ctx: RouteCtx, body: TokenRequest) -> Result<StatusOut, ApiError> {
     let id = tokens::verify_unsubscribe_token(secret(&ctx.state), &body.token)
-        .ok_or_else(|| ApiError::bad_request("Link non valido."))?;
+        .ok_or_else(|| ApiError::bad_request(noct_core::tr!("newsletter.link_invalid")))?;
     sqlx::query("DELETE FROM newsletter_subscribers WHERE id = $1").bind(id).execute(&ctx.state.db).await?;
     Ok(ok())
 }
@@ -441,7 +445,7 @@ async fn create_campaign(ctx: &RouteCtx, blog: Option<Uuid>, body: CampaignCreat
     Ok(out)
 }
 
-/// La campagna `id` della lista, bloccata per la modifica; `404` se è di un'altra lista.
+/// The campaign `id` of the list, locked for editing; `404` if it belongs to another list.
 async fn lock_campaign(conn: &mut PgConnection, blog: Option<Uuid>, id: Uuid) -> Result<(String, String), ApiError> {
     sqlx::query_as::<_, (String, String)>(
         "SELECT status::text, kind::text FROM newsletter_campaigns WHERE id = $1 AND blog_id IS NOT DISTINCT FROM $2 FOR UPDATE",
@@ -450,21 +454,19 @@ async fn lock_campaign(conn: &mut PgConnection, blog: Option<Uuid>, id: Uuid) ->
     .bind(blog)
     .fetch_optional(conn)
     .await?
-    .ok_or_else(|| ApiError::not_found("Campagna non trovata."))
+    .ok_or_else(|| ApiError::not_found(noct_core::tr!("newsletter.campaign_not_found")))
 }
 
 async fn update_campaign(ctx: &RouteCtx, blog: Option<Uuid>, body: CampaignUpdate) -> Result<Value, ApiError> {
     let id = parse_uuid(ctx.path.get("campaign_id").map(String::as_str).unwrap_or_default())?;
     let mut tx = ctx.state.db.begin().await?;
     let (status, kind) = lock_campaign(&mut tx, blog, id).await?;
-    // dopo l'avvio il worker può averla già presa in carico: non c'è una finestra sicura per intercettarla
+    // After the start, the worker may already have taken it: there is no safe window to intercept it
     if status != "scheduled" {
-        return Err(ApiError::conflict(
-            "Solo una campagna pianificata (non ancora in invio) può essere modificata o annullata.",
-        ));
+        return Err(ApiError::conflict(noct_core::tr!("newsletter.campaign_not_scheduled")));
     }
     if kind != "manual" {
-        return Err(ApiError::conflict("Una notifica automatica non è modificabile: si può solo annullare."));
+        return Err(ApiError::conflict(noct_core::tr!("newsletter.automatic_notice_not_editable")));
     }
     let mut qb = QueryBuilder::<Postgres>::new("UPDATE newsletter_campaigns SET updated_at = now()");
     if let Some(v) = &body.subject {
@@ -509,9 +511,7 @@ async fn cancel_campaign(ctx: &RouteCtx, blog: Option<Uuid>) -> Result<Value, Ap
     let mut tx = ctx.state.db.begin().await?;
     let (status, _) = lock_campaign(&mut tx, blog, id).await?;
     if status != "scheduled" {
-        return Err(ApiError::conflict(
-            "Solo una campagna pianificata (non ancora in invio) può essere modificata o annullata.",
-        ));
+        return Err(ApiError::conflict(noct_core::tr!("newsletter.campaign_not_scheduled")));
     }
     sqlx::query("UPDATE newsletter_campaigns SET status = 'canceled', updated_at = now() WHERE id = $1")
         .bind(id)

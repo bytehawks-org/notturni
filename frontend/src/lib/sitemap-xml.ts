@@ -1,12 +1,12 @@
 import type { SitemapEntry } from "./types";
 
-/** Voci per pagina di sitemap: il protocollo ne ammette 50.000 (e 50 MB); molto meno per tenere le risposte leggere. */
+/** Entries per sitemap page. The protocol allows 50,000 (and 50 MB). Far fewer keeps the responses light. */
 export const SITEMAP_CHUNK = 5000;
 
 const escapeXml = (s: string): string =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 
-/** `<urlset>` con le traduzioni come `xhtml:link rel="alternate" hreflang` (indicazione per Google e Bing). */
+/** `<urlset>` with the translations as `xhtml:link rel="alternate" hreflang` (hint for Google and Bing). */
 export function urlsetXml(entries: SitemapEntry[], siteUrl: string): string {
   const urls = entries.map((e) => {
     const alternates = e.alternates
@@ -25,7 +25,7 @@ export function urlsetXml(entries: SitemapEntry[], siteUrl: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.join("\n")}\n</urlset>\n`;
 }
 
-/** `<sitemapindex>` che punta alle pagine `/sitemaps/{n}.xml`. */
+/** `<sitemapindex>` that points to the pages `/sitemaps/{n}.xml`. */
 export function sitemapIndexXml(pages: number, siteUrl: string): string {
   const items = Array.from({ length: pages }, (_, i) => `  <sitemap>\n    <loc>${escapeXml(`${siteUrl}/sitemaps/${i}.xml`)}</loc>\n  </sitemap>`);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${items.join("\n")}\n</sitemapindex>\n`;

@@ -10,9 +10,8 @@ import { ApiClientError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type { MyPublication } from "@/lib/types";
 
-/** Vista "tutti i miei blog", generalizza l'elenco
- * pubblicazioni del singolo blog (PublicationsTab.tsx, sola lettura qui) a
- * tutti i blog dell'utente insieme, con l'attribuzione del blog per riga. */
+/** "All my blogs" view. It extends the publications list of a single blog
+ * (PublicationsTab.tsx, read-only here) to all the user's blogs together, with the blog attribution for each row. */
 export default function MyPublicationsPage() {
   const { authFetch } = useAuth();
   const t = useTranslations("MyPublicationsPage");

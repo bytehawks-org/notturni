@@ -1,18 +1,18 @@
-//! Varianti responsive delle immagini di contenuto, generate all'upload.
+//! Responsive variants of the content images, generated at upload.
 //!
-//! Dall'originale (PNG/JPEG/WEBP, mai le GIF: potrebbero essere animate) si ricavano versioni WebP
-//! al 100% (limitato a [`MAX_BASE_WIDTH`]), 75%, 50% e 25% della larghezza, scartando quelle sotto
+//! From the original (PNG/JPEG/WEBP, never GIF: they may be animated) WebP versions are derived
+//! at 100% (limited to [`MAX_BASE_WIDTH`]), 75%, 50% and 25% of the width, discarding those below
 //! [`MIN_VARIANT_WIDTH`].
 //!
-//! Se il lato lungo dell'originale supera [`RESIZE_MAX_SIDE`], si salva una versione ridotta nello
-//! stesso formato (senza metadati), salvo richiesta di conservare l'originale. Le immagini animate
-//! (WebP, APNG) non si ricodificano mai e non hanno varianti. Le varianti si ricavano dal file che si salva.
+//! If the long side of the original exceeds [`RESIZE_MAX_SIDE`], a reduced version is saved in the
+//! same format (without metadata), unless the original is to be kept. Animated images
+//! (WebP, APNG) are never re-encoded and have no variants. The variants are derived from the file that is saved.
 //!
-//! Il frontend non interroga nessun elenco: le dimensioni stanno nel nome dell'originale
-//! (`{uuid}-{W}x{H}.{ext}`) e le larghezze delle varianti si ricalcolano con [`variant_widths`]
-//! (stessa regola in `frontend/src/lib/responsive-image.ts`: vanno tenute allineate). Una variante è
-//! `{uuid}-{W}x{H}-{w}.webp`. Le immagini senza dimensioni nel nome (precedenti a questa funzione,
-//! GIF) non hanno varianti e si servono così come sono.
+//! The frontend queries no list: the sizes are in the name of the original
+//! (`{uuid}-{W}x{H}.{ext}`) and the variant widths are recomputed with [`variant_widths`]
+//! (same rule in `frontend/src/lib/responsive-image.ts`: they must be kept aligned). A variant is
+//! `{uuid}-{W}x{H}-{w}.webp`. Images without sizes in the name (before this feature,
+//! GIFs) have no variants and are served as they are.
 
 use crate::edit::Edit;
 use image::{
@@ -24,17 +24,17 @@ use std::io::Cursor;
 
 pub const MAX_BASE_WIDTH: u32 = 2560;
 pub const MIN_VARIANT_WIDTH: u32 = 320;
-/// Qualità lossy WebP (0-100) delle varianti generate all'upload. 72 riduce il peso rispetto a 80 con
-/// un calo visivo accettabile per il web. Vale solo per i nuovi upload: le varianti esistenti restano.
+/// Lossy WebP quality (0-100) of the variants generated at upload. 72 reduces the weight compared to 80 with
+/// an acceptable visual loss for the web. It applies only to new uploads: existing variants stay.
 pub const WEBP_QUALITY: f32 = 72.0;
-/// Oltre questa area una piccola immagine compressa può occupare gigabyte da decodificata.
+/// Above this area a small compressed image can take gigabytes once decoded.
 pub const MAX_PIXELS: u64 = 60_000_000;
-/// Lato lungo massimo (dopo l'orientamento EXIF) di un'immagine salvata senza `keep_original`.
+/// Maximum long side (after EXIF orientation) of an image saved without `keep_original`.
 pub const RESIZE_MAX_SIDE: u32 = 2500;
 const RESIZED_JPEG_QUALITY: u8 = 88;
 const RESIZED_WEBP_QUALITY: f32 = 90.0;
 
-/// Larghezze (px) delle varianti WebP di un originale largo `width`, dalla più grande.
+/// Widths (px) of the WebP variants of an original of width `width`, from the largest.
 pub fn variant_widths(width: u32) -> Vec<u32> {
     let base = width.min(MAX_BASE_WIDTH);
     let mut out = vec![base];
@@ -53,22 +53,22 @@ pub struct Variant {
 }
 
 pub struct Prepared {
-    /// Dimensioni del file da salvare.
+    /// Size of the file to save.
     pub width: u32,
     pub height: u32,
-    /// File ridotto da salvare al posto dell'originale; `None`: i byte restano invariati.
+    /// Reduced file to save in place of the original; `None`: the bytes stay unchanged.
     pub resized: Option<Vec<u8>>,
     pub variants: Vec<Variant>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum PrepareError {
-    /// L'immagine dichiara un'area oltre [`MAX_PIXELS`].
+    /// The image declares an area above [`MAX_PIXELS`].
     TooLarge,
 }
 
 fn encode_webp(img: &DynamicImage, quality: f32) -> Option<Vec<u8>> {
-    // `encode_simple`: `encode` va in panic se libwebp rifiuta l'immagine (lato oltre 16383 px)
+    // `encode_simple`: `encode` panics if libwebp rejects the image (side over 16383 px)
     let encoded = if img.color().has_alpha() {
         let rgba = img.to_rgba8();
         webp::Encoder::from_rgba(&rgba, rgba.width(), rgba.height()).encode_simple(false, quality).ok()?.to_vec()
@@ -79,10 +79,10 @@ fn encode_webp(img: &DynamicImage, quality: f32) -> Option<Vec<u8>> {
     (!encoded.is_empty()).then_some(encoded)
 }
 
-/// `true` per un WebP animato o un APNG: ricodificarli perderebbe l'animazione.
+/// `true` for an animated WebP or an APNG: re-encoding them would lose the animation.
 fn is_animated(data: &[u8]) -> bool {
     if data.starts_with(b"\x89PNG\r\n\x1a\n") {
-        // chunk: lunghezza (BE), tipo, dati, CRC; `acTL` precede sempre il primo `IDAT`
+        // chunk: length (BE), type, data, CRC; `acTL` always precedes the first `IDAT`
         let mut rest = &data[8..];
         while let Some((head, tail)) = rest.split_first_chunk::<8>() {
             match &head[4..] {
@@ -95,7 +95,7 @@ fn is_animated(data: &[u8]) -> bool {
             rest = next;
         }
     } else if data.len() >= 12 && &data[..4] == b"RIFF" && &data[8..12] == b"WEBP" {
-        // chunk: tipo, lunghezza (LE), dati allineati a 2 byte
+        // chunk: type, length (LE), data aligned to 2 bytes
         let mut rest = &data[12..];
         while let Some((head, tail)) = rest.split_first_chunk::<8>() {
             match &head[..4] {
@@ -111,7 +111,7 @@ fn is_animated(data: &[u8]) -> bool {
     false
 }
 
-/// Nuove dimensioni con il lato lungo pari a [`RESIZE_MAX_SIDE`]; `None` se non serve ridurre.
+/// New size with the long side equal to [`RESIZE_MAX_SIDE`]; `None` if no reduction is needed.
 fn resized_dims(width: u32, height: u32) -> Option<(u32, u32)> {
     let long = width.max(height);
     if long <= RESIZE_MAX_SIDE {
@@ -124,12 +124,12 @@ fn resized_dims(width: u32, height: u32) -> Option<(u32, u32)> {
     Some((scale(width), scale(height)))
 }
 
-/// Codifica il file ridotto nel formato di partenza. Nessun metadato (EXIF, GPS). Il profilo ICC
-/// resta per PNG e JPEG, se descrive lo stesso spazio colore dei pixel scritti (un profilo CMYK su
-/// pixel RGB falserebbe i colori); il WebP lossy lo perde.
+/// Encodes the reduced file in the source format. No metadata (EXIF, GPS). The ICC profile
+/// stays for PNG and JPEG, if it describes the same colour space as the written pixels (a CMYK profile on
+/// RGB pixels would falsify the colours); lossy WebP loses it.
 fn encode_resized(img: &DynamicImage, format: ImageFormat, icc: Option<Vec<u8>>) -> Option<Vec<u8>> {
     let gray = !img.color().has_color();
-    // byte 16..20 dell'intestazione ICC: spazio colore dei dati
+    // bytes 16..20 of the ICC header: colour space of the data
     let space: &[u8] = if gray { b"GRAY" } else { b"RGB " };
     let icc = icc.filter(|p| p.get(16..20) == Some(space));
     let mut out = Vec::new();
@@ -139,7 +139,7 @@ fn encode_resized(img: &DynamicImage, format: ImageFormat, icc: Option<Vec<u8>>)
             if let Some(p) = icc {
                 encoder.set_icc_profile(p).ok()?;
             }
-            // JPEG: solo 8 bit, senza trasparenza
+            // JPEG: only 8 bits, without transparency
             let flat =
                 if gray { DynamicImage::ImageLuma8(img.to_luma8()) } else { DynamicImage::ImageRgb8(img.to_rgb8()) };
             flat.write_with_encoder(encoder).ok()?;
@@ -170,7 +170,7 @@ enum Source {
     Undecodable,
 }
 
-/// Decodifica un'immagine fissa applicando l'orientamento EXIF, come fa il browser con l'originale.
+/// Decodes a still image applying the EXIF orientation, as the browser does with the original.
 fn decode(data: &[u8]) -> Result<Source, PrepareError> {
     let open = || ImageReader::new(Cursor::new(data)).with_guessed_format().ok();
     let (w0, h0) = match open().and_then(|r| r.into_dimensions().ok()) {
@@ -180,7 +180,7 @@ fn decode(data: &[u8]) -> Result<Source, PrepareError> {
     if u64::from(w0) * u64::from(h0) > MAX_PIXELS {
         return Err(PrepareError::TooLarge);
     }
-    // le varianti conterrebbero un solo fotogramma: un'animazione resta com'è, senza varianti
+    // The variants would contain a single frame: an animation stays as it is, without variants
     if is_animated(data) {
         return Ok(Source::Animated);
     }
@@ -201,7 +201,7 @@ fn decode(data: &[u8]) -> Result<Source, PrepareError> {
     Ok(Source::Still(Decoded { img, format, icc }))
 }
 
-/// Varianti WebP dell'immagine che si salva; `None` se una codifica fallisce.
+/// WebP variants of the image being saved; `None` if an encoding fails.
 fn encode_variants(img: &DynamicImage) -> Option<Vec<Variant>> {
     let (width, height) = (img.width(), img.height());
     variant_widths(width)
@@ -218,15 +218,15 @@ fn encode_variants(img: &DynamicImage) -> Option<Vec<Variant>> {
         .collect()
 }
 
-/// Decodifica (applicando l'orientamento EXIF), riduce l'immagine se serve e genera le varianti.
-/// `Ok(None)` se il file è animato, non si decodifica o non si ricodifica: resta l'originale, senza
+/// Decodes (applying the EXIF orientation), reduces the image if needed and generates the variants.
+/// `Ok(None)` if the file is animated, cannot be decoded or re-encoded: the original stays, without
 /// varianti.
-/// Operazione pesante in CPU e memoria: da chiamare fuori dal thread del runtime.
+/// Heavy operation on CPU and memory: call outside the runtime thread.
 pub fn prepare(data: &[u8], keep_original: bool) -> Result<Option<Prepared>, PrepareError> {
     let Source::Still(Decoded { mut img, format, icc }) = decode(data)? else { return Ok(None) };
     let mut resized = None;
     if !keep_original && let Some((w, h)) = resized_dims(img.width(), img.height()) {
-        // la riassegnazione libera subito i pixel a piena risoluzione
+        // The reassignment frees the full-resolution pixels at once
         img = img.resize_exact(w, h, FilterType::Lanczos3);
         match encode_resized(&img, format, icc) {
             Some(bytes) => resized = Some(bytes),
@@ -266,14 +266,14 @@ pub fn render_edit(data: &[u8], edit: &Edit) -> Result<Prepared, EditError> {
     Ok(Prepared { width: img.width(), height: img.height(), resized: Some(main), variants })
 }
 
-/// Chiave di una variante dalla chiave dell'originale `…/{uuid}-{W}x{H}.{ext}`.
+/// Key of a variant from the key of the original `…/{uuid}-{W}x{H}.{ext}`.
 pub fn variant_key(original_key: &str, width: u32) -> Option<String> {
     let (stem, _ext) = original_key.rsplit_once('.')?;
     parse_dims(stem)?;
     Some(format!("{stem}-{width}.webp"))
 }
 
-/// Tutte le chiavi delle varianti attese per un originale; vuoto se non ne ha.
+/// All the keys of the expected variants for an original; empty if it has none.
 pub fn variant_keys(original_key: &str) -> Vec<String> {
     let Some((stem, _)) = original_key.rsplit_once('.') else { return Vec::new() };
     let Some((w, _)) = parse_dims(stem) else { return Vec::new() };
@@ -307,7 +307,7 @@ mod tests {
         let k = "notturni/userdata/o/b/media/4f0c-2400x1600.png";
         assert_eq!(variant_key(k, 1200).as_deref(), Some("notturni/userdata/o/b/media/4f0c-2400x1600-1200.webp"));
         assert_eq!(variant_keys(k).len(), 4);
-        // senza dimensioni (immagini precedenti, GIF) nessuna variante
+        // without sizes (earlier images, GIFs) no variants
         assert!(variant_keys("notturni/userdata/o/b/media/4f0c.png").is_empty());
         assert!(variant_key("x/4f0c-abc.png", 100).is_none());
     }
@@ -325,7 +325,7 @@ mod tests {
 
     #[test]
     fn lower_webp_quality_gives_smaller_variants_with_the_same_size() {
-        // pixel deterministici con dettaglio, generati qui: nessun file esterno
+        // deterministic pixels with detail, generated here: no external file
         let img = DynamicImage::ImageRgb8(image::RgbImage::from_fn(640, 480, |x, y| {
             image::Rgb([(x * 7 % 256) as u8, (y * 11 % 256) as u8, ((x ^ y) * 3 % 256) as u8])
         }));
@@ -388,7 +388,7 @@ mod tests {
     #[test]
     fn exif_rotation_is_applied_and_metadata_is_dropped() {
         let jpeg = encoded(&DynamicImage::new_rgb8(3000, 600), ImageFormat::Jpeg);
-        // APP1 EXIF con il solo tag Orientation = 6 (rotazione di 90 gradi)
+        // APP1 EXIF with only the tag Orientation = 6 (rotation of 90 degrees)
         let mut data = jpeg[..2].to_vec();
         data.extend_from_slice(b"\xFF\xE1\x00\x22Exif\0\0II*\0\x08\0\0\0\x01\0");
         data.extend_from_slice(b"\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0");
@@ -419,7 +419,7 @@ mod tests {
     fn an_animated_png_is_never_reencoded() {
         let png = encoded(&DynamicImage::new_rgb8(3000, 100), ImageFormat::Png);
         assert!(!is_animated(&png));
-        // `acTL` (2 fotogrammi) subito dopo IHDR, che termina al byte 33
+        // `acTL` (2 frames) right after IHDR, which ends at byte 33
         let mut apng = png[..33].to_vec();
         apng.extend_from_slice(b"\0\0\0\x08acTL\0\0\0\x02\0\0\0\0\xf3\x8d\x93\x70");
         apng.extend_from_slice(&png[33..]);
@@ -450,7 +450,7 @@ mod tests {
         }
         let still = encoded(&DynamicImage::new_rgb8(3000, 100), ImageFormat::WebP);
         assert!(!is_animated(&still));
-        // canvas 3000x100: larghezza e altezza meno uno, 24 bit
+        // canvas 3000x100: width and height minus one, 24 bits
         let size = [0xB7, 0x0B, 0, 99, 0, 0];
         let frame = [&[0u8; 6][..], &size, &[100, 0, 0, 0], &still[12..]].concat();
         let body = [

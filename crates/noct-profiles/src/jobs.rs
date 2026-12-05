@@ -1,4 +1,4 @@
-//! Job del modulo (`[jobs.*]` in module.toml).
+//! Jobs of the module (`[jobs.*]` in module.toml).
 
 use crate::{PURPOSE_EMAIL_NEW, PURPOSE_EMAIL_OLD};
 use noct_core::{
@@ -10,8 +10,8 @@ use noct_core::{
 use sqlx::Row;
 use uuid::Uuid;
 
-/// Spedisce il codice di un passo del cambio email. Il messaggio porta solo l'id della richiesta
-/// e il passo (`old` | `new`): il valore si rigenera qui.
+/// Sends the code of one step of the email change. The message carries only the request id
+/// and the step (`old` | `new`): the value is regenerated here.
 pub async fn send_email_change_code(st: AppState, msg: Message) -> Result<(), HandlerError> {
     let request = msg
         .payload
@@ -36,7 +36,7 @@ pub async fn send_email_change_code(st: AppState, msg: Message) -> Result<(), Ha
     .fetch_optional(&st.db)
     .await
     .map_err(|e| HandlerError::Retry(e.to_string()))?;
-    // richiesta annullata, scaduta o già usata: niente da spedire
+    // Request cancelled, expired or already used: nothing to send
     let Some(row) = row else { return Ok(()) };
     if row.get::<bool, _>("spent") || !row.get::<bool, _>("is_active") {
         return Ok(());

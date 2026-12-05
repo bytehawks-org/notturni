@@ -15,9 +15,9 @@ import { usePrimaryBlogSlug } from "@/lib/primary-blog-client";
 import { spaceHref } from "@/lib/site";
 import { PLATFORM_ADMIN_ROLES, PLATFORM_MODERATION_ROLES } from "@/lib/types";
 
-// Slug del blog su cui si sta lavorando, quando la pagina corrente è
-// annidata sotto /dashboard/blogs/{slug}/... — usato solo per mostrare il
-// link "vedi il blog" in DashboardShell, nessun altro effetto sul routing.
+// Slug of the blog being edited, when the current page is
+// nested under /dashboard/blogs/{slug}/... It is used only to show the
+// "vedi il blog" link in DashboardShell. It has no other effect on routing.
 const BLOG_CONTEXT_RE = /^\/dashboard\/blogs\/([^/]+)/;
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -58,7 +58,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const isAdmin = PLATFORM_ADMIN_ROLES.includes(user.platform_role);
   const isModerator = PLATFORM_MODERATION_ROLES.includes(user.platform_role);
 
-  // Sezioni: vedi DashboardShell (il titolo di gruppo compare solo se c'è una voce visibile).
+  // Sections: see DashboardShell (the group title appears only if there is a visible item).
   const readerItems: NavItem[] = [
     { href: "/dashboard/profile", label: t("readerArea"), icon: "◯", mobile: true, section: t("sectionAccount") },
   ];
@@ -70,11 +70,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     { href: "/dashboard/bibliografia", label: t("bibliography"), icon: "❦", mobile: true, section: t("sectionArchive") },
     { href: "/dashboard/link", label: t("links"), icon: "⛓", mobile: true, section: t("sectionArchive") },
     { href: "/dashboard/mappa", label: t("map"), icon: "◎", mobile: false, section: t("sectionArchive") },
-    // solo: nessun frammento (vedi FragmentReader e app/dashboard/frammenti)
+    // Solo mode: no fragments (see FragmentReader and app/dashboard/frammenti)
     ...(isSolo ? [] : [{ href: "/dashboard/frammenti", label: t("fragments"), icon: "❝", mobile: true, section: t("sectionArchive") } as NavItem]),
     { href: "/dashboard/profile", label: t("profile"), icon: "◯", mobile: true, section: t("sectionAccount") },
     { href: "/dashboard/token", label: t("apiTokens"), icon: "◈", mobile: true, section: t("sectionAccount") },
-    // Link di footer separato dal resto del menu (solo admin e moderatori)
+    // Footer link, separate from the rest of the menu (admins and moderators only)
     ...(isAdmin || isModerator
       ? [{ href: "/admin", label: t("administrationShort"), icon: "⚙", mobile: true, separated: true } as NavItem]
       : []),
@@ -82,8 +82,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="flex flex-1 flex-col">
-      {/* Solo mobile: la sidebar con account/logout è nascosta sotto lg,
-          e la tab bar del DashboardShell non lascia spazio a un footer —
+      {/* Mobile only: the sidebar with account/logout is hidden below lg,
+          and the DashboardShell tab bar leaves no space for a footer —
           senza questa barra Esci sarebbe irraggiungibile su schermi piccoli. */}
       <div className="flex items-center justify-between border-b border-border px-5 py-3 text-sm lg:hidden">
         <span className="truncate text-muted">{user.username}</span>

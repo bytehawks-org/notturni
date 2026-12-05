@@ -1,7 +1,7 @@
-/** Lingue comuni proposte nei selettori (lingua madre / lingue di fallback
- * del profilo, vedi ROADMAP.md). Non è l'elenco ISO 639-1 completo — quello
- * accettato dal backend è qualsiasi codice di 2 lettere valido
- * (app/domain/i18n.py) — solo le più diffuse, per un menu comodo. */
+/** Common languages offered in the selectors (native language / fallback languages
+ * of the profile, see ROADMAP.md). This is not the full ISO 639-1 list. The backend
+ * accepts any valid 2-letter code (app/domain/i18n.py). This list has only the most
+ * common ones, for a convenient menu. */
 export const COMMON_LANGUAGES = [
   "it",
   "en",
@@ -26,7 +26,7 @@ export const COMMON_LANGUAGES = [
 
 const displayNamesCache = new Map<string, Intl.DisplayNames>();
 
-/** Nome della lingua `code` nella lingua dell'interfaccia `locale` (default: italiano). */
+/** Name of the language `code` in the UI language `locale` (default: Italian). */
 export function languageName(code: string, locale = "it"): string {
   try {
     let displayNames = displayNamesCache.get(locale);

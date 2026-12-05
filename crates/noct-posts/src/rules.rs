@@ -1,10 +1,10 @@
-//! Regole di dominio dei post: tag e hashtag, slug e permalink, media e link citati nel
-//! Markdown, nome pubblico dell'autore, effetto delle opzioni per crawler. Tutto puro.
+//! Domain rules of the posts: tags and hashtags, slugs and permalinks, media and links cited in the
+//! Markdown, public name of the author, effect of the crawler options. All pure.
 
 use regex::Regex;
 use std::sync::LazyLock;
 
-// ---- tag ------------------------------------------------------------------------------------------
+// ---- tags ------------------------------------------------------------------------------------------
 
 pub const MAX_TAGS_PER_POST: usize = 5;
 const MAX_TAG_LENGTH: usize = 30;
@@ -13,14 +13,12 @@ static TAG_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9]+(-[a-z0
 static HASHTAG_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"#([A-Za-z0-9][A-Za-z0-9_-]{0,29})").expect("regex statica"));
 
-/// Minuscolo, senza `#`, `_` e spazi come trattini; solo `[a-z0-9]` con trattini singoli.
+/// Lowercase, without `#`, `_`, and spaces as hyphens; only `[a-z0-9]` with single hyphens.
 pub fn normalize_tag(raw: &str) -> Result<String, String> {
     let lowered = raw.trim().trim_start_matches('#').to_lowercase().replace('_', "-");
     let value = lowered.split_whitespace().collect::<Vec<_>>().join("-");
     if value.is_empty() || value.chars().count() > MAX_TAG_LENGTH || !TAG_RE.is_match(&value) {
-        return Err(format!(
-            "Tag non valido: {raw:?} (solo lettere minuscole, cifre e trattini singoli, max {MAX_TAG_LENGTH} caratteri)."
-        ));
+        return Err(noct_core::tr!("posts.tag_invalid", raw = format!("{raw:?}"), max = MAX_TAG_LENGTH));
     }
     Ok(value)
 }
@@ -29,18 +27,18 @@ fn is_word_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-/// Hashtag scritti nel testo, normalizzati e deduplicati nell'ordine in cui compaiono. Uno
-/// malformato (es. troppo lungo) è ignorato: nel testo libero non è una scelta esplicita.
+/// Hashtags written in the text, normalized and deduplicated in the order they appear. A malformed one
+/// (for example too long) is ignored: in free text it is not an explicit choice.
 pub fn extract_hashtags(content: &str) -> Vec<String> {
     let mut seen: Vec<String> = Vec::new();
     for m in HASHTAG_RE.captures_iter(content) {
         let whole = m.get(0).expect("gruppo 0");
-        // `#` preceduto da un carattere di parola (es. un indirizzo, un'ancora) non è un hashtag
+        // `#` preceded by a word character (for example an address or an anchor) is not a hashtag
         if content[..whole.start()].chars().next_back().is_some_and(is_word_char) {
             continue;
         }
-        // `](#ancora)`: destinazione di un link Markdown interno alla pagina (es. i marcatori
-        // di nota `[1](#nota-1)`), non un hashtag
+        // `](#anchor)`: destination of a Markdown link inside the page (for example the note
+        // markers `[1](#nota-1)`), not a hashtag
         if content[..whole.start()].ends_with("](") {
             continue;
         }
@@ -65,9 +63,9 @@ pub fn normalize_tags(raw: &[String]) -> Result<Vec<String>, String> {
     Ok(normalized)
 }
 
-/// Tag del campo dedicato (validati rigidamente) più gli hashtag del testo, senza duplicati e
-/// con un tetto di [`MAX_TAGS_PER_POST`]: oltre, errore esplicito e non troncamento silenzioso.
-/// Restituisce `(manuali normalizzati, effettivi)`.
+/// Tags of the dedicated field (strictly validated) plus the hashtags of the text, without duplicates and
+/// with a cap of [`MAX_TAGS_PER_POST`]: above it, an explicit error and not a silent truncation.
+/// Returns `(normalized manual tags, effective tags)`.
 pub fn resolve_tags(manual: &[String], content: &str) -> Result<(Vec<String>, Vec<String>), String> {
     let normalized = normalize_tags(manual)?;
     let mut effective = normalized.clone();
@@ -77,16 +75,17 @@ pub fn resolve_tags(manual: &[String], content: &str) -> Result<(Vec<String>, Ve
         }
     }
     if effective.len() > MAX_TAGS_PER_POST {
-        return Err(format!(
-            "Massimo {MAX_TAGS_PER_POST} tag per post (campo dedicato e hashtag nel testo insieme), trovati {}: {}.",
-            effective.len(),
-            effective.join(", ")
+        return Err(noct_core::tr!(
+            "posts.tags_too_many",
+            max = MAX_TAGS_PER_POST,
+            found = effective.len(),
+            tags = effective.join(", ")
         ));
     }
     Ok((normalized, effective))
 }
 
-/// Come [`resolve_tags`] per dati già salvati: non fallisce, tronca al tetto.
+/// Like [`resolve_tags`] for data already saved: it does not fail, it truncates at the cap.
 pub fn effective_tags(manual: &[String], content: &str) -> Vec<String> {
     let mut out: Vec<String> = manual.to_vec();
     for tag in extract_hashtags(content) {
@@ -98,10 +97,10 @@ pub fn effective_tags(manual: &[String], content: &str) -> Vec<String> {
     out
 }
 
-// ---- slug e permalink ----------------------------------------------------------------------------------
+// ---- slugs and permalinks ----------------------------------------------------------------------------------
 
-/// Segmenti statici già usati dal frontend sotto `/{blog_slug}/...`: uno slug uguale a uno di
-/// questi resterebbe irraggiungibile (il segmento statico vince sempre su quello dinamico).
+/// Static segments already used by the frontend under `/{blog_slug}/...`: a slug equal to one of
+/// these would be unreachable (the static segment always wins over the dynamic one).
 pub const RESERVED_POST_SLUGS: &[&str] =
     &["bibliografia", "link", "mappa", "media", "pagina", "pub", "search", "feed.xml", "atom.xml"];
 
@@ -110,12 +109,10 @@ static SLUG_RE: LazyLock<Regex> =
 
 pub fn validate_post_slug(slug: &str) -> Result<(), String> {
     if !SLUG_RE.is_match(slug) {
-        return Err("Lo slug del post può contenere solo lettere, cifre e i caratteri . _ ~ - (max 255).".into());
+        return Err(noct_core::tr!("posts.slug_charset"));
     }
     if RESERVED_POST_SLUGS.contains(&slug) {
-        return Err(format!(
-            "'{slug}' è riservato dal frontend (bibliografia/mappa/media/link/pagina) e non può essere usato come slug di un post."
-        ));
+        return Err(noct_core::tr!("posts.slug_reserved_frontend", slug = slug));
     }
     Ok(())
 }
@@ -124,16 +121,16 @@ pub fn permalink(blog_slug: &str, post_slug: &str) -> String {
     format!("/{blog_slug}/{post_slug}")
 }
 
-// ---- avviso sui contenuti -----------------------------------------------------------------------------
+// ---- content warning -----------------------------------------------------------------------------------
 
-/// Vocabolario del modal "Aggiungi un avviso sul contenuto" (stile Bluesky).
+/// Vocabulary of the "Add a content warning" modal (Bluesky style).
 pub const SENSITIVITY_CATEGORIES: &[&str] = &["suggestive", "nudity", "explicit", "other"];
 
 pub fn validate_categories(categories: &[String]) -> Result<Vec<String>, String> {
     let bad: Vec<&str> =
         categories.iter().map(String::as_str).filter(|c| !SENSITIVITY_CATEGORIES.contains(c)).collect();
     if !bad.is_empty() {
-        return Err(format!("Categorie non valide: {}.", bad.join(", ")));
+        return Err(noct_core::tr!("posts.categories_invalid", categories = bad.join(", ")));
     }
     let mut out: Vec<String> = Vec::new();
     for c in categories {
@@ -144,10 +141,10 @@ pub fn validate_categories(categories: &[String]) -> Result<Vec<String>, String>
     Ok(out)
 }
 
-// ---- media e link nel Markdown --------------------------------------------------------------------------
+// ---- media and links in the Markdown --------------------------------------------------------------------
 
-// Un URL può contenere un livello di parentesi bilanciate (es. Wikipedia `.../Esempio_(disambigua)`).
-// Il motore `regex` ha tempo lineare: nessun rischio di backtracking catastrofico.
+// A URL can contain one level of balanced parentheses (for example Wikipedia `.../Esempio_(disambigua)`).
+// The `regex` engine runs in linear time: no risk of catastrophic backtracking.
 const URL_PATTERN: &str = r"[^\s()]+(?:\([^\s()]*\)[^\s()]*)*";
 
 static IMAGE_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -163,7 +160,7 @@ pub struct MediaRef {
     pub url: String,
     pub alt_text: String,
     pub categories: Vec<String>,
-    /// Separato da `categories`: segnalata dalla sola automoderazione ha `categories` vuoto.
+    /// Separate from `categories`: flagged by automoderation alone, it has an empty `categories`.
     pub is_sensitive: bool,
 }
 
@@ -174,7 +171,7 @@ pub struct LinkRef {
     pub link_text: String,
 }
 
-/// `title` Markdown dell'immagine: assente, `sensitive` o `sensitive:cat1,cat2`.
+/// Markdown `title` of the image: absent, `sensitive` or `sensitive:cat1,cat2`.
 fn sensitivity(title: Option<&str>) -> (Vec<String>, bool) {
     let Some(title) = title.filter(|t| t.starts_with("sensitive")) else {
         return (Vec::new(), false);
@@ -202,8 +199,8 @@ pub fn extract_media(content: &str) -> Vec<MediaRef> {
         .collect()
 }
 
-/// Esclude le immagini e i marcatori interni delle note (`#nota-n`), che non sono link citati.
-/// La posizione conta i link veri e propri, anche quelli esclusi per l'ancora.
+/// Excludes the images and the internal note markers (`#nota-n`), which are not cited links.
+/// The position counts the real links, including those excluded for the anchor.
 pub fn extract_links(content: &str) -> Vec<LinkRef> {
     let is_image = |start: usize| content[..start].ends_with('!');
     LINK_RE
@@ -215,16 +212,16 @@ pub fn extract_links(content: &str) -> Vec<LinkRef> {
         .collect()
 }
 
-// ---- gallerie di immagini -----------------------------------------------------------------------------
+// ---- image galleries -----------------------------------------------------------------------------
 
-/// Numero massimo di immagini in un blocco ```` ```gallery ````.
+/// Maximum number of images in a ```` ```gallery ```` block.
 pub const MAX_GALLERY_IMAGES: usize = 10;
 
-/// Rifiuta un blocco ```` ```gallery ```` con più di [`MAX_GALLERY_IMAGES`] righe immagine.
-/// Le altre recinzioni di codice non sono controllate. Un blocco non chiuso arriva fino alla
-/// fine del contenuto. Le righe che non sono immagini non sono contate.
+/// Rejects a ```` ```gallery ```` block with more than [`MAX_GALLERY_IMAGES`] image lines.
+/// The other code fences are not checked. A block that is not closed runs to the
+/// end of the content. Lines that are not images are not counted.
 pub fn validate_galleries(content: &str) -> Result<(), String> {
-    // `None` fuori da ogni blocco; `Some(is_gallery)` dentro un blocco recintato
+    // `None` outside any block; `Some(is_gallery)` inside a fenced block
     let mut open: Option<bool> = None;
     let mut images = 0usize;
     for line in content.lines() {
@@ -245,17 +242,15 @@ pub fn validate_galleries(content: &str) -> Result<(), String> {
             }
         }
         if open == Some(true) && images > MAX_GALLERY_IMAGES {
-            return Err(format!(
-                "Una galleria può contenere al massimo {MAX_GALLERY_IMAGES} immagini (trovate almeno {images})."
-            ));
+            return Err(noct_core::tr!("posts.gallery_too_many", max = MAX_GALLERY_IMAGES, found = images));
         }
     }
     Ok(())
 }
 
-// ---- nome pubblico dell'autore ------------------------------------------------------------------------
+// ---- public name of the author ------------------------------------------------------------------------
 
-/// Dati del profilo da cui deriva il nome personale.
+/// Profile data from which the personal name derives.
 #[derive(Debug, Clone, Default)]
 pub struct UserNames {
     pub username: String,
@@ -264,7 +259,7 @@ pub struct UserNames {
     pub last_name: Option<String>,
     /// `username` | `full_name` | `display_name` | `verified_domain`
     pub style: String,
-    /// Dominio personale verificato (modulo `custom_domains`)
+    /// Verified personal domain (`custom_domains` module)
     pub verified_domain: Option<String>,
 }
 
@@ -272,7 +267,7 @@ fn non_empty(s: &Option<String>) -> Option<&str> {
     s.as_deref().map(str::trim).filter(|s| !s.is_empty())
 }
 
-/// Nome scelto dall'utente per firmarsi, in base alla preferenza di profilo.
+/// Name chosen by the user to sign their posts, based on the profile preference.
 pub fn personal_display_name(user: &UserNames) -> String {
     match user.style.as_str() {
         "full_name" => {
@@ -284,14 +279,14 @@ pub fn personal_display_name(user: &UserNames) -> String {
             if full.is_empty() { user.username.clone() } else { full }
         }
         "display_name" => non_empty(&user.display_name).unwrap_or(&user.username).to_string(),
-        // senza un dominio verificato (rimosso o mai verificato) ci si firma con lo username
+        // without a verified domain (removed or never verified) the user signs with the username
         "verified_domain" => non_empty(&user.verified_domain).unwrap_or(&user.username).to_string(),
         _ => user.username.clone(),
     }
 }
 
-/// Nome pubblico di un autore su un blog: l'alias della sua membership vince, poi il nome
-/// imposto dal blog, poi la preferenza di profilo. Non c'è un valore per singolo post.
+/// Public name of an author on a blog: the alias of their membership wins, then the name
+/// set by the blog, then the profile preference. There is no value per single post.
 pub fn pick_display_name(membership_alias: Option<&str>, blog_default: Option<&str>, user: &UserNames) -> String {
     membership_alias
         .filter(|s| !s.is_empty())
@@ -300,9 +295,9 @@ pub fn pick_display_name(membership_alias: Option<&str>, blog_default: Option<&s
         .unwrap_or_else(|| personal_display_name(user))
 }
 
-// ---- opzioni per crawler -------------------------------------------------------------------------------
+// ---- crawler options -------------------------------------------------------------------------------
 
-/// Un blog escluso non si riapre con l'override di un post.
+/// An excluded blog is not reopened by the override of a post.
 pub fn effective_flag(blog: bool, post: Option<bool>) -> bool {
     blog && post.unwrap_or(blog)
 }
@@ -330,7 +325,7 @@ mod tests {
         let text = "Ciao #Rust e #web-dev, ma non a#b né https://x.org/p#ancora né #rust di nuovo, né #-no";
         assert_eq!(extract_hashtags(text), ["rust", "web-dev"]);
         assert_eq!(extract_hashtags("#".repeat(3).as_str()), Vec::<String>::new());
-        // troppo lungo: ignorato senza far fallire il salvataggio
+        // too long: ignored without failing the save
         assert!(extract_hashtags(&format!("#{}", "a".repeat(40))).len() <= 1);
         assert_eq!(extract_hashtags("nota[1](#nota-1) e #vero"), ["vero"]);
         assert_eq!(extract_hashtags("inizio #uno\n#due\t#tre"), ["uno", "due", "tre"]);
@@ -344,7 +339,7 @@ mod tests {
         let err = resolve_tags(&s(&["a", "b", "c"]), "#d #e #f").unwrap_err();
         assert!(err.contains("Massimo 5") && err.contains("a, b, c, d, e, f"), "{err}");
         assert!(resolve_tags(&s(&["non valido!"]), "").is_err());
-        // dati già salvati: troncati senza errore
+        // data already saved: truncated without error
         assert_eq!(effective_tags(&s(&["a", "b", "c"]), "#d #e #f").len(), 5);
     }
 
@@ -397,7 +392,7 @@ poi ![auto](https://x.org/c.webp "sensitive") e ![](https://x.org/d.gif)
         assert_eq!(urls, ["https://a.org", "https://c.org"]);
         assert_eq!(l.iter().map(|x| x.position).collect::<Vec<_>>(), [0, 2], "l'ancora occupa la posizione 1");
         assert_eq!(l[0].link_text, "uno");
-        // due link adiacenti e un'immagine subito prima di un link
+        // two adjacent links and an image right before a link
         let adj = extract_links("[a](https://1.org)[b](https://2.org) ![i](https://3.org)[c](https://4.org)");
         assert_eq!(
             adj.iter().map(|x| x.url.as_str()).collect::<Vec<_>>(),

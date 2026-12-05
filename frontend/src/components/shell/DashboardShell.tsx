@@ -12,27 +12,26 @@ export interface NavItem {
   badge?: string | number;
   icon?: string;
   mobile?: boolean;
-  /** Titolo del gruppo: mostrato sopra la prima voce di ogni gruppo consecutivo. */
+  /** Group title, shown above the first item of each consecutive group. */
   section?: string;
-  /** Separa la voce dal gruppo precedente con un filetto (es. link Amministrazione). */
+  /** Separates the item from the previous group with a rule (for example, the Administration link). */
   separated?: boolean;
 }
 
 const COLLAPSE_STORAGE_KEY = "notturni_dashboard_sidebar_collapsed";
 
 /**
- * Sidebar (≥lg, 240px, collassabile a 64px per lasciare più spazio al
- * contenuto — es. l'editor) + tab bar in fondo (<lg, voci con mobile: true,
- * max 5). Usato sia da /dashboard sia da /admin — passare un `items`/`eyebrow`
- * diverso. `lg:sticky lg:top-0 lg:h-screen lg:self-start` (invece di
- * stretch, il default della griglia) tiene l'aside fissata all'altezza della
- * finestra invece di allungarsi fino in fondo al contenuto centrale su
- * pagine lunghe (es. il profilo).
+ * Sidebar (≥lg, 240px, collapsible to 64px to leave more room for the
+ * content, for example the editor) plus a tab bar at the bottom (<lg, items with mobile: true,
+ * max 5). Used by both /dashboard and /admin. Pass a different `items` or `eyebrow`.
+ * `lg:sticky lg:top-0 lg:h-screen lg:self-start` (instead of stretch, the grid default) keeps
+ * the aside fixed to the window height. Otherwise it stretches to the bottom of the central
+ * content on long pages (for example, the profile).
  */
 export interface ExternalLink {
   href: string;
   label: string;
-  /** Icona compatta mostrata a sidebar collassata (un solo carattere, come `NavItem.icon`). */
+  /** Compact icon shown when the sidebar is collapsed (one character, like `NavItem.icon`). */
   icon?: string;
 }
 
@@ -40,13 +39,12 @@ export function DashboardShell({
   items,
   eyebrow,
   homeHref = "/dashboard",
-  /** Link verso la piattaforma generale (homepage pubblica) — sempre
-   * presente, non legato al contesto della pagina corrente. */
+  /** Link to the general platform (public home page). Always present,
+   * and not tied to the context of the current page. */
   platformLink,
-  /** Link verso il blog pubblico su cui si sta lavorando: valorizzato solo
-   * dalle pagine che operano nel contesto di un blog specifico (es.
-   * l'editor di un post), assente altrove — permette di capire subito quale
-   * blog è "attivo" senza doverlo dedurre dallo slug nell'URL. */
+  /** Link to the public blog being worked on. Set only by pages that work in the context
+   * of a specific blog (for example, a post editor). Absent elsewhere. It shows at once which
+   * blog is "active", without the user having to infer it from the slug in the URL. */
   blogLink,
   footer,
   children,
@@ -56,10 +54,10 @@ export function DashboardShell({
   homeHref?: string;
   platformLink?: ExternalLink;
   blogLink?: ExternalLink;
-  /** Sia il nodo espanso sia un compattatore `(collapsed) => ReactNode`: il
-   * footer porta azioni sempre raggiungibili (logout, tema) — con il solo
-   * `ReactNode` sparivano del tutto a sidebar collassata, non solo
-   * ridimensionate. */
+  /** Either the expanded node or a compacting function `(collapsed) => ReactNode`. The
+   * footer holds actions that must always be reachable (logout, theme). With only a
+   * `ReactNode`, they disappeared completely when the sidebar was collapsed, instead of
+   * just being resized. */
   footer?: ReactNode | ((collapsed: boolean) => ReactNode);
   children: ReactNode;
 }) {
@@ -67,9 +65,9 @@ export function DashboardShell({
   const path = usePathname();
   const t = useTranslations("Nav");
   const active = (href: string) => (href === "/dashboard" || href === "/admin" ? path === href : path.startsWith(href));
-  // Mobile: la tab bar mostra al massimo 5 celle. Se alcune voci non ci
-  // stanno (o sono mobile: false), la quinta cella diventa "Altro", che apre
-  // un foglio con tutte le voci: così nessuna voce resta irraggiungibile.
+  // Mobile: the tab bar shows at most 5 cells. If some items do not fit
+  // (or have mobile: false), the fifth cell becomes "More". It opens a sheet with all
+  // items, so no item stays unreachable.
   const mobileItems = items.filter((i) => i.mobile);
   const hasHidden = items.some((i) => !i.mobile) || mobileItems.length > 5;
   const tabs = mobileItems.slice(0, hasHidden ? 4 : 5);
@@ -77,8 +75,8 @@ export function DashboardShell({
   const [moreOpen, setMoreOpen] = useState(false);
 
   const [collapsed, setCollapsed] = useState(false);
-  // idratazione da localStorage: non disponibile lato server, va per forza
-  // letta qui e non con uno stato iniziale "lazy" (vedi lib/theme-context.tsx).
+  // Hydration from localStorage: it is not available on the server, so it must be
+  // read here, not through a lazy initial state (see lib/theme-context.tsx).
   useEffect(() => {
     if (localStorage.getItem(COLLAPSE_STORAGE_KEY) === "1") {
       // eslint-disable-next-line react-hooks/set-state-in-effect

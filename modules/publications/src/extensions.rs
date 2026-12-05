@@ -1,4 +1,4 @@
-//! Estensione di `posts`: `publication_id` (tri-stato: assente non tocca, `null` rimuove) in
+//! Extension of `posts`: `publication_id` (tri-state: absent leaves it, `null` removes it) on
 //! ingresso; `publication_id`, `publication` e `chapter_order` in uscita.
 
 use async_trait::async_trait;
@@ -28,7 +28,7 @@ impl EntityExtension for PostPublication {
 
     async fn apply(&self, conn: &mut PgConnection, ctx: &ExtCtx<'_>, input: &JsonMap) -> Result<(), ApiError> {
         match input.get("publication_id") {
-            // una traduzione senza pubblicazione propria resta nella stessa dell'originale
+            // A translation without its own publication stays in the same one as the original
             None if ctx.op == Op::Translate => {
                 if let Some(source) = ctx.source_id {
                     sqlx::query(
@@ -49,7 +49,7 @@ impl EntityExtension for PostPublication {
                     .await?;
             }
             Some(Value::String(raw)) => {
-                let invalid = || ApiError::bad_request("Pubblicazione non valida per questo blog.");
+                let invalid = || ApiError::bad_request(noct_core::tr!("publications.invalid_for_blog"));
                 let id: Uuid = raw.parse().map_err(|_| invalid())?;
                 let belongs: Option<(Uuid,)> =
                     sqlx::query_as("SELECT id FROM publications WHERE id = $1 AND blog_id = $2")
@@ -60,7 +60,7 @@ impl EntityExtension for PostPublication {
                 if belongs.is_none() {
                     return Err(invalid());
                 }
-                // cambiare pubblicazione azzera la posizione esplicita del capitolo
+                // Changing publication resets the explicit position of the chapter
                 sqlx::query(
                     "INSERT INTO post_publications (post_id, publication_id) VALUES ($1, $2)
                      ON CONFLICT (post_id) DO UPDATE SET
@@ -73,7 +73,7 @@ impl EntityExtension for PostPublication {
                 .execute(conn)
                 .await?;
             }
-            Some(_) => return Err(ApiError::bad_request("`publication_id` deve essere un UUID oppure null.")),
+            Some(_) => return Err(ApiError::bad_request(noct_core::tr!("publications.id_invalid"))),
         }
         Ok(())
     }

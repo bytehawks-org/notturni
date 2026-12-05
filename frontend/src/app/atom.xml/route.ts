@@ -7,8 +7,8 @@ export const dynamic = "force-dynamic";
 
 const FEED_LIMIT = 50;
 
-/** Atom 1.0 del feed cronologico di piattaforma — stessi dati di `feed.xml`
- * (RSS 2.0), entrambi i formati per compatibilità coi diversi feed reader. */
+/** Atom 1.0 feed of the platform timeline. It uses the same data as `feed.xml`
+ * (RSS 2.0). Both formats exist for compatibility with the different feed readers. */
 export async function GET() {
   const primary = await getPrimaryBlogFeed("/atom.xml");
   if (primary) return new Response(buildAtom(primary.meta, primary.items), { headers: FEED_HEADERS.atom });

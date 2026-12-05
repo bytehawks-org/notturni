@@ -112,7 +112,7 @@ export function TableIcon() {
   );
 }
 
-/** Avviso sui contenuti (CLAUDE.md #3), stile Bluesky. */
+/** Content warning icon (CLAUDE.md #3), Bluesky style. */
 export function ShieldIcon() {
   return (
     <Icon>
@@ -129,8 +129,8 @@ export function CloseIcon() {
   );
 }
 
-/** Frecce diagonali contrapposte, per il pulsante di ingrandimento delle
- * immagini segnalate come sensibili una volta rivelate (Lightbox). */
+/** Two opposite diagonal arrows, for the expand button on sensitive images
+ * once they are revealed (Lightbox). */
 export function ExpandIcon() {
   return (
     <Icon>
@@ -183,7 +183,7 @@ export function PencilIcon() {
   );
 }
 
-/** Seconda riga della toolbar (RichTextEditor): ruotata 180° quando espansa. */
+/** Second toolbar row icon (RichTextEditor). It rotates 180° when expanded. */
 export function ChevronDownIcon() {
   return (
     <Icon>

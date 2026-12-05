@@ -22,11 +22,11 @@ const DEFAULT_ICON = "/notturni-default-favicon.png";
 const DEFAULT_DESCRIPTION =
   "Piattaforma opensource di microblogging e newsletter, multilingua ed EU-centrica.";
 
-/** `it` → `it_IT`, `en` → `en_US`: il formato che si aspetta Open Graph. */
+/** `it` → `it_IT`, `en` → `en_US`: the format Open Graph expects. */
 const OG_LOCALES: Record<string, string> = { it: "it_IT", en: "en_US", de: "de_DE", fr: "fr_FR", es: "es_ES" };
 
-/** Meta tag del portale, dalle impostazioni di `/admin/seo` (modulo `branding`) nella lingua del visitatore. Se il
- * modulo è spento o il backend non risponde restano i valori predefiniti. */
+/** Portal meta tags, from the settings in `/admin/seo` (module `branding`) in the visitor's language. If the
+ * module is off or the backend does not respond, the default values stay. */
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
   const seo = await getSiteSeo(locale);
@@ -37,15 +37,15 @@ export async function generateMetadata(): Promise<Metadata> {
   for (const m of seo?.extra_meta ?? []) other[m.name] = m.content;
   const social = seo?.social_image_url ? [{ url: seo.social_image_url }] : undefined;
   return {
-    // Risolve i percorsi relativi passati a `openGraph.images`/`alternates.canonical` dalle pagine figlie — senza
-    // questo, Next li lascerebbe relativi anche nell'HTML finale (invalidi per i consumer esterni di Open Graph).
+    // Resolves the relative paths that child pages pass to `openGraph.images` and `alternates.canonical`.
+    // Without this, Next would leave them relative in the final HTML, which is invalid for external Open Graph consumers.
     metadataBase: new URL(siteUrl()),
     title: { default: seo?.title || siteName, template: `%s · ${siteName}` },
     description,
     keywords: seo?.keywords || undefined,
     applicationName: siteName,
     manifest: "/manifest.webmanifest",
-    // Senza icone da /admin/seo resta il PNG predefinito (public/). Le pagine dello Spazio lo sostituiscono.
+    // Without icons from /admin/seo, the default PNG (public/) stays. Space pages replace it.
     icons:
       seo && seo.icons.length > 0
         ? { icon: seo.icons, apple: seo.apple_touch_icon ?? undefined }
@@ -67,18 +67,17 @@ export async function generateViewport(): Promise<Viewport> {
 }
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  // Lingua dell'interfaccia (src/i18n/request.ts): cookie → Accept-Language → fallback.
+  // UI language (src/i18n/request.ts): cookie → Accept-Language → fallback.
   const locale = await getLocale();
   const messages = await getMessages();
-  // Nome mostrato nell'interfaccia: `/admin/seo` (per lingua) → NOCT_SITE_NAME → "Notturni". URL del sito e
-  // dell'API sono risolti a runtime (lib/site.ts), non inglobati nel bundle.
+  // Name shown in the UI: `/admin/seo` (per language) → NOCT_SITE_NAME → "Notturni". Site and
+  // API URLs are resolved at runtime (lib/site.ts), not bundled.
   const seo = await getSiteSeo(locale);
   const config = { ...siteConfig(), siteName: seo?.site_name || siteConfig().siteName };
-  // Slug del blog primario (solo; `null` in platform): al server serve già nel primo render, senza fetch lato client.
+  // Primary blog slug (solo mode; `null` in platform mode). The server needs it in the first render, without a client-side fetch.
   const primarySlug = await getPrimaryBlogSlug();
-  // Nonce CSP della richiesta corrente (proxy.ts): 'self' non basta per gli
-  // script inline (né i nostri né quelli che Next stesso inietta per
-  // l'idratazione), va passato esplicitamente a ogni <Script>.
+  // CSP nonce of the current request (proxy.ts). `'self'` is not enough for inline
+  // scripts, neither ours nor those that Next injects for hydration. Pass it explicitly to every <Script>.
   const nonce = (await headers()).get("x-nonce");
   return (
     <html
@@ -86,8 +85,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className="h-full antialiased"
     >
       <body className="min-h-full flex flex-col bg-background text-foreground font-sans">
-        {/* File esterno (public/theme-init.js), non inline — comunque
-            soggetto a script-src, serve il nonce. */}
+        {/* External file (public/theme-init.js), not inline. It is still
+            subject to script-src, so it needs the nonce. */}
         <Script src="/theme-init.js" strategy="beforeInteractive" nonce={nonce ?? undefined} />
         <NonceProvider nonce={nonce}>
           <NextIntlClientProvider locale={locale} messages={messages}>

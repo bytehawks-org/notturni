@@ -1,5 +1,5 @@
-//! Coda dei commenti in attesa nella panoramica e interruttore dei commenti anonimi nelle
-//! impostazioni di piattaforma.
+//! Queue of pending comments in the overview and the anonymous comments switch in the
+//! platform settings.
 
 use async_trait::async_trait;
 use noct_core::{AdminSection, ApiError, AppState, JsonMap};
@@ -68,7 +68,7 @@ impl AdminSection for CommentsAdmin {
         patch: &JsonMap,
     ) -> Result<JsonMap, ApiError> {
         let Some(Value::Bool(new)) = patch.get("anonymous_comments_allowed") else {
-            return Err(ApiError::bad_request("`anonymous_comments_allowed` deve essere booleano."));
+            return Err(ApiError::bad_request(noct_core::tr!("comments.anonymous_flag_not_boolean")));
         };
         let old: bool = sqlx::query_scalar(
             "SELECT anonymous_comments_allowed FROM comments_platform_settings WHERE id = 1 FOR UPDATE",

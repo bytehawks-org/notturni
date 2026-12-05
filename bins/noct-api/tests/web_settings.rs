@@ -1,5 +1,5 @@
-//! Impostazioni salvate dal web (`instance_settings`) su PostgreSQL reale: archivio e applicazione a
-//! processo avviato. I test del processo che salvano lo storage richiedono `NOCT_TEST_S3_ENDPOINT`.
+//! Settings saved from the web (`instance_settings`) on a real PostgreSQL: storage and application to a
+//! started process. The process tests that save the storage require `NOCT_TEST_S3_ENDPOINT`.
 
 mod common;
 
@@ -108,12 +108,12 @@ async fn save_seals_secrets_bumps_the_version_and_loads_back() {
     assert_eq!(effective.storage.s3.secret_access_key.as_deref(), Some("synthetic-secret"));
     drop(conn);
 
-    // solo i nomi di ciò che cambia
+    // only the names of what changes
     let mut tx = env.pool.begin().await.unwrap();
     let changed = SmtpSettings { port: 465, ..smtp() };
     let changes = settings::save(&mut tx, &config, &changed, &password("synthetic-password"), None).await.unwrap();
     assert_eq!((changes.fields, changes.secrets), (vec!["port".to_string()], Vec::new()));
-    // un segreto assente cancella quello salvato
+    // a missing secret deletes the saved one
     let changes = settings::save(&mut tx, &config, &changed, &SmtpSecrets::default(), None).await.unwrap();
     assert_eq!(changes.secrets, ["password"]);
     tx.commit().await.unwrap();
@@ -166,7 +166,7 @@ async fn unreadable_sections_are_typed_errors_and_do_not_affect_the_others() {
     tx.commit().await.unwrap();
     let mut conn = env.pool.acquire().await.unwrap();
 
-    // chiave diversa: errore sulla sola sezione con segreti
+    // different key: error on the section with secrets only
     let other = keyed("another-synthetic-key-0123456789ab");
     let stored = settings::load_all(&mut conn, &other).await.unwrap();
     let errors = stored.errors();
@@ -175,12 +175,12 @@ async fn unreadable_sections_are_typed_errors_and_do_not_affect_the_others() {
     assert!(effective.smtp.is_none());
     assert_eq!(effective.storage.backend, StorageBackend::S3);
 
-    // chiave assente
+    // key missing
     let stored = settings::load_all(&mut conn, &Config::minimal("unused")).await.unwrap();
     assert!(matches!(stored.errors()[..], [(Section::Smtp, SectionError::Key(SecretsKeyError::Missing))]));
     assert_eq!(stored.smtp.unwrap().unwrap().settings, smtp(), "i valori non sensibili restano leggibili");
 
-    // un segreto in chiaro non è accettato
+    // a plain-text secret is not accepted
     sqlx::query("UPDATE instance_settings SET secrets = $1 WHERE section = 'smtp'")
         .bind(r#"{"password":"synthetic-plain"}"#)
         .execute(&env.pool)
@@ -189,7 +189,7 @@ async fn unreadable_sections_are_typed_errors_and_do_not_affect_the_others() {
     let stored = settings::load_all(&mut conn, &config).await.unwrap();
     assert!(matches!(stored.errors()[..], [(Section::Smtp, SectionError::Secrets(SecretError::Malformed))]));
 
-    // si ripara salvando di nuovo: il segreto conta come cambiato
+    // it is repaired by saving again: the secret counts as changed
     let mut tx = env.pool.begin().await.unwrap();
     let changes = settings::save(&mut tx, &config, &smtp(), &password("synthetic-new"), None).await.unwrap();
     assert_eq!((changes.fields.len(), changes.secrets), (0, vec!["password".to_string()]));
@@ -205,8 +205,8 @@ async fn unreadable_sections_are_typed_errors_and_do_not_affect_the_others() {
     env.teardown().await;
 }
 
-/// Un segreto salvato vale solo per i valori con cui è stato cifrato: chi modifica la riga nel
-/// database non può mandarlo a un'altra destinazione.
+/// A saved secret is valid only for the values it was encrypted with: whoever edits the row in the
+/// database cannot send it to another destination.
 #[tokio::test]
 async fn a_row_edited_in_the_database_no_longer_opens_its_secret() {
     let env = setup(&[], &[]).await;
@@ -257,14 +257,14 @@ async fn a_row_edited_in_the_database_no_longer_opens_its_secret() {
         tx.rollback().await.unwrap();
     }
 
-    // un campo nullo in più equivale a un campo assente: i valori vecchi restano validi
+    // an extra null field equals a missing field: the old values stay valid
     sqlx::query(r#"UPDATE instance_settings SET data = data || '{"future_field":null}'"#)
         .execute(&env.pool)
         .await
         .unwrap();
     assert!(settings::load_all(&mut conn, &config).await.unwrap().errors().is_empty());
 
-    // il segreto di una sezione non vale per un'altra, anche con gli stessi valori
+    // the secret of one section is not valid for another, even with the same values
     let mut tx = env.pool.begin().await.unwrap();
     sqlx::query(
         "UPDATE instance_settings t SET data = s.data, secrets = s.secrets FROM instance_settings s
@@ -281,7 +281,7 @@ async fn a_row_edited_in_the_database_no_longer_opens_its_secret() {
     );
     tx.rollback().await.unwrap();
 
-    // un valore non legato alla destinazione non è accettato, anche se cifrato con la chiave giusta
+    // a value not bound to the destination is not accepted, even if encrypted with the right key
     let unbound = secrets::seal(&config.web_settings_key().unwrap(), r#"{"password":"synthetic-password"}"#);
     sqlx::query("UPDATE instance_settings SET secrets = $1 WHERE section = 'smtp'")
         .bind(unbound)
@@ -353,7 +353,7 @@ async fn delete_reverts_to_the_environment_and_bumps_only_when_a_row_existed() {
 
 const KEY: &str = "synthetic-dedicated-key-0123456789";
 
-/// L'ambiente di un processo sul database di `env`: storage locale e SMTP da ambiente.
+/// The environment of a process on the database of `env`: local storage and SMTP from the environment.
 fn process_env(env: &Env) -> noct_api::EnvFn {
     let admin_url = std::env::var("NOCT_TEST_DATABASE_URL").expect("NOCT_TEST_DATABASE_URL non impostata");
     let vars = [
@@ -380,7 +380,7 @@ async fn remove(env: &Env, section: Section) {
     tx.commit().await.unwrap();
 }
 
-/// Altera i segreti di una sezione come farebbe una chiave persa, e alza la versione.
+/// Alters the secrets of a section as a lost key would, and raises the version.
 async fn corrupt(env: &Env, section: &str) {
     sqlx::query("UPDATE instance_settings SET secrets = 'enc:v1:synthetic-garbage' WHERE section = $1")
         .bind(section)
@@ -401,7 +401,7 @@ async fn last_error(env: &Env) -> Option<String> {
     sqlx::query_scalar("SELECT last_error FROM noct_module_state WHERE id = 1").fetch_one(&env.pool).await.unwrap()
 }
 
-/// Storage S3 di prova con bucket nuovi.
+/// Test S3 storage with new buckets.
 fn live_storage(public_url: &str) -> (StorageSettings, StorageSecrets) {
     let endpoint = std::env::var("NOCT_TEST_S3_ENDPOINT").expect("NOCT_TEST_S3_ENDPOINT non impostata");
     let id = uuid::Uuid::new_v4().simple().to_string();
@@ -435,7 +435,7 @@ async fn saved_sections_apply_on_reload_and_removal_restores_the_environment() {
     assert_eq!(boot.services.storage.backend(), "localstorage");
     let env_url = boot.services.storage.public_url("bucket", "key");
 
-    // solo SMTP: cambia il mailer, lo storage resta la stessa istanza
+    // SMTP only: changes the mailer, the storage stays the same instance
     store(&env, &smtp(), &password("synthetic-password")).await;
     let state = rt.reload_if_changed().await.unwrap().expect("ricaricamento");
     assert_eq!(state.config.smtp.as_ref().unwrap().host, "smtp.example.com");
@@ -443,9 +443,9 @@ async fn saved_sections_apply_on_reload_and_removal_restores_the_environment() {
     assert!(!Arc::ptr_eq(&state.services.mailer, &boot.services.mailer));
     assert!(Arc::ptr_eq(&state.services.cache, &boot.services.cache));
     assert!(Arc::ptr_eq(&state.services.bus, &boot.services.bus));
-    // un solo ricaricamento per cambio (quindi un solo riavvio dei consumer)
+    // one reload per change (so only one restart of the consumers)
     assert!(rt.reload_if_changed().await.unwrap().is_none());
-    // salvare gli stessi valori non ricostruisce nulla
+    // saving the same values rebuilds nothing
     store(&env, &smtp(), &password("synthetic-password")).await;
     assert!(rt.reload_if_changed().await.unwrap().is_none());
 
@@ -456,7 +456,7 @@ async fn saved_sections_apply_on_reload_and_removal_restores_the_environment() {
     assert_eq!(state.config.storage.bucket_content, settings.bucket_content);
     assert_eq!(state.services.storage.public_url("bucket", "key"), "https://files.example.com/bucket/key");
     assert!(Arc::ptr_eq(&state.services.bus, &boot.services.bus));
-    // un nuovo processo parte già con le impostazioni salvate
+    // a new process starts already with the saved settings
     let other = noct_api::bootstrap(process_env(&env)).await.unwrap();
     assert_eq!(other.state.services.storage.backend(), "s3");
     assert_eq!(other.state.config.smtp.as_ref().unwrap().host, "smtp.example.com");
@@ -482,7 +482,7 @@ async fn an_unusable_change_keeps_the_old_state_and_a_new_version_is_tried_at_on
     store(&env, &smtp(), &password("synthetic-password")).await;
     store(&env, &settings, &secrets).await;
     assert!(rt.reload_if_changed().await.unwrap().is_none());
-    // niente a metà: anche l'SMTP valido resta quello di prima
+    // nothing half-done: even the valid SMTP stays the previous one
     assert_eq!(rt.state.config.smtp.as_ref().unwrap().host, "env.example.com");
     assert!(Arc::ptr_eq(&rt.state.services.storage, &boot.services.storage));
     assert!(Arc::ptr_eq(&rt.state.services.mailer, &boot.services.mailer));
@@ -491,13 +491,13 @@ async fn an_unusable_change_keeps_the_old_state_and_a_new_version_is_tried_at_on
     assert!(!error.contains("synthetic-"), "{error}");
     assert!(rt.reload_if_changed().await.unwrap().is_none());
 
-    // la correzione non aspetta il tempo di ritentativo
+    // the fix does not wait for the retry time
     remove(&env, Section::Storage).await;
     let state = rt.reload_if_changed().await.unwrap().expect("ricaricamento");
     assert_eq!(state.config.smtp.as_ref().unwrap().host, "smtp.example.com");
     assert_eq!(last_error(&env).await, None);
 
-    // SMTP illeggibile o non costruibile a processo avviato: resta quello in uso
+    // SMTP unreadable or not buildable on a started process: the one in use stays
     corrupt(&env, "smtp").await;
     assert!(rt.reload_if_changed().await.unwrap().is_none());
     assert_eq!(rt.state.config.smtp.as_ref().unwrap().host, "smtp.example.com");
@@ -548,7 +548,7 @@ async fn unusable_smtp_boots_without_mail_and_does_not_block_other_changes() {
     env.teardown().await;
 }
 
-/// Il ciclo usato da API e worker: al risveglio applica il cambio e scambia il router.
+/// The loop used by API and worker: on wake-up it applies the change and swaps the router.
 #[tokio::test]
 async fn the_supervisor_swaps_the_router_and_serves_the_local_storage_again() {
     let env = setup(&[], &[]).await;
@@ -562,7 +562,7 @@ async fn the_supervisor_swaps_the_router_and_serves_the_local_storage_again() {
     let live = noct_api::LiveRouter::new(noct_api::app(&rt.registry, &rt.enabled, rt.state.clone()));
     let service = live.service();
     let (stop, stopped) = tokio::sync::watch::channel(false);
-    // `supervise` gira nello stesso task, come nel binario
+    // `supervise` runs in the same task, as in the binary
     let supervisor = noct_api::supervise(rt, Some(live), true, stopped);
     let get = || async {
         let req = axum::http::Request::get("/storage/notturni-content/probe.txt").body(axum::body::Body::empty());
@@ -647,7 +647,7 @@ async fn a_job_published_after_a_settings_reload_is_processed() {
 const SMTP_API: &str = "/admin/settings/smtp";
 const SMTP_TEST_API: &str = "/admin/settings/smtp/test";
 
-/// Router con la chiave dedicata e, se indicato, un SMTP da ambiente.
+/// Router with the dedicated key and, if given, an SMTP from the environment.
 async fn api_env(key: bool, env_smtp: bool) -> Env {
     let env = setup(&[], &[]).await;
     let mut state = env.state.clone();
@@ -743,7 +743,7 @@ async fn smtp_api_saves_reads_and_deletes_without_returning_the_secret() {
     assert_eq!((&got["insecure"], &got["can_save"]), (&json!(true), &json!(true)));
     assert!(!got.to_string().contains("synthetic-"), "{got}");
 
-    // la password dell'ambiente non passa mai a impostazioni salvate
+    // the environment password never passes to saved settings
     let (s, e) = env.put(SMTP_API, Some(root), without_password(body(2525))).await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "{e}");
 
@@ -754,12 +754,12 @@ async fn smtp_api_saves_reads_and_deletes_without_returning_the_secret() {
     assert!(!saved.to_string().contains("synthetic-"), "{saved}");
     assert_eq!(env.get(SMTP_API, Some(root)).await.1, saved);
 
-    // omessa: si conserva con host, porta e utente invariati
+    // omitted: it is kept with host, port and user unchanged
     let changed_from = with(without_password(body(2525)), "from", json!("other@example.com"));
     let (s, r) = env.put(SMTP_API, Some(root), changed_from.clone()).await;
     assert_eq!((s, &r["password_set"]), (StatusCode::OK, &json!(true)), "{r}");
     assert_eq!(saved_password(&env).await.as_deref(), Some("synthetic-password"));
-    // stessi valori: nessuna versione né audit
+    // same values: no version and no audit
     let before = version(&env).await;
     assert_eq!(env.put(SMTP_API, Some(root), changed_from.clone()).await.0, StatusCode::OK);
     assert_eq!(version(&env).await, before);
@@ -768,7 +768,7 @@ async fn smtp_api_saves_reads_and_deletes_without_returning_the_secret() {
         assert_eq!(s, StatusCode::BAD_REQUEST, "{key}: {e}");
     }
     assert_eq!(version(&env).await, before);
-    // null: cancella
+    // null: deletes
     let (s, r) = env.put(SMTP_API, Some(root), with(body(2525), "password", Value::Null)).await;
     assert_eq!((s, &r["password_set"]), (StatusCode::OK, &json!(false)), "{r}");
     assert_eq!(saved_password(&env).await, None);
@@ -795,7 +795,7 @@ async fn smtp_api_never_reuses_the_saved_password_over_plaintext() {
     let root = env.user("root", "super_admin").await;
     let encrypted = with(body(2525), "security", json!("starttls"));
     assert_eq!(env.put(SMTP_API, Some(root), encrypted.clone()).await.0, StatusCode::OK);
-    // tra due modalità cifrate la password si conserva
+    // between two encrypted modes the password is kept
     let tls = with(without_password(encrypted), "security", json!("tls"));
     assert_eq!(env.put(SMTP_API, Some(root), tls).await.0, StatusCode::OK);
     let (s, e) = env.put(SMTP_API, Some(root), without_password(body(2525))).await;
@@ -824,7 +824,7 @@ async fn smtp_api_rejects_invalid_values_without_echoing_the_password() {
         ("password", json!("")),
     ] {
         for (method, path) in [(Method::PUT, SMTP_API), (Method::POST, SMTP_TEST_API)] {
-            // la prova ha un limite di 5 l'ora: bastano i casi di destinazione
+            // the probe has a limit of 5 per hour: the destination cases are enough
             if method == Method::POST && value != json!("169.254.169.254") {
                 continue;
             }
@@ -834,7 +834,7 @@ async fn smtp_api_rejects_invalid_values_without_echoing_the_password() {
         }
     }
     assert_eq!(rows(&env).await, 0);
-    // nessun SMTP: non c'è niente da provare
+    // no SMTP: there is nothing to probe
     assert_eq!(env.post(SMTP_TEST_API, Some(root), json!({})).await.0, StatusCode::CONFLICT);
     env.teardown().await;
 }
@@ -854,7 +854,7 @@ async fn smtp_api_needs_the_dedicated_key_to_save() {
     env.teardown().await;
 }
 
-/// Server SMTP finto: rifiuta il saluto con un testo che non deve uscire dall'API.
+/// Fake SMTP server: rejects the greeting with a text that must not leave the API.
 async fn rejecting_smtp() -> u16 {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -872,7 +872,7 @@ async fn smtp_test_uses_the_acting_admin_reports_a_category_and_is_rate_limited(
     let env = api_env(true, true).await;
     let root = env.user("root", "super_admin").await;
 
-    // ambiente: si usa il mailer in uso (qui in memoria)
+    // environment: the mailer in use is used (here in memory)
     let (s, r) = env.post(SMTP_TEST_API, Some(root), json!({})).await;
     assert_eq!((s, r), (StatusCode::OK, json!({"ok": true, "error": null})));
     let sent = env.mailer.sent();
@@ -881,7 +881,7 @@ async fn smtp_test_uses_the_acting_admin_reports_a_category_and_is_rate_limited(
 
     let rejected = json!({"ok": false, "error": "rejected"});
     let port = rejecting_smtp().await;
-    // impostazioni inviate, senza salvarle
+    // sent settings, without saving them
     let (s, r) = env.post(SMTP_TEST_API, Some(root), body(port)).await;
     assert_eq!((s, &r), (StatusCode::OK, &rejected));
     assert_eq!(rows(&env).await, 0);
@@ -889,7 +889,7 @@ async fn smtp_test_uses_the_acting_admin_reports_a_category_and_is_rate_limited(
     assert_eq!(env.put(SMTP_API, Some(root), body(port)).await.0, StatusCode::OK);
     let (s, r) = env.post(SMTP_TEST_API, Some(root), json!({})).await;
     assert_eq!((s, &r), (StatusCode::OK, &rejected));
-    // la password salvata non va a un'altra destinazione
+    // the saved password does not go to another destination
     let other = with(without_password(body(port)), "host", json!("127.0.0.2"));
     assert_eq!(env.post(SMTP_TEST_API, Some(root), other).await.0, StatusCode::BAD_REQUEST);
     let (s, _) = env.post(SMTP_TEST_API, Some(root), without_password(body(port))).await;
@@ -916,7 +916,7 @@ async fn smtp_test_uses_the_acting_admin_reports_a_category_and_is_rate_limited(
 const STORAGE_API: &str = "/admin/settings/storage";
 const STORAGE_TEST_API: &str = "/admin/settings/storage/test";
 const S3_SECRET: &str = "synthetic-s3-secret";
-/// Porta chiusa: la lettura anonima non esce dalla macchina.
+/// Closed port: the anonymous read does not leave the machine.
 const PUBLIC: &str = "https://127.0.0.1:1";
 
 async fn storage_env(modules: &[&str]) -> Env {
@@ -929,7 +929,7 @@ async fn storage_env(modules: &[&str]) -> Env {
     Env { app, state, ..env }
 }
 
-/// Ciò che fa il supervisore dopo un salvataggio: applica lo storage salvato al processo.
+/// What the supervisor does after a save: applies the saved storage to the process.
 async fn reload(mut env: Env) -> Env {
     let mut conn = env.pool.acquire().await.unwrap();
     let stored = settings::load_all(&mut conn, &env.state.env_config).await.unwrap();
@@ -946,7 +946,7 @@ fn s3_endpoint() -> String {
     std::env::var("NOCT_TEST_S3_ENDPOINT").expect("NOCT_TEST_S3_ENDPOINT non impostata")
 }
 
-/// Un secondo nome dello stesso server: un endpoint equivalente.
+/// A second name for the same server: an equivalent endpoint.
 fn s3_alias() -> String {
     let endpoint = s3_endpoint();
     if endpoint.contains("localhost") {
@@ -1031,11 +1031,11 @@ async fn storage_api_reads_the_environment_and_probes_the_local_storage() {
     for name in ["bucket_avatars", "bucket_content", "bucket_audit"] {
         assert!(keys(&env, &got[name]).await.is_empty(), "gli oggetti di prova si cancellano");
     }
-    // senza riga la cancellazione non fa niente
+    // without a row the deletion does nothing
     assert_eq!(env.delete(STORAGE_API, Some(root)).await, StatusCode::NO_CONTENT);
     assert_eq!(storage_audit(&env).await.len(), 1);
 
-    // ogni riferimento nel database conta, anche senza file
+    // every reference in the database counts, even without a file
     for (insert, delete) in [
         (
             "UPDATE users SET avatar_object_key = 'u/a.png'",
@@ -1060,7 +1060,7 @@ async fn storage_api_reads_the_environment_and_probes_the_local_storage() {
         sqlx::query(delete).execute(&env.pool).await.unwrap();
         assert_eq!(env.get(STORAGE_API, Some(root)).await.1["objects_present"], false, "{delete}");
     }
-    // un file senza riferimenti nel database (es. copia di backup di un post)
+    // a file without references in the database (for example a backup copy of a post)
     let bucket = env.state.config.storage.bucket_content.clone();
     env.state.services.storage.put(&bucket, "site/userdata/p.md", "x".into(), "text/plain").await.unwrap();
     assert_eq!(env.get(STORAGE_API, Some(root)).await.1["objects_present"], true);
@@ -1078,7 +1078,7 @@ async fn storage_api_validates_before_touching_any_storage() {
         ("endpoint_url", json!("http://garage.example.com:3900")),
         ("endpoint_url", json!("https://169.254.169.254")),
         ("endpoint_url", json!("https://[fd00:ec2::254]")),
-        // http locale, ma di un'origine che la CSP del frontend non ammette
+        // local http, but from an origin that the frontend CSP does not allow
         ("endpoint_url", json!("http://127.0.0.1:1")),
         ("public_url", json!("https://169.254.0.1/files")),
         ("public_url", json!("http://localhost:9999")),
@@ -1099,7 +1099,7 @@ async fn storage_api_validates_before_touching_any_storage() {
     no_secret.as_object_mut().unwrap().remove("secret_access_key");
     let (s, e) = env.put(STORAGE_API, Some(root), no_secret).await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "il segreto dell'ambiente non si copia: {e}");
-    // endpoint muto: la prova fallisce e non si salva niente
+    // silent endpoint: the probe fails and nothing is saved
     let (s, e) = env.put(STORAGE_API, Some(root), valid.clone()).await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "{e}");
     assert!(!e.to_string().contains(S3_SECRET), "{e}");
@@ -1108,7 +1108,7 @@ async fn storage_api_validates_before_touching_any_storage() {
     assert_eq!(rows(&env).await, 0);
     assert!(!format!("{:?}", storage_audit(&env).await).contains(S3_SECRET));
 
-    // con oggetti, da locale a S3 è sempre un rifiuto, prima di contattare il nuovo storage
+    // with objects, from local to S3 is always a refusal, before contacting the new storage
     avatar_reference(&env, root, Some("u/a.png")).await;
     let (s, e) = env.put(STORAGE_API, Some(root), valid).await;
     assert_eq!(s, StatusCode::CONFLICT, "{e}");
@@ -1133,7 +1133,7 @@ async fn storage_api_on_an_empty_instance_saves_probes_and_reverts() {
     );
     assert!(!saved.to_string().contains(S3_SECRET), "{saved}");
     assert!(saved["warnings"].as_array().unwrap().iter().any(|w| w["code"] == "public_read_unavailable"), "{saved}");
-    // finché il processo non usa lo storage salvato non si cambia altro
+    // until the process uses the saved storage, nothing else changes
     let (s, e) = env.put(STORAGE_API, Some(root), body.clone()).await;
     assert_eq!(s, StatusCode::CONFLICT, "{e}");
     assert_eq!(env.delete(STORAGE_API, Some(root)).await, StatusCode::CONFLICT);
@@ -1142,7 +1142,7 @@ async fn storage_api_on_an_empty_instance_saves_probes_and_reverts() {
     for name in ["bucket_avatars", "bucket_content", "bucket_audit"] {
         assert!(keys(&env, &body[name]).await.is_empty());
     }
-    // il segreto salvato vale solo per lo stesso endpoint e identificativo
+    // the saved secret is valid only for the same endpoint and identifier
     let kept = without(body.clone(), "secret_access_key");
     assert_eq!(env.put(STORAGE_API, Some(root), kept.clone()).await.0, StatusCode::OK);
     for (key, value) in [("endpoint_url", json!(s3_alias())), ("access_key_id", json!("other"))] {
@@ -1152,7 +1152,7 @@ async fn storage_api_on_an_empty_instance_saves_probes_and_reverts() {
     let (s, r) = env.post(STORAGE_TEST_API, Some(root), json!({})).await;
     assert_eq!((s, &r["ok"]), (StatusCode::OK, &json!(true)), "{r}");
 
-    // senza oggetti si torna allo storage locale dell'ambiente
+    // without objects, the storage goes back to the local one of the environment
     assert_eq!(env.delete(STORAGE_API, Some(root)).await, StatusCode::NO_CONTENT);
     assert_eq!(rows(&env).await, 0);
     let audit = storage_audit(&env).await;
@@ -1194,7 +1194,7 @@ async fn storage_api_with_objects_accepts_only_changes_that_keep_data_and_urls()
         .map(|k| vec![format!("{k:?}")])
         .unwrap_or_default();
     assert!(refused.iter().all(|k| k == "[]"), "un rifiuto non crea bucket né oggetti: {refused:?}");
-    // tornare all'ambiente (locale) è un rifiuto
+    // going back to the (local) environment is a refusal
     let (s, e, _) = env.call(Method::DELETE, STORAGE_API, Some(root), None).await;
     assert_eq!(s, StatusCode::CONFLICT, "{e}");
     assert_eq!(rows(&env).await, 1);
@@ -1208,7 +1208,7 @@ async fn storage_api_with_objects_accepts_only_changes_that_keep_data_and_urls()
         assert_eq!(keys(&env, &body[name]).await.len(), expected, "{name}");
     }
 
-    // i dati dello storage in uso non sono quelli che il nuovo raggiunge (directory al posto del server)
+    // the data of the storage in use are not the ones the new one reaches (directory instead of server)
     let elsewhere = noct_core::storage::LocalStorage::new(&env.storage_dir, PUBLIC);
     env.state.services.storage = Arc::new(elsewhere);
     env.app = noct_api::app(&env.registry, &env.enabled, env.state.clone());
@@ -1217,7 +1217,7 @@ async fn storage_api_with_objects_accepts_only_changes_that_keep_data_and_urls()
     assert_eq!(s, StatusCode::CONFLICT, "{e}");
     assert!(e.to_string().contains("different_data"), "{e}");
 
-    // l'ambiente descrive gli stessi dati: la cancellazione è ammessa
+    // the environment describes the same data: the deletion is allowed
     let mut env = reload(env).await;
     let mut environment = (*env.state.env_config).clone();
     environment.storage = env.state.config.storage.clone();
@@ -1236,7 +1236,7 @@ fn without(mut body: Value, key: &str) -> Value {
     body
 }
 
-// ---- Turnstile, SSO, destinazione dei backup ------------------------------------------------------------------------
+// ---- Turnstile, SSO, backup destination ------------------------------------------------------------------------
 
 const TURNSTILE_API: &str = "/admin/settings/turnstile";
 const SSO_API: &str = "/admin/settings/sso";
@@ -1246,7 +1246,7 @@ const BACKUP_TEST_API: &str = "/admin/settings/backup-s3/test";
 const WEB_SECRET: &str = "synthetic-web-secret";
 const FEATURES: [&str; 3] = ["comments", "auth_sso", "backup"];
 
-/// Variabili d'ambiente delle tre funzioni, come le leggerebbero i moduli.
+/// Environment variables of the three functions, as the modules would read them.
 const FEATURE_ENV: [(&str, &str); 7] = [
     ("NOCT_TURNSTILE_SECRET_KEY", "synthetic-env-turnstile"),
     ("NOCT_OAUTH_GITHUB_CLIENT_ID", "env-github-id"),
@@ -1257,7 +1257,7 @@ const FEATURE_ENV: [(&str, &str); 7] = [
     ("NOCT_BACKUP_S3_SECRET_ACCESS_KEY", "synthetic-env-backup"),
 ];
 
-/// Come [`storage_env`], con le tre funzioni configurate dall'ambiente.
+/// Like [`storage_env`], with the three functions configured from the environment.
 async fn feature_env() -> Env {
     let env = setup(&FEATURES, &FEATURE_ENV).await;
     let mut config = (*env.state.config).clone();
@@ -1274,7 +1274,7 @@ fn backup_body(endpoint: &str, bucket: &str) -> Value {
            "secret_access_key": WEB_SECRET})
 }
 
-/// Tutte le righe di audit delle tre funzioni.
+/// All the audit rows of the three functions.
 async fn feature_audit(env: &Env) -> Vec<(String, Value)> {
     sqlx::query_as(
         "SELECT action, payload FROM audit_log
@@ -1345,7 +1345,7 @@ async fn turnstile_and_sso_apis_keep_secrets_write_only_and_bound_to_their_ident
         (TURNSTILE_API, "site_key", "secret_key", "turnstile"),
         (SSO_GOOGLE_API, "client_id", "client_secret", "sso_google"),
     ] {
-        // senza riga il segreto è obbligatorio, anche se l'ambiente ne ha uno
+        // without a row the secret is mandatory, even if the environment has one
         let (s, e) = env.put(path, Some(root), json!({id: "web-id"})).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{e}");
         for bad in [Value::Null, json!(""), json!([WEB_SECRET])] {
@@ -1356,11 +1356,11 @@ async fn turnstile_and_sso_apis_keep_secrets_write_only_and_bound_to_their_ident
         let (s, saved) = env.put(path, Some(root), json!({id: "web-id", secret_field: WEB_SECRET})).await;
         assert_eq!(s, StatusCode::OK, "{saved}");
         assert_no_secret(&saved.to_string());
-        // stessa identità: il segreto si conserva e non cambia niente
+        // same identity: the secret is kept and nothing changes
         let before = version(&env).await;
         assert_eq!(env.put(path, Some(root), json!({id: "web-id"})).await.0, StatusCode::OK);
         assert_eq!(version(&env).await, before);
-        // identità cambiata: va reinserito
+        // identity changed: it must be entered again
         let (s, e) = env.put(path, Some(root), json!({id: "other-id"})).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{e}");
         let (data, secrets): (String, String) =
@@ -1370,7 +1370,7 @@ async fn turnstile_and_sso_apis_keep_secrets_write_only_and_bound_to_their_ident
                 .await
                 .unwrap();
         assert!(secrets.starts_with("enc:v2:") && !secrets.contains(WEB_SECRET) && !data.contains(WEB_SECRET));
-        // una riga illeggibile si segnala e chiede di nuovo il segreto
+        // an unreadable row is reported and asks for the secret again
         corrupt(&env, section).await;
         assert_eq!(env.put(path, Some(root), json!({id: "web-id"})).await.0, StatusCode::BAD_REQUEST);
         let read = if section == "turnstile" { TURNSTILE_API } else { SSO_API };
@@ -1426,7 +1426,7 @@ async fn backup_api_validates_the_destination_and_binds_the_secret_to_it() {
         ("bucket", json!("A_b")),
     ] {
         for (method, path) in [(Method::PUT, BACKUP_API), (Method::POST, BACKUP_TEST_API)] {
-            // il limite di frequenza della prova non fa parte di questo controllo
+            // the probe rate limit is not part of this check
             if path == BACKUP_TEST_API && key != "endpoint_url" {
                 continue;
             }
@@ -1447,7 +1447,7 @@ async fn backup_api_validates_the_destination_and_binds_the_secret_to_it() {
     );
     assert_no_secret(&saved.to_string());
     assert_eq!(env.put(BACKUP_API, Some(root), no_secret.clone()).await.0, StatusCode::OK);
-    // ogni cambio di destinazione o identificativo richiede di nuovo il segreto
+    // every change of destination or identifier requires the secret again
     for (key, value) in [
         ("endpoint_url", json!("https://127.0.0.1:2")),
         ("bucket", json!("elsewhere")),
@@ -1482,7 +1482,7 @@ async fn backup_test_writes_and_deletes_a_probe_object_and_is_rate_limited() {
     .await;
     use noct_core::storage::Storage as _;
 
-    // il bucket non viene creato dalla prova
+    // the bucket is not created by the probe
     let body = backup_body(&s3_endpoint(), &bucket);
     let (s, r) = env.post(BACKUP_TEST_API, Some(root), body.clone()).await;
     assert_eq!((s, &r["ok"], &r["error"]), (StatusCode::OK, &json!(false), &json!("write")), "{r}");
@@ -1495,7 +1495,7 @@ async fn backup_test_writes_and_deletes_a_probe_object_and_is_rate_limited() {
     assert!(target.list(&bucket, "").await.unwrap().is_empty(), "l'oggetto di prova si cancella");
     assert_eq!(rows(&env).await, 0, "la prova non salva");
 
-    // le impostazioni salvate, con il corpo vuoto
+    // the saved settings, with an empty body
     assert_eq!(env.put(BACKUP_API, Some(root), body.clone()).await.0, StatusCode::OK);
     let (_, r) = env.post(BACKUP_TEST_API, Some(root), json!({})).await;
     assert_eq!(r["ok"], true, "{r}");
@@ -1535,7 +1535,7 @@ async fn module_sections_apply_without_module_changes_and_removal_restores_the_e
     let before = public(&rt).await;
     assert_eq!((&before["turnstile_site_key"], &before["sso_providers"]), (&json!("env-site-key"), &json!(["github"])));
 
-    // salvataggio dall'API: il processo si aggiorna al giro successivo
+    // save from the API: the process updates on the next cycle
     let root = env.user("root", "super_admin").await;
     let api = Env { app: noct_api::app(&rt.registry, &rt.enabled, rt.state.clone()), state: rt.state.clone(), ..env };
     for (path, body) in [
@@ -1567,12 +1567,12 @@ async fn module_sections_apply_without_module_changes_and_removal_restores_the_e
         (&json!("web-site-key"), &json!(["github", "google"]))
     );
     assert_no_secret(&after.to_string());
-    // un nuovo processo parte già con le sezioni salvate
+    // a new process starts already with the saved sections
     let other = noct_api::bootstrap(process).await.unwrap();
     assert_eq!(other.state.module_config, state.module_config);
     other.state.db.close().await;
 
-    // una riga illeggibile disattiva la funzione, senza ripiego sull'ambiente
+    // an unreadable row disables the function, without a fallback to the environment
     corrupt(&api, "backup_s3").await;
     corrupt(&api, "turnstile").await;
     let state = rt.reload_if_changed().await.unwrap().expect("ricaricamento");
@@ -1591,7 +1591,7 @@ async fn module_sections_apply_without_module_changes_and_removal_restores_the_e
     api.teardown().await;
 }
 
-/// Un dump in un bucket dell'applicazione (anche pubblico) sarebbe leggibile da chiunque.
+/// A dump in an application bucket (even a public one) would be readable by anyone.
 #[tokio::test]
 async fn backup_destination_never_shares_a_bucket_with_the_application() {
     let env = feature_env().await;
@@ -1605,7 +1605,7 @@ async fn backup_destination_never_shares_a_bucket_with_the_application() {
             assert!(e.to_string().contains("bucket dell'applicazione"), "{path} {bucket} {e}");
         }
     }
-    // e lo storage dell'applicazione non può prendere il bucket dei backup
+    // and the application storage cannot take the backup bucket
     let body = json!({"endpoint_url": "https://127.0.0.1:1", "access_key_id": "test",
                       "secret_access_key": WEB_SECRET, "bucket_avatars": "avatars",
                       "bucket_content": "env-backup", "bucket_audit": "audit"});

@@ -3,8 +3,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { AccessRequiredError } from "@/lib/access-required";
-import { SearchRateLimitedError, getPublicBlog, getPublicBlogPosts, getPublicPostByPermalink, searchBlogPosts, searchPosts } from "@/lib/server-api";
+import {
+  SearchRateLimitedError,
+  getPublicBlog,
+  getPublicBlogPosts,
+  getPublicPostByPermalink,
+  getPublicUserFollowers,
+  searchBlogPosts,
+  searchPosts,
+} from "@/lib/server-api";
 import { mockHeaders } from "@/test/next-mocks";
+
+vi.mock("next-intl/server", () => ({ getLocale: vi.fn(async () => "en") }));
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -32,16 +42,19 @@ describe.each([
 
     await expect(search()).resolves.toEqual([]);
 
-    expect([...sentHeaders()]).toEqual([["x-forwarded-for", "198.51.100.7, 192.168.0.2"]]);
+    expect([...sentHeaders()]).toEqual([
+      ["accept-language", "en"],
+      ["x-forwarded-for", "198.51.100.7, 192.168.0.2"],
+    ]);
     expect(fetchMock.mock.calls[0][1]?.cache).toBe("no-store");
   });
 
-  it("sends no header when the request has none", async () => {
+  it("sends only the UI language when the request has no forwarded chain", async () => {
     respond(200);
 
     await search();
 
-    expect([...sentHeaders()]).toEqual([]);
+    expect([...sentHeaders()]).toEqual([["accept-language", "en"]]);
   });
 
   it("reports 429 as a distinct error", async () => {
@@ -109,3 +122,26 @@ describe.each([
     expect(init.next?.tags?.length).toBeGreaterThan(0);
   });
 });
+
+describe("getPublicUserFollowers", () => {
+  it("maps the usernames of a public list", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify([{ username: "bar" }, { username: "baz" }]), { status: 200 }));
+
+    await expect(getPublicUserFollowers("foo")).resolves.toEqual({ private: false, usernames: ["bar", "baz"] });
+  });
+
+  it("reports a private list on 403 with code follow_lists_private, without an error", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ detail: "Liste private.", code: "follow_lists_private" }), { status: 403 })
+    );
+
+    await expect(getPublicUserFollowers("foo")).resolves.toEqual({ private: true, usernames: [] });
+  });
+
+  it("returns an empty public list on any other 403", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ detail: "Vietato." }), { status: 403 }));
+
+    await expect(getPublicUserFollowers("foo")).resolves.toEqual({ private: false, usernames: [] });
+  });
+});
+

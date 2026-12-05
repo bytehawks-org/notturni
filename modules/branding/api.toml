@@ -1,7 +1,7 @@
-# Identità e SEO del portale. La lettura è pubblica (serve al frontend per i meta tag); la gestione è degli amministratori.
+# Portal identity and SEO. Reading is public (the frontend uses it for meta tags); managing is for administrators.
 
 [type.SeoSiteOut]
-# lingua effettivamente usata per titolo e descrizione
+# language actually used for title and description
 locale = "string"
 site_name = "string"
 title = { type = "string", nullable = true }
@@ -15,14 +15,14 @@ twitter_site = { type = "string", nullable = true }
 theme_color = { type = "string", nullable = true }
 # [{name, content}]
 extra_meta = "json"
-# [{url, sizes, type}] (PNG, uno per lato generato) più `apple_touch_icon` se c'è il lato 180
+# [{url, sizes, type}] (PNG, one per generated side) plus `apple_touch_icon` if side 180 exists
 icons = "json"
 apple_touch_icon = { type = "string", nullable = true }
 social_image_url = { type = "string", nullable = true }
 
 [type.SeoAdminOut]
 branding = "json"
-# lingua → {title, description, keywords}
+# language → {title, description, keywords}
 locales = "json"
 
 [type.SeoSettingsIn]
@@ -33,9 +33,9 @@ bing_verification = { type = "string", max = 200, optional = true }
 yandex_verification = { type = "string", max = 200, optional = true }
 twitter_site = { type = "string", max = 50, optional = true }
 theme_color = { type = "string", max = 7, optional = true }
-# [{name, content}], massimo 10
+# [{name, content}], maximum 10
 extra_meta = "json?"
-# lingua → {title, description, keywords}; un oggetto vuoto o `null` toglie la lingua. Il PUT sostituisce tutte le lingue.
+# language → {title, description, keywords}; an empty object or `null` removes the language. PUT replaces all languages.
 locales = "json?"
 
 [[route]]

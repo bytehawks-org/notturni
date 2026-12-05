@@ -29,7 +29,7 @@ import { usePrimaryBlogSlug } from "@/lib/primary-blog-client";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatDate } from "@/lib/format";
-import { languageName } from "@/lib/languages";
+import { COMMON_LANGUAGES, languageName } from "@/lib/languages";
 import { blogAddress, isPrimaryBlog, siteHost, siteUrl, subdomainsEnabled } from "@/lib/site";
 import { useExperimentalFeatures } from "@/lib/experimental";
 import { effectiveDisplayMode } from "@/lib/space-mode";
@@ -51,10 +51,9 @@ const VISIBILITIES: BlogVisibility[] = ["public", "members", "private"];
 const DISPLAY_MODES: SpaceDisplayMode[] = ["wiki", "docs"];
 const COMMENT_MODES: CommentsMode[] = ["members", "everyone", "closed"];
 
-/** Tab Impostazioni (mockup 5c): identità, visibilità, lingue, funzionalità,
- * dominio (disattivato finché non arriva il routing per sottodominio) e
- * zona pericolosa — trasferimento a un coautore, pausa, export ZIP,
- * cancellazione con 30 giorni di tolleranza e ripristino. */
+/** Settings tab (mockup 5c). It covers identity, visibility, languages, features,
+ * domain (disabled until subdomain routing is available) and the danger zone. The danger zone
+ * has transfer to a co-author, pause, ZIP export, deletion with a 30-day grace period, and restore. */
 export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit: boolean; onUpdated: (blog: Blog) => void }) {
   const { user, authFetch } = useAuth();
   const primarySlug = usePrimaryBlogSlug();
@@ -79,6 +78,7 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
   const [aiCrawlingEnabled, setAiCrawlingEnabled] = useState(blog.ai_crawling_enabled);
   const [defaultAuthorName, setDefaultAuthorName] = useState(blog.default_author_display_name ?? "");
   const [extraLocales, setExtraLocales] = useState<string[]>(blog.extra_locales ?? []);
+  const [defaultLocale, setDefaultLocale] = useState(blog.default_locale);
   const [profileLanguages, setProfileLanguages] = useState<string[]>([]);
   const [coverFormat, setCoverFormat] = useState<CoverImageFormat>(normalizeCoverFormat(blog.cover_image_format));
   const [coverFocusY, setCoverFocusY] = useState(normalizeCoverFocusY(blog.cover_image_focus_y));
@@ -155,7 +155,7 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
     [notify, onUpdated]
   );
 
-  /** Invia solo le chiavi passate (formato e/o focus): il resto della copertina non cambia. */
+  /** Sends only the keys passed in (format and/or focus). The rest of the cover does not change. */
   function saveCoverLayout(layout: { format?: CoverImageFormat; focus_y?: number }) {
     setError(null);
     authFetch((tk) => api.blogs.updateCoverImageLayout(tk, blog.slug, layout))
@@ -169,7 +169,7 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
     saveCoverLayout({ format });
   }
 
-  /** Il focus si salva al rilascio del cursore o dei tasti, non a ogni passo dello slider. */
+  /** The focus point is saved when the pointer or keys are released, not at every slider step. */
   function commitCoverFocus() {
     if (!canEdit || coverFocusY === normalizeCoverFocusY(blog.cover_image_focus_y)) return;
     saveCoverLayout({ focus_y: coverFocusY });
@@ -194,6 +194,7 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
           ai_crawling_enabled: aiCrawlingEnabled,
           default_author_display_name: defaultAuthorName,
           extra_locales: extraLocales,
+          default_locale: defaultLocale,
         })
       );
       onUpdated(updated);
@@ -227,7 +228,9 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
   }
 
   const coauthors = members.filter((m) => m.role === "co_autore");
-  const addableLanguages = profileLanguages.filter((l) => l !== blog.default_locale && !extraLocales.includes(l));
+  const addableLanguages = profileLanguages.filter((l) => l !== defaultLocale && !extraLocales.includes(l));
+  // Current primary language first, so a value outside COMMON_LANGUAGES still shows.
+  const primaryLanguageOptions = [defaultLocale, ...COMMON_LANGUAGES.filter((l) => l !== defaultLocale)];
   const fieldCls = "w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20 disabled:opacity-60";
 
   return (
@@ -481,8 +484,30 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
 
         <section id="settings-languages" className="flex scroll-mt-6 flex-col gap-4">
           <CardTitle>{t("sections.languages")}</CardTitle>
+          {canEdit && (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="blog-primary-language">{t("primaryLanguage")}</Label>
+              <select
+                id="blog-primary-language"
+                value={defaultLocale}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  // The new primary language cannot also be a secondary one.
+                  setDefaultLocale(next);
+                  setExtraLocales((prev) => prev.filter((c) => c !== next));
+                }}
+                className={fieldCls}
+              >
+                {primaryLanguageOptions.map((code) => (
+                  <option key={code} value={code}>
+                    {languageName(code, locale)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-primary/10 px-3 py-1 text-[13px] text-primary">{t("primary", { lang: languageName(blog.default_locale, locale) })}</span>
+            <span className="rounded-full bg-primary/10 px-3 py-1 text-[13px] text-primary">{t("primary", { lang: languageName(defaultLocale, locale) })}</span>
             {extraLocales.map((code) => (
               <span key={code} className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-[13px]">
                 {languageName(code, locale)}
@@ -619,7 +644,9 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
                 </Button>
               </DangerRow>
               <DangerRow title={t("danger.delete")} sub={t("danger.deleteSub")}>
-                {blog.deleted_at ? (
+                {blog.is_primary && !blog.deleted_at ? (
+                  <span className="max-w-xs text-right text-[13px] text-muted">{t("danger.primaryDeleteNote")}</span>
+                ) : blog.deleted_at ? (
                   <Button size="sm" variant="secondary" disabled={busy === "restore"} onClick={() => run("restore", () => authFetch((tk) => api.blogs.restore(tk, blog.slug)), t("restoredToast"))}>
                     {t("danger.restoreAction")}
                   </Button>

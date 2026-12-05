@@ -1,0 +1,8 @@
+custom_domains:
+  domain_required: "Indica il dominio da verificare."
+  domain_taken: "Dominio già rivendicato da un altro account."
+  auth_required: "Autenticazione richiesta."
+  domain_not_set: "Nessun dominio impostato."
+  txt_record_mismatch: "Record TXT non trovato o non corrispondente. Riprova dopo aver aggiornato il DNS."
+  domain_format_invalid: "Formato dominio non valido."
+  domain_is_platform: "Non puoi usare un (sotto)dominio della piattaforma stessa."

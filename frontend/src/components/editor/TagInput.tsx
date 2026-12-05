@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState, type KeyboardEvent } from "react";
 
 import { MAX_TAGS_PER_POST } from "@/lib/types";
@@ -9,9 +10,10 @@ interface TagInputProps {
   onChange: (tags: string[]) => void;
 }
 
-/** Campo dedicato per i tag (max 5) — si sommano agli eventuali #hashtag
- * scritti nel testo del post, il tetto è sul totale (vedi backend). */
+/** Input field for tags (max 5). They add to any #hashtag written in the post text.
+ * The limit applies to the total (see backend). */
 export function TagInput({ value, onChange }: TagInputProps) {
+  const t = useTranslations("TagInput");
   const [draft, setDraft] = useState("");
 
   function addTag() {
@@ -47,7 +49,7 @@ export function TagInput({ value, onChange }: TagInputProps) {
           <button
             type="button"
             onClick={() => onChange(value.filter((t) => t !== tag))}
-            aria-label={`Rimuovi tag ${tag}`}
+            aria-label={t("removeTag", { tag })}
             className="text-primary/60 hover:text-primary"
           >
             ×
@@ -60,11 +62,11 @@ export function TagInput({ value, onChange }: TagInputProps) {
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={handleKeyDown}
           onBlur={addTag}
-          placeholder={value.length === 0 ? "Aggiungi un tag…" : ""}
+          placeholder={value.length === 0 ? t("placeholder") : ""}
           className="min-w-24 flex-1 border-0 bg-transparent py-1 text-sm text-foreground placeholder:text-muted focus:outline-none"
         />
       )}
-      {atLimit && <span className="text-xs text-muted">massimo {MAX_TAGS_PER_POST}</span>}
+      {atLimit && <span className="text-xs text-muted">{t("maxReached", { max: MAX_TAGS_PER_POST })}</span>}
     </div>
   );
 }

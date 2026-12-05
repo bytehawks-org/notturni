@@ -19,8 +19,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return { title: `#${tag}`, alternates: { canonical: `/tag/${encodeURIComponent(tag)}` } };
 }
 
-/** Elenco paginato dei post pubblici con un dato tag (campo dedicato o #hashtag nel testo).
- * Si chiede un post in più della pagina per sapere se ne esiste una successiva. */
+/** Paginated list of public posts with a given tag (dedicated field or #hashtag in the text).
+ * It requests one more post than the page size, to know whether a next page exists. */
 export default async function TagPage({ params, searchParams }: PageProps) {
   const tag = decodeURIComponent((await params).tag);
   const page = Math.max(1, Math.floor(Number((await searchParams).page)) || 1);

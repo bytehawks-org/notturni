@@ -26,22 +26,75 @@ name: Pubblica immagini (GHCR)
 # Se il push fallisce con 403 al login/push (non a un problema di sintassi):
 # controllare in bytehawks-org -> Settings -> Packages che "Package creation"
 # per Actions non sia ristretto a livello di organizzazione.
+#
+# Reusable workflow: called by develop.yml (channel: develop) and release.yml
+# (channel: release) only after all gates are green. No direct triggers.
+# Tags come from [workspace.package] version in Cargo.toml:
+#   - develop: X.Y.Z-develop, sha-<short>
+#   - release: X.Y.Z, X.Y, latest, sha-<short>
 on:
-  push:
-    branches:
-      - main
-      - develop
-    tags:
-      - "v*.*.*"
-  workflow_dispatch: {}
+  workflow_call:
+    inputs:
+      channel:
+        description: "develop or release"
+        type: string
+        required: true
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
+  version:
+    name: Versione (${{ inputs.channel }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      minor: ${{ steps.ver.outputs.minor }}
+      primary: ${{ steps.ver.outputs.primary }}
+      short: ${{ steps.ver.outputs.short }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Leggi e verifica la versione
+        id: ver
+        env:
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          case "$CHANNEL" in
+            develop|release) ;;
+            *) echo "::error::channel must be develop or release, got '$CHANNEL'"; exit 1 ;;
+          esac
+          # first `version = "..."` after the [workspace.package] header
+          version="$(awk '/^\[workspace\.package\]/ {f=1; next} /^\[/ {f=0} f && /^version *=/ {gsub(/[" ]/, "", $3); print $3; exit}' Cargo.toml)"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid workspace version '$version'"
+            exit 1
+          fi
+          chart_version="$(awk '/^version:/ {gsub(/"/, "", $2); print $2}' helm/notturni/Chart.yaml)"
+          chart_app="$(awk '/^appVersion:/ {gsub(/"/, "", $2); print $2}' helm/notturni/Chart.yaml)"
+          if [ "$chart_version" != "$version" ] || [ "$chart_app" != "$version" ]; then
+            echo "::error::Chart.yaml version/appVersion ($chart_version/$chart_app) differ from Cargo.toml ($version)"
+            exit 1
+          fi
+          primary="$version"
+          if [ "$CHANNEL" = "develop" ]; then primary="${version}-develop"; fi
+          {
+            echo "version=$version"
+            echo "minor=${version%.*}"
+            echo "primary=$primary"
+            echo "short=${GITHUB_SHA::7}"
+          } >> "$GITHUB_OUTPUT"
+
   build:
     name: Build ${{ matrix.name }} (${{ matrix.arch }})
+    needs: version
+    permissions:
+      contents: read
+      packages: write
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     strategy:
@@ -122,7 +175,11 @@ jobs:
   merge:
     name: Manifest multi-arch (${{ matrix.name }})
     runs-on: ubuntu-latest
-    needs: build
+    needs: [version, build]
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:
@@ -151,18 +208,21 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository_owner }}/notturni-${{ matrix.name }}
           tags: |
-            type=ref,event=branch
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=sha,prefix=sha-
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ needs.version.outputs.version }}-develop,enable=${{ inputs.channel == 'develop' }}
+            type=raw,value=${{ needs.version.outputs.version }},enable=${{ inputs.channel == 'release' }}
+            type=raw,value=${{ needs.version.outputs.minor }},enable=${{ inputs.channel == 'release' }}
+            type=raw,value=latest,enable=${{ inputs.channel == 'release' }}
+            type=raw,value=sha-${{ needs.version.outputs.short }}
 
       - name: Crea e pubblica il manifest
         working-directory: ${{ runner.temp }}/digests
         run: |
-          docker buildx imagetools create \
-            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
-            $(printf 'ghcr.io/${{ github.repository_owner }}/notturni-${{ matrix.name }}@sha256:%s ' *)
+          mapfile -t tag_args < <(jq -r '.tags[] | "-t\n" + .' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          refs=()
+          for d in *; do
+            refs+=("ghcr.io/${{ github.repository_owner }}/notturni-${{ matrix.name }}@sha256:${d}")
+          done
+          docker buildx imagetools create "${tag_args[@]}" "${refs[@]}"
 
       - name: Verifica
-        run: docker buildx imagetools inspect ghcr.io/${{ github.repository_owner }}/notturni-${{ matrix.name }}:${{ steps.meta.outputs.version }}
+        run: docker buildx imagetools inspect ghcr.io/${{ github.repository_owner }}/notturni-${{ matrix.name }}:${{ needs.version.outputs.primary }}

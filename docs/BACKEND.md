@@ -12,13 +12,13 @@ The frontend (Next.js) lives in [`frontend/`](../frontend/README.md). The HTTP c
 bins/
   noct-api/      HTTP API; also hosts the hot-module supervisor and the end-to-end tests
   noct-worker/   outbox relay, periodic jobs, event consumers and jobs
-  noct-ctl/      validate, migrate, openapi, token, audit, user, garage-bootstrap...
+  noct-ctl/      validate, migrate, openapi, modules, token, audit, user, settings, outbox, dead-letters, garage-bootstrap
 crates/          core: noct-core (registry, runtime, hook), manifest/codegen/migrate, auth, users, profiles,
                  blogs, posts, media, audit, events, platform, admin; infrastructure: bus, cache, storage, telemetry (logs, metrics, traces, monitor access),
                  mail, http, markdown, security; noct-bundle (the list of compiled modules)
 modules/         optional modules: taxonomy, publications, pages, link_preview, notes, fragments, comments,
                  discovery, wiki, git_sync, interests, auth_mfa, auth_sso, reports, newsletter, custom_domains, gdpr,
-                 image_moderation, backup (+ sandbox, for reference)
+                 image_moderation, backup, branding, directory, federation, graph, legal (+ sandbox, for reference)
 ```
 
 Each module is declarative: `module.toml` (identity, dependencies, events, jobs, configuration, hooks),
@@ -59,11 +59,79 @@ Tests do not use Redis, NATS or S3 where they are not needed (in-memory or local
 need them declare it. `pg_dump` (package `postgresql-client`) is required by the backup test. A minimal
 set of test services: `redis-server`, `nats-server -js`, `moto_server` (`pip install 'moto[server]'`).
 
+On hosts where `localhost` resolves only to `::1` (for example Fedora with rootless Podman), the test
+`web_settings::storage_api_with_objects_accepts_only_changes_that_keep_data_and_urls` fails unless the S3 test service
+also answers on `localhost`: the test uses `localhost` as an alias of `127.0.0.1`.
+
 New module: copy `modules/sandbox` (or `taxonomy` if no handlers are needed), rename it, and add it to
 `Cargo.toml` (workspace) and to `crates/noct-bundle` (optional dependency + one line in `all()`). A module
 can contribute to the `/admin/*` routes (counters, platform settings), to the public configuration and to
 the blog export with `[lifecycle] admin_sections`; to a user's personal data with `personal_data`; to the
 login with `login_gates`; and to blog and post fields with `extensions`.
+
+## Localized messages
+
+API messages come from catalogs in `locales/{it,en}.yml`, one pair per crate or module that returns user-facing
+messages. The request language is set by the `noct_core::i18n` middleware (`Accept-Language`, see
+[API.md](API.md#localized-api-messages)). The locale primitives live in `crates/noct-security/src/i18n.rs`.
+
+Catalog layout: a top-level line is the prefix, the children are indented by two spaces, and each key becomes
+`prefix.name`. Both files have the same keys. Placeholders use the `%{name}` syntax of `rust-i18n`:
+
+```yaml
+blogs:
+  slug_too_short: "Lo slug deve avere almeno %{min} caratteri."
+```
+
+```yaml
+blogs:
+  slug_too_short: "The blog slug must be at least %{min} characters long."
+```
+
+Use the message at the call site:
+
+```rust
+ApiError::bad_request(noct_core::tr!("blogs.slug_too_short", min = MIN_SLUG_LENGTH))
+```
+
+`tr!` returns a `String` and uses the catalog of the **calling** crate, so each crate needs:
+
+1. `rust-i18n.workspace = true` in its `Cargo.toml`;
+2. `rust_i18n::i18n!("locales", fallback = "it");` once in `src/lib.rs`;
+3. the two catalog files. Inside `noct-core` itself, write `crate::tr!`.
+
+Rules that the code follows:
+
+- The Italian value is the text that was there before. Do not change it when you convert a message: tests compare it.
+- A key missing in one language falls back to `it`. A key missing in both returns the key itself.
+- Outside a request (jobs, CLI, tests without the middleware) the locale is `it`.
+- Manifest messages in `api.toml` (`message`, `not_found` and the `conflict` message) become catalog keys when the
+  value has at least two dot-separated segments of `[a-z0-9_]`, for example `message = "blogs.title_invalid"`. Any
+  other value is a literal, as before. The key must exist in the catalog of the module crate. The generated default
+  messages (`field_required`, `field_length_*`, `resource_not_found`, and so on) use the `core` keys of `noct-core`.
+
+To add a message: add the key to both catalogs, call `tr!` (or write the key in `api.toml`), and add a test that
+asserts the Italian text and one English text with `Accept-Language: en`. Existing examples are in
+`bins/noct-api/tests/i18n.rs`.
+
+Checks:
+
+```bash
+cargo test -p noct-api --test i18n_catalogs   # key parity, api.toml keys, tr! literal keys (no database needed)
+cargo test -p noct-api --test i18n            # Italian default, English with Accept-Language, Vary
+```
+
+`i18n_catalogs` reads the sources. It does not see keys built at run time, `tr!` calls with a non-literal key, or
+messages written as plain literals. Those are not checked.
+
+Known limits:
+
+- Only `it` and `en` are supported.
+- The request language is not passed to `tokio::spawn`ed tasks. Messages built there are Italian.
+- A message that is not converted stays a literal. Some literals are in Italian or English in both catalogs, for
+  example `Not Found` in `noct-auth`.
+- A plain-text manifest message that has only lowercase letters, digits and dots (such as `file.txt`) is read as a
+  catalog key. Use a message with a space or an uppercase letter to avoid this.
 
 ## First start
 
@@ -84,13 +152,14 @@ login with `login_gates`; and to blog and post fields with `extensions`.
 | Scheduled newsletter campaigns | job `newsletter.campaigns.dispatch`, every minute |
 | Audit maintenance | job `audit.maintenance`, daily: archives the completed ISO weeks to storage, then deletes records older than `audit_retention_days`, never beyond the last archived week. `noct-ctl audit maintain`, `noct-ctl audit restore 2026w36` |
 | Blog deletion | job `blogs.purge_deleted`, daily: blogs deleted more than 30 days ago are removed together with their files |
+| Anonymous comment emails | job `comments.backfill_email_hash`, every hour (`modules/comments`): replaces the stored `comments.author_email` with the keyed hash `author_email_hash` in batches of 500 rows (`FOR UPDATE SKIP LOCKED`, safe with several replicas), and converts the matching legacy SHA-256 block hashes in the same transaction. Idempotent; the log has counts only. The key is derived from `NOCT_SECRETS_KEY` (or `NOCT_JWT_SECRET`), see [CONFIGURATION](CONFIGURATION.md) |
 | Backup | `backup` module: copy of the Markdown of every published post; daily `pg_dump` and mirroring of the buckets to an **external** S3 storage (`NOCT_BACKUP_S3_*`) |
 | Garage | `noct-ctl garage-bootstrap` (layout, key, buckets; idempotent) |
 | Web settings | Stored in `instance_settings` (`crates/noct-platform/src/settings.rs`); API and worker poll the version every 5 s (`MODULES_POLL`, `bins/noct-api/src/lib.rs`) and rebuild storage and mailer. `noct-ctl settings show` and `settings reset <section>`. Precedence and limits: [CONFIGURATION.md](CONFIGURATION.md#web-settings-precedence-secrets-and-operations) |
-| User accounts without SMTP | `noct-ctl user create --email E --username U` and `noct-ctl user reset-password --email E`. The password is read from the first line of stdin (echo off on a terminal), never from an argument: `printf '%s\n' "$PW" \| noct-ctl user create ...`. `create` makes an active `utente` account and prints its id; with an empty stdin it generates a random password and prints it once as `generated_password=...` on stdout; `reset-password` sets the new password, deletes every session, invalidates the access tokens already issued and refuses unknown or inactive users (generic error) and SSO-only accounts. Same policy and hashing as the API. Audit events `admin.user_created` / `admin.user_password_reset` (actor `system`, payload `via: noct-ctl`, no password). Running them needs shell access to the deployment (`podman exec`, `kubectl exec`) and `NOCT_DATABASE_URL`. API counterpart of `create`: `POST /admin/users` |
+| User accounts without SMTP | `noct-ctl user create --email E --username U` and `noct-ctl user reset-password --email E`. The password is read from the first line of stdin (echo off on a terminal), never from an argument: `printf '%s\n' "$PW" \| noct-ctl user create ...`. `create` makes an active `utente` account and prints its id; with an empty stdin it generates a random password and prints it once as `generated_password=...` on stdout; `reset-password` sets the new password, deletes every session, invalidates the access tokens already issued and refuses unknown or inactive users (generic error) and SSO-only accounts. Same policy and hashing as the API. Audit events `admin.user_created` / `admin.user_password_reset` (actor `system`, payload `via: noct-ctl`, no password). Running them needs shell access to the deployment (`podman exec`, `kubectl exec`) and `NOCT_DATABASE_URL`. API counterpart of `create`: `POST /api/v1/admin/users` |
 | Storage objects of erased accounts | job `gdpr.retry_objects`, every 5 minutes (`modules/gdpr`): retries the deletions that failed at erasure time. Backoff from 1 minute up to 1 day; error log from the 10th attempt; closed rows are removed after 7 days. Table `gdpr_pending_object_deletions` |
 | Failed messages | `noct-ctl dead-letters`; outbound queue: `noct-ctl outbox`. See [Worker and dead letters](#worker-and-dead-letters) |
-| Hot modules | `GET /admin/modules`, `POST /admin/modules/{name}/enable|disable` (Super Admin); API and worker converge within ~5 seconds |
+| Hot modules | `GET /api/v1/admin/modules`, `POST /api/v1/admin/modules/{name}/enable` or `.../disable` (Super Admin); API and worker converge within ~5 seconds |
 | Service status | `GET /api/v1/health` (liveness), `GET /api/v1/health/ready` (database, cache, bus, storage) |
 | Monitoring | `GET /api/v1/monitor/status` and `/monitor/metrics` (Bearer `NOCT_MONITORING_TOKEN`); worker `GET /health` and `/metrics` on `NOCT_WORKER_METRICS_ADDR`. Crate `noct-telemetry` (`crates/noct-telemetry`): logs, Prometheus recorder, OTLP traces behind the `otlp` feature, monitor auth. See [MONITORING.md](MONITORING.md) |
 
@@ -167,7 +236,7 @@ with `FOR UPDATE SKIP LOCKED`, so several replicas do not process the same row. 
 - **Known gap.** No test covers a `DLQ` stream that is unavailable. During such an outage the redelivery continues
   every 30 seconds with no attempt limit.
 
-The memory bus (`solo`, `crates/noct-bus/src/memory.rs`) keeps dead letters in process memory, so they are lost on a restart. See [ROADMAP.md](ROADMAP.md) for its status.
+The memory bus (`solo`, `crates/noct-bus/src/memory.rs`) keeps dead letters in process memory, so they are lost on a restart. See [ROADMAP.md](../ROADMAP.md) for its status.
 
 ## From v1: where things went
 

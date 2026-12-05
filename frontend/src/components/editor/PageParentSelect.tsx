@@ -8,8 +8,8 @@ import { useAuth } from "@/lib/auth-context";
 import { subtreeIds } from "@/lib/outline";
 import type { OutlineNode } from "@/lib/types";
 
-/** Pagina padre di un post negli Spazi wiki/docs. Non offre il post stesso né le sue sottopagine
- * (il backend rifiuterebbe il ciclo). */
+/** Parent page of a post in wiki/docs Spaces. It does not offer the post itself or its subpages.
+ * The backend would reject the cycle. */
 export function PageParentSelect({
   blogSlug,
   postId,
@@ -17,7 +17,7 @@ export function PageParentSelect({
   onChange,
 }: {
   blogSlug: string;
-  /** Assente per un post ancora da creare. */
+  /** Absent for a post that is not created yet. */
   postId?: string;
   value: string | null;
   onChange: (id: string | null) => void;

@@ -3,25 +3,25 @@ import type MarkdownItCtor from "markdown-it";
 type MarkdownIt = InstanceType<typeof MarkdownItCtor>;
 
 /**
- * Sintassi non-CommonMark, condivisa tra l'editor (`tiptap-markdown`, via
- * `parse.setup` sulle estensioni in components/editor/markdownFormatting.ts)
- * e il renderer pubblico (`src/lib/markdown.ts`): `++testo++` per il
- * sottolineato, `{: .left|.center|.right}` a fine paragrafo/titolo per
- * l'allineamento. Scelte deliberatamente al posto di abilitare `html: true`
- * in markdown-it: il Markdown salvato può arrivare anche da chiamate dirette
- * all'API, non fidate (vedi il commento su `renderer` in markdown.ts) — sia
- * l'editor sia il renderer pubblico restano con `html: false`, queste due
- * sintassi restano gli unici modi per produrre quel markup, con un output
- * fisso e noto (mai testo libero dell'utente).
+ * Non-CommonMark syntax, shared between the editor (`tiptap-markdown`, via
+ * `parse.setup` on the extensions in components/editor/markdownFormatting.ts)
+ * and the public renderer (`src/lib/markdown.ts`): `++text++` for
+ * underline, `{: .left|.center|.right}` at the end of a paragraph/heading for
+ * alignment. These were chosen on purpose instead of enabling `html: true`
+ * in markdown-it. The saved Markdown can also come from direct calls
+ * to the API, which are not trusted (see the comment on `renderer` in markdown.ts). Both
+ * the editor and the public renderer keep `html: false`. These two
+ * syntaxes remain the only ways to produce that markup, with a fixed and
+ * known output (never free text from the user).
  *
- * Ogni funzione è idempotente (guardia su `md`): `tiptap-markdown` richiama
- * `parse.setup` ad ogni `parse()`, non solo alla creazione dell'istanza
- * `markdown-it`.
+ * Each function is idempotent (guard on `md`): `tiptap-markdown` calls
+ * `parse.setup` on every `parse()`, not only when the `markdown-it`
+ * instance is created.
  */
 
-// Stessa firma di rules_inline/strikethrough.ts in markdown-it (marker `~`,
-// tag `s`), qui con marker `+` e tag `u` — vedi la spiegazione sopra sul
-// perché non si usa semplicemente `html: true` + `<u>` scritto a mano.
+// Same signature as rules_inline/strikethrough.ts in markdown-it (marker `~`,
+// tag `s`). Here the marker is `+` and the tag is `u`. See the explanation above for
+// why `html: true` plus a hand-written `<u>` is not used.
 export function underlineMarkdownPlugin(md: MarkdownIt): void {
   const flagged = md as unknown as { __notturniUnderlineInstalled?: boolean };
   if (flagged.__notturniUnderlineInstalled) return;
@@ -29,7 +29,7 @@ export function underlineMarkdownPlugin(md: MarkdownIt): void {
 
   const PLUS = 0x2b; // '+'
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- StateInline non è tipizzato dai .d.ts di markdown-it
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- StateInline is not typed by the markdown-it .d.ts files
   function tokenize(state: any, silent: boolean): boolean {
     const start = state.pos;
     if (silent || state.src.charCodeAt(start) !== PLUS) return false;
@@ -60,7 +60,7 @@ export function underlineMarkdownPlugin(md: MarkdownIt): void {
     return true;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- vedi sopra
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see above
   function postProcessPairs(state: any, delimiters: any[]): void {
     const loneMarkers: number[] = [];
     for (let i = 0; i < delimiters.length; i++) {
@@ -100,7 +100,7 @@ export function underlineMarkdownPlugin(md: MarkdownIt): void {
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- vedi sopra
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see above
   function postProcess(state: any): void {
     postProcessPairs(state, state.delimiters);
     const tokensMeta = state.tokens_meta;
@@ -114,25 +114,25 @@ export function underlineMarkdownPlugin(md: MarkdownIt): void {
   md.inline.ruler2.before("emphasis", "underline", postProcess);
 }
 
-/** Blocchi di codice con linguaggio ed evidenziazione sintassi (blocco
- * "evidenziazione sintassi"): sintassi standard ```` ```lang ```` (`lang` è
- * già l'unica cosa che markdown-it usa per la classe `language-*`, il resto
- * dell'info string dopo il primo spazio viene ignorato di suo) più
- * un'estensione non-CommonMark, il token `line-numbers` come seconda parola
- * dell'info string (```` ```python line-numbers ````), per la numerazione
- * delle righe a discrezione di chi scrive — codificata come attributo
- * `data-line-numbers` sul `<pre>` renderizzato, letta sia dal renderer
- * pubblico (src/lib/markdown.ts, che poi la passa a Shiki/CSS) sia
- * dall'editor (CodeBlockNode in components/editor/markdownFormatting.ts,
- * stesso principio di `parse.setup` di underline/textAlign sopra). */
+/** Code blocks with a language and syntax highlighting (block
+ * "syntax highlighting"). Standard syntax ```` ```lang ```` (`lang` is
+ * already the only thing markdown-it uses for the `language-*` class. The rest
+ * of the info string after the first space is ignored by default), plus
+ * a non-CommonMark extension: the token `line-numbers` as the second word
+ * of the info string (```` ```python line-numbers ````). It turns on line numbering
+ * at the author's choice. It is encoded as the `data-line-numbers` attribute
+ * on the rendered `<pre>`. It is read both by the public renderer
+ * (src/lib/markdown.ts, which then passes it to Shiki/CSS) and by the
+ * editor (CodeBlockNode in components/editor/markdownFormatting.ts). The
+ * principle is the same as the `parse.setup` of underline/textAlign above. */
 export function codeBlockMarkdownPlugin(md: MarkdownIt): void {
   const flagged = md as unknown as { __notturniCodeBlockInstalled?: boolean };
   if (flagged.__notturniCodeBlockInstalled) return;
   flagged.__notturniCodeBlockInstalled = true;
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Renderer/Token non tipizzati dai .d.ts di markdown-it usati qui
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Renderer/Token are not typed by the markdown-it .d.ts files used here
   const defaultFence = md.renderer.rules.fence as any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- vedi sopra
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see above
   md.renderer.rules.fence = (tokens: any[], idx: number, options: any, env: any, slf: any) => {
     const token = tokens[idx];
     const info = token.info ? md.utils.unescapeAll(token.info).trim() : "";
@@ -149,7 +149,7 @@ export function textAlignMarkdownPlugin(md: MarkdownIt): void {
   if (flagged.__notturniAlignInstalled) return;
   flagged.__notturniAlignInstalled = true;
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- StateCore non è tipizzato dai .d.ts di markdown-it
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- StateCore is not typed by the markdown-it .d.ts files
   md.core.ruler.after("inline", "notturni_text_align", (state: any) => {
     const tokens = state.tokens;
     for (let i = 0; i < tokens.length; i++) {

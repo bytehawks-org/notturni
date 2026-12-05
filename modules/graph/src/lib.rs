@@ -1,5 +1,7 @@
-//! Mappa dei collegamenti: grafo di post, Spazi, tag, categorie e link tra post. Nessuna tabella propria,
-//! tutto calcolato da Postgres alla richiesta (vedi `rules::build` per la parte pura).
+//! Link map: graph of posts, Spaces, tags, categories and links between posts. No table of its own,
+//! everything is computed by Postgres on request (see `rules::build` for the pure part).
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
@@ -7,6 +9,6 @@ mod handlers_impl;
 pub mod rules;
 
 pub mod handlers {
-    //! Handler delle rotte `custom` di api.toml.
+    //! Handlers for the `custom` routes of api.toml.
     pub use crate::handlers_impl::*;
 }

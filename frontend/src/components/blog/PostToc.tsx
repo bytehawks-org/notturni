@@ -8,7 +8,7 @@ const INDENT_BY_LEVEL: Record<PostHeading["level"], string> = {
   3: "pl-6",
 };
 
-/** Colonna sinistra del post (mockup 1a): "In questo post" con i titoli h1/h2/h3. */
+/** Left column of the post (mockup 1a): "In this post" with the h1/h2/h3 headings. */
 export async function PostToc({ headings }: { headings: PostHeading[] }) {
   if (headings.length === 0) return null;
   const t = await getTranslations("PostPage");

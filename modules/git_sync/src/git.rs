@@ -1,6 +1,6 @@
-//! Esecuzione del binario `git` in un ambiente isolato: niente configurazione di sistema o utente,
-//! nessun prompt, nessun hook, solo i protocolli ammessi, nessun redirect seguito. Il token viaggia
-//! in una variabile d'ambiente del processo figlio (`http.extraHeader`), mai negli argomenti.
+//! Runs the `git` binary in an isolated environment: no system or user configuration,
+//! no prompt, no hook, only the allowed protocols, no redirect followed. The token travels
+//! in an environment variable of the child process (`http.extraHeader`), never in the arguments.
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::{
@@ -13,17 +13,17 @@ use tokio::process::Command;
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(120);
 const MAX_ERROR_CHARS: usize = 600;
 
-/// Come git si autentica presso il remoto.
+/// How git authenticates to the remote.
 pub enum GitAuth<'a> {
     /// `(utente, token)` via HTTPS.
     Https { username: &'a str, token: &'a str },
-    /// Chiave privata e `known_hosts` (già scritti in file riservati) più il client SSH da usare.
+    /// Private key and `known_hosts` (already written to reserved files) plus the SSH client to use.
     Ssh { ssh_bin: &'a str, key: &'a Path, known_hosts: &'a Path },
 }
 
-/// Comando che git usa come client SSH: solo la chiave indicata, nessun agente né configurazione
-/// dell'utente, nessuna password, e soprattutto host key **verificata** contro il file pinnato
-/// (`StrictHostKeyChecking=yes`: una chiave diversa o sconosciuta fa fallire la connessione).
+/// Command that git uses as SSH client: only the given key, no agent and no configuration
+/// of the user, no password, and above all host key **verified** against the pinned file
+/// (`StrictHostKeyChecking=yes`: a different or unknown key makes the connection fail).
 pub fn ssh_command(ssh_bin: &str, key: &Path, known_hosts: &Path) -> String {
     let q = |p: &str| format!("\'{}\'", p.replace('\'', "'\\''"));
     format!(
@@ -45,7 +45,7 @@ pub struct Git {
 }
 
 impl Git {
-    /// `repo` e `home` devono già esistere. `allow_file`: consente anche il protocollo `file` (solo test).
+    /// `repo` and `home` must already exist. `allow_file`: also allows the `file` protocol (tests only).
     pub fn new(bin: &str, repo: &Path, home: &Path, auth: &GitAuth, allow_file: bool) -> Git {
         let mut config: Vec<(&str, String)> = vec![
             ("http.followRedirects", "false".into()),
@@ -98,7 +98,7 @@ impl Git {
         out.chars().take(MAX_ERROR_CHARS).collect()
     }
 
-    /// Esegue `git <args>` nel repository; restituisce stdout. L'errore riporta uno stderr ripulito dei segreti.
+    /// Runs `git <args>` in the repository; returns stdout. The error reports a stderr cleaned of secrets.
     pub async fn run(&self, args: &[&str]) -> Result<String, String> {
         let mut cmd = Command::new(&self.bin);
         cmd.args(args)
@@ -115,13 +115,19 @@ impl Git {
         }
         let out = tokio::time::timeout(COMMAND_TIMEOUT, cmd.output())
             .await
-            .map_err(|_| format!("git {}: tempo scaduto", args.first().unwrap_or(&"")))?
-            .map_err(|e| format!("impossibile eseguire git: {e}"))?;
+            .map_err(|_| {
+                noct_core::tr!("git_sync.tool_timeout", tool = format!("git {}", args.first().unwrap_or(&"")))
+            })?
+            .map_err(|e| noct_core::tr!("git_sync.tool_spawn_failed", tool = "git", error = e))?;
         if out.status.success() {
             return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
         }
         let stderr = String::from_utf8_lossy(&out.stderr);
-        Err(format!("git {} non riuscito: {}", args.first().unwrap_or(&""), self.redact(stderr.trim())))
+        Err(noct_core::tr!(
+            "git_sync.tool_failed",
+            tool = format!("git {}", args.first().unwrap_or(&"")),
+            stderr = self.redact(stderr.trim())
+        ))
     }
 }
 

@@ -1,21 +1,21 @@
-//! Cifratura a riposo dei segreti che il server deve poter rileggere (es. il segreto TOTP, che serve
-//! in chiaro per verificare un codice e quindi non si può salvare come hash).
+//! At-rest encryption of the secrets that the server must be able to read back (for example the TOTP secret, which is
+//! needed in clear to check a code and therefore cannot be stored as a hash).
 //!
-//! ChaCha20-Poly1305 con nonce casuale per ogni valore; il valore salvato è `enc:v1:<base64url(nonce||cifrato)>`.
-//! Un valore senza prefisso è considerato in chiaro (righe scritte prima dell'introduzione della
-//! cifratura): si legge ancora e viene riscritto cifrato alla prima occasione.
+//! ChaCha20-Poly1305 with a random nonce for each value; the stored value is `enc:v1:<base64url(nonce||ciphertext)>`.
+//! A value without prefix is considered plain text (rows written before encryption was introduced):
+//! it is still read and is rewritten encrypted at the first opportunity.
 //!
-//! La chiave è dedicata (`NOCT_SECRETS_KEY`) o, in sua assenza, derivata dal segreto JWT con una
-//! separazione di dominio: ruotare il segreto JWT senza una chiave dedicata rende illeggibili i valori
-//! cifrati, per questo in produzione la chiave dedicata è raccomandata. Impostare la chiave dedicata in
-//! un secondo momento non rompe i valori precedenti: [`open_any`] li legge con la chiave
-//! derivata, a patto che il segreto JWT non sia cambiato.
+//! The key is dedicated (`NOCT_SECRETS_KEY`) or, if absent, derived from the JWT secret with a
+//! domain separation: rotating the JWT secret without a dedicated key makes the encrypted values
+//! unreadable, so in production a dedicated key is recommended. Setting the dedicated key later
+//! does not break the previous values: [`open_any`] reads them with the derived key,
+//! as long as the JWT secret has not changed.
 //!
-//! Con un sale facoltativo (`NOCT_SECRETS_SALT`) la chiave dedicata si deriva con [`derive_salted_key`];
-//! cambiare o togliere il sale rende illeggibili i valori cifrati con esso.
+//! With an optional salt (`NOCT_SECRETS_SALT`) the dedicated key is derived with [`derive_salted_key`];
+//! changing or removing the salt makes the values encrypted with it unreadable.
 //!
-//! Il formato `enc:v2:` ([`seal_bound`], [`open_bound`]) autentica anche dei dati associati, di norma la
-//! destinazione per cui il segreto è stato salvato ([`binding`]): se questi cambiano il valore non si apre.
+//! The `enc:v2:` format ([`seal_bound`], [`open_bound`]) also authenticates associated data, usually the
+//! destination for which the secret was saved ([`binding`]): if these change, the value does not open.
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chacha20poly1305::{
@@ -38,7 +38,7 @@ pub enum SecretError {
     Decrypt,
 }
 
-/// Chiave di 32 byte. Da una chiave dedicata se presente, altrimenti derivata dal segreto JWT.
+/// 32-byte key. From a dedicated key if present, otherwise derived from the JWT secret.
 pub fn derive_key(dedicated: Option<&str>, jwt_secret: &str) -> [u8; 32] {
     let (ikm, info): (&[u8], &[u8]) = match dedicated {
         Some(k) if !k.is_empty() => (k.as_bytes(), b"noct:secrets:v1:dedicated"),
@@ -47,7 +47,16 @@ pub fn derive_key(dedicated: Option<&str>, jwt_secret: &str) -> [u8; 32] {
     hmac_sha256(ikm, &[info])
 }
 
-/// Chiave dalla chiave dedicata e dal sale: HKDF-SHA256 (RFC 5869) con un solo blocco di uscita.
+/// 32-byte key for one non-encryption purpose (for example keyed hashes of personal data), derived from the same
+/// material as [`derive_key`] with a domain separation by `purpose`: different purposes give unrelated keys.
+/// Rotating `NOCT_SECRETS_KEY` (or the JWT secret when no dedicated key is set) changes the key, so anything
+/// computed with it before the rotation no longer matches.
+pub fn derive_purpose_key(dedicated: Option<&str>, jwt_secret: &str, purpose: &[u8]) -> [u8; 32] {
+    let base = derive_key(dedicated, jwt_secret);
+    hmac_sha256(&base, &[b"noct:purpose:v1:", purpose])
+}
+
+/// Key from the dedicated key and the salt: HKDF-SHA256 (RFC 5869) with a single output block.
 pub fn derive_salted_key(dedicated: &str, salt: &str) -> [u8; 32] {
     let prk = hmac_sha256(salt.as_bytes(), &[dedicated.as_bytes()]);
     hmac_sha256(&prk, &[b"noct:secrets:v1:dedicated-salted", &[1]])
@@ -61,23 +70,23 @@ fn hmac_sha256(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
     mac.finalize().into_bytes().into()
 }
 
-/// `true` per un valore cifrato, in uno dei due formati.
+/// `true` for an encrypted value, in one of the two formats.
 pub fn is_sealed(stored: &str) -> bool {
     stored.starts_with(PREFIX) || stored.starts_with(BOUND_PREFIX)
 }
 
-/// Cifra `plaintext`; il risultato è diverso a ogni chiamata (nonce casuale).
+/// Encrypts `plaintext`; the result differs at each call (random nonce).
 pub fn seal(key: &[u8; 32], plaintext: &str) -> String {
     format!("{PREFIX}{}", encrypt(key, &[], plaintext))
 }
 
-/// Come [`seal`], legando il valore ad `aad`: si apre solo con gli stessi dati associati.
+/// Like [`seal`], binding the value to `aad`: it opens only with the same associated data.
 pub fn seal_bound(key: &[u8; 32], aad: &[u8], plaintext: &str) -> String {
     format!("{BOUND_PREFIX}{}", encrypt(key, aad, plaintext))
 }
 
-/// Apre un valore di [`seal_bound`] con la prima chiave di `keys` che lo decifra. Il testo in chiaro e il
-/// formato non legato sono rifiutati: non esiste un ripiego.
+/// Opens a value of [`seal_bound`] with the first key of `keys` that decrypts it. The plain text and the
+/// unbound format are rejected: there is no fallback.
 pub fn open_bound(keys: &[[u8; 32]], aad: &[u8], stored: &str) -> Result<String, SecretError> {
     let encoded = stored.strip_prefix(BOUND_PREFIX).ok_or(SecretError::Malformed)?;
     for key in keys {
@@ -89,13 +98,13 @@ pub fn open_bound(keys: &[[u8; 32]], aad: &[u8], stored: &str) -> Result<String,
     Err(SecretError::Decrypt)
 }
 
-/// I dati associati di [`seal_bound`]: un array JSON con il contesto d'uso, gli identificativi e i campi
-/// non sensibili in ordine di nome. I campi `null` si omettono, così un campo aggiunto in futuro e assente
-/// nei valori già salvati non li invalida.
+/// The associated data of [`seal_bound`]: a JSON array with the usage context, the identifiers and the
+/// non-sensitive fields in name order. The `null` fields are omitted, so a field added in the future and absent
+/// from the values already saved does not invalidate them.
 pub fn binding(context: &str, ids: &[&str], fields: &Map<String, Value>) -> Vec<u8> {
     let mut fields: Vec<(&String, &Value)> = fields.iter().filter(|(_, v)| !v.is_null()).collect();
     fields.sort_by_key(|(name, _)| *name);
-    // coppie e non un oggetto: l'ordine non dipende dalle funzionalità di `serde_json`
+    // pairs and not an object: the order does not depend on the features of `serde_json`
     serde_json::to_vec(&(context, ids, fields)).expect("serializzazione in memoria di valori JSON")
 }
 
@@ -110,8 +119,8 @@ fn encrypt(key: &[u8; 32], aad: &[u8], plaintext: &str) -> String {
     URL_SAFE_NO_PAD.encode(blob)
 }
 
-/// Il valore in chiaro. Un valore senza prefisso (scritto prima della cifratura) si restituisce com'è;
-/// uno legato ([`seal_bound`]) è rifiutato.
+/// The plain value. A value without prefix (written before encryption) is returned as is;
+/// a bound one ([`seal_bound`]) is rejected.
 pub fn open(key: &[u8; 32], stored: &str) -> Result<String, SecretError> {
     if stored.starts_with(BOUND_PREFIX) {
         return Err(SecretError::Malformed);
@@ -132,8 +141,8 @@ fn decrypt(key: &[u8; 32], aad: &[u8], encoded: &str) -> Result<String, SecretEr
     String::from_utf8(plain).map_err(|_| SecretError::Malformed)
 }
 
-/// Come [`open`], provando le chiavi in ordine: serve per i valori cifrati prima che fossero impostati la
-/// chiave dedicata o il sale. I nuovi valori si cifrano sempre con la prima.
+/// Like [`open`], trying the keys in order: it is needed for the values encrypted before the
+/// dedicated key or the salt were set. New values are always encrypted with the first one.
 pub fn open_any(keys: &[[u8; 32]], stored: &str) -> Result<String, SecretError> {
     for key in keys {
         match open(key, stored) {
@@ -147,6 +156,18 @@ pub fn open_any(keys: &[[u8; 32]], stored: &str) -> Result<String, SecretError> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn purpose_keys_are_stable_and_separated() {
+        let jwt = "un-segreto-jwt-di-prova-abbastanza-lungo";
+        let a = derive_purpose_key(None, jwt, b"comments.email-hash.v1");
+        assert_eq!(a, derive_purpose_key(None, jwt, b"comments.email-hash.v1"));
+        assert_ne!(a, derive_purpose_key(None, jwt, b"other.purpose"), "different purpose, different key");
+        assert_ne!(a, derive_key(None, jwt), "never the encryption key");
+        assert_ne!(a, derive_purpose_key(Some("dedicated-key-0123456789"), jwt, b"comments.email-hash.v1"));
+        assert_ne!(a, derive_purpose_key(None, "altro-segreto-jwt-di-prova-lungo", b"comments.email-hash.v1"));
+        assert_eq!(derive_purpose_key(Some(""), jwt, b"p"), derive_purpose_key(None, jwt, b"p"), "empty = unset");
+    }
 
     #[test]
     fn sealed_values_round_trip_and_differ_each_time() {
@@ -187,7 +208,7 @@ mod tests {
         for key in [&primary, &fallback] {
             assert_eq!(open_any(&[primary, fallback], &seal(key, "segreto")).unwrap(), "segreto");
         }
-        // segreto JWT cambiato o chiave estranea: nessuna delle due decifra
+        // JWT secret changed or foreign key: neither of the two decrypts
         for foreign in [derive_key(None, "jwt-nuovo"), derive_key(Some("altra-chiave"), "jwt")] {
             let sealed = seal(&foreign, "segreto");
             assert!(matches!(open_any(&[primary, fallback], &sealed), Err(SecretError::Decrypt)));
@@ -218,7 +239,7 @@ mod tests {
         ] {
             assert!(matches!(open_bound(&[key], &other, &sealed), Err(SecretError::Decrypt)));
         }
-        // niente ripieghi: né in chiaro né nel formato non legato, e il prefisso non si può riscrivere
+        // no fallbacks: neither in plain text nor in the unbound format, and the prefix cannot be rewritten
         for unbound in ["segreto".to_string(), seal(&key, "segreto")] {
             assert!(matches!(open_bound(&[key], &aad, &unbound), Err(SecretError::Malformed)));
         }

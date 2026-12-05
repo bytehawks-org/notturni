@@ -1,5 +1,5 @@
-//! Step-up: le operazioni sensibili chiedono, oltre alla sessione, un token di breve durata emesso
-//! dopo una nuova verifica di password e secondo fattore (`POST /admin/step-up`).
+//! Step-up: sensitive operations require, in addition to the session, a short-lived token issued
+//! after a new password check and second factor (`POST /admin/step-up`).
 
 use crate::{ApiError, RouteCtx};
 use chrono::{DateTime, Utc};
@@ -7,24 +7,24 @@ use noct_security::jwt;
 use serde_json::Value;
 use uuid::Uuid;
 
-/// Header con il token di step-up.
+/// Header that carries the step-up token.
 pub const STEP_UP_HEADER: &str = "x-noct-step-up";
-/// Validità del token.
+/// Token validity.
 pub const STEP_UP_TTL_SECS: i64 = 300;
-/// `code` del 403 quando il token manca o non vale.
+/// `code` of the 403 when the token is missing or invalid.
 pub const STEP_UP_REQUIRED_CODE: &str = "step_up_required";
 const TOKEN_TYPE: &str = "step_up";
-/// Istante dell'ultimo cambio di credenziali visto all'emissione, in microsecondi (0 = mai).
+/// Time of the last credential change seen at issue, in microseconds (0 = never).
 const CLAIM_CREDENTIALS: &str = "cred";
-/// L'emissione ha verificato un secondo fattore.
+/// The issue verified a second factor.
 const CLAIM_SECOND_FACTOR: &str = "mfa";
 
 fn stamp(changed: Option<DateTime<Utc>>) -> i64 {
     changed.map_or(0, |t| t.timestamp_micros())
 }
 
-/// Emette il token per `user`. `credentials_changed_at` è il valore letto **prima** di verificare la
-/// password: un cambio concorrente rende il token già non valido.
+/// Issues the token for `user`. `credentials_changed_at` is the value read **before** checking the
+/// password: a concurrent change makes the token invalid at once.
 pub fn issue_step_up_token(
     secret: &[u8],
     user: Uuid,
@@ -39,14 +39,14 @@ pub fn issue_step_up_token(
 }
 
 fn required() -> ApiError {
-    ApiError::forbidden("Conferma la tua identità per continuare.").with_code(STEP_UP_REQUIRED_CODE)
+    ApiError::forbidden(crate::tr!("core.step_up_required")).with_code(STEP_UP_REQUIRED_CODE)
 }
 
-/// `Ok` solo con un token di step-up valido dell'utente della sessione; altrimenti 403
-/// [`STEP_UP_REQUIRED_CODE`]. Il token non vale dopo un cambio di password, né se l'account ha
-/// attivato l'MFA dopo un'emissione senza secondo fattore.
+/// `Ok` only with a valid step-up token of the session user; otherwise 403
+/// [`STEP_UP_REQUIRED_CODE`]. The token is not valid after a password change, nor if the account
+/// enabled MFA after an issue without a second factor.
 pub async fn require_step_up(ctx: &RouteCtx) -> Result<(), ApiError> {
-    let user = ctx.actor.as_ref().ok_or_else(|| ApiError::unauthorized("Not authenticated"))?.user_id;
+    let user = ctx.actor.as_ref().ok_or_else(|| ApiError::unauthorized(crate::tr!("core.not_authenticated")))?.user_id;
     let mut values = ctx.headers.get_all(STEP_UP_HEADER).iter();
     let (Some(value), None) = (values.next(), values.next()) else { return Err(required()) };
     let token = value.to_str().map_err(|_| required())?;

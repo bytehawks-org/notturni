@@ -6,15 +6,15 @@ use std::{
     time::Duration,
 };
 
-/// Oggetti come file sotto `<base>/<bucket>/<key>`. Servito dall'API stessa
-/// (`/storage`), pensato per installazioni senza uno storage S3-compatible.
+/// Objects as files under `<base>/<bucket>/<key>`. Served by the API itself
+/// (`/storage`), meant for installations without an S3-compatible storage.
 pub struct LocalStorage {
     base: PathBuf,
     public_url: String,
 }
 
 impl LocalStorage {
-    /// `public_url`: prefisso con cui il browser raggiunge `<base>` (es. `http://localhost:8000/storage`).
+    /// `public_url`: prefix with which the browser reaches `<base>` (e.g. `http://localhost:8000/storage`).
     pub fn new(base: impl Into<PathBuf>, public_url: impl Into<String>) -> Self {
         Self { base: base.into(), public_url: public_url.into().trim_end_matches('/').to_string() }
     }
@@ -50,7 +50,7 @@ impl Storage for LocalStorage {
         if let Some(parent) = path.parent() {
             tokio::fs::create_dir_all(parent).await.map_err(io)?;
         }
-        // scrittura atomica: un lettore non vede mai un file a metà
+        // Atomic write: a reader never sees a half-written file
         let tmp = path.with_extension(format!("tmp-{}", uuid::Uuid::new_v4().simple()));
         tokio::fs::write(&tmp, &data).await.map_err(io)?;
         tokio::fs::rename(&tmp, &path).await.map_err(io)

@@ -1,6 +1,6 @@
-//! Markdown → HTML sicuro. Stesso contratto della v1 (`markdown` + `nh3`): HTML
-//! incorporato nel sorgente non è mai fidato, e il risultato passa da una
-//! whitelist di tag, attributi e schemi di URL.
+//! Safe Markdown → HTML. Same contract as v1 (`markdown` + `nh3`): HTML
+//! embedded in the source is never trusted, and the result goes through a
+//! whitelist of tags, attributes and URL schemes.
 
 use ammonia::Builder;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, html};
@@ -49,13 +49,13 @@ fn sanitizer() -> Builder<'static> {
     b
 }
 
-/// Riscrive i blocchi ```` ```gallery ```` in righe immagine separate da una
-/// riga vuota, così ogni immagine diventa un normale paragrafo con `<img>`.
+/// Rewrites the ```` ```gallery ```` blocks into image lines separated by an
+/// empty line, so that each image becomes a normal paragraph with `<img>`.
 ///
-/// Un blocco si apre con una riga ```` ```gallery ```` e si chiude con una riga
-/// ```` ``` ````. Un blocco senza chiusura, e ogni altro fence, restano invariati.
-/// Le righe non vuote del blocco sono mantenute: la validazione del contenuto
-/// spetta al chiamante (vedi `noct-posts`).
+/// A block opens with a ```` ```gallery ```` line and closes with a line
+/// ```` ``` ````. A block without a closing line, and every other fence, stay unchanged.
+/// The non-empty lines of the block are kept: validating the content is
+/// up to the caller (see `noct-posts`).
 pub fn expand_gallery_fences(markdown: &str) -> String {
     let mut out = String::with_capacity(markdown.len());
     let mut lines = markdown.split_inclusive('\n').peekable();
@@ -64,7 +64,7 @@ pub fn expand_gallery_fences(markdown: &str) -> String {
             out.push_str(line);
             continue;
         }
-        // Cerca la chiusura senza consumare le righe finché non la trova.
+        // Looks for the closing line without consuming the lines until it finds it.
         let rest: Vec<&str> = lines.clone().collect();
         let Some(close) = rest.iter().position(|l| l.trim_end() == "```") else {
             out.push_str(line);
@@ -126,7 +126,7 @@ pub fn plain_text(markdown: &str) -> String {
     out
 }
 
-/// Converte Markdown in HTML e lo sanifica.
+/// Converts Markdown to HTML and sanitizes it.
 pub fn render_safe_html(markdown: &str) -> String {
     let mut options = Options::empty();
     options.insert(Options::ENABLE_TABLES);
@@ -233,8 +233,8 @@ mod tests {
 
     #[test]
     fn gallery_fence_is_not_rewritten_inside_other_fence_content() {
-        // Un blocco gallery senza chiusura prima di un altro fence non deve
-        // inghiottire il resto del documento.
+        // A gallery block without a closing line before another fence must not
+        // swallow the rest of the document.
         let md = "```gallery\n![a](https://example.com/a.jpg)\n\n```rust\nlet x = 1;\n```\n";
         let out = expand_gallery_fences(md);
         assert!(out.contains("```rust"), "{out}");

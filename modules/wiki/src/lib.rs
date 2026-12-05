@@ -1,7 +1,9 @@
-//! Spazi wiki e documentazione: albero delle pagine, link interni con backlink e cronologia delle
-//! revisioni. I campi `parent_id`, `position` e `revision_summary` dei post arrivano
-//! dall'estensione (`extensions.rs`); la logica non-CRUD è in `handlers_impl.rs`, le regole pure
-//! (link, differenze, validazione dell'albero) in `rules.rs`.
+//! Wiki and documentation spaces: page tree, internal links with backlinks and revision history.
+//! The `parent_id`, `position` and `revision_summary` fields of posts come
+//! from the extension (`extensions.rs`); the non-CRUD logic is in `handlers_impl.rs`, the pure rules
+//! (links, diffs, tree validation) are in `rules.rs`.
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
@@ -11,6 +13,6 @@ pub mod personal_data;
 pub mod rules;
 
 pub mod handlers {
-    //! Handler delle rotte `custom` di api.toml.
+    //! Handlers for the `custom` routes of api.toml.
     pub use crate::handlers_impl::*;
 }

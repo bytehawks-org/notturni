@@ -8,10 +8,10 @@ interface PageParams {
   blogSlug: string;
 }
 
-/** Metadata comuni a tutte le pagine dello Spazio: il titolo dello Spazio come ripiego (con il suffisso di
- * piattaforma, mai in solo) e la favicon dello Spazio, applicata a tutte le pagine pubbliche senza ripeterla in
- * ognuna. Senza favicon non c'è nessun link icona, né quello di piattaforma. Le pagine danno il proprio titolo
- * assoluto (`spaceTitleOf`): il template del segmento non raggiunge la pagina dello stesso segmento. */
+/** Metadata shared by all pages of the Space. The Space title is the fallback (with the platform
+ * suffix, never in solo mode). The Space favicon applies to all public pages without repeating it in
+ * each one. Without a favicon there is no icon link, and no platform icon link either. Pages set their own
+ * absolute title (`spaceTitleOf`): the segment template does not reach the page of the same segment. */
 export async function generateMetadata({
   params,
 }: {
