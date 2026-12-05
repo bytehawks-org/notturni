@@ -9,6 +9,13 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-05 (0.3.4)
+
+### Security
+- Frontend: Next.js and `eslint-config-next` upgraded from 16.3.3 to 16.4.6. Next.js 16.0.0 to 16.4.4 has critical advisories (among them GHSA-vcvr-r3jv-pc5j, RCE in `next/og` `ImageResponse`, and GHSA-2464-fhr4-w9xw, RCE in the image optimization API with SVG files). They failed the grype gate (`--fail-on critical`) on the frontend SBOM in the `develop` pipeline.
+- Frontend: `npm audit fix` updates `dompurify`, `sharp` and `undici` (high advisories) inside their declared ranges.
+- Known: `markdown-it` 15.0.0 to 15.0.2 (high, quadratic-time DoS), pulled in by `tiptap-markdown` and `prosemirror-markdown`, stays open. The fix needs a version outside the declared range of those packages; the grype gate fails on critical only.
+
 ## 2026-12-05 (0.3.3)
 
 ### Added
