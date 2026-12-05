@@ -8,15 +8,15 @@ import { revalidateTags } from "@/lib/revalidate";
 import { FALLBACK_LOCALE, LOCALE_COOKIE, isLocale, type Locale } from "./config";
 
 /**
- * Risoluzione della lingua dell'interfaccia (nessun segmento di lingua
- * nell'URL: i contenuti hanno già il proprio modello locale/slug):
- *   1. cookie impostato dal selettore nell'header o dal profilo
- *   2. default di piattaforma (`GET /api/v1/config`, `platform_config.default_locale`)
- *   3. Accept-Language, solo tra le lingue supportate
+ * Resolves the UI language (no language segment in the
+ * URL: the content already has its own locale/slug model):
+ *   1. cookie set by the selector in the header or by the profile
+ *   2. platform default (`GET /api/v1/config`, `platform_config.default_locale`)
+ *   3. Accept-Language, only among the supported languages
  *   4. FALLBACK_LOCALE
- * La preferenza per account (`users.ui_locale`) viene copiata nel cookie
- * dal client al login e quando cambia (AuthProvider/UiLanguagePicker): il
- * server non ha l'access token, che vive solo in memoria nel browser.
+ * The per-account preference (`users.ui_locale`) is copied into the cookie
+ * by the client at login and when it changes (AuthProvider/UiLanguagePicker). The
+ * server does not have the access token, which lives only in memory in the browser.
  */
 const BACKEND_INTERNAL_URL =
   process.env.NOCT_BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -31,7 +31,7 @@ async function platformDefaultLocale(): Promise<Locale | undefined> {
     return undefined;
   }
 }
-/** Testi riscritti dagli amministratori per questa lingua; in caso di errore si usano i predefiniti. */
+/** Texts rewritten by the administrators for this language. On error, the defaults are used. */
 async function siteTextOverrides(locale: Locale): Promise<Record<string, unknown>> {
   try {
     const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/site-texts?locale=${locale}`, {
@@ -45,9 +45,9 @@ async function siteTextOverrides(locale: Locale): Promise<Record<string, unknown
   }
 }
 
-/** I messaggi sono scritti con il nome e il dominio predefiniti ("Notturni", "notturni.eu"): sull'istanza
- * si sostituiscono con quelli configurati (`NOCT_SITE_NAME`, host di `NOCT_SITE_URL`). Applicato ai
- * messaggi di base, prima dei testi riscritti dagli amministratori. */
+/** The messages are written with the default name and domain ("Notturni", "notturni.eu"). On the instance
+ * they are replaced with the configured ones (`NOCT_SITE_NAME`, host of `NOCT_SITE_URL`). Applied to the
+ * base messages, before the texts rewritten by the administrators. */
 function brandMessages<T>(messages: T): T {
   const { siteName, siteUrl } = siteConfig();
   const host = new URL(siteUrl).hostname;

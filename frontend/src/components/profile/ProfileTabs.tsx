@@ -3,11 +3,10 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 
-/** Tab Post/Blog/Commenti del profilo pubblico (mockup 3e). Il contenuto di
- * ogni tab arriva già renderizzato dal Server Component chiamante (nessuna
- * fetch qui): tutti e tre restano nell'HTML iniziale (buono anche per
- * l'indicizzazione), lo switch nasconde/mostra con `hidden` invece di
- * montare/smontare. */
+/** Posts, Blogs and Comments tabs of the public profile (mockup 3e). The content of
+ * each tab arrives already rendered by the calling Server Component (no fetch here).
+ * All three stay in the initial HTML, which is also good for indexing. The switch
+ * shows and hides them with `hidden` instead of mounting and unmounting them. */
 export function ProfileTabs({
   tabs,
 }: {

@@ -1,6 +1,6 @@
-//! `/admin/settings/*` (SMTP, storage, Turnstile, SSO, destinazione dei backup): le impostazioni globali
-//! salvate dal web (`instance_settings`). Nessuna risposta, riga di log o voce di audit contiene un segreto o testo
-//! restituito dal server SMTP o dallo storage.
+//! `/admin/settings/*` (SMTP, storage, Turnstile, SSO, backup destination): the global settings
+//! saved from the web (`instance_settings`). No response, log line or audit entry contains a secret or text
+//! returned by the SMTP server or by the storage.
 
 use crate::handlers_impl::{actor_id, audit};
 use chrono::{DateTime, Utc};
@@ -34,9 +34,9 @@ fn security_name(security: SmtpSecurity) -> &'static str {
     }
 }
 
-// ---- lettura --------------------------------------------------------------------------------------------------------
+// ---- reading --------------------------------------------------------------------------------------------------------
 
-/// Ciò che la risposta mostra di una configurazione, senza segreti.
+/// What the response shows of a configuration, without secrets.
 struct View {
     source: &'static str,
     settings: Option<SmtpSettings>,
@@ -57,7 +57,7 @@ async fn view(st: &AppState, conn: &mut PgConnection) -> Result<Value, ApiError>
         Some(Err(_)) => {
             View { source: "web", settings: None, password_set: false, problem: Some("invalid_data"), updated_at: None }
         }
-        // senza riga vale l'ambiente, anche subito dopo una cancellazione non ancora ricaricata
+        // without a row the environment applies, also right after a deletion not yet reloaded
         None => {
             let env = st.env_config.smtp.as_ref();
             View {
@@ -96,9 +96,9 @@ pub async fn get_smtp_settings(ctx: RouteCtx) -> Result<Value, ApiError> {
     view(&ctx.state, &mut conn).await
 }
 
-// ---- validazione ----------------------------------------------------------------------------------------------------
+// ---- validation ----------------------------------------------------------------------------------------------------
 
-/// La password richiesta: stato triplo letto dal JSON grezzo.
+/// The requested password: three-state value read from the raw JSON.
 enum Password {
     Keep,
     Clear,
@@ -108,7 +108,7 @@ enum Password {
 fn required<'a>(body: &'a JsonMap, key: &str, max: usize) -> Result<&'a str, ApiError> {
     let value = body.get(key).and_then(Value::as_str).map(str::trim).unwrap_or_default();
     if value.is_empty() || value.chars().count() > max || value.chars().any(char::is_control) {
-        return Err(ApiError::bad_request(format!("`{key}` mancante o non valido.")));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.key_missing_or_invalid", key = key)));
     }
     Ok(value)
 }
@@ -116,19 +116,19 @@ fn required<'a>(body: &'a JsonMap, key: &str, max: usize) -> Result<&'a str, Api
 fn parse(body: &JsonMap) -> Result<(SmtpSettings, Password), ApiError> {
     let host = required(body, "host", MAX_HOST_CHARS)?;
     if !host.chars().all(|c| c.is_ascii_alphanumeric() || ".-_:".contains(c)) {
-        return Err(ApiError::bad_request("`host` deve essere un nome di dominio o un indirizzo IP."));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.smtp_host_invalid")));
     }
     let port = body
         .get("port")
         .and_then(Value::as_u64)
         .and_then(|p| u16::try_from(p).ok())
         .filter(|p| *p != 0)
-        .ok_or_else(|| ApiError::bad_request("`port` deve essere tra 1 e 65535."))?;
+        .ok_or_else(|| ApiError::bad_request(noct_core::tr!("admin.smtp_port_range")))?;
     let security = match body.get("security").and_then(Value::as_str) {
         Some("none") => SmtpSecurity::None,
         Some("starttls") => SmtpSecurity::StartTls,
         Some("tls") => SmtpSecurity::Tls,
-        _ => return Err(ApiError::bad_request("`security` deve essere `none`, `starttls` o `tls`.")),
+        _ => return Err(ApiError::bad_request(noct_core::tr!("admin.smtp_security_invalid"))),
     };
     let user = match body.get("user") {
         None | Some(Value::Null) => None,
@@ -140,17 +140,17 @@ fn parse(body: &JsonMap) -> Result<(SmtpSettings, Password), ApiError> {
         None => Password::Keep,
         Some(Value::Null) => Password::Clear,
         Some(Value::String(s)) if !s.is_empty() && s.chars().count() <= MAX_PASSWORD_CHARS => Password::Set(s.clone()),
-        // il valore ricevuto non si ripete mai
-        Some(_) => return Err(ApiError::bad_request("`password` non valida: indica un testo non vuoto o `null`.")),
+        // the received value is never repeated
+        Some(_) => return Err(ApiError::bad_request(noct_core::tr!("admin.smtp_password_invalid"))),
     };
     if user.is_none() && matches!(password, Password::Set(_)) {
-        return Err(ApiError::bad_request("Una password richiede anche `user`."));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.smtp_password_needs_user")));
     }
     Ok((SmtpSettings { host: host.to_string(), port, security, user, from }, password))
 }
 
-/// La password effettiva. Quella salvata vale solo per lo stesso host, porta e utente: non raggiunge mai
-/// una destinazione diversa da quella per cui è stata inserita, né passa da un canale cifrato a uno in chiaro.
+/// The effective password. The saved one applies only to the same host, port and user: it never reaches
+/// a destination other than the one it was entered for, nor moves from an encrypted channel to a plain one.
 async fn resolve_password(
     st: &AppState,
     conn: &mut PgConnection,
@@ -168,9 +168,7 @@ async fn resolve_password(
         if (&s.host, s.port, &s.user) == (&new.host, new.port, &new.user) && !downgrade {
             return match old.secrets {
                 Ok(secrets) => Ok(secrets.password),
-                Err(_) => {
-                    Err(ApiError::bad_request("La password salvata non è leggibile: inseriscila di nuovo o annullala."))
-                }
+                Err(_) => Err(ApiError::bad_request(noct_core::tr!("admin.smtp_saved_password_unreadable"))),
             };
         }
     }
@@ -202,31 +200,31 @@ fn link_local(ip: IpAddr) -> bool {
     }
 }
 
-/// Gli indirizzi di `host`, `None` se non si risolve. Gli indirizzi privati sono ammessi (relay interno al
-/// cluster); quelli link-local, dove stanno i servizi di metadati, no.
+/// The addresses of `host`, `None` if it does not resolve. Private addresses are allowed (internal relay in the
+/// cluster); link-local ones, where the metadata services are, are not.
 async fn destination(host: &str, port: u16) -> Result<Option<IpAddr>, ApiError> {
     let lookup = tokio::time::timeout(RESOLVE_TIMEOUT, tokio::net::lookup_host((host, port))).await;
     let Ok(Ok(addrs)) = lookup else { return Ok(None) };
     let addrs: Vec<IpAddr> = addrs.map(|a| a.ip()).collect();
     if addrs.iter().any(|ip| link_local(*ip)) {
-        return Err(ApiError::bad_request("L'host SMTP non può usare un indirizzo link-local."));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.smtp_host_link_local")));
     }
     Ok(addrs.first().copied())
 }
 
-/// Il mailer di `config`; l'errore di costruzione non riporta i valori.
+/// The mailer of `config`; the construction error does not report the values.
 fn build(config: &SmtpConfig) -> Result<SmtpMailer, ApiError> {
     SmtpMailer::new(config).map_err(|e| match e {
-        MailError::InvalidAddress(_) => ApiError::bad_request("`from` non è un indirizzo email valido."),
-        _ => ApiError::bad_request("Impostazioni SMTP non valide."),
+        MailError::InvalidAddress(_) => ApiError::bad_request(noct_core::tr!("admin.smtp_from_invalid")),
+        _ => ApiError::bad_request(noct_core::tr!("admin.smtp_settings_invalid")),
     })
 }
 
 fn no_key(error: impl std::fmt::Display) -> ApiError {
-    ApiError::conflict(format!("Impossibile salvare le impostazioni: {error}."))
+    ApiError::conflict(noct_core::tr!("admin.settings_save_failed", error = error))
 }
 
-// ---- scrittura ------------------------------------------------------------------------------------------------------
+// ---- writing ------------------------------------------------------------------------------------------------------
 
 pub async fn put_smtp_settings(ctx: RouteCtx, _body: crate::AdminSmtpIn) -> Result<Value, ApiError> {
     require_step_up(&ctx).await?;
@@ -234,7 +232,7 @@ pub async fn put_smtp_settings(ctx: RouteCtx, _body: crate::AdminSmtpIn) -> Resu
     let st = &ctx.state;
     let (new, password) = parse(&body_map(&ctx.body))?;
     st.config.web_settings_key().map_err(no_key)?;
-    // un nome che ora non si risolve si può salvare: la prova di invio lo segnala
+    // a name that does not resolve now can be saved: the send test reports it
     destination(&new.host, new.port).await?;
 
     let mut tx = st.db.begin().await?;
@@ -251,7 +249,7 @@ pub async fn put_smtp_settings(ctx: RouteCtx, _body: crate::AdminSmtpIn) -> Resu
             e => ApiError::internal(e),
         },
     )?;
-    // stessi valori: niente versione nuova né audit (una riga illeggibile invece si riscrive sempre)
+    // same values: no new version and no audit (an unreadable row is instead always rewritten)
     if changes.is_empty() && readable {
         tx.rollback().await?;
     } else {
@@ -276,10 +274,10 @@ pub async fn delete_smtp_settings(ctx: RouteCtx) -> Result<(), ApiError> {
     Ok(())
 }
 
-// ---- prova di invio -------------------------------------------------------------------------------------------------
+// ---- send test -------------------------------------------------------------------------------------------------
 
-/// Un mailer verso un indirizzo appena controllato: la connessione non risolve il nome una seconda volta.
-/// `Ok(None)` se il nome non si risolve.
+/// A mailer toward an address just checked: the connection does not resolve the name a second time.
+/// `Ok(None)` if the name does not resolve.
 async fn checked_mailer(mut config: SmtpConfig) -> Result<Option<SmtpMailer>, ApiError> {
     build(&config)?;
     let Some(ip) = destination(&config.host, config.port).await? else { return Ok(None) };
@@ -300,7 +298,7 @@ pub async fn test_smtp_settings(ctx: RouteCtx, _body: crate::AdminSmtpTestIn) ->
     if submitted {
         require_step_up(&ctx).await?;
     }
-    // impostazioni inviate, oppure quelle salvate; `None` = quelle dell'ambiente
+    // settings sent, or the saved ones; `None` = the environment ones
     let (source, config) = if submitted {
         let (new, password) = parse(&raw)?;
         let password = resolve_password(st, &mut conn, &new, password).await?;
@@ -313,9 +311,7 @@ pub async fn test_smtp_settings(ctx: RouteCtx, _body: crate::AdminSmtpTestIn) ->
                 ("web", Some(config_of(&settings, secrets.password)))
             }
             Some(_) => {
-                return Err(ApiError::conflict(
-                    "Le impostazioni SMTP salvate non sono utilizzabili: salvale di nuovo.",
-                ));
+                return Err(ApiError::conflict(noct_core::tr!("admin.saved_smtp_unusable")));
             }
         }
     };
@@ -326,13 +322,13 @@ pub async fn test_smtp_settings(ctx: RouteCtx, _body: crate::AdminSmtpTestIn) ->
         Email::text(to, "Notturni: email di prova", "Questa è una email di prova delle impostazioni SMTP di Notturni.");
 
     let outcome: Result<(), &'static str> = match config {
-        // il mailer in uso, salvo che il processo non sia ancora tornato all'ambiente
+        // the mailer in use, unless the process has not yet gone back to the environment
         None if same_smtp(st.config.smtp.as_ref(), st.env_config.smtp.as_ref()) => {
             send(st.services.mailer.as_ref(), &email).await?
         }
         None => {
             let mailer = Services::build_mailer(st.env_config.smtp.as_ref())
-                .map_err(|_| ApiError::conflict("L'SMTP dell'ambiente non è utilizzabile."))?;
+                .map_err(|_| ApiError::conflict(noct_core::tr!("admin.env_smtp_unusable")))?;
             send(mailer.as_ref(), &email).await?
         }
         Some(config) => match checked_mailer(config).await? {
@@ -349,10 +345,10 @@ pub async fn test_smtp_settings(ctx: RouteCtx, _body: crate::AdminSmtpTestIn) ->
 }
 
 fn not_configured() -> ApiError {
-    ApiError::conflict("Nessun SMTP configurato.")
+    ApiError::conflict(noct_core::tr!("admin.smtp_not_configured"))
 }
 
-/// L'esito di un invio come sola categoria: il testo del server non esce da qui.
+/// The result of a send, as a category only: the server text does not leave here.
 async fn send(mailer: &dyn Mailer, email: &Email) -> Result<Result<(), &'static str>, ApiError> {
     match mailer.send(email).await {
         Ok(()) => Ok(Ok(())),
@@ -365,27 +361,27 @@ async fn send(mailer: &dyn Mailer, email: &Email) -> Result<Result<(), &'static 
     }
 }
 
-// ---- storage S3 globale ---------------------------------------------------------------------------------------------
+// ---- global S3 storage ---------------------------------------------------------------------------------------------
 //
-// Le URL assolute dei media e le chiavi di avatar, favicon e marchio restano nel database: un cambio di
-// storage è ammesso, con oggetti presenti, solo se le stesse URL pubbliche portano agli stessi dati.
-// Non si copia e non si riscrive niente; nel dubbio si rifiuta.
+// The absolute URLs of the media and the keys of avatar, favicon and logo stay in the database: a change of
+// storage is allowed, with objects present, only if the same public URLs lead to the same data.
+// Nothing is copied or rewritten; in doubt, it is refused.
 
 const MAX_URL_CHARS: usize = 2048;
 const MAX_REGION_CHARS: usize = 64;
 const MAX_KEY_ID_CHARS: usize = 128;
 const MAX_SECRET_CHARS: usize = 1024;
-/// Limite di ogni operazione sullo storage: un endpoint muto non tiene aperta la richiesta.
+/// Limit of each storage operation: a silent endpoint does not keep the request open.
 const STORAGE_OP_TIMEOUT: Duration = Duration::from_secs(10);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(5);
-/// Prefisso delle sole chiavi che questo codice scrive e cancella.
+/// Prefix of the only keys that this code writes and deletes.
 const PROBE_PREFIX: &str = "_noct-probe/";
-/// Il servizio di metadati di AWS su IPv6, che non è link-local.
+/// The AWS metadata service on IPv6, which is not link-local.
 const AWS_METADATA_V6: IpAddr = IpAddr::V6(std::net::Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254));
 
-/// Dove il database conserva riferimenti a oggetti: tabella e condizione. Le tabelle dei moduli mai
-/// attivati non esistono e si saltano. Gli oggetti senza riferimento (copie dei post del modulo
-/// `backup`, copertine sostituite) li trova l'elenco dei bucket.
+/// Where the database keeps references to objects: table and condition. The tables of modules never
+/// activated do not exist and are skipped. The objects without a reference (copies of the posts of the
+/// `backup` module, replaced covers) are found by listing the buckets.
 const REFERENCES: &[(&str, &str)] = &[
     ("media_files", "TRUE"),
     ("post_media", "TRUE"),
@@ -402,7 +398,7 @@ fn buckets(c: &StorageConfig) -> [&str; 3] {
     [&c.bucket_avatars, &c.bucket_content, &c.bucket_audit]
 }
 
-/// Il client di `c`, senza creare bucket.
+/// The client of `c`, without creating buckets.
 async fn storage_of(c: &StorageConfig) -> Arc<dyn Storage> {
     match c.backend {
         StorageBackend::Local => Arc::new(LocalStorage::new(&c.local_base_path, &c.local_public_url)),
@@ -410,7 +406,7 @@ async fn storage_of(c: &StorageConfig) -> Arc<dyn Storage> {
     }
 }
 
-/// La configurazione che risulta dall'ambiente più la sezione indicata.
+/// The configuration resulting from the environment plus the given section.
 fn storage_config(env: &noct_core::Config, new: &StorageSettings, secret: String) -> StorageConfig {
     let entry = settings::Entry {
         settings: new.clone(),
@@ -421,13 +417,13 @@ fn storage_config(env: &noct_core::Config, new: &StorageSettings, secret: String
     settings::apply(env, &Stored { storage: Some(Ok(entry)), ..Stored::default() }).storage
 }
 
-// ---- inventario -----------------------------------------------------------------------------------------------------
+// ---- inventory -----------------------------------------------------------------------------------------------------
 
 async fn database_references(conn: &mut PgConnection) -> Result<bool, sqlx::Error> {
     for (table, condition) in REFERENCES {
         let exists: bool =
             sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL").bind(table).fetch_one(&mut *conn).await?;
-        // solo costanti di `REFERENCES` nel testo della query
+        // only `REFERENCES` constants in the query text
         if exists
             && sqlx::query_scalar(&format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE {condition})"))
                 .fetch_one(&mut *conn)
@@ -439,8 +435,8 @@ async fn database_references(conn: &mut PgConnection) -> Result<bool, sqlx::Erro
     Ok(false)
 }
 
-/// `true` se esiste un oggetto: un riferimento nel database oppure una chiave in un bucket dello storage
-/// in uso. Un elenco che fallisce o non risponde conta come "esiste".
+/// `true` if an object exists: a reference in the database or a key in a bucket of the storage
+/// in use. A listing that fails or does not respond counts as "exists".
 async fn objects_exist(st: &AppState) -> Result<bool, ApiError> {
     if database_references(&mut *st.db.acquire().await?).await? {
         return Ok(true);
@@ -458,9 +454,9 @@ async fn objects_exist(st: &AppState) -> Result<bool, ApiError> {
     Ok(false)
 }
 
-// ---- operazioni di prova --------------------------------------------------------------------------------------------
+// ---- test operations --------------------------------------------------------------------------------------------
 
-/// Esegue un'operazione con un limite di tempo. Il testo dell'errore si scarta: può citare le credenziali.
+/// Runs an operation with a time limit. The error text is discarded: it may quote the credentials.
 async fn op<T, E>(step: &'static str, f: impl Future<Output = Result<T, E>>) -> Result<T, &'static str> {
     match tokio::time::timeout(STORAGE_OP_TIMEOUT, f).await {
         Ok(Ok(value)) => Ok(value),
@@ -469,7 +465,7 @@ async fn op<T, E>(step: &'static str, f: impl Future<Output = Result<T, E>>) -> 
     }
 }
 
-/// Chiave e contenuto casuali: nessuna copia vecchia dei dati può contenerli.
+/// Random key and content: no old copy of the data can contain them.
 fn probe_object() -> (String, Bytes) {
     let key = format!("{PROBE_PREFIX}{}", Uuid::new_v4().simple());
     (key, Bytes::from(format!("noct-probe {}", Uuid::new_v4())))
@@ -483,18 +479,18 @@ async fn remove_probe(storage: &dyn Storage, bucket: &str, key: &str) -> Result<
     outcome
 }
 
-/// Scrive un oggetto con `writer` e lo rilegge con `reader`; l'oggetto si cancella in ogni caso.
+/// Writes an object with `writer` and reads it back with `reader`; the object is deleted in every case.
 async fn shared_marker(writer: &dyn Storage, reader: &dyn Storage, bucket: &str) -> bool {
     let (key, data) = probe_object();
     let written = op("write", writer.put(bucket, &key, data.clone(), "text/plain")).await.is_ok();
     let same = written && matches!(op("read", reader.get(bucket, &key)).await, Ok(Some(o)) if o.data == data);
-    // anche se la scrittura è fallita: un tempo scaduto non dice se l'oggetto esiste
+    // even if the write failed: an expired timeout does not say whether the object exists
     let _ = remove_probe(writer, bucket, &key).await;
     same
 }
 
-/// La guardia, con oggetti presenti: (a) stesso backend, bucket e URL pubbliche; (b) un segno scritto
-/// con lo storage attuale si legge con il nuovo, e viceversa, in ogni bucket. `Err` = codice del motivo.
+/// The guard, with objects present: (a) same backend, buckets and public URLs; (b) a marker written
+/// with the current storage can be read with the new one, and the other way round, in every bucket. `Err` = reason code.
 async fn same_data(
     current: (&StorageConfig, &dyn Storage),
     new: (&StorageConfig, &dyn Storage),
@@ -524,14 +520,11 @@ fn refusal(reason: &str) -> ApiError {
         "public_url_changed" => "l'URL pubblico cambia",
         _ => "i nuovi parametri non raggiungono gli stessi dati di quelli attuali",
     };
-    ApiError::conflict(format!(
-        "Cambio rifiutato ({reason}): esistono già oggetti salvati e {why}. Le URL salvate smetterebbero di \
-         funzionare o i file non sarebbero più raggiungibili. Spostare i dati è un'operazione manuale."
-    ))
+    ApiError::conflict(noct_core::tr!("admin.storage_change_refused", reason = reason, why = why))
 }
 
-/// `true` se una richiesta senza credenziali ottiene il contenuto atteso. L'indirizzo è quello
-/// controllato ora e i reindirizzamenti non si seguono.
+/// `true` if a request without credentials gets the expected content. The address is the one
+/// checked now, and redirects are not followed.
 async fn anonymous_read(url: &str, expected: &[u8]) -> bool {
     let Ok(url) = Url::parse(url) else { return false };
     let (Some(host), Some(port)) = (url.host_str(), url.port_or_known_default()) else { return false };
@@ -561,13 +554,13 @@ async fn anonymous_read(url: &str, expected: &[u8]) -> bool {
 
 #[derive(Default)]
 struct Probe {
-    /// Passo fallito e bucket.
+    /// Failed step and bucket.
     failure: Option<(&'static str, String)>,
     warnings: Vec<Value>,
 }
 
-/// Crea i bucket mancanti, poi in ognuno scrive, rilegge e cancella un oggetto casuale. Con S3 controlla
-/// anche la lettura anonima: attesa sui bucket pubblici, da evitare su quello dell'audit.
+/// Creates the missing buckets, then in each one writes, reads back and deletes a random object. With S3 it also
+/// checks anonymous read: expected on the public buckets, to avoid on the audit one.
 async fn probe(config: &StorageConfig, storage: &dyn Storage) -> Probe {
     let mut out = Probe::default();
     for (index, bucket) in buckets(config).into_iter().enumerate() {
@@ -604,16 +597,16 @@ async fn probe(config: &StorageConfig, storage: &dyn Storage) -> Probe {
     out
 }
 
-// ---- validazione ----------------------------------------------------------------------------------------------------
+// ---- validation ----------------------------------------------------------------------------------------------------
 
-/// L'indirizzo di `host`, `None` se non si risolve. Come per l'SMTP, gli indirizzi privati sono ammessi
-/// e quelli dei servizi di metadati no.
+/// The address of `host`, `None` if it does not resolve. As for SMTP, private addresses are allowed
+/// and those of the metadata services are not.
 async fn storage_destination(host: &str, port: u16) -> Result<Option<IpAddr>, ApiError> {
     let lookup = tokio::time::timeout(RESOLVE_TIMEOUT, tokio::net::lookup_host((host, port))).await;
     let Ok(Ok(addrs)) = lookup else { return Ok(None) };
     let addrs: Vec<IpAddr> = addrs.map(|a| a.ip()).collect();
     if addrs.iter().any(|ip| link_local(*ip) || ip.to_canonical() == AWS_METADATA_V6) {
-        return Err(ApiError::bad_request("Lo storage non può usare un indirizzo link-local o di metadati."));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.storage_host_link_local")));
     }
     Ok(addrs.first().copied())
 }
@@ -624,15 +617,10 @@ fn is_localhost(url: &Url) -> bool {
     host == "localhost" || host.parse::<IpAddr>().is_ok_and(|ip| ip.to_canonical().is_loopback())
 }
 
-/// Un URL `https`, oppure `http` verso localhost, senza credenziali, query o frammento. `env_endpoint` è
-/// l'endpoint del solo ambiente, da passare per un `endpoint_url`: la sua origine è ammessa anche in `http`.
+/// An `https` URL, or `http` toward localhost, without credentials, query or fragment. `env_endpoint` is
+/// the endpoint of the environment only, to pass for an `endpoint_url`: its origin is allowed also in `http`.
 fn storage_url(key: &str, value: &str, env_endpoint: Option<&str>) -> Result<Url, ApiError> {
-    let invalid = || {
-        ApiError::bad_request(format!(
-            "`{key}` deve essere un URL `https` (`http` solo per localhost o, per `endpoint_url`, con l'origine \
-             di `NOCT_S3_ENDPOINT_URL`) senza credenziali, query o frammento."
-        ))
-    };
+    let invalid = || ApiError::bad_request(noct_core::tr!("admin.storage_url_invalid", key = key));
     let url = Url::parse(value).map_err(|_| invalid())?;
     let env_origin = || env_endpoint.and_then(|u| Url::parse(u).ok()).is_some_and(|env| env.origin() == url.origin());
     let scheme = url.scheme() == "https" || (url.scheme() == "http" && (is_localhost(&url) || env_origin()));
@@ -643,7 +631,7 @@ fn storage_url(key: &str, value: &str, env_endpoint: Option<&str>) -> Result<Url
     Ok(url)
 }
 
-/// Le regole S3 per i nomi dei bucket.
+/// The S3 rules for bucket names.
 fn bucket_name(body: &JsonMap, key: &str) -> Result<String, ApiError> {
     let name = body.get(key).and_then(Value::as_str).unwrap_or_default();
     let edge = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
@@ -656,7 +644,7 @@ fn bucket_name(body: &JsonMap, key: &str) -> Result<String, ApiError> {
     if valid {
         Ok(name.to_string())
     } else {
-        Err(ApiError::bad_request(format!("`{key}` non è un nome di bucket valido.")))
+        Err(ApiError::bad_request(noct_core::tr!("admin.bucket_name_invalid", key = key)))
     }
 }
 
@@ -668,7 +656,7 @@ fn optional(body: &JsonMap, key: &str, max: usize) -> Result<Option<String>, Api
     }
 }
 
-/// Le impostazioni inviate e il segreto, se presente (mai ripetuto negli errori).
+/// The submitted settings and the secret, if present (never repeated in the errors).
 fn parse_storage(body: &JsonMap, env: &StorageConfig) -> Result<(StorageSettings, Option<String>), ApiError> {
     let url = |key, env_endpoint| -> Result<Option<String>, ApiError> {
         let Some(value) = optional(body, key, MAX_URL_CHARS)? else { return Ok(None) };
@@ -677,7 +665,7 @@ fn parse_storage(body: &JsonMap, env: &StorageConfig) -> Result<(StorageSettings
     };
     let region = optional(body, "region", MAX_REGION_CHARS)?;
     if region.as_ref().is_some_and(|r| !r.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c))) {
-        return Err(ApiError::bad_request("`region` non valida."));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.region_invalid")));
     }
     let new = StorageSettings {
         endpoint_url: url("endpoint_url", env.s3.endpoint_url.as_deref())?,
@@ -689,37 +677,35 @@ fn parse_storage(body: &JsonMap, env: &StorageConfig) -> Result<(StorageSettings
         bucket_audit: bucket_name(body, "bucket_audit")?,
     };
     if new.endpoint_url.is_none() && new.public_url.is_none() {
-        return Err(ApiError::bad_request("Senza `endpoint_url` serve `public_url`."));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.public_url_required_without_endpoint")));
     }
     if new.bucket_audit == new.bucket_avatars || new.bucket_audit == new.bucket_content {
-        return Err(ApiError::bad_request("`bucket_audit` è privato: deve essere diverso dagli altri bucket."));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.bucket_audit_must_differ")));
     }
     let secret = match body.get("secret_access_key") {
         None => None,
         Some(Value::String(s)) if !s.is_empty() && s.chars().count() <= MAX_SECRET_CHARS => Some(s.clone()),
-        Some(_) => return Err(ApiError::bad_request("`secret_access_key` non valida: indica un testo non vuoto.")),
+        Some(_) => return Err(ApiError::bad_request(noct_core::tr!("admin.secret_access_key_invalid"))),
     };
     Ok((new, secret))
 }
 
-/// L'URL pubblico effettivo (quello dato, altrimenti l'endpoint). Il frontend ammette un'origine `http`
-/// solo se è quella dell'ambiente (CSP in `frontend/src/proxy.ts`).
+/// The effective public URL (the given one, otherwise the endpoint). The frontend allows an `http` origin
+/// only if it is the one of the environment (CSP in `frontend/src/proxy.ts`).
 fn check_public_origin(env: &StorageConfig, new: &StorageSettings) -> Result<(), ApiError> {
     let Some(public) = new.public_url.as_deref().or(new.endpoint_url.as_deref()) else { return Ok(()) };
-    // senza `public_url` vale l'endpoint, con la sua regola; poi decide comunque quella dell'URL pubblico
+    // without `public_url` the endpoint applies, with its rule; then the public URL rule decides anyway
     let env_endpoint = env.s3.endpoint_url.as_deref().filter(|_| new.public_url.is_none());
     let url = storage_url("public_url", public, env_endpoint)?;
     let allowed = env.s3.public_url.as_deref().and_then(|u| Url::parse(u).ok()).map(|u| u.origin());
     if url.scheme() == "http" && allowed != Some(url.origin()) {
-        return Err(ApiError::bad_request(
-            "Un URL pubblico `http` funziona solo con la stessa origine di `NOCT_S3_PUBLIC_URL`: usa `https`.",
-        ));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.public_url_http_origin")));
     }
     Ok(())
 }
 
-/// Controlla gli indirizzi di endpoint e URL pubblico. `Ok(false)` se l'endpoint non si risolve; un URL
-/// pubblico che non si risolve da qui si segnala solo con la lettura anonima.
+/// Checks the addresses of the endpoint and of the public URL. `Ok(false)` if the endpoint does not resolve; a
+/// public URL that does not resolve from here is reported only by the anonymous read.
 async fn check_destinations(env: &StorageConfig, new: &StorageSettings) -> Result<bool, ApiError> {
     let mut resolved = true;
     let env_endpoint = env.s3.endpoint_url.as_deref();
@@ -735,8 +721,8 @@ async fn check_destinations(env: &StorageConfig, new: &StorageSettings) -> Resul
     Ok(resolved)
 }
 
-/// Il segreto effettivo. Quello salvato vale solo per lo stesso endpoint e identificativo; quello
-/// dell'ambiente non si copia mai.
+/// The effective secret. The saved one applies only to the same endpoint and identifier; the one
+/// of the environment is never copied.
 fn resolve_secret(stored: &Stored, new: &StorageSettings, given: Option<String>) -> Result<String, ApiError> {
     if let Some(secret) = given {
         return Ok(secret);
@@ -747,14 +733,12 @@ fn resolve_secret(stored: &Stored, new: &StorageSettings, given: Option<String>)
     {
         return Ok(secret.clone());
     }
-    Err(ApiError::bad_request(
-        "Inserisci `secret_access_key`: non ce n'è una salvata per questo endpoint e identificativo.",
-    ))
+    Err(ApiError::bad_request(noct_core::tr!("admin.secret_access_key_reenter")))
 }
 
-// ---- lettura --------------------------------------------------------------------------------------------------------
+// ---- reading --------------------------------------------------------------------------------------------------------
 
-/// Le impostazioni salvate e la versione a cui sono state lette.
+/// The saved settings and the version they were read at.
 async fn snapshot(st: &AppState) -> Result<(Stored, i64), ApiError> {
     let mut conn = st.db.acquire().await?;
     sqlx::query("INSERT INTO noct_module_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING")
@@ -765,7 +749,7 @@ async fn snapshot(st: &AppState) -> Result<(Stored, i64), ApiError> {
     Ok((settings::load_all(&mut conn, &st.env_config).await?, version))
 }
 
-/// Lo storage in uso in questo processo è quello descritto da ambiente e database.
+/// The storage in use in this process is the one described by the environment and the database.
 fn in_sync(st: &AppState, stored: &Stored) -> bool {
     same_storage(&st.config.storage, &settings::apply(&st.env_config, stored).storage)
 }
@@ -832,9 +816,9 @@ pub async fn get_storage_settings(ctx: RouteCtx) -> Result<Value, ApiError> {
     storage_view(&ctx.state, Vec::new()).await
 }
 
-// ---- scrittura ------------------------------------------------------------------------------------------------------
+// ---- writing ------------------------------------------------------------------------------------------------------
 
-/// Registra un rifiuto della guardia e restituisce l'errore.
+/// Records a refusal of the guard and returns the error.
 async fn refuse(ctx: &RouteCtx, operation: &str, reason: &str) -> Result<ApiError, ApiError> {
     let mut tx = ctx.state.db.begin().await?;
     let payload = json!({"operation": operation, "reason": reason});
@@ -843,17 +827,17 @@ async fn refuse(ctx: &RouteCtx, operation: &str, reason: &str) -> Result<ApiErro
     Ok(refusal(reason))
 }
 
-/// Apre la transazione di scrittura: blocca la versione (come `settings::save`) e ricontrolla ciò che
-/// può essere cambiato durante le prove di rete.
+/// Opens the write transaction: it locks the version (as `settings::save` does) and rechecks what
+/// may have changed during the network tests.
 async fn locked(st: &AppState, version: i64, unguarded: bool) -> Result<Transaction<'_, Postgres>, ApiError> {
     let mut tx = st.db.begin().await?;
     let now: i64 =
         sqlx::query_scalar("SELECT version FROM noct_module_state WHERE id = 1 FOR UPDATE").fetch_one(&mut *tx).await?;
     if now != version {
-        return Err(ApiError::conflict("Le impostazioni sono cambiate nel frattempo: riprova."));
+        return Err(ApiError::conflict(noct_core::tr!("admin.settings_changed_meanwhile")));
     }
     if unguarded && database_references(&mut tx).await? {
-        return Err(ApiError::conflict("Nel frattempo è stato salvato un file: riprova."));
+        return Err(ApiError::conflict(noct_core::tr!("admin.file_saved_meanwhile")));
     }
     Ok(tx)
 }
@@ -866,7 +850,7 @@ pub async fn put_storage_settings(ctx: RouteCtx, _body: crate::AdminStorageIn) -
     st.config.web_settings_key().map_err(no_key)?;
     check_public_origin(&st.env_config.storage, &new)?;
     if !check_destinations(&st.env_config.storage, &new).await? {
-        return Err(ApiError::bad_request("`endpoint_url` non si risolve."));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.endpoint_url_unresolvable")));
     }
     let (stored, version) = snapshot(st).await?;
     if !in_sync(st, &stored) {
@@ -879,11 +863,11 @@ pub async fn put_storage_settings(ctx: RouteCtx, _body: crate::AdminStorageIn) -
         _ => env_str(st, "backup", "s3_bucket").map(|b| b.to_string()),
     };
     if backup.is_some_and(|b| buckets(&config).contains(&b.as_str())) {
-        return Err(ApiError::bad_request("Un bucket coincide con il bucket dei backup: scegli nomi diversi."));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.bucket_clashes_backup")));
     }
     let storage = storage_of(&config).await;
 
-    // la guardia viene prima della prova, che crea i bucket mancanti
+    // the guard comes before the test, which creates the missing buckets
     let guarded = objects_exist(st).await?;
     if guarded {
         let current = (&st.config.storage, st.services.storage.as_ref());
@@ -893,9 +877,7 @@ pub async fn put_storage_settings(ctx: RouteCtx, _body: crate::AdminStorageIn) -
     }
     let outcome = probe(&config, storage.as_ref()).await;
     if let Some((step, bucket)) = outcome.failure {
-        return Err(ApiError::bad_request(format!(
-            "La prova dello storage è fallita ({step}, bucket `{bucket}`): niente è stato salvato."
-        )));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.storage_probe_failed", step = step, bucket = bucket)));
     }
 
     let mut tx = locked(st, version, !guarded).await?;
@@ -955,7 +937,7 @@ pub async fn test_storage_settings(ctx: RouteCtx, _body: crate::AdminStorageTest
         require_step_up(&ctx).await?;
     }
     let (stored, _) = snapshot(st).await?;
-    // impostazioni inviate, oppure quelle salvate, oppure quelle dell'ambiente
+    // settings sent, or the saved ones, or the environment ones
     let (source, config, resolved) = if submitted {
         let (new, secret) = parse_storage(&raw, &st.env_config.storage)?;
         check_public_origin(&st.env_config.storage, &new)?;
@@ -967,9 +949,7 @@ pub async fn test_storage_settings(ctx: RouteCtx, _body: crate::AdminStorageTest
             None => "env",
             Some(Ok(settings::Entry { secrets: Ok(_), .. })) => "web",
             Some(_) => {
-                return Err(ApiError::conflict(
-                    "Le impostazioni dello storage salvate non sono utilizzabili: salvale di nuovo.",
-                ));
+                return Err(ApiError::conflict(noct_core::tr!("admin.saved_storage_unusable")));
             }
         };
         (source, settings::apply(&st.env_config, &stored).storage, true)
@@ -988,29 +968,29 @@ pub async fn test_storage_settings(ctx: RouteCtx, _body: crate::AdminStorageTest
     Ok(json!({"ok": error.is_none(), "error": error, "bucket": bucket, "warnings": outcome.warnings}))
 }
 
-// ---- Turnstile, SSO e destinazione dei backup -----------------------------------------------------------------------
+// ---- Turnstile, SSO and backup destination -----------------------------------------------------------------------
 //
-// Sezioni che il processo sovrappone anche alla configurazione dei moduli. Ogni salvataggio sostituisce
-// l'intera riga; il segreto salvato vale solo finché l'identità a cui appartiene non cambia, e quello
-// dell'ambiente non si copia mai.
+// Sections that the process also overlays on the module configuration. Each save replaces the
+// whole row; the saved secret applies only while the identity it belongs to does not change, and the one
+// of the environment is never copied.
 
 const MAX_SITE_KEY_CHARS: usize = 128;
 const MAX_CLIENT_ID_CHARS: usize = 512;
-/// Mostrato con la destinazione dei backup.
+/// Shown with the backup destination.
 const BACKUP_NOTICE: &str = "I dump del database contengono tutti i dati personali dell'istanza: la destinazione \
 va protetta come il database.";
 
-/// Il segreto inviato: assente = conserva quello salvato. Il valore ricevuto non si ripete mai.
+/// The submitted secret: absent = keep the saved one. The received value is never repeated.
 fn given_secret(body: &JsonMap, key: &str) -> Result<Option<String>, ApiError> {
     match body.get(key) {
         None => Ok(None),
         Some(Value::String(s)) if !s.trim().is_empty() && s.chars().count() <= MAX_SECRET_CHARS => Ok(Some(s.clone())),
-        Some(_) => Err(ApiError::bad_request(format!("`{key}` non valido: indica un testo non vuoto."))),
+        Some(_) => Err(ApiError::bad_request(noct_core::tr!("admin.key_invalid_non_empty", key = key))),
     }
 }
 
-/// Il segreto effettivo: quello inviato, altrimenti quello della riga salvata se `same` conferma che
-/// l'identità non è cambiata.
+/// The effective secret: the submitted one, otherwise the one of the saved row if `same` confirms that
+/// the identity has not changed.
 fn keep_secret<S: SectionData>(
     saved: Option<&Result<settings::Entry<S>, settings::SectionError>>,
     same: impl FnOnce(&S) -> bool,
@@ -1028,10 +1008,10 @@ fn keep_secret<S: SectionData>(
     {
         return Ok(secret.clone());
     }
-    Err(ApiError::bad_request(format!("Inserisci `{key}`: non ce n'è uno salvato per questi valori.")))
+    Err(ApiError::bad_request(noct_core::tr!("admin.key_reenter_no_saved", key = key)))
 }
 
-/// Ciò che le risposte dicono di una riga salvata: segreto presente, problema, data.
+/// What the responses say about a saved row: secret present, problem, date.
 fn row_state<S: SectionData>(
     entry: &Result<settings::Entry<S>, settings::SectionError>,
     has_secret: impl FnOnce(&S::Secrets) -> bool,
@@ -1047,7 +1027,7 @@ fn row_state<S: SectionData>(
     }
 }
 
-/// Il valore testuale del solo ambiente per un modulo attivo.
+/// The text value of the environment only, for an active module.
 fn env_str(st: &AppState, module: &str, key: &str) -> Option<String> {
     match st.env_module_config.get(module)?.get(key)? {
         ConfigValue::String(s) if !s.is_empty() => Some(s.clone()),
@@ -1059,8 +1039,8 @@ fn env_source(present: bool) -> &'static str {
     if present { "env" } else { "none" }
 }
 
-/// Salva una riga se la versione è ancora quella letta con `saved`. Senza cambi non scrive né versione né
-/// audit (una riga illeggibile si riscrive sempre). `extra` si aggiunge al payload di audit.
+/// Saves a row if the version is still the one read with `saved`. Without changes it writes neither version nor
+/// audit (an unreadable row is always rewritten). `extra` is added to the audit payload.
 #[allow(clippy::too_many_arguments)] // ogni argomento è un dato diverso della stessa scrittura
 async fn write_section<S: SectionData>(
     ctx: &RouteCtx,
@@ -1095,7 +1075,7 @@ async fn write_section<S: SectionData>(
     Ok(())
 }
 
-/// Cancella una riga (si torna all'ambiente), con audit solo se c'era.
+/// Deletes a row (the environment applies again), with audit only if there was one.
 async fn remove_section(ctx: &RouteCtx, section: Section, action: &str) -> Result<(), ApiError> {
     let st = &ctx.state;
     let mut tx = st.db.begin().await?;
@@ -1142,7 +1122,7 @@ pub async fn put_turnstile_settings(ctx: RouteCtx, _body: crate::AdminTurnstileI
     let body = body_map(&ctx.body);
     let site_key = required(&body, "site_key", MAX_SITE_KEY_CHARS)?;
     if !site_key.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
-        return Err(ApiError::bad_request("`site_key` non valida."));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.site_key_invalid")));
     }
     let new = TurnstileSettings { site_key: site_key.to_string() };
     let given = given_secret(&body, "secret_key")?;
@@ -1195,7 +1175,7 @@ fn sso_provider(ctx: &RouteCtx) -> Result<SsoProvider, ApiError> {
     ctx.path
         .get("provider")
         .and_then(|p| SsoProvider::parse(p))
-        .ok_or_else(|| ApiError::not_found("Provider sconosciuto."))
+        .ok_or_else(|| ApiError::not_found(noct_core::tr!("admin.provider_unknown")))
 }
 
 pub async fn get_sso_settings(ctx: RouteCtx) -> Result<Value, ApiError> {
@@ -1227,9 +1207,9 @@ pub async fn delete_sso_settings(ctx: RouteCtx) -> Result<(), ApiError> {
     remove_section(&ctx, Section::Sso(provider), "platform.sso_settings_deleted").await
 }
 
-// ---- destinazione S3 dei backup -------------------------------------------------------------------------------------
+// ---- S3 backup destination -------------------------------------------------------------------------------------
 
-/// La destinazione inviata e il segreto, se presente.
+/// The submitted destination and the secret, if present.
 fn parse_backup(body: &JsonMap, env: &StorageConfig) -> Result<(BackupS3Settings, Option<String>), ApiError> {
     let endpoint_url = match optional(body, "endpoint_url", MAX_URL_CHARS)? {
         None => None,
@@ -1240,7 +1220,7 @@ fn parse_backup(body: &JsonMap, env: &StorageConfig) -> Result<(BackupS3Settings
     };
     let region = optional(body, "region", MAX_REGION_CHARS)?;
     if region.as_ref().is_some_and(|r| !r.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c))) {
-        return Err(ApiError::bad_request("`region` non valida."));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.region_invalid")));
     }
     let new = BackupS3Settings {
         bucket: bucket_name(body, "bucket")?,
@@ -1251,7 +1231,7 @@ fn parse_backup(body: &JsonMap, env: &StorageConfig) -> Result<(BackupS3Settings
     Ok((new, given_secret(body, "secret_access_key")?))
 }
 
-/// Il segreto salvato vale solo per la stessa destinazione e lo stesso identificativo.
+/// The saved secret applies only to the same destination and the same identifier.
 fn backup_secret(stored: &Stored, new: &BackupS3Settings, given: Option<String>) -> Result<String, ApiError> {
     keep_secret(
         stored.backup_s3.as_ref(),
@@ -1262,18 +1242,16 @@ fn backup_secret(stored: &Stored, new: &BackupS3Settings, given: Option<String>)
     )
 }
 
-/// I dump stanno fuori dai bucket dell'applicazione: due di questi sono leggibili da chiunque. Si
-/// confronta solo il nome, perché lo stesso storage può avere più indirizzi.
+/// The dumps live outside the application buckets: two of these are readable by anyone. Only the name
+/// is compared, because the same storage can have several addresses.
 fn separate_backup_bucket(st: &AppState, bucket: &str) -> Result<(), ApiError> {
     if [&st.config.storage, &st.env_config.storage].into_iter().any(|c| buckets(c).contains(&bucket)) {
-        return Err(ApiError::bad_request(
-            "`bucket` non può essere un bucket dell'applicazione: i dump potrebbero diventare pubblici.",
-        ));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.bucket_is_app_bucket")));
     }
     Ok(())
 }
 
-/// `Ok(false)` se l'endpoint non si risolve; gli indirizzi di metadati sono un errore.
+/// `Ok(false)` if the endpoint does not resolve; metadata addresses are an error.
 async fn backup_destination(env: &StorageConfig, endpoint: Option<&str>) -> Result<bool, ApiError> {
     let Some(endpoint) = endpoint else { return Ok(true) };
     let url = storage_url("endpoint_url", endpoint, env.s3.endpoint_url.as_deref())?;
@@ -1309,7 +1287,7 @@ async fn backup_view(st: &AppState) -> Result<Value, ApiError> {
                 at,
             )
         }
-        // senza bucket il backup è disattivato
+        // without buckets the backup is off
         None => (
             env_source(env("s3_bucket").is_some()),
             env("s3_bucket"),
@@ -1324,7 +1302,7 @@ async fn backup_view(st: &AppState) -> Result<Value, ApiError> {
     Ok(json!({
         "source": source,
         "bucket": bucket,
-        // un URL dell'ambiente può contenere credenziali: non si mostrano
+        // an environment URL may contain credentials: they are not shown
         "endpoint_url": endpoint_url.map(|u| without_userinfo(&u)),
         "region": region,
         "access_key_id": access_key_id,
@@ -1338,7 +1316,7 @@ async fn backup_view(st: &AppState) -> Result<Value, ApiError> {
     }))
 }
 
-/// `value` senza utente e password; un testo che non è un URL non si mostra.
+/// `value` without user and password; a text that is not a URL is not shown.
 fn without_userinfo(value: &str) -> Option<String> {
     let mut url = Url::parse(value).ok()?;
     if url.username().is_empty() && url.password().is_none() {
@@ -1360,13 +1338,13 @@ pub async fn put_backup_s3_settings(ctx: RouteCtx, _body: crate::AdminBackupS3In
     st.config.web_settings_key().map_err(no_key)?;
     separate_backup_bucket(st, &new.bucket)?;
     if !backup_destination(&st.env_config.storage, new.endpoint_url.as_deref()).await? {
-        return Err(ApiError::bad_request("`endpoint_url` non si risolve."));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.endpoint_url_unresolvable")));
     }
     let (stored, version) = snapshot(st).await?;
     let secret = backup_secret(&stored, &new, given)?;
     let readable = matches!(&stored.backup_s3, Some(Ok(settings::Entry { secrets: Ok(_), .. })));
     let secrets = BackupS3Secrets { secret_access_key: Some(secret) };
-    // l'audit dice dove vanno i dump da questo momento
+    // the audit says where the dumps go from now on
     let destination = json!({"endpoint_url": new.endpoint_url, "region": new.region, "bucket": new.bucket});
     let action = "platform.backup_settings_updated";
     let extra = Some(("destination", destination));
@@ -1379,12 +1357,12 @@ pub async fn delete_backup_s3_settings(ctx: RouteCtx) -> Result<(), ApiError> {
     remove_section(&ctx, Section::BackupS3, "platform.backup_settings_deleted").await
 }
 
-/// Scrive e cancella un oggetto casuale. Il bucket non viene creato.
+/// Writes and deletes a random object. The bucket is not created.
 async fn backup_probe(config: &S3Config, bucket: &str) -> Result<(), &'static str> {
     let storage = S3Storage::new(config).await;
     let (key, data) = probe_object();
     let written = op("write", storage.put(bucket, &key, data, "text/plain")).await;
-    // anche se la scrittura è fallita: un tempo scaduto non dice se l'oggetto esiste
+    // even if the write failed: an expired timeout does not say whether the object exists
     let removed = remove_probe(&storage, bucket, &key).await;
     written.and(removed)
 }
@@ -1397,7 +1375,7 @@ pub async fn test_backup_s3_settings(ctx: RouteCtx, _body: crate::AdminBackupS3T
         require_step_up(&ctx).await?;
     }
     let (stored, _) = snapshot(st).await?;
-    // destinazione inviata, oppure quella salvata, oppure quella dell'ambiente
+    // destination sent, or the saved one, or the environment one
     let (source, bucket, config, resolved) = if submitted {
         let (new, given) = parse_backup(&raw, &st.env_config.storage)?;
         separate_backup_bucket(st, &new.bucket)?;
@@ -1415,14 +1393,12 @@ pub async fn test_backup_s3_settings(ctx: RouteCtx, _body: crate::AdminBackupS3T
                 ("web", s.bucket.clone(), backup_s3_config(s, secret.clone()), resolved)
             }
             Some(_) => {
-                return Err(ApiError::conflict(
-                    "La destinazione dei backup salvata non è utilizzabile: salvala di nuovo.",
-                ));
+                return Err(ApiError::conflict(noct_core::tr!("admin.saved_backup_target_unusable")));
             }
             None => {
                 let env = |key: &str| env_str(st, "backup", key);
                 let Some(bucket) = env("s3_bucket") else {
-                    return Err(ApiError::conflict("Nessuna destinazione dei backup configurata."));
+                    return Err(ApiError::conflict(noct_core::tr!("admin.backup_target_not_configured")));
                 };
                 let config = S3Config {
                     endpoint_url: env("s3_endpoint_url"),
@@ -1494,7 +1470,7 @@ mod tests {
         ] {
             assert!(storage_url("endpoint_url", bad, env).is_err(), "{bad}");
         }
-        // un ambiente in `https` non apre l'`http` sullo stesso host
+        // an environment in `https` does not open `http` on the same host
         assert!(storage_url("endpoint_url", "http://garage:3900", Some("https://garage:3900")).is_err());
 
         let mut config = noct_core::Config::minimal("unused").storage;
@@ -1507,7 +1483,7 @@ mod tests {
         let (new, _) = parse_storage(&body("http://garage:3900", Some("https://files.example.com")), &config).unwrap();
         assert!(check_public_origin(&config, &new).is_ok());
         assert!(parse_storage(&body("https://s3.example.com", Some("http://garage:3900")), &config).is_err());
-        // l'endpoint come URL pubblico resta soggetto alla regola dell'URL pubblico
+        // the endpoint as public URL remains subject to the public URL rule
         let (new, _) = parse_storage(&body("http://garage:3900", None), &config).unwrap();
         assert!(check_public_origin(&config, &new).is_err());
         config.s3.public_url = Some("http://garage:3900".into());
@@ -1521,7 +1497,7 @@ mod tests {
         assert!(parse_backup(backup, &config).is_err());
     }
 
-    /// Due directory al posto di due storage S3: la guardia confronta configurazioni e dati.
+    /// Two directories in place of two S3 storages: the guard compares configurations and data.
     #[tokio::test]
     async fn the_guard_accepts_only_the_same_data_at_the_same_urls() {
         let base = std::env::temp_dir().join(format!("noct-guard-{}", Uuid::new_v4().simple()));
@@ -1553,7 +1529,7 @@ mod tests {
         let local = StorageConfig { backend: StorageBackend::Local, ..config.clone() };
         assert_eq!(check(local, at("one", "https://files.example.com")).await, Err("backend_changed"));
 
-        // i segni di prova non restano e gli oggetti esistenti non si toccano
+        // the test markers do not remain and the existing objects are not touched
         let mut left = Vec::new();
         for b in buckets(&config) {
             left.extend(current.list(b, "").await.unwrap());

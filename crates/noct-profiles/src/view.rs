@@ -1,4 +1,4 @@
-//! Lettura e serializzazione del profilo.
+//! Reading and serialization of the profile.
 
 use crate::rules::{self, VerificationLists};
 use chrono::{DateTime, Duration, Utc};
@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-/// Colonne di [`UserRow`] (alias `u`).
+/// Columns of [`UserRow`] (alias `u`).
 pub const USER_COLUMNS: &str = "u.id, u.username, u.email, u.bio, u.first_name, u.last_name, u.display_name, \
     u.post_author_name_style::text AS post_author_name_style, u.country, u.native_language, u.fallback_languages, \
     u.interests, u.avatar_object_key, u.created_at, u.verified_domain, u.directory_listed, u.username_changed_at";
@@ -55,11 +55,11 @@ pub async fn fetch(st: &AppState, id: Uuid) -> Result<UserRow, ApiError> {
         .bind(id)
         .fetch_optional(&st.db)
         .await?
-        .ok_or_else(|| ApiError::not_found("Utente non trovato."))
+        .ok_or_else(|| ApiError::not_found(noct_core::tr!("profiles.user_not_found")))
 }
 
-/// Un utente attivo per username o, in mancanza, per dominio personale verificato. Gli account
-/// disattivati (sospesi, cancellati) non hanno un profilo pubblico.
+/// An active user by username or, failing that, by verified personal domain. Deactivated
+/// accounts (suspended, deleted) have no public profile.
 pub async fn find_public(st: &AppState, identifier: &str) -> Result<UserRow, ApiError> {
     sqlx::query_as(&format!(
         "SELECT {USER_COLUMNS} FROM users u
@@ -69,7 +69,7 @@ pub async fn find_public(st: &AppState, identifier: &str) -> Result<UserRow, Api
     .bind(identifier)
     .fetch_optional(&st.db)
     .await?
-    .ok_or_else(|| ApiError::not_found("Utente non trovato."))
+    .ok_or_else(|| ApiError::not_found(noct_core::tr!("profiles.user_not_found")))
 }
 
 async fn social_links(st: &AppState, user: Uuid) -> Result<Vec<Value>, ApiError> {
@@ -89,11 +89,13 @@ async fn social_links(st: &AppState, user: Uuid) -> Result<Vec<Value>, ApiError>
 pub async fn public_json(st: &AppState, u: &UserRow) -> Result<Value, ApiError> {
     let fqdn = instance_fqdn(st);
     let lists = verification_lists(st).await?;
+    // Data minimization: the legal name is public only when the user signs with it
+    let show_name = u.post_author_name_style == "full_name";
     Ok(json!({
         "username": u.username,
         "bio": u.bio,
-        "first_name": u.first_name,
-        "last_name": u.last_name,
+        "first_name": u.first_name.as_ref().filter(|_| show_name),
+        "last_name": u.last_name.as_ref().filter(|_| show_name),
         "display_name": u.display_name,
         "post_author_name_style": u.post_author_name_style,
         "country": u.country,
@@ -110,8 +112,8 @@ pub async fn public_json(st: &AppState, u: &UserRow) -> Result<Value, ApiError> 
     }))
 }
 
-/// Profilo privato (`MeProfileOut`): quello pubblico più email, cooldown dello username, cambio
-/// email in corso e, con i moduli che lo prevedono, lo stato del dominio personale.
+/// Private profile (`MeProfileOut`): the public one plus email, username cooldown, pending
+/// email change and, with the modules that provide it, the state of the personal domain.
 pub async fn me_json(st: &AppState, u: &UserRow) -> Result<Value, ApiError> {
     let mut v = public_json(st, u).await?;
     let pending: Option<(String, bool)> = sqlx::query_as(
@@ -125,6 +127,9 @@ pub async fn me_json(st: &AppState, u: &UserRow) -> Result<Value, ApiError> {
         json!({"new_email": new_email, "stage": if old_done { "awaiting_new_confirmation" } else { "awaiting_old_confirmation" }})
     });
     let obj = v.as_object_mut().expect("oggetto");
+    // The owner always sees their own names, whatever the public style
+    obj.insert("first_name".into(), json!(u.first_name));
+    obj.insert("last_name".into(), json!(u.last_name));
     obj.insert("email".into(), json!(u.email));
     obj.insert("username_changed_at".into(), json!(u.username_changed_at));
     obj.insert(
@@ -133,7 +138,7 @@ pub async fn me_json(st: &AppState, u: &UserRow) -> Result<Value, ApiError> {
     );
     obj.insert("pending_email_change".into(), json!(pending));
     obj.insert("directory_listed".into(), json!(u.directory_listed));
-    // valori di base di quando il modulo dei domini personali è spento
+    // Base values for when the personal domains module is off
     obj.insert("domain_pending_verification".into(), Value::Null);
     obj.insert("domain_status".into(), Value::Null);
     obj.insert("domain_verification_instructions".into(), Value::Null);

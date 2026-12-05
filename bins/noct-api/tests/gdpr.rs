@@ -1,4 +1,4 @@
-//! Diritti GDPR: esportazione, cancellazione per anonimizzazione e coda delle richieste.
+//! GDPR rights: export, erasure by anonymization and the request queue.
 
 mod common;
 
@@ -39,7 +39,7 @@ async fn count(env: &Env, sql: &str, who: Uuid) -> i64 {
     sqlx::query_scalar(sql).bind(who).fetch_one(&env.pool).await.unwrap()
 }
 
-/// Un utente con dati in quasi ogni modulo attivo, e un altro che interagisce con lui.
+/// A user with data in almost every active module, and another who interacts with them.
 struct World {
     env: Env,
     anna: Uuid,
@@ -55,7 +55,7 @@ async fn world() -> World {
     let blog_anna = env.blog("diario", anna, "public").await;
     let blog_bruno = env.blog("altrui", bruno, "public").await;
     env.member(blog_bruno, anna, "autore").await;
-    // contenuti condivisi: un post e un commento di anna
+    // shared content: a post and a comment by anna
     let (_, p) = env
         .post("/blogs/diario/posts", Some(anna), json!({"slug": "uno", "title": "Uno", "content": "testo di anna"}))
         .await;
@@ -72,7 +72,7 @@ async fn world() -> World {
     .await;
     env.post("/users/me/social-links", Some(anna), json!({"label": "sito", "url": "https://example.com/anna"})).await;
     let avatar = upload_avatar(&env, anna).await;
-    // follow in entrambe le direzioni e di un blog
+    // follow in both directions, and of a blog
     env.post("/users/bruno/follow", Some(anna), json!({})).await;
     env.post("/users/anna/follow", Some(bruno), json!({})).await;
     env.post("/blogs/altrui/follow", Some(anna), json!({})).await;
@@ -132,7 +132,7 @@ async fn export_collects_every_active_module_without_secrets() {
         (Some("scrivo di notte"), Some("IT"), Some(true))
     );
     assert_eq!(a["custom_domain_claim"]["domain"], "anna.example.org");
-    // sezioni dei moduli
+    // module sections
     assert_eq!(data["social_links"].as_array().unwrap().len(), 1);
     assert_eq!(data["blogs_owned"][0]["slug"], "diario");
     assert_eq!(data["memberships"][0], json!({"blog_slug": "altrui", "role": "autore"}));
@@ -151,12 +151,12 @@ async fn export_collects_every_active_module_without_secrets() {
             || data["audit_log"].is_array()
     );
 
-    // nessun segreto: né hash dei token, né segreto TOTP, né token di verifica del dominio
+    // no secret: neither token hashes, nor TOTP secret, nor domain verification token
     let text = data.to_string();
     for secret in ["tokenhash", "SEGRETO", "segretissimo", "hashed_password"] {
         assert!(!text.contains(secret), "{secret} nell'esportazione");
     }
-    // la richiesta è registrata (self-service, già completata) e l'esportazione è nell'audit
+    // the request is recorded (self-service, already completed) and the export is in the audit
     let (kind, status, note): (String, String, Option<String>) =
         sqlx::query_as("SELECT type::text, status::text, note FROM gdpr_requests").fetch_one(&env.pool).await.unwrap();
     assert_eq!((kind.as_str(), status.as_str(), note.as_deref()), ("export", "completed", Some("self-service")));
@@ -165,7 +165,7 @@ async fn export_collects_every_active_module_without_secrets() {
             .await,
         1
     );
-    // gli altri non vedono i dati di anna
+    // the others do not see anna's data
     let (_, other) = env.get("/users/me/export-data", Some(w.bruno)).await;
     assert_eq!(other["account"]["username"], "bruno");
     assert!(!other.to_string().contains("testo di anna"));
@@ -189,7 +189,7 @@ async fn export_leaves_out_the_sections_of_inactive_modules() {
     env.teardown().await;
 }
 
-// ---- cancellazione ----------------------------------------------------------------------------------------------------
+// ---- deletion ----------------------------------------------------------------------------------------------------
 
 #[tokio::test]
 async fn deleting_the_account_erases_personal_data_and_anonymizes_shared_content() {
@@ -197,7 +197,7 @@ async fn deleting_the_account_erases_personal_data_and_anonymizes_shared_content
     let env = &w.env;
     let token = env.access_token(w.anna);
 
-    // la conferma deve essere lo username esatto
+    // the confirmation must be the exact username
     for wrong in ["", "Anna", "bruno"] {
         let (s, b) = env.delete_json("/users/me", Some(w.anna), json!({"confirm_username": wrong})).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{wrong}: {b}");
@@ -216,7 +216,7 @@ async fn deleting_the_account_erases_personal_data_and_anonymizes_shared_content
     let (s, b) = env.delete_json("/users/me", Some(w.anna), json!({"confirm_username": "anna"})).await;
     assert_eq!((s, b), (StatusCode::NO_CONTENT, Value::Null));
 
-    // la riga resta ma è anonima e inattiva; le credenziali sono invalidate
+    // the row stays but is anonymous and inactive; the credentials are invalidated
     type Anonymized =
         (String, String, Option<String>, String, bool, bool, Option<String>, Option<String>, Option<String>);
     let (username, email, name, role, active, mfa, bio, verified, avatar): Anonymized =
@@ -246,7 +246,7 @@ async fn deleting_the_account_erases_personal_data_and_anonymizes_shared_content
         .unwrap();
     assert_eq!(env.send(req).await.0, StatusCode::UNAUTHORIZED, "il vecchio access token non vale più");
 
-    // i dati personali sono spariti in ogni modulo
+    // the personal data have disappeared from every module
     for (table, col) in [
         ("user_sessions", "user_id"),
         ("api_tokens", "user_id"),
@@ -273,7 +273,7 @@ async fn deleting_the_account_erases_personal_data_and_anonymizes_shared_content
         .unwrap();
     assert_eq!(label, "Utente eliminato");
 
-    // i contenuti condivisi restano, con l'autore anonimizzato
+    // shared content stays, with the author anonymized
     let (s, post) = env.get("/blogs/diario/posts/uno", None).await;
     assert_eq!((s, post["author_display_name"].as_str()), (StatusCode::OK, Some("Utente eliminato")), "{post}");
     let (_, comments) = env.get(&format!("/posts/{}/comments", w.post), None).await;
@@ -282,7 +282,7 @@ async fn deleting_the_account_erases_personal_data_and_anonymizes_shared_content
         (Some("il mio commento"), Some("Utente eliminato")),
         "{comments}"
     );
-    // il vecchio username e il dominio non puntano più a nessuno
+    // the old username and the domain no longer point to anyone
     assert_eq!(env.get("/users/anna", None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.get("/users/anna.example.org", None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(
@@ -303,7 +303,7 @@ async fn deleting_the_account_erases_personal_data_and_anonymizes_shared_content
         "le segnalazioni restano ai moderatori"
     );
 
-    // traccia: richiesta con lo username di allora, completata; evento di audit
+    // trace: request with the username of the time, completed; audit event
     let (user, kind, status, note): (String, String, String, Option<String>) =
         sqlx::query_as("SELECT username, type::text, status::text, note FROM gdpr_requests WHERE type = 'deletion'")
             .fetch_one(&env.pool)
@@ -318,9 +318,9 @@ async fn deleting_the_account_erases_personal_data_and_anonymizes_shared_content
             .await,
         1
     );
-    // gli altri non sono toccati
+    // the others are not touched
     assert_eq!(count(env, "SELECT count(*) FROM users WHERE id = $1 AND is_active", w.bruno).await, 1);
-    // il nome si può riusare
+    // the name can be reused
     assert_eq!(count(env, "SELECT count(*) FROM users WHERE username = 'anna'", w.anna).await, 0);
     w.env.teardown().await;
 }
@@ -335,7 +335,7 @@ async fn a_super_admin_cannot_delete_their_own_account() {
     env.teardown().await;
 }
 
-// ---- coda delle richieste -----------------------------------------------------------------------------------------------
+// ---- request queue -----------------------------------------------------------------------------------------------
 
 #[tokio::test]
 async fn admin_queue_needs_a_second_admin_for_deletions() {
@@ -352,7 +352,7 @@ async fn admin_queue_needs_a_second_admin_for_deletions() {
             if who.is_some() { StatusCode::FORBIDDEN } else { StatusCode::UNAUTHORIZED }
         );
     }
-    // creazione: nota obbligatoria, utente esistente e attivo
+    // creation: mandatory note, existing and active user
     let create = |who, username: &str, kind: &str, note: &str| {
         env.post("/admin/gdpr", Some(who), json!({"username": username, "type": kind, "note": note}))
     };
@@ -372,7 +372,7 @@ async fn admin_queue_needs_a_second_admin_for_deletions() {
     let deadline = chrono::DateTime::parse_from_rfc3339(req["deadline_at"].as_str().unwrap()).unwrap();
     assert!((deadline.to_utc() - chrono::Utc::now()).num_days() >= 29, "scadenza a 30 giorni");
 
-    // la cancellazione non parte senza approvazione, né la approva chi l'ha inserita
+    // the deletion does not start without approval, nor is it approved by whoever entered it
     let exec = format!("/admin/gdpr/{id}/execute");
     assert_eq!(env.post(&exec, Some(root), json!({})).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(env.post(&format!("/admin/gdpr/{id}/approve"), Some(root), json!({})).await.0, StatusCode::FORBIDDEN);
@@ -392,7 +392,7 @@ async fn admin_queue_needs_a_second_admin_for_deletions() {
         StatusCode::BAD_REQUEST
     );
 
-    // elenco: aperte e approvate prima; filtro per stato
+    // list: open and approved first; filter by status
     let (_, e) =
         env.post("/admin/gdpr", Some(adm), json!({"username": "anna", "type": "export", "note": "email"})).await;
     let (_, all) = env.get("/admin/gdpr", Some(root)).await;
@@ -401,18 +401,18 @@ async fn admin_queue_needs_a_second_admin_for_deletions() {
     assert_eq!(env.get("/admin/gdpr?status=approved", Some(root)).await.1.as_array().unwrap().len(), 1);
     assert_eq!(env.get("/admin/gdpr?status=boh", Some(root)).await.0, StatusCode::UNPROCESSABLE_ENTITY);
 
-    // esecuzione dell'export: restituisce i dati e chiude la richiesta, una sola volta
+    // export execution: returns the data and closes the request, only once
     let eid = e["id"].as_str().unwrap();
     let (s, data) = env.post(&format!("/admin/gdpr/{eid}/execute"), Some(root), json!({})).await;
     assert_eq!((s, data["account"]["username"].as_str()), (StatusCode::OK, Some("anna")), "{data}");
     assert_eq!(env.post(&format!("/admin/gdpr/{eid}/execute"), Some(root), json!({})).await.0, StatusCode::BAD_REQUEST);
 
-    // esecuzione della cancellazione approvata
+    // execution of the approved deletion
     let (s, done) = env.post(&exec, Some(root), json!({})).await;
     assert_eq!((s, done), (StatusCode::OK, json!({"status": "completed"})));
     assert_eq!(count(&env, "SELECT count(*) FROM users WHERE id = $1 AND NOT is_active", anna).await, 1);
     assert_eq!(env.post(&exec, Some(root), json!({})).await.0, StatusCode::BAD_REQUEST, "già chiusa");
-    // l'account non c'è più: niente nuove richieste a suo nome
+    // the account is gone: no new requests in its name
     assert_eq!(create(root, "anna", "export", "x").await.0, StatusCode::NOT_FOUND);
     let actions: Vec<String> =
         sqlx::query_scalar("SELECT action FROM audit_log WHERE action LIKE 'gdpr.%' ORDER BY occurred_at, id")
@@ -459,7 +459,7 @@ async fn rejecting_closes_the_request_with_a_reason_and_super_admins_cannot_be_d
     assert_eq!(env.post(&format!("/admin/gdpr/{id}/execute"), Some(root), json!({})).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(count(&env, "SELECT count(*) FROM users WHERE id = $1 AND is_active", anna).await, 1);
 
-    // un Super Admin non si cancella con una richiesta
+    // a Super Admin cannot be deleted with a request
     let (_, req) =
         env.post("/admin/gdpr", Some(adm), json!({"username": "root", "type": "deletion", "note": "test"})).await;
     let id = req["id"].as_str().unwrap();
@@ -476,8 +476,8 @@ async fn rejecting_closes_the_request_with_a_reason_and_super_admins_cannot_be_d
 
 // ---- SMTP del tenant ----------------------------------------------------------------------------------------------------
 
-/// Righe SMTP di tenant con una password sigillata sintetica: anna sul proprio utente e sul blog `diario`,
-/// bruno sul blog `altrui` (anna ne è solo co-autrice, non la ha configurata).
+/// Tenant SMTP rows with a synthetic sealed password: anna on her own user and on the blog `diario`,
+/// bruno on the blog `altrui` (anna is only a co-author there, she did not configure it).
 async fn tenant_smtp_rows(env: &Env, anna: Uuid, bruno: Uuid) {
     sqlx::query(
         "INSERT INTO newsletter_smtp_user (user_id, host, port, security, username, password_sealed, from_email)
@@ -520,7 +520,7 @@ async fn export_includes_tenant_smtp_settings_without_password() {
         smtp["user"],
         json!({"host": "smtp.anna.example.com", "port": 587, "username": "anna-smtp", "from_email": "anna@example.com"})
     );
-    // solo il blog configurato da anna, non quello di bruno
+    // only the blog configured by anna, not the one of bruno
     let blogs = smtp["blogs"].as_array().unwrap();
     assert_eq!(blogs.len(), 1, "{smtp}");
     assert_eq!(blogs[0]["host"], "smtp.diario.example.com");
@@ -531,7 +531,7 @@ async fn export_includes_tenant_smtp_settings_without_password() {
     for secret in ["SEALED-ANNA-USER", "SEALED-ANNA-BLOG", "password_sealed", "SEALED-BRUNO-BLOG"] {
         assert!(!text.contains(secret), "{secret} nell'esportazione");
     }
-    // l'esportazione di bruno contiene la sua riga, non quella di anna
+    // the export of bruno contains his row, not the one of anna
     let (_, other) = env.get("/users/me/export-data", Some(w.bruno)).await;
     assert!(other["newsletter_smtp"]["user"].is_null());
     assert_eq!(other["newsletter_smtp"]["blogs"][0]["host"], "smtp.altrui.example.com");
@@ -549,7 +549,7 @@ async fn deleting_the_account_erases_only_the_users_tenant_smtp() {
 
     assert_eq!(count(env, "SELECT count(*) FROM newsletter_smtp_user WHERE user_id = $1", w.anna).await, 0);
     assert_eq!(count(env, "SELECT count(*) FROM newsletter_smtp_blog WHERE configured_by_id = $1", w.anna).await, 0);
-    // la configurazione di bruno sul suo blog resta intatta
+    // the configuration of bruno on his blog stays intact
     let host: String = sqlx::query_scalar("SELECT host FROM newsletter_smtp_blog WHERE configured_by_id = $1")
         .bind(w.bruno)
         .fetch_one(&env.pool)

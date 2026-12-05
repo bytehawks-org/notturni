@@ -22,7 +22,7 @@ const FONT_OPTIONS: Record<string, string[]> = {
   monospace_font: MONOSPACE_FONTS,
 };
 
-/** Preset di palette calme (saturazione < 90%, vincolo del backend). */
+/** Calm palette presets (saturation below 90%, a backend constraint). */
 const PRESETS: { id: string; palette: Record<string, string> }[] = [
   { id: "notturni", palette: { background: "#faf8f4", foreground: "#232220", primary: "#3d6b5e", muted: "#6e675e", border: "#e5dfd5" } },
   { id: "carta", palette: { background: "#f6f1e7", foreground: "#2d2a25", primary: "#8a5a2b", muted: "#8c8273", border: "#e3d9c8" } },
@@ -34,9 +34,9 @@ const BODY_SIZES = ["17", "18", "19"] as const;
 const MEASURES = ["narrow", "normal"] as const;
 const LAYOUTS = ["standard", "magazine", "minimal"] as const;
 
-/** Tab Aspetto (mockup 2e): palette (5 colori) con preset e verifica AA,
- * tipografia dagli elenchi curati, corpo/misura/layout, anteprima live.
- * "Genera variante scura" salva `palette_dark` (derivata da lib/contrast.ts). */
+/** Appearance tab (mockup 2e). It has a 5-color palette with presets and an AA check,
+ * typography from the curated lists, body size, measure and layout, and a live preview.
+ * "Generate dark variant" saves `palette_dark`, derived in lib/contrast.ts. */
 export function AppearanceTab({ blogSlug, canEdit }: { blogSlug: string; canEdit: boolean }) {
   const { accessToken, authFetch } = useAuth();
   const t = useTranslations("Appearance");

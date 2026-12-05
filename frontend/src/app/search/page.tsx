@@ -17,13 +17,12 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("title"), robots: { index: false, follow: false } };
 }
 
-/** Ricerca globale sul portale (CLAUDE.md #5): titolo/contenuto tra i post
- * di ogni blog pubblico, `GET /api/v1/search/posts`. La versione per singolo
- * blog vive su `/{blogSlug}/search` (sottodominio incluso, vedi `proxy.ts` —
- * "search" non è tra i `PLATFORM_ONLY_PATHS`, quindi sul sottodominio del
- * blog questa route resta quella scoped, non questa). Non indicizzata
- * (`noindex`): pagina di risultati, non contenuto originale. Paginata con
- * `?page=` (20 per pagina), senza JavaScript lato client. */
+/** Global search on the portal (CLAUDE.md #5): title and content across the posts
+ * of every public blog, `GET /api/v1/search/posts`. The per-blog version
+ * lives at `/{blogSlug}/search` (subdomain included, see `proxy.ts`:
+ * "search" is not in `PLATFORM_ONLY_PATHS`, so on a blog subdomain this route stays the scoped one, not this one). Not indexed
+ * (`noindex`): it is a results page, not original content. Paginated with
+ * `?page=` (20 per page), without client-side JavaScript. */
 export default async function SearchPage({
   searchParams,
 }: {

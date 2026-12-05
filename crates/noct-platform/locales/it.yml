@@ -1,0 +1,10 @@
+platform:
+  locale_invalid: "Lingua non valida: due lettere minuscole (es. it, en)."
+  key_read_only: "Il testo `%{key}` non è modificabile."
+  value_too_long: "`%{key}`: al massimo %{max} caratteri."
+  value_apostrophe: "`%{key}`: niente apostrofo subito prima di < o >."
+  tag_repeated: "`%{key}`: il tag <%{tag}> va aperto e chiuso una sola volta."
+  value_plain_text: "`%{key}`: testo semplice su una riga, senza { } < >."
+  changes_range: "Servono da 1 a %{max} modifiche."
+  value_text_or_null: "`%{key}`: serve un testo oppure null."
+  texts_not_object: "`texts` deve essere un oggetto chiave → testo."

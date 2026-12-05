@@ -11,6 +11,7 @@ build = "build.rs"
 workspace = true
 
 [dependencies]
+rust-i18n.workspace = true
 noct-core.workspace = true
 noct-audit.workspace = true
 noct-blogs.workspace = true

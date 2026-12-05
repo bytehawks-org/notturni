@@ -13,7 +13,7 @@ import { EmptyState, SkeletonCards } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { ApiClientError, type UploadOptions } from "@/lib/api";
 import { ARCHIVE_IMAGE_PAGE_SIZE, filterArchive, listArchiveYears, paginateArchive } from "@/lib/archive";
-import { SENSITIVITY_CATEGORIES, SENSITIVITY_CATEGORY_LABELS, isMediaSensitive, type SensitivityCategory } from "@/lib/content-media";
+import { SENSITIVITY_CATEGORIES, isMediaSensitive, type SensitivityCategory } from "@/lib/content-media";
 import { formatDate } from "@/lib/format";
 import type { MediaBulkDeleteResult, MediaEditPayload } from "@/lib/types";
 
@@ -407,7 +407,7 @@ export function MediaManager(props: MediaManagerProps) {
                       aria-pressed={selectedId === m.id}
                       className={`relative block w-full aspect-square overflow-hidden rounded-[10px] border bg-surface md:aspect-[4/3] ${selectedId === m.id ? "border-primary" : "border-border"}`}
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno */}
+                      {/* eslint-disable-next-line @next/next/no-img-element -- external URL storage */}
                       <img src={m.url} alt={m.alt_text} className={`h-full w-full object-cover ${isMediaSensitive(m) ? "blur-xl" : ""}`} />
                       {!m.alt_text.trim() && <span className="absolute bottom-2 left-2 rounded bg-danger px-1.5 py-0.5 text-[11px] font-semibold text-white">{t("badge.noAlt")}</span>}
                       {locked && <span className="absolute bottom-2 right-2 rounded bg-foreground px-1.5 py-0.5 text-[11px] font-semibold text-background">{t("badge.locked")}</span>}
@@ -512,6 +512,7 @@ function DetailPanel({
 }) {
   const t = useTranslations("MediaManager");
   const tc = useTranslations("Common");
+  const tSensitivity = useTranslations("SensitivityCategories");
   const notify = useToast();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [title, setTitle] = useState(media.title);
@@ -548,7 +549,7 @@ function DetailPanel({
           ✕
         </button>
       </div>
-      {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- external URL storage */}
       <img src={media.url} alt={media.alt_text} className="max-h-60 w-full rounded-lg border border-border object-contain" />
 
       <label className="flex flex-col gap-1.5 text-sm">
@@ -599,7 +600,7 @@ function DetailPanel({
               active={categories.includes(c)}
               onClick={() => canWrite && setCategories((prev) => (prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]))}
             >
-              {SENSITIVITY_CATEGORY_LABELS[c]}
+              {tSensitivity(c)}
             </FilterChip>
           ))}
         </div>

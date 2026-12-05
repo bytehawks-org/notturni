@@ -13,7 +13,7 @@ import { PublicIndexHeader } from "@/components/blog/PublicIndexHeader";
 import { BlogHeader } from "@/components/shell/BlogHeader";
 import { PublicEmptyState, PublicFilterGroup, PublicFilterLink, PublicToolbar } from "@/components/blog/PublicIndexParts";
 import { ArchivePager, ArchiveSearchForm, archiveControlLabels } from "@/components/blog/ArchiveControls";
-import { SENSITIVITY_CATEGORY_LABELS, isMediaSensitive } from "@/lib/content-media";
+import { isMediaSensitive, type SensitivityCategory } from "@/lib/content-media";
 import { currentBlogLinks } from "@/lib/blog-links";
 import { ARCHIVE_IMAGE_PAGE_SIZE, archiveHref, filterArchive, listArchiveYears, paginateArchive, parseArchiveQuery, type ArchiveParams } from "@/lib/archive";
 import { formatDate } from "@/lib/format";
@@ -46,6 +46,7 @@ function MediaFigure({
   resolvePermalink,
   expandLabel,
   revealLabel,
+  sensitivityLabels,
   tagHref,
 }: {
   entry: MediaBibliographyEntry;
@@ -54,14 +55,15 @@ function MediaFigure({
   resolvePermalink: (permalink: string) => string;
   expandLabel: string;
   revealLabel: string;
+  sensitivityLabels: Record<SensitivityCategory, string>;
   /** URL that searches for a tag. */
   tagHref: (tag: string) => string;
 }) {
   // Own tags first, then the tags inherited from the visible posts; no duplicates.
   const tags = [...new Set([...entry.tags, ...entry.inherited_tags])];
-  // Stessa condizione della libreria media del dashboard: segnalata
-  // dall'automoderazione (`is_sensitive`) oppure dall'autore (categorie).
-  // Con il modulo `image_moderation` spento solo le categorie la segnalano.
+  // Same condition as the media library in the dashboard: flagged
+  // by automoderation (`is_sensitive`) or by the author (categories).
+  // With the `image_moderation` module off, only the categories flag it.
   const sensitive = isMediaSensitive(entry);
   const first = entry.citations[0];
   // The library title leads; the alt text replaces a missing title.
@@ -69,28 +71,27 @@ function MediaFigure({
   return (
     <figure className="flex min-w-0 flex-col gap-2">
       {sensitive ? (
-        // <label> per l'associazione nativa label→checkbox (vedi pagina del post).
+        // <label> for the native label→checkbox association (see the post page).
         <label className="sensitive-image-wrapper relative block aspect-[4/3] overflow-hidden rounded-[10px] border border-border bg-surface focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary">
           <input type="checkbox" className="sensitive-image-toggle" aria-label={revealLabel} />
-          {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- external storage URL */}
           <img src={entry.url} alt={entry.alt_text} className="h-full w-full object-cover" />
-          <span className="sensitive-image-overlay">{SENSITIVITY_CATEGORY_LABELS[entry.categories[0] ?? "other"]}</span>
+          <span className="sensitive-image-overlay">{sensitivityLabels[entry.categories[0] ?? "other"]}</span>
           <button type="button" className="lightbox-expand-btn" data-lightbox-src={entry.url} data-lightbox-alt={entry.alt_text} aria-label={expandLabel}>
             <ExpandIcon />
           </button>
         </label>
       ) : (
         <span className="relative block aspect-[4/3] overflow-hidden rounded-[10px] border border-border bg-surface">
-          {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- external storage URL */}
           <img
             src={entry.url}
             alt={entry.alt_text}
             data-lightbox="1"
             tabIndex={0}
             role="button"
-            // `alt_text` può essere vuoto: senza un fallback il controllo da
-            // tastiera resterebbe senza nome accessibile (bug segnalato
-            // dalla review Copilot).
+            // `alt_text` can be empty. Without a fallback, the keyboard control
+            // would have no accessible name (bug reported by the Copilot review).
             aria-label={entry.alt_text || expandLabel}
             className="h-full w-full cursor-zoom-in rounded-[10px] object-cover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
           />
@@ -128,8 +129,8 @@ function MediaFigure({
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-primary";
 
-/** /{blog}/media (mockup 2b/3a): griglia delle immagini citate nei post
- * pubblicati; vista "per post" raggruppa per primo post che le usa. */
+/** /{blog}/media (mockup 2b/3a): grid of the images cited in published posts.
+ * The "per post" view groups them by the first post that uses them. */
 export default async function BlogMediaBibliographyPage({
   params,
   searchParams,
@@ -174,7 +175,14 @@ export default async function BlogMediaBibliographyPage({
   const filterActive = query.q !== "" || query.year !== null || query.month !== null;
   const { form: formLabels, pager } = archiveControlLabels(tf);
   const tagHref = (tag: string) => archiveHref(basePath, sp, { q: tag, page: "" });
-  const figureProps = { locale, defaultLocale: blog.default_locale, resolvePermalink: links.fromPermalink, expandLabel: t("expandImage"), revealLabel: t("revealImage"), tagHref };
+  const tSensitivity = await getTranslations("SensitivityCategories");
+  const sensitivityLabels: Record<SensitivityCategory, string> = {
+    suggestive: tSensitivity("suggestive"),
+    nudity: tSensitivity("nudity"),
+    explicit: tSensitivity("explicit"),
+    other: tSensitivity("other"),
+  };
+  const figureProps = { locale, defaultLocale: blog.default_locale, resolvePermalink: links.fromPermalink, expandLabel: t("expandImage"), revealLabel: t("revealImage"), sensitivityLabels, tagHref };
 
   const byPost = new Map<string, { title: string; items: MediaBibliographyEntry[] }>();
   for (const entry of pageData.items) {

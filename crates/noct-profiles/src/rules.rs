@@ -1,30 +1,30 @@
-//! Regole del profilo, senza accesso al database.
+//! Profile rules, without database access.
 
 use regex::Regex;
 use std::sync::LazyLock;
 
-/// Un solo cambio di username ogni 5 giorni: è un identificatore citabile (`@menzioni`, permalink).
+/// Only one username change every 5 days: it is a citable identifier (`@mentions`, permalink).
 pub const USERNAME_COOLDOWN_DAYS: i64 = 5;
 pub const MAX_SOCIAL_LINKS: i64 = 5;
 pub const MAX_FALLBACK_LANGUAGES: usize = 5;
 pub const MAX_USER_INTERESTS: usize = 5;
 pub const MAX_AVATAR_BYTES: usize = 2 * 1024 * 1024;
-/// Come l'utente firma i propri testi.
+/// How the user signs their own texts.
 pub const NAME_STYLES: &[&str] = &["username", "full_name", "display_name", "verified_domain"];
-/// Lingue dell'interfaccia selezionabili nel profilo.
+/// Interface languages selectable in the profile.
 pub const UI_LOCALES: &[&str] = &["it", "en"];
 
 static COUNTRY_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Z]{2}$").expect("regex statica"));
 
-/// `""` azzera (→ `None`); altrimenti ISO 3166-1 alpha-2 maiuscolo. Solo il formato: non si
-/// mantiene un elenco dei paesi.
+/// `""` clears it (→ `None`); otherwise uppercase ISO 3166-1 alpha-2. Format only: it does not
+/// keep a list of countries.
 pub fn normalize_country(raw: &str) -> Result<Option<String>, String> {
     let c = raw.trim().to_uppercase();
     if c.is_empty() {
         return Ok(None);
     }
     if !COUNTRY_RE.is_match(&c) {
-        return Err("Il codice paese deve essere ISO 3166-1 di 2 lettere maiuscole (es. IT, FR, DE).".into());
+        return Err(noct_core::tr!("profiles.country_code_invalid"));
     }
     Ok(Some(c))
 }
@@ -40,7 +40,7 @@ pub fn normalize_native_language(raw: &str) -> Result<Option<String>, String> {
     if raw.trim().is_empty() { Ok(None) } else { locale(raw).map(Some) }
 }
 
-/// Lingue di ripiego: formato valido, senza duplicati (l'ordine di invio è preservato), al più 5.
+/// Fallback languages: valid format, no duplicates (the submission order is kept), at most 5.
 pub fn normalize_fallback_languages(list: &[String]) -> Result<Vec<String>, String> {
     let mut out: Vec<String> = Vec::new();
     for raw in list {
@@ -50,25 +50,25 @@ pub fn normalize_fallback_languages(list: &[String]) -> Result<Vec<String>, Stri
         }
     }
     if out.len() > MAX_FALLBACK_LANGUAGES {
-        return Err(format!("Massimo {MAX_FALLBACK_LANGUAGES} lingue di fallback."));
+        return Err(noct_core::tr!("profiles.fallback_languages_max", max = MAX_FALLBACK_LANGUAGES));
     }
     Ok(out)
 }
 
-/// `""` = torna al default di piattaforma (→ `None`).
+/// `""` = back to the platform default (→ `None`).
 pub fn normalize_ui_locale(raw: &str) -> Result<Option<String>, String> {
     let l = raw.trim().to_lowercase();
     if l.is_empty() {
         return Ok(None);
     }
     if !UI_LOCALES.contains(&l.as_str()) {
-        return Err("Lingua dell'interfaccia non supportata.".into());
+        return Err(noct_core::tr!("profiles.ui_language_unsupported"));
     }
     Ok(Some(l))
 }
 
-/// Scelta degli interessi: senza duplicati e vuoti (ordine di invio preservato), al più 5, tutte
-/// chiavi presenti nell'elenco di piattaforma corrente.
+/// Choice of interests: no duplicates and no empty values (submission order kept), at most 5, all
+/// keys present in the current platform list.
 pub fn normalize_interests(keys: &[String], available: &[String]) -> Result<Vec<String>, String> {
     let mut out: Vec<String> = Vec::new();
     for raw in keys {
@@ -78,17 +78,17 @@ pub fn normalize_interests(keys: &[String], available: &[String]) -> Result<Vec<
         }
     }
     if out.len() > MAX_USER_INTERESTS {
-        return Err(format!("Al massimo {MAX_USER_INTERESTS} interessi."));
+        return Err(noct_core::tr!("profiles.interests_max", max = MAX_USER_INTERESTS));
     }
     let unknown: Vec<&str> = out.iter().filter(|k| !available.contains(k)).map(String::as_str).collect();
     if !unknown.is_empty() {
-        return Err(format!("Interessi sconosciuti: {}.", unknown.join(", ")));
+        return Err(noct_core::tr!("profiles.interests_unknown", list = unknown.join(", ")));
     }
     Ok(out)
 }
 
-/// Un link social è sempre un URL assoluto http(s): l'URL finisce in un `href`, quindi `javascript:`,
-/// `data:` e simili non sono ammessi.
+/// A social link is always an absolute http(s) URL: the URL ends up in an `href`, so `javascript:`,
+/// `data:` and the like are not allowed.
 pub fn validate_social_url(url: &str) -> Result<(), String> {
     let lower = url.trim().to_ascii_lowercase();
     let rest = lower.strip_prefix("https://").or_else(|| lower.strip_prefix("http://"));
@@ -98,11 +98,11 @@ pub fn validate_social_url(url: &str) -> Result<(), String> {
         {
             Ok(())
         }
-        _ => Err("Il link deve essere un URL http:// o https:// valido.".into()),
+        _ => Err(noct_core::tr!("profiles.link_url_scheme_invalid")),
     }
 }
 
-/// Liste di piattaforma per il sigillo di verifica.
+/// Platform lists for the verification seal.
 #[derive(Debug, Clone, Default)]
 pub struct VerificationLists {
     pub gold: Vec<String>,
@@ -117,9 +117,9 @@ fn listed(list: &[String], email: &str, username: &str, domain: &str) -> bool {
         .any(|v| v == email.to_lowercase() || v == username.to_lowercase() || (!domain.is_empty() && v == domain))
 }
 
-/// Sigillo del profilo, ricalcolato da zero a ogni lettura. In ordine di priorità: oro (verificati
-/// a mano dalla piattaforma) > argento (sostenitori) > blu (dominio email dell'istanza o di
-/// un'organizzazione approvata) > bronzo (dominio personale verificato via DNS) > nessuno.
+/// Profile seal, recomputed from scratch on every read. In priority order: gold (verified
+/// by hand by the platform) > silver (supporters) > blue (email domain of the instance or of
+/// an approved organization) > bronze (personal domain verified via DNS) > none.
 pub fn verification_tier(
     lists: &VerificationLists,
     instance_fqdn: &str,
@@ -144,7 +144,7 @@ pub fn verification_tier(
     }
 }
 
-/// Identificatore `did:web` calcolato dall'id (stabile anche se lo username cambia).
+/// `did:web` identifier computed from the id (stable even if the username changes).
 pub fn atproto_did(instance_fqdn: &str, user: uuid::Uuid) -> String {
     format!("did:web:{instance_fqdn}:users:{user}")
 }

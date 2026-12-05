@@ -8,21 +8,18 @@ name: SBOM
 #   - "immagini": dal contenuto reale delle immagini container backend/
 #     frontend effettivamente costruite — più preciso (include anche
 #     dipendenze di sistema installate nel Dockerfile), ma più lento.
-#     "moderation" (immagine pesante, dipendenze ML torch/transformers) è
-#     escluso da questo livello: la SBOM sorgenti la copre comunque.
+#     Include anche "moderation" (immagine pesante, dipendenze ML
+#     torch/transformers).
 # Ogni SBOM è un artifact scaricabile del workflow run (retention 180 giorni)
 # più un conteggio componenti nel riepilogo della run (tab "Summary"),
 # leggibile senza scaricare nulla — solo per farsi un'idea delle dimensioni,
 # il dettaglio completo resta nel file CycloneDX.
+# Reusable workflow: called by develop.yml and release.yml after SAST/DAST, or
+# run by hand. No push, pull_request or schedule trigger.
+# Gate: each generated SBOM is scanned with grype (anchore/scan-action); the job
+# fails on any Critical vulnerability. The SARIF output is kept as an artifact.
 on:
-  push:
-    branches:
-      - main
-      - develop
-  pull_request:
-    branches:
-      - main
-      - develop
+  workflow_call: {}
   workflow_dispatch: {}
 
 permissions:
@@ -33,6 +30,8 @@ jobs:
     name: SBOM sorgenti
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -75,6 +74,57 @@ jobs:
           # scansioni di sicurezza fatte a distanza di mesi.
           retention-days: 180
 
+      - name: Scansione vulnerabilita src backend (grype)
+        id: grype-src-backend
+        if: always()
+        uses: anchore/scan-action@v6
+        with:
+          sbom: sbom-backend.cyclonedx.json
+          severity-cutoff: critical
+          fail-build: true
+          output-format: sarif
+
+      - name: Salva SARIF src backend
+        if: always() && steps.grype-src-backend.outputs.sarif != ''
+        run: cp "${{ steps.grype-src-backend.outputs.sarif }}" "grype-src-backend.sarif"
+
+      - name: Scansione vulnerabilita src frontend (grype)
+        id: grype-src-frontend
+        if: always()
+        uses: anchore/scan-action@v6
+        with:
+          sbom: sbom-frontend.cyclonedx.json
+          severity-cutoff: critical
+          fail-build: true
+          output-format: sarif
+
+      - name: Salva SARIF src frontend
+        if: always() && steps.grype-src-frontend.outputs.sarif != ''
+        run: cp "${{ steps.grype-src-frontend.outputs.sarif }}" "grype-src-frontend.sarif"
+
+      - name: Scansione vulnerabilita src moderation (grype)
+        id: grype-src-moderation
+        if: always()
+        uses: anchore/scan-action@v6
+        with:
+          sbom: sbom-moderation.cyclonedx.json
+          severity-cutoff: critical
+          fail-build: true
+          output-format: sarif
+
+      - name: Salva SARIF src moderation
+        if: always() && steps.grype-src-moderation.outputs.sarif != ''
+        run: cp "${{ steps.grype-src-moderation.outputs.sarif }}" "grype-src-moderation.sarif"
+
+      - name: Carica i report grype sorgenti
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: grype-sorgenti
+          path: grype-src-*.sarif
+          if-no-files-found: ignore
+          retention-days: 180
+
       - name: Riepilogo componenti nella run
         # Conteggio componenti per sotto-progetto nel riepilogo della run
         # (tab "Summary"), visibile senza scaricare gli artifact.
@@ -92,7 +142,9 @@ jobs:
   sbom-immagini:
     name: SBOM immagini container
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -111,12 +163,23 @@ jobs:
           output-file: sbom-image-backend.cyclonedx.json
           upload-artifact: false
 
+      - name: Build immagine moderation
+        run: docker build -t notturni-moderation:ci ./moderation
+
       - name: SBOM immagine frontend
         uses: anchore/sbom-action@v0
         with:
           image: notturni-frontend:ci
           format: cyclonedx-json
           output-file: sbom-image-frontend.cyclonedx.json
+          upload-artifact: false
+
+      - name: SBOM immagine moderation
+        uses: anchore/sbom-action@v0
+        with:
+          image: notturni-moderation:ci
+          format: cyclonedx-json
+          output-file: sbom-image-moderation.cyclonedx.json
           upload-artifact: false
 
       - name: Carica i report SBOM immagini
@@ -126,6 +189,58 @@ jobs:
           path: |
             sbom-image-backend.cyclonedx.json
             sbom-image-frontend.cyclonedx.json
+            sbom-image-moderation.cyclonedx.json
+          retention-days: 180
+
+      - name: Scansione vulnerabilita img backend (grype)
+        id: grype-img-backend
+        if: always()
+        uses: anchore/scan-action@v6
+        with:
+          sbom: sbom-image-backend.cyclonedx.json
+          severity-cutoff: critical
+          fail-build: true
+          output-format: sarif
+
+      - name: Salva SARIF img backend
+        if: always() && steps.grype-img-backend.outputs.sarif != ''
+        run: cp "${{ steps.grype-img-backend.outputs.sarif }}" "grype-img-backend.sarif"
+
+      - name: Scansione vulnerabilita img frontend (grype)
+        id: grype-img-frontend
+        if: always()
+        uses: anchore/scan-action@v6
+        with:
+          sbom: sbom-image-frontend.cyclonedx.json
+          severity-cutoff: critical
+          fail-build: true
+          output-format: sarif
+
+      - name: Salva SARIF img frontend
+        if: always() && steps.grype-img-frontend.outputs.sarif != ''
+        run: cp "${{ steps.grype-img-frontend.outputs.sarif }}" "grype-img-frontend.sarif"
+
+      - name: Scansione vulnerabilita img moderation (grype)
+        id: grype-img-moderation
+        if: always()
+        uses: anchore/scan-action@v6
+        with:
+          sbom: sbom-image-moderation.cyclonedx.json
+          severity-cutoff: critical
+          fail-build: true
+          output-format: sarif
+
+      - name: Salva SARIF img moderation
+        if: always() && steps.grype-img-moderation.outputs.sarif != ''
+        run: cp "${{ steps.grype-img-moderation.outputs.sarif }}" "grype-img-moderation.sarif"
+
+      - name: Carica i report grype immagini
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: grype-immagini
+          path: grype-img-*.sarif
+          if-no-files-found: ignore
           retention-days: 180
 
       - name: Riepilogo componenti nella run
@@ -137,4 +252,5 @@ jobs:
             echo "|---|---|"
             echo "| backend | $(jq '.components | length' sbom-image-backend.cyclonedx.json 2>/dev/null || echo "n/d") |"
             echo "| frontend | $(jq '.components | length' sbom-image-frontend.cyclonedx.json 2>/dev/null || echo "n/d") |"
+            echo "| moderation | $(jq '.components | length' sbom-image-moderation.cyclonedx.json 2>/dev/null || echo "n/d") |"
           } >> "$GITHUB_STEP_SUMMARY"

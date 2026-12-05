@@ -1,0 +1,8 @@
+auth_mfa:
+  not_authenticated: "Not authenticated."
+  code_invalid: "The code is not valid."
+  code_invalid_or_expired: "The code is not valid or has expired."
+  code_bad: "The MFA code is not valid or has expired."
+  challenge_invalid: "The MFA challenge is not valid or has expired."
+  step_up_factor_unavailable: "The two-factor authentication of the account cannot be verified."
+  user_invalid: "The user is not valid."

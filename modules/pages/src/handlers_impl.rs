@@ -1,5 +1,5 @@
-//! Handler `custom` del modulo. Le pagine dei blog e quelle del sito hanno lo stesso schema in
-//! due tabelle: la logica è unica e dipende solo dall'ambito (`Scope`).
+//! Custom handlers of the module. Blog pages and site pages have the same schema in
+//! two tables: the logic is shared and depends only on the scope (`Scope`).
 
 use crate::{PageCreate, PageTranslation, PageUpdate};
 use chrono::{DateTime, Utc};
@@ -10,14 +10,6 @@ use noct_core::{
 use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool, QueryBuilder};
 use uuid::Uuid;
-
-const SLUG_TAKEN: (&str, u16, &str) = ("uq_blog_page_slug_locale", 409, "Slug già in uso per questa lingua.");
-const PLATFORM_SLUG_TAKEN: (&str, u16, &str) =
-    ("uq_platform_page_slug_locale", 409, "Slug già in uso per questa lingua.");
-const TRANSLATION_TAKEN: (&str, u16, &str) =
-    ("blog_page_translation_locale", 409, "Traduzione già presente per questa lingua.");
-const PLATFORM_TRANSLATION_TAKEN: (&str, u16, &str) =
-    ("platform_page_translation_locale", 409, "Traduzione già presente per questa lingua.");
 
 #[derive(Clone, Copy)]
 enum Scope<'a> {
@@ -38,7 +30,7 @@ impl Scope<'_> {
             Scope::Platform => None,
         }
     }
-    /// Condizione sull'ambito, con il blog (o NULL) legato al segnaposto `$n`.
+    /// Condition on the scope, with the blog (or NULL) bound to the placeholder `$n`.
     fn scope_filter(self, n: u8) -> String {
         match self {
             Scope::Blog(_) => format!("blog_id = ${n}"),
@@ -51,10 +43,17 @@ impl Scope<'_> {
             Scope::Platform => "NULL::uuid AS blog_id",
         }
     }
-    fn conflicts(self) -> [(&'static str, u16, &'static str); 2] {
+    /// Unique constraints of the scope table, with the (translated) conflict message.
+    fn conflicts(self) -> [(&'static str, u16, String); 2] {
+        let slug = noct_core::tr!("pages.slug_taken");
+        let translation = noct_core::tr!("pages.translation_taken");
         match self {
-            Scope::Blog(_) => [SLUG_TAKEN, TRANSLATION_TAKEN],
-            Scope::Platform => [PLATFORM_SLUG_TAKEN, PLATFORM_TRANSLATION_TAKEN],
+            Scope::Blog(_) => {
+                [("uq_blog_page_slug_locale", 409, slug), ("blog_page_translation_locale", 409, translation)]
+            }
+            Scope::Platform => {
+                [("uq_platform_page_slug_locale", 409, slug), ("platform_page_translation_locale", 409, translation)]
+            }
         }
     }
     fn permalink(self, pl: &Permalinks, slug: &str) -> String {
@@ -89,6 +88,13 @@ fn columns(scope: Scope) -> String {
     format!("id, {}, slug, locale, translation_group_id, title, content, is_published, created_at", scope.blog_column())
 }
 
+/// Maps a database error to an API error, using the translated conflict messages of `scope`.
+fn conflict_error(err: sqlx::Error, scope: Scope) -> ApiError {
+    let conflicts = scope.conflicts();
+    let refs: Vec<(&str, u16, &str)> = conflicts.iter().map(|(c, s, m)| (*c, *s, m.as_str())).collect();
+    map_db_error(err, &refs)
+}
+
 fn blog_of(ctx: &RouteCtx) -> Result<&BlogRef, ApiError> {
     ctx.blog.as_ref().ok_or_else(|| ApiError::internal("scope `blog` assente"))
 }
@@ -101,11 +107,11 @@ fn locale_query(ctx: &RouteCtx) -> Result<&str, ApiError> {
     ctx.query
         .get("locale")
         .map(String::as_str)
-        .ok_or_else(|| ApiError::unprocessable("Il parametro `locale` è obbligatorio."))
+        .ok_or_else(|| ApiError::unprocessable(noct_core::tr!("pages.locale_required")))
 }
 
 fn user_id(ctx: &RouteCtx) -> Result<Uuid, ApiError> {
-    ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))
+    ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized(noct_core::tr!("pages.auth_required")))
 }
 
 fn is_admin(ctx: &RouteCtx) -> bool {
@@ -161,7 +167,7 @@ async fn find_by_id(db: &PgPool, scope: Scope<'_>, id: Uuid) -> Result<PageRow, 
         .bind(scope.blog_id())
         .fetch_optional(db)
         .await?
-        .ok_or_else(|| ApiError::not_found("Pagina non trovata."))
+        .ok_or_else(|| ApiError::not_found(noct_core::tr!("pages.page_not_found")))
 }
 
 async fn audit(
@@ -191,7 +197,7 @@ async fn require_static_pages(db: &PgPool, blog: &BlogRef) -> Result<(), ApiErro
     .bind(blog.id)
     .fetch_one(db)
     .await?;
-    if enabled { Ok(()) } else { Err(ApiError::forbidden("Le pagine statiche non sono attive per questo blog.")) }
+    if enabled { Ok(()) } else { Err(ApiError::forbidden(noct_core::tr!("pages.static_pages_disabled"))) }
 }
 
 // ---- operazioni comuni --------------------------------------------------------------------------------------------------
@@ -234,7 +240,7 @@ async fn get_by_slug(ctx: &RouteCtx, scope: Scope<'_>) -> Result<Value, ApiError
         .bind(drafts)
         .fetch_optional(&ctx.state.db)
         .await?
-        .ok_or_else(|| ApiError::not_found("Pagina non trovata."))?;
+        .ok_or_else(|| ApiError::not_found(noct_core::tr!("pages.page_not_found")))?;
     render_one(ctx, scope, &page).await
 }
 
@@ -260,8 +266,7 @@ async fn create(
     qb.push_bind(slug.to_string()).push(", ").push_bind(locale.to_string()).push(", ").push_bind(title.to_string());
     qb.push(", ").push_bind(content.to_string()).push(", ").push_bind(published.unwrap_or(false));
     qb.push(", ").push_bind(user).push(") RETURNING ").push(columns(scope));
-    let page: PageRow =
-        qb.build_query_as().fetch_one(&mut *tx).await.map_err(|e| map_db_error(e, &scope.conflicts()))?;
+    let page: PageRow = qb.build_query_as().fetch_one(&mut *tx).await.map_err(|e| conflict_error(e, scope))?;
     audit(&mut tx, ctx, scope, "page.created", &page).await?;
     tx.commit().await?;
     scope.invalidate(ctx, &page.slug);
@@ -283,8 +288,7 @@ async fn translate(ctx: &RouteCtx, scope: Scope<'_>, body: &PageTranslation) -> 
     qb.push_bind(original.translation_group_id).push(", ").push_bind(body.title.clone()).push(", ");
     qb.push_bind(body.content.clone()).push(", ").push_bind(body.is_published.unwrap_or(false));
     qb.push(", ").push_bind(user).push(") RETURNING ").push(columns(scope));
-    let page: PageRow =
-        qb.build_query_as().fetch_one(&ctx.state.db).await.map_err(|e| map_db_error(e, &scope.conflicts()))?;
+    let page: PageRow = qb.build_query_as().fetch_one(&ctx.state.db).await.map_err(|e| conflict_error(e, scope))?;
     scope.invalidate(ctx, &page.slug);
     render_one(ctx, scope, &page).await
 }
@@ -323,17 +327,16 @@ async fn update(ctx: &RouteCtx, scope: Scope<'_>, body: &PageUpdate) -> Result<V
     }
     qb.push(" WHERE id = ").push_bind(current.id).push(" RETURNING ").push(columns(scope));
     let mut tx = ctx.state.db.begin().await?;
-    let page: PageRow =
-        qb.build_query_as().fetch_one(&mut *tx).await.map_err(|e| map_db_error(e, &scope.conflicts()))?;
+    let page: PageRow = qb.build_query_as().fetch_one(&mut *tx).await.map_err(|e| conflict_error(e, scope))?;
     audit(&mut tx, ctx, scope, "page.updated", &page).await?;
     tx.commit().await?;
-    // se lo slug è cambiato va invalidata anche la vecchia pagina
+    // If the slug changed, the old page must be invalidated too
     scope.invalidate(ctx, &current.slug);
     scope.invalidate(ctx, &page.slug);
     render_one(ctx, scope, &page).await
 }
 
-// ---- pagine dei blog ----------------------------------------------------------------------------------------------------
+// ---- blog pages ----------------------------------------------------------------------------------------------------
 
 pub async fn list_blog_pages(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     list(&ctx, Scope::Blog(blog_of(&ctx)?), None).await
@@ -366,8 +369,8 @@ pub async fn list_blog_page_translations(ctx: RouteCtx) -> Result<Vec<Value>, Ap
     translations(&ctx, Scope::Blog(blog_of(&ctx)?)).await
 }
 
-/// Modifica e rimozione restano possibili anche a funzione disattivata: `static_pages_enabled`
-/// blocca solo la creazione di pagine nuove.
+/// Editing and removal remain possible even with the feature off: `static_pages_enabled`
+/// blocks only the creation of new pages.
 pub async fn update_blog_page(ctx: RouteCtx, body: PageUpdate) -> Result<Value, ApiError> {
     update(&ctx, Scope::Blog(blog_of(&ctx)?), &body).await
 }
@@ -383,7 +386,7 @@ pub async fn delete_blog_page(ctx: RouteCtx) -> Result<(), ApiError> {
     Ok(())
 }
 
-// ---- pagine del sito ----------------------------------------------------------------------------------------------------
+// ---- site pages ----------------------------------------------------------------------------------------------------
 
 pub async fn list_platform_pages(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let q = ctx.query.get("q").cloned();

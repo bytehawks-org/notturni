@@ -34,11 +34,10 @@ import { type Blog, type BlogRole } from "@/lib/types";
 type Tab = "overview" | "posts" | "outline" | "pages" | "publications" | "notes" | "media" | "newsletter" | "comments" | "appearance" | "git" | "collaborators" | "settings";
 const TABS: Tab[] = ["overview", "posts", "outline", "pages", "publications", "notes", "media", "newsletter", "comments", "appearance", "git", "collaborators", "settings"];
 
-/** Tab visibili per ruolo: rispecchia le capacità
- * reali del backend (`crates/noct-core/src/authz.rs` —
- * WRITE_ROLES/MODERATE_ROLES/REVIEW_ROLES), non solo proprietario/non
- * proprietario come prima. "Panoramica" è sempre visibile a chi ha una
- * membership (la pagina non viene raggiunta da chi non ne ha nessuna). */
+/** Tabs visible per role. They mirror the real capabilities
+ * of the backend (`crates/noct-core/src/authz.rs`:
+ * WRITE_ROLES/MODERATE_ROLES/REVIEW_ROLES), not only owner/non-owner as before.
+ * "Panoramica" is always visible to a user with a membership (users without one do not reach the page). */
 function tabsForRole(isOwner: boolean, role: BlogRole | null): Tab[] {
   if (isOwner) return TABS;
   const isWriter = role === "autore" || role === "co_autore";
@@ -51,10 +50,10 @@ function tabsForRole(isOwner: boolean, role: BlogRole | null): Tab[] {
   return tabs;
 }
 
-/** Scheda del blog in dashboard (mockup 5a-5c/2e/5g): intestazione con
- * visibilità e ruolo, azioni "Vedi il blog"/"Scrivi un post", tab
- * scorrevoli su mobile. La tab attiva è nell'URL (`?tab=`) così le altre
- * schermate possono linkarla. La tab "Panoramica" usa `GET /blogs/{slug}/overview`. */
+/** Blog card in the dashboard (mockup 5a-5c/2e/5g): header with
+ * visibility and role, actions "Vedi il blog"/"Scrivi un post", tabs
+ * that scroll on mobile. The active tab is in the URL (`?tab=`), so other
+ * screens can link to it. The "Panoramica" tab uses `GET /blogs/{slug}/overview`. */
 export default function BlogDetailPage() {
   const params = useParams<{ slug: string }>();
   const slug = params.slug;
@@ -97,7 +96,7 @@ export default function BlogDetailPage() {
   if (!isOwner && !memberOfLoaded) return <SkeletonRows rows={5} />;
   const isWriter = isOwner || role === "autore" || role === "co_autore";
   const isModerator = isOwner || role === "mediatore";
-  // l'indice esiste solo negli spazi wiki e docs
+  // The index exists only in wiki and docs spaces
   const visibleTabs = tabsForRole(isOwner, role).filter((id) => id !== "outline" || blog.kind !== "blog");
   const tab: Tab = visibleTabs.includes(tabParam as Tab) ? (tabParam as Tab) : "overview";
   const setTab = (next: Tab) => router.replace(`/dashboard/blogs/${slug}${next === "overview" ? "" : `?tab=${next}`}`);

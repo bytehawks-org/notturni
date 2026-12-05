@@ -1,4 +1,4 @@
-//! Contratto comune a MemoryBus e NatsBus (`NOCT_TEST_NATS_URL`, server con JetStream).
+//! Contract shared by MemoryBus and NatsBus (`NOCT_TEST_NATS_URL`, server with JetStream).
 
 use async_trait::async_trait;
 use noct_bus::{Bus, ConsumerSpec, Handler, HandlerError, Kind, MemoryBus, Message, NatsBus};
@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-/// Registra ciò che riceve; fallisce le prime `fail_first` consegne.
+/// Records what it receives; fails the first `fail_first` deliveries.
 #[derive(Default)]
 struct Recorder {
     seen: Mutex<Vec<Message>>,
@@ -69,14 +69,14 @@ async fn eventually(what: &str, mut cond: impl FnMut() -> bool) {
 async fn contract(bus: &dyn Bus) {
     bus.health().await.unwrap();
 
-    // eventi: fan-out a più consumer, filtri con wildcard, nessuna consegna a chi non corrisponde
+    // events: fan-out to several consumers, wildcard filters, no delivery to non-matching consumers
     let a = Arc::new(Recorder::default());
     let b = Arc::new(Recorder::default());
     let other = Arc::new(Recorder::default());
     let ca = bus.consume(spec("a", Kind::Event, "post.published", 3), a.clone()).await.unwrap();
     let cb = bus.consume(spec("b", Kind::Event, "post.*", 3), b.clone()).await.unwrap();
     let co = bus.consume(spec("o", Kind::Event, "comment.>", 3), other.clone()).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(300)).await; // i consumer di eventi partono da "ora"
+    tokio::time::sleep(Duration::from_millis(300)).await; // event consumers start from "now"
     bus.publish(Kind::Event, "post.published", "e1", &json!({"n": 1})).await.unwrap();
     bus.publish(Kind::Event, "post.updated", "e2", &json!({"n": 2})).await.unwrap();
     eventually("fan-out", || a.count() == 1 && b.count() == 2).await;
@@ -85,22 +85,22 @@ async fn contract(bus: &dyn Bus) {
     assert_eq!(b.seen.lock().unwrap()[0].subject, "post.published");
     assert_eq!(other.count(), 0);
 
-    // pubblicazione idempotente: stesso id, un solo messaggio
+    // idempotent publication: same id, only one message
     bus.publish(Kind::Event, "post.published", "e1", &json!({"n": 1})).await.unwrap();
     tokio::time::sleep(Duration::from_millis(400)).await;
     assert_eq!(a.count(), 1, "il duplicato non va consegnato");
 
-    // subject non valido rifiutato
+    // invalid subject rejected
     assert!(bus.publish(Kind::Event, "post.*", "x", &json!({})).await.is_err());
 
-    // job: ogni messaggio a un solo consumer, anche se pubblicato prima che parta
+    // jobs: each message to one consumer only, even if published before it starts
     bus.publish(Kind::Job, "mail.send", "j1", &json!({"to": "a"})).await.unwrap();
     let w = Arc::new(Recorder::default());
     let cw = bus.consume(spec("worker", Kind::Job, "mail.send", 3), w.clone()).await.unwrap();
     eventually("job", || w.count() == 1).await;
     assert_eq!(w.ids(), ["j1"]);
 
-    // retry con backoff: fallisce 2 volte, riesce alla terza, con id e payload invariati e `delivered` crescente
+    // retry with backoff: fails twice, succeeds on the third, with id and payload unchanged and `delivered` increasing
     let flaky = Recorder::failing(2);
     let cf = bus.consume(spec("flaky", Kind::Job, "flaky.job", 5), flaky.clone()).await.unwrap();
     bus.publish(Kind::Job, "flaky.job", "j2", &json!({"x": 1})).await.unwrap();
@@ -109,12 +109,12 @@ async fn contract(bus: &dyn Bus) {
     assert_eq!(delivered, [1, 2, 3]);
     assert!(flaky.seen.lock().unwrap().iter().all(|m| m.id == "j2" && m.payload == json!({"x": 1})));
 
-    // tentativi esauriti → dead letter con il motivo
+    // attempts exhausted → dead letter with the reason
     let broken = Recorder::failing(99);
     let cx = bus.consume(spec("broken", Kind::Job, "broken.job", 3), broken.clone()).await.unwrap();
     bus.publish(Kind::Job, "broken.job", "j3", &json!({"y": 2})).await.unwrap();
     eventually("esaurimento", || broken.count() == 3).await;
-    // errore permanente → dead letter subito, nessun retry
+    // permanent error → dead letter at once, no retry
     let perm = Arc::new(Recorder { permanent: true, ..Default::default() });
     let cp = bus.consume(spec("perm", Kind::Job, "perm.job", 5), perm.clone()).await.unwrap();
     bus.publish(Kind::Job, "perm.job", "j4", &json!({})).await.unwrap();
@@ -130,7 +130,7 @@ async fn contract(bus: &dyn Bus) {
     let d4 = dead.iter().find(|d| d.id == "j4").expect("j4 in dead letter");
     assert_eq!((d4.reason.as_str(), d4.delivered), ("rifiutato", 1));
 
-    // stop ordinato: dopo lo stop non arrivano più messaggi
+    // orderly stop: after the stop no more messages arrive
     ca.stop().await;
     bus.publish(Kind::Event, "post.published", "e9", &json!({})).await.unwrap();
     eventually("b riceve e9", || b.count() == 3).await;
@@ -140,7 +140,7 @@ async fn contract(bus: &dyn Bus) {
     }
 }
 
-/// `eventually` è sincrono: legge le dead letter con un runtime dedicato.
+/// `eventually` is synchronous: it reads the dead letters with a dedicated runtime.
 fn futures_block(bus: &dyn Bus) -> Vec<noct_bus::DeadLetter> {
     tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(bus.dead_letters())).unwrap()
 }

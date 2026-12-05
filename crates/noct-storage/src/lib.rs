@@ -1,6 +1,6 @@
-//! Storage a oggetti dietro un trait, con due implementazioni intercambiabili:
-//! S3-compatibile (Garage, AWS, R2: endpoint sempre configurabile) e filesystem
-//! locale (installazioni `solo`).
+//! Object storage behind a trait, with two interchangeable implementations:
+//! S3-compatible (Garage, AWS, R2: endpoint always configurable) and local filesystem
+//! (`solo` installations).
 
 mod local;
 mod s3;
@@ -23,24 +23,24 @@ pub enum StorageError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Object {
     pub data: Bytes,
-    /// Noto con S3; il backend locale non lo conserva (si deduce dall'estensione).
+    /// Known with S3; the local backend does not store it (it is derived from the extension).
     pub content_type: Option<String>,
 }
 
 #[async_trait]
 pub trait Storage: Send + Sync {
     fn backend(&self) -> &'static str;
-    /// Crea il bucket se manca (idempotente).
+    /// Creates the bucket if missing (idempotent).
     async fn ensure_bucket(&self, bucket: &str) -> Result<(), StorageError>;
     async fn put(&self, bucket: &str, key: &str, data: Bytes, content_type: &str) -> Result<(), StorageError>;
     async fn get(&self, bucket: &str, key: &str) -> Result<Option<Object>, StorageError>;
-    /// Idempotente: cancellare ciò che non esiste non è un errore.
+    /// Idempotent: deleting what does not exist is not an error.
     async fn delete(&self, bucket: &str, key: &str) -> Result<(), StorageError>;
     async fn list(&self, bucket: &str, prefix: &str) -> Result<Vec<String>, StorageError>;
-    /// URL temporaneo firmato per la lettura di un oggetto privato; `None` se il
-    /// backend non lo supporta (locale).
+    /// Temporary signed URL to read a private object; `None` if the
+    /// backend does not support it (local).
     async fn presigned_get(&self, bucket: &str, key: &str, ttl: Duration) -> Result<Option<String>, StorageError>;
-    /// URL pubblico stabile (per i bucket serviti pubblicamente).
+    /// Stable public URL (for publicly served buckets).
     fn public_url(&self, bucket: &str, key: &str) -> String;
     async fn health(&self) -> Result<(), StorageError>;
 }
@@ -53,8 +53,8 @@ pub(crate) fn validate_bucket(bucket: &str) -> Result<(), StorageError> {
     if ok { Ok(()) } else { Err(StorageError::Invalid(format!("bucket `{bucket}`"))) }
 }
 
-/// Chiavi relative e senza trucchi di percorso: valide in modo identico per
-/// tutti i backend, così il passaggio da uno all'altro non cambia semantica.
+/// Relative keys without path tricks: valid in the same way for
+/// all backends, so switching from one to another does not change the semantics.
 pub(crate) fn validate_key(key: &str) -> Result<(), StorageError> {
     let bad = key.is_empty()
         || key.len() > 1024

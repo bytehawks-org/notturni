@@ -27,10 +27,10 @@ const VISIBILITIES: BlogVisibility[] = ["public", "members", "private"];
 const SPACE_KINDS: SpaceKind[] = ["blog", "wiki", "docs"];
 const POST_FILTERS: ("all" | DisplayPostStatus)[] = ["all", "draft", "review", "scheduled", "published"];
 
-/** Dashboard utente (mockup 1e desktop / 1f mobile): saluto e riepilogo,
- * KPI, post recenti di tutti i propri blog, inviti, commenti da moderare,
- * card dei blog con banda di visibilità. I contatori aggregati (letture,
- * nuovi follower della settimana) arrivano con il blocco B1. */
+/** User dashboard (mockup 1e desktop / 1f mobile): greeting and summary,
+ * KPIs, recent posts of all your blogs, invitations, comments to moderate,
+ * blog cards with a visibility band. The aggregated counters (reads,
+ * new followers of the week) arrive with block B1. */
 export default function DashboardHomePage() {
   const { user, authFetch } = useAuth();
   const t = useTranslations("Dashboard");
@@ -54,16 +54,16 @@ export default function DashboardHomePage() {
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
   const [kind, setKind] = useState<SpaceKind>("blog");
-  // wiki e docs sono sperimentali: compaiono solo se l'istanza li ha attivati
+  // Wiki and docs are experimental: they appear only if the instance enabled them
   const experimental = useExperimentalFeatures();
   const spaceKinds = SPACE_KINDS.filter((k) => k === "blog" || experimental.includes(k));
   const [visibility, setVisibility] = useState<BlogVisibility>("public");
-  // Alias di default del blog: se lasciato vuoto il backend ricade sullo
-  // username (vedi _resolve_author_display_name), il suggerimento lo esplicita.
+  // Default author alias of the blog. If left empty, the backend falls back to the
+  // username (see _resolve_author_display_name). The hint states this.
   const [defaultAuthorNameInput, setDefaultAuthorNameInput] = useState<string | null>(null);
   const defaultAuthorName = defaultAuthorNameInput ?? user?.username ?? "";
   const [createError, setCreateError] = useState<string | null>(null);
-  // Solo: l'errore 400 dello slug (es. collisione con una rotta del sito) appare sotto il campo.
+  // Solo mode: the 400 error for the slug (for example a clash with a site route) appears below the field.
   const [slugError, setSlugError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -113,6 +113,8 @@ export default function DashboardHomePage() {
         api.blogs.create(token, {
           slug,
           title,
+          // Primary language defaults to the current UI locale.
+          default_locale: locale,
           subtitle: subtitle || null,
           kind,
           visibility,
@@ -243,7 +245,7 @@ export default function DashboardHomePage() {
           <CardTitle>{t("newBlog")}</CardTitle>
           <form onSubmit={handleCreate}>
             <FieldGroup>
-              {/* Solo: nessun minimo di 4 caratteri (lo impone il backend solo), max 63, e l'indirizzo del blog è `{siteUrl}/{slug}`. */}
+              {/* Solo mode: no minimum of 4 characters (only the backend enforces it), max 63, and the blog address is `{siteUrl}/{slug}`. */}
               <Label htmlFor="slug">
                 {t("slug")}
               </Label>

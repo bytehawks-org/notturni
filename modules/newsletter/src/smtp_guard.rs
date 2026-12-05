@@ -1,60 +1,60 @@
-//! Controllo della destinazione di un server SMTP scelto dall'utente (protezione SSRF).
+//! Destination check for an SMTP server chosen by the user (SSRF protection).
 //!
-//! [`resolve_destination`] risolve l'host, rifiuta tutto ciò che non è pubblico e restituisce
-//! l'indirizzo da mettere in `SmtpConfig::connect_addr`: la connessione va proprio lì, senza un
-//! secondo giro di DNS (DNS rebinding), mentre il certificato si verifica sul nome. Va richiamata a
-//! ogni invio e l'indirizzo restituito non va conservato.
+//! [`resolve_destination`] resolves the host, rejects everything that is not public and returns
+//! the address to put in `SmtpConfig::connect_addr`: the connection goes exactly there, without a
+//! second DNS lookup (DNS rebinding), while the certificate is checked against the name. Call it on
+//! each send, and do not store the returned address.
 
 use noct_core::AppState;
 use noct_mail::SmtpSecurity;
 use noct_security::net::is_blocked;
 use std::{fmt, future::Future, io, net::IpAddr, time::Duration};
 
-/// Le sole porte ammesse per l'SMTP di un tenant.
+/// The only ports allowed for the SMTP of a tenant.
 pub const ALLOWED_PORTS: [u16; 4] = [25, 465, 587, 2525];
 
-/// Tempo massimo per la risoluzione del nome.
+/// Maximum time for the name resolution.
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Motivo del rifiuto. La variante serve a log e test; all'utente va il testo di `Display`, che non
-/// distingue un nome inesistente da uno interno (niente sonde sul DNS privato).
+/// Reason for the rejection. The variant is for logs and tests; the user gets the `Display` text, which does not
+/// tell a non-existent name from an internal one (no probing of the private DNS).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SmtpGuardError {
-    /// Porta fuori da [`ALLOWED_PORTS`].
+    /// Port outside [`ALLOWED_PORTS`].
     Port,
-    /// Connessione in chiaro richiesta.
+    /// Plaintext connection requested.
     Insecure,
-    /// Host vuoto, malformato o indirizzo IP letterale.
+    /// Host empty, malformed or a literal IP address.
     InvalidHost,
-    /// Il nome non risolve (errore, nessun indirizzo o tempo scaduto).
+    /// The name does not resolve (error, no address or timeout).
     Unresolvable,
-    /// Almeno uno degli indirizzi non è pubblico.
+    /// At least one of the addresses is not public.
     Blocked,
 }
 
 impl fmt::Display for SmtpGuardError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Port => "Porta SMTP non ammessa: usa 25, 465, 587 o 2525.",
-            Self::Insecure => "La connessione SMTP deve usare TLS o STARTTLS.",
-            Self::InvalidHost => "Host SMTP non valido: indica un nome di dominio, non un indirizzo IP.",
-            Self::Unresolvable | Self::Blocked => "L'host SMTP non è raggiungibile o non è pubblico.",
+        f.write_str(&match self {
+            Self::Port => noct_core::tr!("newsletter.smtp_port_not_allowed"),
+            Self::Insecure => noct_core::tr!("newsletter.smtp_insecure"),
+            Self::InvalidHost => noct_core::tr!("newsletter.smtp_host_invalid"),
+            Self::Unresolvable | Self::Blocked => noct_core::tr!("newsletter.smtp_host_unreachable"),
         })
     }
 }
 
 impl std::error::Error for SmtpGuardError {}
 
-/// `true` solo se `NOCT_SMTP_ALLOW_PRIVATE_HOSTS` è attiva (sviluppo e test), in qualunque modalità
-/// di installazione.
+/// `true` only if `NOCT_SMTP_ALLOW_PRIVATE_HOSTS` is enabled (development and tests), in any mode
+/// of installation.
 pub fn allow_private(st: &AppState) -> bool {
     st.module_flag("newsletter", "allow_private_smtp_hosts").unwrap_or(false)
 }
 
-/// Verifica la destinazione e restituisce l'indirizzo a cui connettersi.
+/// Checks the destination and returns the address to connect to.
 ///
-/// `allow_private` consente IP letterali e indirizzi non pubblici; `allow_plaintext` (interruttore del
-/// super admin) consente `security = none`. La porta si controlla sempre.
+/// `allow_private` allows literal IPs and non-public addresses; `allow_plaintext` (switch of the
+/// super admin) allows `security = none`. The port is always checked.
 pub async fn resolve_destination(
     host: &str,
     port: u16,
@@ -68,7 +68,7 @@ pub async fn resolve_destination(
     .await
 }
 
-/// Come [`resolve_destination`], con il resolver passato dal chiamante (test senza DNS).
+/// Like [`resolve_destination`], with the resolver passed by the caller (tests without DNS).
 async fn resolve_with<R, F>(
     host: &str,
     port: u16,
@@ -94,14 +94,14 @@ where
         return Err(SmtpGuardError::InvalidHost);
     }
     let addrs = within(RESOLVE_TIMEOUT, resolver(host.to_string())).await?;
-    // un nome con record misti (pubblici e privati) è sospetto: si rifiuta per intero
+    // A name with mixed records (public and private) is suspicious: it is rejected entirely
     if !allow_private && addrs.iter().any(|ip| is_blocked(*ip)) {
         return Err(SmtpGuardError::Blocked);
     }
     addrs.first().copied().ok_or(SmtpGuardError::Unresolvable)
 }
 
-/// Una risoluzione entro `limit`.
+/// A resolution within `limit`.
 async fn within(
     limit: Duration,
     resolution: impl Future<Output = io::Result<Vec<IpAddr>>>,
@@ -112,8 +112,8 @@ async fn within(
     }
 }
 
-/// Un nome di dominio in ASCII (gli IDN in punycode). L'ultima etichetta non può essere un numero:
-/// il resolver di sistema leggerebbe forme come `127.1`, `2130706433` o `0x7f000001` come IPv4.
+/// A domain name in ASCII (IDNs in punycode). The last label cannot be a number:
+/// the system resolver would read forms such as `127.1`, `2130706433` or `0x7f000001` as IPv4.
 fn is_domain_name(host: &str) -> bool {
     let label_ok = |l: &str| {
         (1..=63).contains(&l.len())
@@ -138,13 +138,13 @@ mod tests {
         s.parse().unwrap()
     }
 
-    /// Esegue il controllo con un resolver finto che risponde `addrs`.
+    /// Runs the check with a fake resolver that answers `addrs`.
     async fn check(host: &str, allow_private: bool, addrs: &[&str]) -> Result<IpAddr, SmtpGuardError> {
         let addrs: Vec<IpAddr> = addrs.iter().map(|s| ip(s)).collect();
         resolve_with(host, 587, SmtpSecurity::StartTls, allow_private, false, |_| async move { Ok(addrs) }).await
     }
 
-    /// Un resolver che non deve essere chiamato.
+    /// A resolver that must not be called.
     async fn unreachable_resolver(_: String) -> io::Result<Vec<IpAddr>> {
         panic!("il resolver non va chiamato")
     }

@@ -1,4 +1,4 @@
-//! Dati personali del modulo: sezioni dell'esportazione e cancellazione (modulo `gdpr`).
+//! Personal data of the module: export and erasure sections (module `gdpr`).
 
 use async_trait::async_trait;
 use noct_core::{ApiError, AppState, JsonMap, PersonalData, StoredObject};
@@ -44,8 +44,8 @@ impl PersonalData for Provider {
         })))
     }
 
-    /// Le membership su blog altrui spariscono (l'account anonimizzato non è più un collaboratore);
-    /// i blog di proprietà restano, come i loro contenuti.
+    /// Memberships on other people's blogs are removed (the anonymized account is no longer a collaborator);
+    /// the blogs it owns stay, with their content.
     async fn erase(&self, conn: &mut PgConnection, _: &AppState, user: Uuid) -> Result<Vec<StoredObject>, ApiError> {
         sqlx::query("DELETE FROM blog_memberships WHERE user_id = $1").bind(user).execute(&mut *conn).await?;
         sqlx::query("DELETE FROM blog_invitations WHERE invited_user_id = $1").bind(user).execute(&mut *conn).await?;

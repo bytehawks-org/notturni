@@ -1,24 +1,27 @@
-//! Handler `custom` del modulo.
+//! Custom handlers of the module.
 
-use crate::{FragmentCreate, FragmentUpdate, validate_text};
+use crate::{FragmentCreate, validate_text};
 use chrono::{DateTime, Utc};
 use noct_core::{ApiError, RouteCtx, can_view_blog, load_blog, parse_uuid};
 use noct_posts::{VISIBLE_SQL, permalink::Permalinks};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-/// In modalità `solo` i frammenti non esistono: ogni handler del modulo risponde 404 prima di
-/// toccare il DB. I dati già salvati restano in `post_fragments` (export/cancellazione GDPR
-/// nel modulo restano attivi).
+/// In `solo` mode the fragments do not exist: every handler of the module answers 404 before
+/// touching the DB. The data already saved stays in `post_fragments` (GDPR export/erasure
+/// in the module stay active).
 fn solo_gate(ctx: &RouteCtx) -> Result<(), ApiError> {
     if ctx.state.is_solo() {
-        return Err(ApiError::not_found("Frammenti non disponibili in modalità solo."));
+        return Err(ApiError::not_found(noct_core::tr!("fragments.solo_mode")));
     }
     Ok(())
 }
 
 fn user_id(ctx: &RouteCtx) -> Result<Uuid, ApiError> {
-    ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))
+    ctx.actor
+        .as_ref()
+        .map(|a| a.user_id)
+        .ok_or_else(|| ApiError::unauthorized(noct_core::tr!("fragments.auth_required")))
 }
 
 #[derive(sqlx::FromRow)]
@@ -26,14 +29,13 @@ struct FragmentRow {
     id: Uuid,
     post_id: Uuid,
     text: String,
-    is_public: bool,
     created_at: DateTime<Utc>,
 }
 
-const COLS: &str = "id, post_id, text, is_public, created_at";
+const COLS: &str = "id, post_id, text, created_at";
 
 fn out(f: &FragmentRow) -> Value {
-    json!({"id": f.id, "post_id": f.post_id, "text": f.text, "is_public": f.is_public, "created_at": f.created_at})
+    json!({"id": f.id, "post_id": f.post_id, "text": f.text, "created_at": f.created_at})
 }
 
 pub async fn create_fragment(ctx: RouteCtx, body: FragmentCreate) -> Result<Value, ApiError> {
@@ -41,9 +43,9 @@ pub async fn create_fragment(ctx: RouteCtx, body: FragmentCreate) -> Result<Valu
     let st = &ctx.state;
     let user = user_id(&ctx)?;
     let post_id = parse_uuid(ctx.path.get("post_id").map(String::as_str).unwrap_or_default())?;
-    let not_found = || ApiError::not_found("Post non trovato.");
+    let not_found = || ApiError::not_found(noct_core::tr!("fragments.post_not_found"));
 
-    // un frammento si salva solo su un post pubblicato e visibile (stessa regola del permalink)
+    // A fragment is saved only on a published and visible post (same rule as the permalink)
     let (content, blog_slug, visible): (String, String, bool) = sqlx::query_as(&format!(
         "SELECT p.content, b.slug, ({VISIBLE_SQL}) FROM posts p JOIN blogs b ON b.id = p.blog_id WHERE p.id = $1"
     ))
@@ -57,17 +59,16 @@ pub async fn create_fragment(ctx: RouteCtx, body: FragmentCreate) -> Result<Valu
     }
     let text = validate_text(&body.text, &content).map_err(ApiError::bad_request)?;
 
-    // insert idempotente: lo stesso frammento già salvato (anche in parallelo) non è un errore
+    // Idempotent insert: the same fragment already saved (even in parallel) is not an error
     let hash = text_hash(&text);
     let inserted: Option<FragmentRow> = sqlx::query_as(&format!(
-        "INSERT INTO post_fragments (user_id, post_id, text, text_hash, is_public) VALUES ($1, $2, $3, $4, $5)
+        "INSERT INTO post_fragments (user_id, post_id, text, text_hash) VALUES ($1, $2, $3, $4)
          ON CONFLICT (user_id, post_id, text_hash) DO NOTHING RETURNING {COLS}"
     ))
     .bind(user)
     .bind(post_id)
     .bind(&text)
     .bind(&hash)
-    .bind(body.is_public.unwrap_or(false))
     .fetch_optional(&st.db)
     .await?;
     let row = match inserted {
@@ -86,8 +87,8 @@ pub async fn create_fragment(ctx: RouteCtx, body: FragmentCreate) -> Result<Valu
     Ok(out(&row))
 }
 
-/// Chiave di deduplica del testo: primi 16 byte (32 hex) dello SHA-256. Un frammento può essere
-/// più lungo del limite di un indice btree, l'hash no.
+/// Text deduplication key: first 16 bytes (32 hex) of the SHA-256. A fragment can be
+/// longer than the btree index limit, the hash is not.
 fn text_hash(text: &str) -> String {
     use sha2::{Digest, Sha256};
     hex::encode(&Sha256::digest(text.as_bytes())[..16])
@@ -107,14 +108,14 @@ pub async fn list_post_fragments(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> 
     Ok(rows.iter().map(out).collect())
 }
 
-/// (id, testo, pubblico, data, titolo post, autore, slug blog, slug post)
-type CollectionRow = (Uuid, String, bool, DateTime<Utc>, String, String, String, String);
+/// (id, testo, data, titolo post, autore, slug blog, slug post)
+type CollectionRow = (Uuid, String, DateTime<Utc>, String, String, String, String);
 
 pub async fn list_my_fragments(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     solo_gate(&ctx)?;
     let user = user_id(&ctx)?;
     let rows: Vec<CollectionRow> = sqlx::query_as(
-        "SELECT f.id, f.text, f.is_public, f.created_at, p.title, p.author_display_name, b.slug, p.slug
+        "SELECT f.id, f.text, f.created_at, p.title, p.author_display_name, b.slug, p.slug
          FROM post_fragments f JOIN posts p ON p.id = f.post_id JOIN blogs b ON b.id = p.blog_id
          WHERE f.user_id = $1 ORDER BY f.created_at DESC, f.id",
     )
@@ -124,11 +125,11 @@ pub async fn list_my_fragments(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let links = Permalinks::load(&ctx.state).await?;
     Ok(rows
         .into_iter()
-        .map(|(id, text, is_public, created_at, post_title, author, blog_slug, post_slug)| {
+        .map(|(id, text, created_at, post_title, author, blog_slug, post_slug)| {
             json!({
-                "id": id, "text": text, "is_public": is_public, "created_at": created_at,
+                "id": id, "text": text, "created_at": created_at,
                 "post_title": post_title,
-                // già risolto al salvataggio del post: vista secondaria, non ricalcolata come PostOut
+                // Already resolved when the post was saved: secondary view, not recalculated as PostOut
                 "author_display_name": author,
                 "permalink": links.of(&blog_slug, &post_slug),
             })
@@ -143,20 +144,7 @@ async fn own_fragment(ctx: &RouteCtx) -> Result<FragmentRow, ApiError> {
         .bind(user_id(ctx)?)
         .fetch_optional(&ctx.state.db)
         .await?
-        .ok_or_else(|| ApiError::not_found("Frammento non trovato."))
-}
-
-pub async fn update_fragment(ctx: RouteCtx, body: FragmentUpdate) -> Result<Value, ApiError> {
-    solo_gate(&ctx)?;
-    let f = own_fragment(&ctx).await?;
-    let row: FragmentRow = sqlx::query_as(&format!(
-        "UPDATE post_fragments SET is_public = $1, updated_at = now() WHERE id = $2 RETURNING {COLS}"
-    ))
-    .bind(body.is_public)
-    .bind(f.id)
-    .fetch_one(&ctx.state.db)
-    .await?;
-    Ok(out(&row))
+        .ok_or_else(|| ApiError::not_found(noct_core::tr!("fragments.fragment_not_found")))
 }
 
 pub async fn delete_fragment(ctx: RouteCtx) -> Result<(), ApiError> {

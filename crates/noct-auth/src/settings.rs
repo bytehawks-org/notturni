@@ -2,12 +2,12 @@ use noct_core::AppState;
 use noct_manifest::ConfigValue;
 use noct_security::cookie::SameSite;
 
-/// Configurazione del modulo, letta e validata una volta all'avvio (`startup::run`)
-/// e riletta dagli handler da `AppState`.
+/// Module configuration, read and validated once at startup (`startup::run`)
+/// and re-read by the handlers from `AppState`.
 #[derive(Debug, Clone)]
 pub struct AuthSettings {
     pub registration_mode: String,
-    /// Seme di `platform_config.default_locale`.
+    /// Seed of `platform_config.default_locale`.
     pub default_locale: String,
     pub solo: bool,
     pub refresh_ttl_days: i64,

@@ -1,11 +1,11 @@
-//! Bus di eventi e code di lavoro dietro un trait.
+//! Event bus and work queues behind a trait.
 //!
-//! * **Eventi** (`post.published`): fan-out, ogni consumer riceve i messaggi
-//!   pubblicati dopo la sua creazione.
-//! * **Job** (`newsletter.send`): ogni messaggio è elaborato da un solo consumer.
+//! * **Events** (`post.published`): fan-out, each consumer receives the messages
+//!   published after its creation.
+//! * **Jobs** (`newsletter.send`): each message is processed by one consumer only.
 //!
-//! Implementazioni: NATS JetStream (produzione, più repliche) e in memoria
-//! (singolo processo, test). Lo scambio affidabile con il database passa
+//! Implementations: NATS JetStream (production, several replicas) and in-memory
+//! (single process, tests). The reliable exchange with the database goes through
 //! dall'[`outbox`] transazionale.
 
 mod job_metrics;
@@ -49,18 +49,18 @@ impl Kind {
 pub struct Message {
     pub kind: Kind,
     pub subject: String,
-    /// Identificativo stabile (id dell'outbox): lo stesso a ogni consegna.
+    /// Stable identifier (outbox id): the same on every delivery.
     pub id: String,
     pub payload: serde_json::Value,
-    /// Numero della consegna, da 1.
+    /// Delivery number, starting at 1.
     pub delivered: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HandlerError {
-    /// Errore transitorio: si riprova secondo il backoff.
+    /// Transient error: retried according to the backoff.
     Retry(String),
-    /// Errore definitivo: va subito in dead letter.
+    /// Permanent error: goes to the dead letter at once.
     Permanent(String),
 }
 
@@ -71,14 +71,14 @@ pub trait Handler: Send + Sync {
 
 #[derive(Debug, Clone)]
 pub struct ConsumerSpec {
-    /// Nome stabile (durable): identifica la posizione del consumer fra i riavvii.
+    /// Stable name (durable): identifies the position of the consumer across restarts.
     pub name: String,
     pub kind: Kind,
-    /// Subject o filtro con `*` / `>`.
+    /// Subject or filter with `*` / `>`.
     pub subject: String,
-    /// Consegne totali prima della dead letter.
+    /// Total deliveries before the dead letter.
     pub max_deliver: u32,
-    /// Attesa prima del tentativo n+1 (l'ultimo valore vale per i successivi).
+    /// Wait before attempt n+1 (the last value applies to the following ones).
     pub backoff: Vec<Duration>,
 }
 
@@ -93,7 +93,7 @@ pub struct DeadLetter {
     pub delivered: u32,
 }
 
-/// Esito deciso dopo un tentativo.
+/// Outcome decided after an attempt.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Decision {
     Ack,
@@ -103,8 +103,8 @@ pub enum Decision {
 
 const DEFAULT_BACKOFF: Duration = Duration::from_secs(5);
 
-/// Politica comune a tutte le implementazioni: dato l'esito del tentativo
-/// `delivered`, che cosa fare del messaggio.
+/// Policy common to all implementations: given the outcome of the attempt
+/// `delivered`, what to do with the message.
 pub fn decide(spec: &ConsumerSpec, delivered: u32, outcome: Result<(), HandlerError>) -> Decision {
     match outcome {
         Ok(()) => Decision::Ack,
@@ -119,8 +119,8 @@ pub fn decide(spec: &ConsumerSpec, delivered: u32, outcome: Result<(), HandlerEr
     }
 }
 
-/// Un consumer in esecuzione. `stop()` lo ferma in modo ordinato; se viene
-/// lasciato cadere il task si interrompe.
+/// A running consumer. `stop()` stops it in an orderly way; if the
+/// task is dropped, it is interrupted.
 pub struct Consumer {
     pub(crate) stop: watch::Sender<bool>,
     pub(crate) task: JoinHandle<()>,
@@ -151,11 +151,11 @@ pub struct BusBacklog {
 #[async_trait]
 pub trait Bus: Send + Sync {
     fn backend(&self) -> &'static str;
-    /// `id` rende la pubblicazione idempotente: lo stesso id ripubblicato entro la
-    /// finestra di deduplicazione non produce un secondo messaggio.
+    /// `id` makes the publication idempotent: the same id republished within the
+    /// deduplication window does not produce a second message.
     async fn publish(&self, kind: Kind, subject: &str, id: &str, payload: &serde_json::Value) -> Result<(), BusError>;
     async fn consume(&self, spec: ConsumerSpec, handler: Arc<dyn Handler>) -> Result<Consumer, BusError>;
-    /// Messaggi che hanno esaurito i tentativi o sono falliti in modo definitivo (max 1000).
+    /// Messages that exhausted their attempts or failed permanently (max 1000).
     async fn dead_letters(&self) -> Result<Vec<DeadLetter>, BusError>;
     async fn health(&self) -> Result<(), BusError>;
     /// Dead-letter and job counts for monitoring. The default reports nothing.
@@ -187,9 +187,9 @@ mod tests {
         assert_eq!(decide(&s, 2, retry()), Decision::Retry(Duration::from_secs(10)));
         assert!(matches!(decide(&s, 3, retry()), Decision::Dead(r) if r.contains("tentativi esauriti")));
         assert_eq!(decide(&s, 1, Err(HandlerError::Permanent("no".into()))), Decision::Dead("no".into()));
-        // senza backoff dichiarato: attesa di default
+        // without a declared backoff: default wait
         assert_eq!(decide(&spec(5, &[]), 4, retry()), Decision::Retry(DEFAULT_BACKOFF));
-        // l'ultimo valore vale per i tentativi successivi
+        // the last value applies to the following attempts
         assert_eq!(decide(&spec(9, &[2]), 7, retry()), Decision::Retry(Duration::from_secs(2)));
     }
 }

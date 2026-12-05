@@ -1,4 +1,4 @@
-//! Dati personali del modulo: sezioni dell'esportazione e cancellazione (modulo `gdpr`).
+//! Personal data of the module: export and erasure sections (`gdpr` module).
 
 use async_trait::async_trait;
 use noct_core::{ApiError, AppState, JsonMap, PersonalData, StoredObject};

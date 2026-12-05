@@ -13,7 +13,7 @@ const TONE: Record<DisplayPostStatus | "hidden", "neutral" | "warn" | "info" | "
   hidden: "danger",
 };
 
-/** Pillola di stato del post (mockup 1e/3g), colori funzionali di globals.css. */
+/** Post status pill (mockup 1e/3g), with the functional colors of globals.css. */
 export function StatusPill({ status }: { status: DisplayPostStatus | "hidden" }) {
   const t = useTranslations("Status");
   return <Pill tone={TONE[status]}>{t(status)}</Pill>;

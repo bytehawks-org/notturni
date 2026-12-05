@@ -4,7 +4,7 @@ import { siteUrl } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
-/** `/sitemaps/{n}.xml`: la n-esima pagina della sitemap root (globale più extra del primario in solo). */
+/** `/sitemaps/{n}.xml`: the n-th page of the root sitemap (global, plus the extras of the primary blog in solo mode). */
 export async function GET(_req: Request, { params }: { params: Promise<{ file: string }> }): Promise<Response> {
   const { file } = await params;
   const match = /^(\d{1,6})\.xml$/.exec(file);

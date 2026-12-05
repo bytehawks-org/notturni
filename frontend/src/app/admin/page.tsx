@@ -12,8 +12,8 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { PLATFORM_ADMIN_ROLES, type AdminOverview } from "@/lib/types";
 
-/** Panoramica admin (mockup 1g/5d): KPI, code aperte, audit di oggi e
- * salute dei servizi da `GET /admin/overview`, più le scorciatoie alle sezioni. */
+/** Admin overview (mockup 1g/5d): KPIs, open queues, today's audit and
+ * service health from `GET /admin/overview`, plus shortcuts to the sections. */
 export default function AdminHomePage() {
   const { user, authFetch } = useAuth();
   const t = useTranslations("AdminHome");

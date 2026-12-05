@@ -1,10 +1,10 @@
-//! Outbox transazionale: l'evento (o il job) viene scritto nella *stessa*
-//! transazione del dato di dominio e solo dopo il commit un relay lo pubblica
-//! sul bus. Niente eventi persi se il bus è giù, niente eventi per transazioni
-//! annullate. La consegna è at-least-once; l'id della riga è la chiave di
-//! deduplicazione sul bus.
+//! Transactional outbox: the event (or job) is written in the *same*
+//! transaction as the domain data, and only after the commit a relay publishes it
+//! on the bus. No lost events if the bus is down, no events for rolled-back
+//! transactions. Delivery is at-least-once; the row id is the deduplication key
+//! on the bus.
 //!
-//! La tabella `noct_outbox` è dichiarata dal modulo core `events` (crate `noct-events`).
+//! The table `noct_outbox` is declared by the core module `events` (crate `noct-events`).
 
 use crate::{Bus, BusError, Kind, validate_subject};
 use serde_json::Value;
@@ -23,7 +23,7 @@ pub enum OutboxError {
     Db(#[from] sqlx::Error),
 }
 
-/// Accoda un messaggio nella transazione corrente (`conn` è la transazione del chiamante).
+/// Enqueues a message in the current transaction (`conn` is the caller's transaction).
 pub async fn enqueue(conn: &mut PgConnection, kind: Kind, subject: &str, payload: &Value) -> Result<Uuid, OutboxError> {
     validate_subject(subject)?;
     let id: Uuid = sqlx::query_scalar(
@@ -34,7 +34,7 @@ pub async fn enqueue(conn: &mut PgConnection, kind: Kind, subject: &str, payload
     .bind(payload)
     .fetch_one(&mut *conn)
     .await?;
-    // sveglia i relay; la notifica viene recapitata solo al commit
+    // Wakes the relays; the notification is delivered only on commit.
     sqlx::query("SELECT pg_notify($1, '')").bind(CHANNEL).execute(&mut *conn).await?;
     Ok(id)
 }
@@ -50,7 +50,7 @@ pub async fn pending_stats(pool: &PgPool) -> Result<(i64, Option<f64>), sqlx::Er
     .await
 }
 
-/// Elimina i messaggi già pubblicati più vecchi di `older_than`.
+/// Deletes the messages already published that are older than `older_than`.
 pub async fn purge(pool: &PgPool, older_than: Duration) -> Result<u64, sqlx::Error> {
     Ok(sqlx::query(
         "DELETE FROM noct_outbox WHERE published_at IS NOT NULL AND published_at < now() - make_interval(secs => $1)",
@@ -61,8 +61,8 @@ pub async fn purge(pool: &PgPool, older_than: Duration) -> Result<u64, sqlx::Err
     .rows_affected())
 }
 
-/// Pubblica sul bus i messaggi dell'outbox, in ordine. Più relay in parallelo
-/// sono sicuri (`FOR UPDATE SKIP LOCKED`).
+/// Publishes the outbox messages to the bus, in order. Several relays in parallel
+/// are safe (`FOR UPDATE SKIP LOCKED`).
 pub struct Relay {
     pool: PgPool,
     bus: Arc<dyn Bus>,
@@ -80,8 +80,8 @@ impl Relay {
         self
     }
 
-    /// Un giro: pubblica fino a `batch` messaggi. Restituisce quanti ne ha pubblicati;
-    /// al primo errore del bus si ferma (per non rompere l'ordine) e lo registra sulla riga.
+    /// One round: publishes up to `batch` messages. Returns how many it published;
+    /// on the first bus error it stops (to keep the order) and records it on the row.
     pub async fn run_once(&self) -> Result<usize, OutboxError> {
         let mut tx = self.pool.begin().await?;
         let rows = sqlx::query(
@@ -121,8 +121,8 @@ impl Relay {
         Ok(done)
     }
 
-    /// Ciclo continuo fino a `shutdown`: reagisce alle notifiche di Postgres e,
-    /// in ogni caso, controlla ogni `poll` (le notifiche possono andare perse).
+    /// Continuous loop until `shutdown`: reacts to Postgres notifications and,
+    /// in any case, checks every `poll` (notifications can be lost).
     pub async fn run(self, mut shutdown: watch::Receiver<bool>) {
         let mut listener = match PgListener::connect_with(&self.pool).await {
             Ok(mut l) => l.listen(CHANNEL).await.map(|_| Some(l)).unwrap_or_else(|e| {

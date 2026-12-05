@@ -1,4 +1,4 @@
-//! Ambiente comune dei test end-to-end: router reale, Postgres vero (un database per test),
+//! Common environment for the end-to-end tests: real router, real Postgres (one database per test),
 //! servizi in memoria o reali. Richiede `NOCT_TEST_DATABASE_URL`.
 #![allow(dead_code)]
 
@@ -35,7 +35,7 @@ pub async fn setup_configured(modules: &[&str], env: &[(&str, &str)], configure:
     setup_inner(modules, env, None, Some(configure)).await
 }
 
-/// `config`: configurazione dei servizi (Redis, NATS, S3...) al posto dei servizi in memoria.
+/// `config`: configuration of the services (Redis, NATS, S3...) in place of the in-memory services.
 pub async fn setup_with(modules: &[&str], env: &[(&str, &str)], infra: Option<&dyn Fn(&mut Config)>) -> Env {
     setup_inner(modules, env, infra, None).await
 }
@@ -94,7 +94,7 @@ impl Env {
         sqlx::query(&format!("DROP DATABASE {} WITH (FORCE)", self.db_name)).execute(&self.admin).await.unwrap();
     }
 
-    /// Invia una richiesta già costruita; restituisce status, header e corpo JSON (Null se vuoto).
+    /// Sends an already built request; returns status, headers and JSON body (Null if empty).
     pub async fn send(&self, req: Request<Body>) -> (StatusCode, axum::http::HeaderMap, Value) {
         let res = self.app.clone().oneshot(req).await.unwrap();
         let (status, headers) = (res.status(), res.headers().clone());
@@ -113,7 +113,7 @@ impl Env {
         let mut req = Request::builder().method(method).uri(format!("/api/v1{path}"));
         if let Some(u) = who {
             req = req.header(header::AUTHORIZATION, format!("Bearer {}", self.access_token(u)));
-            // le rotte sensibili chiedono anche lo step-up; senza header si prova con `send`
+            // the sensitive routes also ask for step-up; without the header `send` is tried
             if let Some(token) = self.step_up_token(u).await {
                 req = req.header(noct_core::STEP_UP_HEADER, token);
             }
@@ -130,7 +130,7 @@ impl Env {
         (status, json, headers)
     }
 
-    /// GET con corpo non JSON (es. BibTeX).
+    /// GET with a body that is not JSON (for example BibTeX).
     pub async fn get_text(&self, path: &str, who: Option<Uuid>) -> (StatusCode, axum::http::HeaderMap, String) {
         let mut req = Request::builder().method(Method::GET).uri(format!("/api/v1{path}"));
         if let Some(u) = who {
@@ -166,7 +166,7 @@ impl Env {
         self.call(Method::DELETE, path, who, None).await.0
     }
 
-    /// Access token valido per `user` (come lo emetterebbe il login).
+    /// Valid access token for `user` (as the login would issue it).
     pub fn access_token(&self, user: Uuid) -> String {
         noct_core::security::jwt::encode(
             self.state.config.jwt_secret.as_bytes(),
@@ -177,7 +177,7 @@ impl Env {
         )
     }
 
-    /// Token di step-up valido per `user` (come lo emetterebbe `/admin/step-up` dopo ogni verifica).
+    /// Valid step-up token for `user` (as `/admin/step-up` would issue it after each check).
     pub async fn step_up_token(&self, user: Uuid) -> Option<String> {
         let changed: Option<chrono::DateTime<chrono::Utc>> =
             sqlx::query_scalar("SELECT credentials_changed_at FROM users WHERE id = $1")
@@ -225,7 +225,7 @@ impl Env {
     }
 }
 
-/// `(status, corpo)` di una risposta di `Env::call`.
+/// `(status, body)` of a response from `Env::call`.
 pub trait IntoPair {
     fn into_pair(self) -> (StatusCode, Value);
 }
@@ -239,7 +239,7 @@ pub fn detail(v: &Value) -> &str {
     v["detail"].as_str().unwrap_or_default()
 }
 
-/// Valore del cookie `name` tra gli header `Set-Cookie` di una risposta.
+/// Value of the cookie `name` among the `Set-Cookie` headers of a response.
 pub fn set_cookie_value(headers: &axum::http::HeaderMap, name: &str) -> Option<String> {
     headers
         .get_all(header::SET_COOKIE)
@@ -248,7 +248,7 @@ pub fn set_cookie_value(headers: &axum::http::HeaderMap, name: &str) -> Option<S
         .find_map(|c| c.strip_prefix(&format!("{name}=")).map(|rest| rest.split(';').next().unwrap_or("").to_string()))
 }
 
-/// L'intero header `Set-Cookie` del cookie `name` (con gli attributi).
+/// The whole `Set-Cookie` header of the cookie `name` (with its attributes).
 pub fn set_cookie_header(headers: &axum::http::HeaderMap, name: &str) -> Option<String> {
     headers
         .get_all(header::SET_COOKIE)

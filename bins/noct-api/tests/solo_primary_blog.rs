@@ -1,9 +1,9 @@
-//! Blog primario della modalità solo: creato in modo idempotente alla prima registrazione e
-//! all'avvio, marcato in `platform_config.primary_blog_id` ed esposto da `GET /config`.
+//! Primary blog of the solo mode: created idempotently at the first sign-up and
+//! at start-up, marked in `platform_config.primary_blog_id` and exposed by `GET /config`.
 
 mod common;
 
-use axum::http::StatusCode;
+use axum::http::{Method, StatusCode};
 use common::*;
 use serde_json::json;
 use sqlx::PgPool;
@@ -54,7 +54,7 @@ async fn solo_first_registration_creates_the_primary_blog() {
     assert_eq!(s, StatusCode::OK);
     assert_eq!(cfg["primary_blog_slug"], "anna");
     assert_eq!(audit_count(&env.pool).await, 1);
-    // seconda registrazione: 409 e nessun secondo blog
+    // second registration: 409 and no second blog
     let (s, _) = register(&env, "bruno").await;
     assert_eq!(s, StatusCode::CONFLICT);
     assert_eq!(blogs(&env.pool).await.len(), 1);
@@ -99,7 +99,7 @@ async fn startup_creates_it_for_super_admin_from_env() {
 #[tokio::test]
 async fn startup_upgrades_an_existing_install_and_avoids_slug_collisions() {
     let env = setup(&[], SOLO).await;
-    // utente senza blog (installazione precedente); lo slug "anna" è occupato da un blog altrui
+    // user without a blog (previous installation); the slug "anna" is taken by someone else's blog
     let anna = env.user("anna", "super_admin").await;
     let other = env.user("altro", "utente").await;
     env.blog("anna", other, "public").await;
@@ -149,8 +149,8 @@ async fn platform_creates_no_blog_and_config_slug_is_null() {
     env.teardown().await;
 }
 
-/// Solo: il blog primario non conta verso `max_blogs_per_user`. Il proprietario ne crea altri
-/// cinque (il limite predefinito) e il sesto viene rifiutato.
+/// Solo: the primary blog does not count towards `max_blogs_per_user`. The owner creates five others
+/// (the default limit) and the sixth is refused.
 #[tokio::test]
 async fn solo_primary_blog_does_not_count_toward_the_space_limit() {
     let env = setup(&[], SOLO).await;
@@ -169,7 +169,7 @@ async fn solo_primary_blog_does_not_count_toward_the_space_limit() {
     env.teardown().await;
 }
 
-/// Platform: il conteggio resta quello di sempre, cioè tutti i blog dell'utente.
+/// Platform: the count stays as always, that is all the blogs of the user.
 #[tokio::test]
 async fn platform_mode_counts_every_blog_toward_the_space_limit() {
     let env = setup(&[], &[]).await;
@@ -184,7 +184,7 @@ async fn platform_mode_counts_every_blog_toward_the_space_limit() {
     env.teardown().await;
 }
 
-/// Un marker lasciato da un passaggio solo -> platform non esclude nessun blog in platform mode.
+/// A marker left by a solo run → platform does not exclude any blog in platform mode.
 #[tokio::test]
 async fn platform_mode_ignores_a_leftover_primary_marker() {
     let env = setup(&[], &[]).await;
@@ -223,7 +223,7 @@ async fn owner_of(pool: &PgPool, slug: &str) -> Uuid {
     sqlx::query_scalar("SELECT owner_id FROM blogs WHERE slug = $1").bind(slug).fetch_one(pool).await.unwrap()
 }
 
-/// Solo: il blog primario non può essere trasferito, anche a un coautore. Gli altri blog sì.
+/// Solo: the primary blog cannot be transferred, not even to a co-author. The others can.
 #[tokio::test]
 async fn solo_primary_blog_cannot_be_transferred() {
     let env = setup(&[], SOLO).await;
@@ -255,7 +255,7 @@ async fn solo_other_blog_can_still_be_transferred() {
     env.teardown().await;
 }
 
-/// Platform: nessun blog primario, il trasferimento resta permesso.
+/// Platform: no primary blog, the transfer stays allowed.
 #[tokio::test]
 async fn platform_blog_transfer_is_unaffected() {
     let env = setup(&[], &[]).await;
@@ -266,5 +266,33 @@ async fn platform_blog_transfer_is_unaffected() {
     let (s, b) = env.post("/blogs/diario/transfer", Some(anna), json!({"username": "bruno"})).await;
     assert_eq!(s, StatusCode::OK, "{b}");
     assert_eq!(owner_of(&env.pool, "diario").await, bruno);
+    env.teardown().await;
+}
+
+/// Solo: the primary blog cannot be deleted (409, nothing written); other blogs can. `is_primary`
+/// tells the frontend which blog it must not offer to delete.
+#[tokio::test]
+async fn solo_primary_blog_cannot_be_deleted() {
+    let env = setup(&[], SOLO).await;
+    let (s, u) = register(&env, "anna").await;
+    assert_eq!(s, StatusCode::CREATED, "{u}");
+    let anna: Uuid = u["id"].as_str().unwrap().parse().unwrap();
+    env.blog("extra", anna, "public").await;
+
+    let (s, b) = env.get("/blogs/anna", Some(anna)).await;
+    assert_eq!((s, b["is_primary"].as_bool()), (StatusCode::OK, Some(true)), "{b}");
+    let (s, b) = env.get("/blogs/extra", Some(anna)).await;
+    assert_eq!((s, b["is_primary"].as_bool()), (StatusCode::OK, Some(false)), "{b}");
+
+    let (s, b, _) = env.call(Method::DELETE, "/blogs/anna", Some(anna), Some(json!({"confirm_slug": "anna"}))).await;
+    assert_eq!(s, StatusCode::CONFLICT, "{b}");
+    assert!(detail(&b).contains("blog primario"), "{b}");
+    let deleted: Option<chrono::DateTime<chrono::Utc>> =
+        sqlx::query_scalar("SELECT deleted_at FROM blogs WHERE slug = 'anna'").fetch_one(&env.pool).await.unwrap();
+    assert!(deleted.is_none(), "il blog primario non deve essere cancellato");
+    assert!(marker(&env.pool).await.is_some());
+
+    let (s, b, _) = env.call(Method::DELETE, "/blogs/extra", Some(anna), Some(json!({"confirm_slug": "extra"}))).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
     env.teardown().await;
 }

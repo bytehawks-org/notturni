@@ -1,4 +1,4 @@
-//! Dead-letter e limiti di consegna di NatsBus (`NOCT_TEST_NATS_URL`, server con JetStream).
+//! Dead letter and delivery limits of NatsBus (`NOCT_TEST_NATS_URL`, server with JetStream).
 
 use async_nats::jetstream::consumer::pull;
 use async_trait::async_trait;
@@ -14,7 +14,7 @@ use std::{
 
 const SUBJECT: &str = "e18.check";
 
-/// Fallisce sempre con errore transitorio e conta le chiamate.
+/// Always fails with a transient error and counts the calls.
 #[derive(Default)]
 struct AlwaysFails {
     calls: AtomicU32,
@@ -28,7 +28,7 @@ impl Handler for AlwaysFails {
     }
 }
 
-/// Prefisso unico per ogni test: stream e consumer non si sovrappongono.
+/// Unique prefix for each test: streams and consumers do not overlap.
 fn unique_prefix(tag: &str) -> String {
     format!("t4{tag}{}", uuid::Uuid::new_v4().simple())
 }
@@ -47,7 +47,7 @@ fn spec(name: &str, max: u32) -> ConsumerSpec {
     }
 }
 
-/// Configurazione server del consumer durable, letta direttamente da JetStream.
+/// Server configuration of the durable consumer, read directly from JetStream.
 async fn server_max_deliver(prefix: &str, consumer: &str) -> i64 {
     let client = async_nats::connect(url()).await.unwrap();
     let js = async_nats::jetstream::new(client);
@@ -72,7 +72,7 @@ async fn consumer_has_no_server_side_delivery_limit() {
     let prefix = unique_prefix("a");
     let bus = NatsBus::connect(&url(), &prefix).await.unwrap();
     let _c = bus.consume(spec("t4", 2), Arc::new(AlwaysFails::default())).await.unwrap();
-    // il limite resta nell'app (`delivered > spec.max_deliver`), non nel server
+    // the limit stays in the app (`delivered > spec.max_deliver`), not in the server
     assert_eq!(server_max_deliver(&prefix, "job_t4").await, -1);
 }
 
@@ -80,7 +80,7 @@ async fn consumer_has_no_server_side_delivery_limit() {
 async fn existing_consumer_with_old_limit_is_updated() {
     let prefix = unique_prefix("b");
     let bus = NatsBus::connect(&url(), &prefix).await.unwrap();
-    // consumer creato dalla versione precedente: max_deliver = max + 1
+    // consumer created by the previous version: max_deliver = max + 1
     let client = async_nats::connect(url()).await.unwrap();
     let js = async_nats::jetstream::new(client);
     let stream = js.get_stream(format!("{}_JOB", prefix.to_uppercase())).await.unwrap();

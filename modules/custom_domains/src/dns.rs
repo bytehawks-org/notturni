@@ -1,4 +1,4 @@
-//! Ricerca del record TXT di verifica.
+//! Lookup of the verification TXT record.
 
 use hickory_resolver::{
     Resolver, TokioResolver,
@@ -8,7 +8,7 @@ use hickory_resolver::{
 };
 use std::{net::SocketAddr, time::Duration};
 
-/// `server` = `ip` o `ip:porta`; vuoto = resolver del sistema.
+/// `server` = `ip` or `ip:port`; empty = system resolver.
 fn resolver(server: &str, timeout: Duration) -> Result<TokioResolver, String> {
     let mut builder = if server.trim().is_empty() {
         Resolver::builder_tokio().map_err(|e| e.to_string())?
@@ -31,9 +31,9 @@ fn resolver(server: &str, timeout: Duration) -> Result<TokioResolver, String> {
     builder.build().map_err(|e| e.to_string())
 }
 
-/// `true` se `name` ha un record TXT con esattamente `expected`. Qualunque errore (DNS
-/// irraggiungibile, nome inesistente, timeout) vale come «non verificato»: non fa fallire la
-/// richiesta, solo la singola verifica.
+/// `true` if `name` has a TXT record with exactly `expected`. Any error (DNS
+/// unreachable, name not found, timeout) counts as "not verified": it does not fail the
+/// request, only the single check.
 pub async fn txt_matches(server: &str, timeout: Duration, name: &str, expected: &str) -> bool {
     let resolver = match resolver(server, timeout) {
         Ok(r) => r,

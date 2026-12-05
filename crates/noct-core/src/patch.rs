@@ -1,7 +1,7 @@
 use serde::{Deserialize, Deserializer};
 
-/// Campo di un PATCH con tre stati: assente, `null` esplicito, valore.
-/// Da usare con `#[serde(default)]` (il codice generato lo fa).
+/// Field of a PATCH request with three states: absent, explicit `null`, or a value.
+/// Use it with `#[serde(default)]` (the generated code does this).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum Patch<T> {
     #[default]

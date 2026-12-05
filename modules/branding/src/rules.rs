@@ -1,6 +1,6 @@
-//! Validazione pura delle impostazioni di identità e SEO. Tutto ciò che finisce in un meta tag è testo semplice:
-//! niente angolari, virgolette o caratteri di controllo (il frontend lo scrive comunque con escape, questa è
-//! la seconda barriera).
+//! Pure validation of the identity and SEO settings. Everything that ends up in a meta tag is plain text:
+//! no angle brackets, quotes or control characters (the frontend escapes it anyway; this is
+//! the second barrier).
 
 use regex::Regex;
 use serde_json::Value;
@@ -16,8 +16,8 @@ static META_NAME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Za-z][A-Za-z0-9:._-]{1,59}$").expect("regex valida"));
 static LOCALE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z]{2}$").expect("regex valida"));
 
-/// Meta tag che il portale gestisce da sé o che cambierebbero il comportamento delle pagine: non si possono
-/// aggiungere a mano.
+/// Meta tags that the portal manages itself or that would change the page behavior: they cannot be
+/// added by hand.
 const RESERVED_META: &[&str] = &[
     "viewport",
     "robots",
@@ -36,14 +36,14 @@ const RESERVED_META: &[&str] = &[
     "color-scheme",
 ];
 
-/// Una riga di testo semplice: senza angolari, virgolette doppie né caratteri di controllo.
+/// One line of plain text: no angle brackets, double quotes or control characters.
 pub fn plain(field: &str, v: &str, max: usize) -> Result<Option<String>, String> {
     let v = v.trim();
     if v.is_empty() {
         return Ok(None);
     }
     if v.chars().count() > max || v.chars().any(|c| c.is_control() || matches!(c, '<' | '>' | '"')) {
-        return Err(format!("`{field}`: testo su una riga, fino a {max} caratteri, senza < > né virgolette doppie."));
+        return Err(noct_core::tr!("branding.text_line", field = field, max = max));
     }
     Ok(Some(v.to_string()))
 }
@@ -52,9 +52,7 @@ pub fn verification(field: &str, v: Option<&str>) -> Result<Option<String>, Stri
     match v.map(str::trim).filter(|s| !s.is_empty()) {
         None => Ok(None),
         Some(t) if TOKEN.is_match(t) => Ok(Some(t.to_string())),
-        Some(_) => {
-            Err(format!("`{field}`: incolla solo il codice di verifica (lettere, cifre, - e _), non il tag intero."))
-        }
+        Some(_) => Err(noct_core::tr!("branding.verification_code", field = field)),
     }
 }
 
@@ -62,7 +60,7 @@ pub fn twitter_site(v: Option<&str>) -> Result<Option<String>, String> {
     match v.map(str::trim).filter(|s| !s.is_empty()) {
         None => Ok(None),
         Some(t) if TWITTER.is_match(t) => Ok(Some(format!("@{}", t.trim_start_matches('@')))),
-        Some(_) => Err("`twitter_site`: un account come @nomeutente (fino a 15 caratteri).".into()),
+        Some(_) => Err(noct_core::tr!("branding.twitter_site")),
     }
 }
 
@@ -70,35 +68,35 @@ pub fn theme_color(v: Option<&str>) -> Result<Option<String>, String> {
     match v.map(str::trim).filter(|s| !s.is_empty()) {
         None => Ok(None),
         Some(t) if COLOR.is_match(t) => Ok(Some(t.to_ascii_lowercase())),
-        Some(_) => Err("`theme_color`: un colore esadecimale come #3d6b5c.".into()),
+        Some(_) => Err(noct_core::tr!("branding.theme_color")),
     }
 }
 
-/// `[{"name": …, "content": …}]` → coppie validate (massimo 10, nomi non riservati e senza doppioni).
+/// `[{"name": …, "content": …}]` → validated pairs (maximum 10, names not reserved and without duplicates).
 pub fn extra_meta(v: &Value) -> Result<Vec<(String, String)>, String> {
     if v.is_null() {
         return Ok(Vec::new());
     }
-    let list = v.as_array().ok_or("`extra_meta` deve essere un elenco di {name, content}.")?;
+    let list = v.as_array().ok_or(noct_core::tr!("branding.extra_meta_not_list"))?;
     if list.len() > MAX_EXTRA_META {
-        return Err(format!("`extra_meta`: al massimo {MAX_EXTRA_META} meta tag."));
+        return Err(noct_core::tr!("branding.extra_meta_max", max = MAX_EXTRA_META));
     }
     let mut out: Vec<(String, String)> = Vec::new();
     for item in list {
         let name = item.get("name").and_then(Value::as_str).unwrap_or_default().trim();
         let content = item.get("content").and_then(Value::as_str).unwrap_or_default();
         if !META_NAME.is_match(name) {
-            return Err(format!("`extra_meta`: nome «{name}» non valido (lettere, cifre, : . _ -)."));
+            return Err(noct_core::tr!("branding.extra_meta_name_invalid", name = name));
         }
         if RESERVED_META.contains(&name.to_ascii_lowercase().as_str())
             || name.to_ascii_lowercase().starts_with("http-equiv")
         {
-            return Err(format!("`extra_meta`: «{name}» è gestito dal portale e non si può impostare qui."));
+            return Err(noct_core::tr!("branding.extra_meta_managed", name = name));
         }
         let content = plain("extra_meta.content", content, 300)?
             .ok_or_else(|| format!("`extra_meta`: «{name}» senza contenuto."))?;
         if out.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)) {
-            return Err(format!("`extra_meta`: «{name}» è ripetuto."));
+            return Err(noct_core::tr!("branding.extra_meta_duplicate", name = name));
         }
         out.push((name.to_string(), content));
     }
@@ -111,19 +109,19 @@ pub struct SeoText {
     pub keywords: Option<String>,
 }
 
-/// `{"it": {"title", "description", "keywords"}, …}` → lingue con almeno un campo compilato.
+/// `{"it": {"title", "description", "keywords"}, …}` → languages with at least one filled field.
 pub fn locales(v: &Value) -> Result<Vec<(String, SeoText)>, String> {
     if v.is_null() {
         return Ok(Vec::new());
     }
-    let map = v.as_object().ok_or("`locales` deve essere un oggetto lingua → testi.")?;
+    let map = v.as_object().ok_or(noct_core::tr!("branding.locales_not_object"))?;
     if map.len() > MAX_LOCALES {
-        return Err(format!("`locales`: al massimo {MAX_LOCALES} lingue."));
+        return Err(noct_core::tr!("branding.locales_max", max = MAX_LOCALES));
     }
     let mut out = Vec::new();
     for (code, entry) in map {
         if !LOCALE.is_match(code) {
-            return Err(format!("`locales`: lingua «{code}» non valida (due lettere minuscole)."));
+            return Err(noct_core::tr!("branding.locale_code_invalid", code = code));
         }
         let text = |k: &str, max: usize| {
             plain(&format!("locales.{code}.{k}"), entry.get(k).and_then(Value::as_str).unwrap_or_default(), max)
@@ -141,7 +139,7 @@ pub fn locales(v: &Value) -> Result<Vec<(String, SeoText)>, String> {
     Ok(out)
 }
 
-/// La lingua da usare: quella richiesta, poi quella predefinita, `it`, `en`, infine la prima disponibile.
+/// The language to use: the requested one, then the default, `it`, `en`, and finally the first available.
 pub fn pick_locale(available: &[String], asked: Option<&str>, default: &str) -> Option<String> {
     [asked, Some(default), Some("it"), Some("en")]
         .into_iter()

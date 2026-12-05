@@ -1,5 +1,5 @@
-//! SMTP proprio di blog e utenti su PostgreSQL reale: autorizzazione, interruttore di piattaforma,
-//! segreti in sola scrittura, trasferimento di proprietà, prova di invio e audit.
+//! Blog and user own SMTP on a real PostgreSQL: authorization, platform switch,
+//! secrets in write-only mode, transfer of ownership, send test and audit.
 
 mod common;
 
@@ -31,7 +31,7 @@ const ME_TEST: &str = "/me/newsletter/smtp/test";
 const ADMIN: &str = "/admin/newsletter/settings";
 const PRIVATE: (&str, &str) = ("NOCT_SMTP_ALLOW_PRIVATE_HOSTS", "true");
 
-/// Router con la chiave dedicata (se `key`).
+/// Router with the dedicated key (if `key`).
 async fn smtp_env(vars: &[(&str, &str)], key: bool) -> Env {
     let env = setup(&["newsletter"], vars).await;
     with_key(env, key.then_some("synthetic-dedicated-key-0123456789"))
@@ -126,7 +126,7 @@ async fn blog_settings_are_for_the_owner_only() {
             assert!(!out.to_string().contains("synthetic-"), "{out}");
         }
     }
-    // un amministratore che è anche co-autore resta fuori
+    // an administrator who is also a co-author stays out
     env.member(p.blog, p.admin, "co_autore").await;
     assert_eq!(env.get(BLOG, Some(p.admin)).await.0, StatusCode::FORBIDDEN);
     assert_eq!(sealed(&env, "newsletter_smtp_blog").await, before);
@@ -149,7 +149,7 @@ async fn user_settings_are_visible_to_that_user_only() {
         assert_eq!((status, &out["configured"], &out["user"]), (StatusCode::OK, &json!(false), &Value::Null));
         assert_eq!(env.post(ME_TEST, Some(who), json!({})).await.0, StatusCode::CONFLICT);
         assert_eq!(env.delete(ME, Some(who)).await, StatusCode::NO_CONTENT);
-        // la password salvata da altri non si può riusare
+        // the password saved by others cannot be reused
         assert_eq!(env.put(ME, Some(who), without_password(body())).await.0, StatusCode::BAD_REQUEST);
     }
     assert_eq!(env.get(ME, Some(p.owner)).await.1["configured"], json!(true));
@@ -175,7 +175,7 @@ async fn the_password_is_write_only_sealed_and_bound_to_its_destination() {
         let (_, _, headers) = env.call(Method::GET, path, Some(p.owner), None).await;
         assert_eq!(headers[header::CACHE_CONTROL], "no-store");
 
-        // salvataggio identico: nessuna scrittura
+        // identical save: no write
         assert_eq!(env.put(path, Some(p.owner), body()).await.0, StatusCode::OK);
         assert_eq!(env.put(path, Some(p.owner), without_password(body())).await.0, StatusCode::OK);
         assert_eq!(sealed(&env, table).await, vec![Some(stored.clone())]);
@@ -187,7 +187,7 @@ async fn the_password_is_write_only_sealed_and_bound_to_its_destination() {
             let test = format!("{path}/test");
             assert_eq!(env.post(&test, Some(p.owner), request).await.0, StatusCode::BAD_REQUEST);
         }
-        // cambiare solo TLS/STARTTLS o mittente conserva la password
+        // changing only TLS/STARTTLS or the sender keeps the password
         let request = with(without_password(body()), "security", json!("starttls"));
         let (_, out) = env.put(path, Some(p.owner), request).await;
         assert_eq!(out["password_set"], json!(true), "{out}");
@@ -217,7 +217,7 @@ async fn the_password_is_write_only_sealed_and_bound_to_its_destination() {
 
 #[tokio::test]
 async fn invalid_or_unsafe_destinations_are_refused() {
-    // senza il flag: solo nomi pubblici
+    // without the flag: only public names
     let env = smtp_env(&[], true).await;
     let p = people(&env).await;
     allow(&env, p.root, true).await;
@@ -242,7 +242,7 @@ async fn invalid_or_unsafe_destinations_are_refused() {
             assert!(!out.to_string().contains("synthetic-password"), "{out}");
         }
     }
-    // la prova non distingue un nome interno da uno inesistente
+    // the test does not distinguish an internal name from a non-existent one
     let (status, out) = env.post(ME_TEST, Some(p.owner), with(body(), "host", json!("localhost"))).await;
     assert_eq!((status, out), (StatusCode::OK, json!({"ok": false, "error": "dns"})));
     assert!(sealed(&env, "newsletter_smtp_blog").await.is_empty());
@@ -330,7 +330,7 @@ async fn plaintext_is_refused_when_off_for_save_test_and_send() {
 
 #[tokio::test]
 async fn plaintext_when_on_keeps_the_address_and_port_checks() {
-    // senza il flag: gli indirizzi privati restano bloccati
+    // without the flag: private addresses stay blocked
     let env = smtp_env(&[], true).await;
     let p = people(&env).await;
     allow(&env, p.root, true).await;
@@ -347,8 +347,8 @@ async fn plaintext_when_on_keeps_the_address_and_port_checks() {
     env.teardown().await;
 }
 
-/// Server SMTP finto sulla porta 2525 del loopback (l'unica ammessa non privilegiata). Conta i messaggi
-/// ricevuti e spegne l'interruttore del testo in chiaro prima di confermare il secondo.
+/// Fake SMTP server on port 2525 of the loopback (the only unprivileged one allowed). It counts the messages
+/// received and turns off the plain-text switch before confirming the second.
 async fn loopback_smtp(pool: sqlx::PgPool) -> Arc<AtomicUsize> {
     let listener = TcpListener::bind("127.0.0.1:2525").await.unwrap();
     let messages = Arc::new(AtomicUsize::new(0));
@@ -410,7 +410,7 @@ async fn allowed_plaintext_is_sent_until_the_switch_goes_off() {
     let result = jobs::send_campaign(env.state.clone(), job("campaign_id", id, 1)).await;
     assert!(matches!(result, Err(HandlerError::Permanent(_))), "{result:?}");
     assert_eq!(outcome(&env, id).await.0, "failed");
-    // la prova e il primo destinatario; il secondo non parte
+    // the test and the first recipient; the second does not leave
     assert_eq!(messages.load(Ordering::SeqCst), 2);
     env.teardown().await;
 }
@@ -430,7 +430,7 @@ async fn moving_to_plaintext_needs_the_password_again() {
         assert_eq!(env.post(&test, Some(p.owner), downgrade.clone()).await.0, StatusCode::BAD_REQUEST);
         let (status, out) = env.put(path, Some(p.owner), plaintext()).await;
         assert_eq!((status, &out["password_set"]), (StatusCode::OK, &json!(true)), "{out}");
-        // già in chiaro, o di ritorno a TLS: la password salvata resta valida
+        // already in plain text, or back to TLS: the saved password stays valid
         for request in [downgrade, without_password(encrypted)] {
             let (status, out) = env.put(path, Some(p.owner), request).await;
             assert_eq!((status, &out["password_set"]), (StatusCode::OK, &json!(true)), "{out}");
@@ -466,7 +466,7 @@ async fn the_platform_toggle_blocks_writes_but_not_reads_and_removal() {
     let env = smtp_env(&[PRIVATE], true).await;
     let p = people(&env).await;
 
-    // spento per default
+    // off by default
     assert_eq!(env.get(ADMIN, Some(p.admin)).await.1["custom_smtp_allowed"], json!(false));
     for path in [BLOG, ME] {
         assert_eq!(env.put(path, Some(p.owner), body()).await.0, StatusCode::FORBIDDEN);
@@ -474,7 +474,7 @@ async fn the_platform_toggle_blocks_writes_but_not_reads_and_removal() {
         let (status, out) = env.get(path, Some(p.owner)).await;
         assert_eq!((status, &out["allowed"], &out["can_save"]), (StatusCode::OK, &json!(false), &json!(false)));
     }
-    // solo il super admin lo cambia; l'amministratore modifica il resto
+    // only the super admin changes it; the administrator changes the rest
     for (who, expected) in [(p.admin, StatusCode::FORBIDDEN), (p.owner, StatusCode::FORBIDDEN)] {
         let request = json!({"custom_smtp_allowed": true, "newsletter_sender_name": "Intruso"});
         assert_eq!(env.patch(ADMIN, Some(who), request).await.0, expected);
@@ -521,7 +521,7 @@ async fn a_transferred_blog_never_exposes_or_uses_the_previous_owners_settings()
     assert_eq!(status, StatusCode::OK, "{out}");
     let new_owner = p.coauthor;
 
-    // il vecchio proprietario, ora co-autore, è fuori
+    // the old owner, now a co-author, is out
     assert_eq!(env.get(BLOG, Some(p.owner)).await.0, StatusCode::FORBIDDEN);
     let (status, out) = env.get(BLOG, Some(new_owner)).await;
     assert_eq!(status, StatusCode::OK);
@@ -535,7 +535,7 @@ async fn a_transferred_blog_never_exposes_or_uses_the_previous_owners_settings()
     assert!(noct_newsletter::smtp_settings::blog_smtp(&env.state, &mut conn, p.blog).await.unwrap().is_none());
     drop(conn);
     assert_eq!(env.post(BLOG_TEST, Some(new_owner), json!({})).await.0, StatusCode::CONFLICT);
-    // stessi host, porta e utente: la password vecchia non si riusa comunque
+    // same host, port and user: the old password cannot be reused anyway
     for path in [BLOG_TEST, BLOG] {
         let method = if path == BLOG { Method::PUT } else { Method::POST };
         let (status, out, _) = env.call(method, path, Some(new_owner), Some(without_password(body()))).await;
@@ -547,7 +547,7 @@ async fn a_transferred_blog_never_exposes_or_uses_the_previous_owners_settings()
         sqlx::query_scalar("SELECT configured_by_id FROM newsletter_smtp_blog").fetch_one(&env.pool).await.unwrap();
     assert_eq!(by, new_owner);
 
-    // una riga vecchia si può anche solo cancellare
+    // an old row can also just be deleted
     sqlx::query("UPDATE newsletter_smtp_blog SET configured_by_id = $1")
         .bind(p.owner)
         .execute(&env.pool)
@@ -564,11 +564,11 @@ async fn test_sends_are_limited_per_user_and_report_only_a_category() {
     let p = people(&env).await;
     allow(&env, p.root, true).await;
     assert_eq!(env.put(ME, Some(p.owner), body()).await.0, StatusCode::OK);
-    // le richieste rifiutate prima dell'invio non consumano il limite
+    // requests refused before sending do not consume the limit
     for _ in 0..4 {
         assert_eq!(env.post(BLOG_TEST, Some(p.owner), json!({})).await.0, StatusCode::CONFLICT);
     }
-    // nessuno ascolta sulla porta 465 del loopback
+    // nobody listens on port 465 of the loopback
     for (path, request) in [(ME_TEST, json!({})), (BLOG_TEST, body()), (ME_TEST, body())] {
         let (status, out, headers) = env.call(Method::POST, path, Some(p.owner), Some(request)).await;
         assert_eq!((status, &out), (StatusCode::OK, &json!({"ok": false, "error": "connect"})), "{path}");
@@ -577,7 +577,7 @@ async fn test_sends_are_limited_per_user_and_report_only_a_category() {
     for path in [ME_TEST, BLOG_TEST] {
         assert_eq!(env.post(path, Some(p.owner), body()).await.0, StatusCode::TOO_MANY_REQUESTS, "{path}");
     }
-    // il limite è dell'utente, non dell'istanza
+    // the limit belongs to the user, not to the instance
     assert_eq!(env.post(ME_TEST, Some(p.other), body()).await.0, StatusCode::OK);
     let tested: Vec<_> = audit_rows(&env).await.into_iter().filter(|r| r.0.ends_with("_tested")).collect();
     assert_eq!(tested.len(), 4);
@@ -642,23 +642,23 @@ async fn the_cascade_goes_from_blog_to_owner_to_global() {
     let p = people(&env).await;
     allow(&env, p.root, true).await;
     assert_eq!(level(&env, Some(p.blog)).await, Level::Global);
-    // l'SMTP di chi non è proprietario non conta
+    // the SMTP of someone who is not the owner does not count
     assert_eq!(env.put(ME, Some(p.coauthor), body()).await.0, StatusCode::OK);
     assert_eq!(level(&env, Some(p.blog)).await, Level::Global);
     assert_eq!(env.put(ME, Some(p.owner), body()).await.0, StatusCode::OK);
     assert_eq!(level(&env, Some(p.blog)).await, Level::Owner);
     assert_eq!(env.put(BLOG, Some(p.owner), body()).await.0, StatusCode::OK);
     assert_eq!(level(&env, Some(p.blog)).await, Level::Blog);
-    // il digest non ha un blog
+    // the digest has no blog
     assert_eq!(level(&env, None).await, Level::Global);
-    // interruttore spento: le righe salvate non si usano, nemmeno se rotte
+    // switch off: the saved rows are not used, not even if broken
     allow(&env, p.root, false).await;
     sql(&env, "UPDATE newsletter_smtp_blog SET security = 'none'").await;
     assert_eq!(level(&env, Some(p.blog)).await, Level::Global);
     env.teardown().await;
 }
 
-/// La password si apre solo per l'ambito, l'identificativo e la destinazione con cui è stata salvata.
+/// The password opens only for the scope, the identifier and the destination it was saved with.
 #[tokio::test]
 async fn a_row_edited_in_the_database_no_longer_opens_its_password() {
     let env = smtp_env(&[PRIVATE], true).await;
@@ -672,7 +672,7 @@ async fn a_row_edited_in_the_database_no_longer_opens_its_password() {
             "username = 'synthetic-other'",
             "username = NULL",
             "from_email = 'evil@example.com'",
-            // un valore non legato, anche se cifrato con la chiave giusta
+            // a value not bound, even if encrypted with the right key
             "password_sealed = 'UNBOUND'",
         ] {
             assert_eq!(env.delete(path, Some(p.owner)).await, StatusCode::NO_CONTENT);
@@ -688,7 +688,7 @@ async fn a_row_edited_in_the_database_no_longer_opens_its_password() {
             );
         }
     }
-    // la password di un ambito non vale per l'altro, né quella di un blog per un altro blog
+    // the password of one scope is not valid for the other, nor that of a blog for another blog
     for path in [BLOG, ME] {
         assert_eq!(env.delete(path, Some(p.owner)).await, StatusCode::NO_CONTENT);
         assert_eq!(env.put(path, Some(p.owner), body()).await.0, StatusCode::OK);
@@ -704,7 +704,7 @@ async fn a_row_edited_in_the_database_no_longer_opens_its_password() {
         json!("secrets_unreadable")
     );
 
-    // salvare di nuovo con la password ripara la riga; cambiare un campo legato la cifra di nuovo
+    // saving again with the password repairs the row; changing a bound field encrypts it again
     assert_eq!(env.put(ME, Some(p.owner), body()).await.0, StatusCode::OK);
     let request = with(without_password(body()), "from", json!("other@example.com"));
     let (status, out) = env.put(ME, Some(p.owner), request).await;
@@ -721,7 +721,7 @@ async fn a_stale_blog_row_is_ignored() {
     assert_eq!(env.put(ME, Some(p.owner), body()).await.0, StatusCode::OK);
     let (status, out) = env.post("/blogs/diario/transfer", Some(p.owner), json!({"username": "bruno"})).await;
     assert_eq!(status, StatusCode::OK, "{out}");
-    // né la riga del blog né quella del vecchio proprietario
+    // neither the blog row nor the one of the old owner
     assert_eq!(level(&env, Some(p.blog)).await, Level::Global);
     assert_eq!(env.put(ME, Some(p.coauthor), body()).await.0, StatusCode::OK);
     assert_eq!(level(&env, Some(p.blog)).await, Level::Owner);
@@ -741,7 +741,7 @@ async fn a_broken_row_fails_without_falling_back() {
         ("port = 70000", "invalid_data"),
         ("password_sealed = 'synthetic-plaintext'", "secrets_unreadable"),
         ("port = 22", "secrets_unreadable"),
-        // senza password salvata la riga arriva ai controlli sulla destinazione e sul mittente
+        // without a saved password the row reaches the checks on destination and sender
         ("port = 22, password_sealed = NULL", "destination_refused"),
         ("from_email = 'synthetic not an address', password_sealed = NULL", "invalid_settings"),
     ] {
@@ -759,7 +759,7 @@ async fn a_broken_row_fails_without_falling_back() {
         assert_eq!(outcome(&env, id).await.0, "failed");
         sql(&env, "DELETE FROM newsletter_smtp_blog").await;
     }
-    // anche la riga rotta del proprietario ferma il job
+    // even the broken row of the owner stops the job
     sql(&env, "UPDATE newsletter_smtp_user SET security = 'none'").await;
     let error = resolve_mailer(&env.state, Some(p.blog)).await.err().unwrap();
     assert!(matches!(error, ResolveError::Broken { level: Level::Owner, .. }), "{error}");
@@ -773,7 +773,7 @@ async fn an_unresolvable_host_is_retried_and_fails_the_campaign_at_the_last_deli
     let p = people(&env).await;
     allow(&env, p.root, true).await;
     assert_eq!(env.put(BLOG, Some(p.owner), body()).await.0, StatusCode::OK);
-    // il TLD `.invalid` non risolve mai
+    // the `.invalid` TLD never resolves
     sql(&env, "UPDATE newsletter_smtp_blog SET host = 'smtp.example.invalid', password_sealed = NULL").await;
     let id = campaign(&env, p.blog).await;
     for (delivered, expected) in [(1, "sending"), (5, "failed")] {
@@ -787,7 +787,7 @@ async fn an_unresolvable_host_is_retried_and_fails_the_campaign_at_the_last_deli
 
 #[tokio::test]
 async fn jobs_send_through_the_chosen_server() {
-    // in piattaforma la conferma esce sempre dal mailer globale, la campagna segue la cascata
+    // on the platform the confirmation always goes out from the global mailer; the campaign follows the cascade
     for (solo, confirmation_is_global) in [(false, true), (true, false)] {
         let mut vars = vec![PRIVATE];
         if solo {
@@ -799,7 +799,7 @@ async fn jobs_send_through_the_chosen_server() {
         if !solo {
             allow(&env, owner, true).await;
         }
-        // nessuno ascolta sulla porta 465 del loopback
+        // nobody listens on port 465 of the loopback
         assert_eq!(env.put(BLOG, Some(owner), body()).await.0, StatusCode::OK);
 
         let pending = subscriber(&env, blog, "pending").await;
@@ -819,7 +819,7 @@ async fn jobs_send_through_the_chosen_server() {
         assert_eq!(outcome(&env, id).await, ("sent".into(), 0, 1));
         assert_eq!(env.mailer.sent().len(), before);
 
-        // senza righe proprie la campagna esce dal mailer globale, col nome del blog
+        // without rows of its own the campaign goes out from the global mailer, with the blog name
         sql(&env, "DELETE FROM newsletter_smtp_blog").await;
         let id = campaign(&env, blog).await;
         assert_eq!(jobs::send_campaign(env.state.clone(), job("campaign_id", id, 1)).await, Ok(()));

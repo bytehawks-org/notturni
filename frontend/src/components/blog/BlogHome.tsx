@@ -27,8 +27,8 @@ export interface BlogHomeProps {
   category?: string;
 }
 
-/** Metadata della home del blog. Con `root` il canonical e i feed sono quelli di piattaforma (`/`, `/feed.xml`,
- * `/atom.xml`), così il blog primario ha un solo URL canonico. */
+/** Metadata for the blog home page. With `root`, the canonical URL and feeds are the platform ones (`/`, `/feed.xml`,
+ * `/atom.xml`). The primary blog then has a single canonical URL. */
 export async function blogHomeMetadata(
   { blogSlug, root = false }: { blogSlug: string; root?: boolean },
   parent: ResolvingMetadata,
@@ -61,9 +61,9 @@ export async function blogHomeMetadata(
 
 const hue = (s: string) => `oklch(0.55 0.06 ${[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % 360})`;
 
-/** Home pubblica del blog (mockup 3f): hero con iniziale/titolo/sottotitolo/
- * descrizione, chip delle categorie e feed dei post, palette custom via
- * BlogPageShell. Autori, pubblicazioni e newsletter arrivano con B1/B9. */
+/** Public blog home page (mockup 3f): hero with initial, title, subtitle and
+ * description, category chips, and the post feed. Custom palette comes from
+ * BlogPageShell. Authors, publications and newsletter arrive with B1/B9. */
 export async function BlogHome({ blogSlug, category }: BlogHomeProps) {
   let loaded;
   try {
@@ -96,7 +96,7 @@ export async function BlogHome({ blogSlug, category }: BlogHomeProps) {
     );
   }
   if (effectiveDisplayMode(blog) !== "feed") {
-    // Spazi wiki e docs: la home è l'indice dello Spazio (sezioni di primo livello con le loro sottopagine)
+    // Wiki and docs Spaces: the home is the Space index (top-level sections with their subpages)
     const tSpace = await getTranslations("SpacePage");
     const outline = await getPublicOutline(blogSlug, blog.default_locale).catch(() => []);
     const roots = childrenOf(outline, null);

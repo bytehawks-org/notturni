@@ -1,5 +1,5 @@
-//! Testi dell'interfaccia in modalità solo: la scrittura è bloccata (403) per tutti i ruoli,
-//! la lettura pubblica resta attiva. La modalità platform resta invariata.
+//! Interface texts in solo mode: writing is blocked (403) for all roles,
+//! public reading stays active. The platform mode is unchanged.
 
 mod common;
 
@@ -17,7 +17,7 @@ async fn solo_rejects_site_text_writes_with_403_even_for_super_admin() {
     let (s, b) = env.put("/admin/site-texts/it", Some(root), json!({"texts": {"Home.eyebrow": "Ciao"}})).await;
     assert_eq!((s, detail(&b)), (StatusCode::FORBIDDEN, SOLO_MESSAGE), "{b}");
 
-    // il rifiuto precede la validazione: nulla viene salvato
+    // the refusal comes before validation: nothing is saved
     let (s, b) = env.get("/site-texts?locale=it", None).await;
     assert_eq!((s, b["texts"].clone()), (StatusCode::OK, json!({})), "{b}");
     env.teardown().await;

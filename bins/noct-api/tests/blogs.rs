@@ -1,5 +1,5 @@
-//! Blog: creazione e regole di dominio, visibilità, collaboratori e inviti, ciclo di vita,
-//! configurazione di presentazione. Router completo + Postgres vero.
+//! Blog: creation and domain rules, visibility, collaborators and invitations, life cycle,
+//! presentation configuration. Full router + real Postgres.
 
 mod common;
 
@@ -24,7 +24,7 @@ async fn mine_mode(env: &Env, who: Uuid, slug: &str) -> Value {
     env.get(&format!("/blogs/{slug}"), Some(who)).await.1["display_mode"].clone()
 }
 
-// ---- creazione --------------------------------------------------------------------------------
+// ---- creation --------------------------------------------------------------------------------
 
 #[tokio::test]
 async fn create_blog_applies_domain_rules() {
@@ -88,7 +88,7 @@ async fn create_blog_applies_domain_rules() {
 
 #[tokio::test]
 async fn wiki_and_docs_spaces_are_opt_in_experimental_features() {
-    // spente di default: si crea solo un blog, e la configurazione pubblica lo dice
+    // off by default: only a blog is created, and the public configuration says so
     let env = setup(&[], &[]).await;
     let anna = env.user("anna", "utente").await;
     assert_eq!(env.get("/config", None).await.1["experimental_features"], json!([]));
@@ -105,7 +105,7 @@ async fn wiki_and_docs_spaces_are_opt_in_experimental_features() {
     assert_eq!(s, StatusCode::CREATED, "i blog restano disponibili");
     env.teardown().await;
 
-    // attivata una sola: l'altra resta spenta, e la modalità segue la funzione
+    // only one enabled: the other stays off, and the mode follows the feature
     let env = setup(&[], &[("NOCT_EXPERIMENTAL_FEATURES", "wiki")]).await;
     let anna = env.user("anna", "utente").await;
     assert_eq!(env.get("/config", None).await.1["experimental_features"], json!(["wiki"]));
@@ -133,11 +133,11 @@ async fn spaces_have_a_kind_fixed_at_creation_and_an_api_alias() {
     let bad = json!({"slug": "altro", "title": "T", "kind": "forum"});
     assert_eq!(env.post("/blogs", Some(anna), bad).await.0, StatusCode::BAD_REQUEST);
 
-    // il tipo non si cambia con un PATCH
+    // the type cannot be changed with a PATCH
     let (_, b) = env.patch("/blogs/wiki-test", Some(anna), json!({"kind": "blog", "title": "Nuovo"})).await;
     assert_eq!((b["kind"].clone(), b["title"].clone()), (json!("wiki"), json!("Nuovo")));
 
-    // la modalità di visualizzazione segue il tipo e si sceglie solo tra quelle ammesse
+    // the display mode follows the type and is chosen only among the allowed ones
     assert_eq!(mine_mode(&env, anna, "diario").await, json!("feed"));
     assert_eq!(mine_mode(&env, anna, "wiki-test").await, json!("wiki"));
     assert_eq!(mine_mode(&env, anna, "docs-test").await, json!("docs"));
@@ -152,7 +152,7 @@ async fn spaces_have_a_kind_fixed_at_creation_and_an_api_alias() {
         .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 
-    // l'alias /spaces raggiunge le stesse rotte, query compresa
+    // the /spaces alias reaches the same routes, query included
     let (s, mine) = env.get("/spaces/mine", Some(anna)).await;
     assert_eq!((s, mine.as_array().map(Vec::len)), (StatusCode::OK, Some(3)));
     let (s, one) = env.get("/spaces/docs-test", Some(anna)).await;
@@ -165,14 +165,14 @@ async fn spaces_have_a_kind_fixed_at_creation_and_an_api_alias() {
 async fn blog_limit_per_user_is_enforced_even_under_concurrency() {
     let env = setup(&[], &[]).await;
     let anna = env.user("anna", "utente").await;
-    // 8 richieste contemporanee: il limite predefinito è 5
+    // 8 concurrent requests: the default limit is 5
     let results =
         futures::future::join_all((0..8).map(|i| env.post("/blogs", Some(anna), new_blog(&format!("blog-{i}"))))).await;
     let created = results.iter().filter(|(s, _)| *s == StatusCode::CREATED).count();
     assert_eq!(created, 5, "{results:?}");
     let rejected: Vec<_> = results.iter().filter(|(s, _)| *s != StatusCode::CREATED).collect();
     assert!(rejected.iter().all(|(s, b)| *s == StatusCode::BAD_REQUEST && detail(b).contains("Limite massimo di 5")));
-    // il limite è di piattaforma: un Super Admin può cambiarlo
+    // the limit is platform-wide: a Super Admin can change it
     sqlx::query("INSERT INTO platform_config (id, max_blogs_per_user, reserved_blog_names) VALUES (1, 6, '{riservato}') ON CONFLICT (id) DO UPDATE SET max_blogs_per_user = 6, reserved_blog_names = '{riservato}'")
         .execute(&env.pool)
         .await
@@ -184,7 +184,7 @@ async fn blog_limit_per_user_is_enforced_even_under_concurrency() {
     env.teardown().await;
 }
 
-// ---- visibilità -------------------------------------------------------------------------------------
+// ---- visibility -------------------------------------------------------------------------------------
 
 #[tokio::test]
 async fn blog_detail_follows_visibility_and_state() {
@@ -197,14 +197,14 @@ async fn blog_detail_follows_visibility_and_state() {
     let private = env.blog("diario", anna, "private").await;
     env.member(private, bruno, "co_autore").await;
 
-    // pubblico: tutti, ma l'id del proprietario è visibile solo a lui
+    // public: everyone, but the owner's id is visible only to the owner
     let (s, b) = env.get("/blogs/pubblico", None).await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(b["owner_id"], Value::Null);
     assert_eq!(env.get("/blogs/pubblico", Some(bruno)).await.1["owner_id"], Value::Null);
     assert_eq!(env.get("/blogs/pubblico", Some(anna)).await.1["owner_id"], anna.to_string());
 
-    // members: solo autenticati; private: proprietario e membri; altrimenti 404 (non 403)
+    // members: authenticated users only; private: owner and members; otherwise 404 (not 403)
     let (s, b) = env.get("/blogs/soci", None).await;
     assert_eq!(
         (s, b["code"].as_str(), b["requires"].as_str()),
@@ -216,7 +216,7 @@ async fn blog_detail_follows_visibility_and_state() {
     assert_eq!(env.get("/blogs/diario", Some(bruno)).await.0, StatusCode::OK);
     assert_eq!(env.get("/blogs/non-esiste", None).await.0, StatusCode::NOT_FOUND);
 
-    // pubblico in pausa o sospeso: il dettaglio resta leggibile (spiega lo stato)
+    // public paused or suspended: the detail stays readable (it explains the state)
     sqlx::query("UPDATE blogs SET is_paused = true WHERE id = $1").bind(public).execute(&env.pool).await.unwrap();
     let (s, b) = env.get("/blogs/pubblico", None).await;
     assert_eq!((s, b["is_paused"].as_bool()), (StatusCode::OK, Some(true)));
@@ -227,12 +227,12 @@ async fn blog_detail_follows_visibility_and_state() {
         .unwrap();
     let (s, b) = env.get("/blogs/pubblico", None).await;
     assert_eq!((s, b["is_suspended"].as_bool()), (StatusCode::OK, Some(true)));
-    // ma un blog "soci" in pausa non lo è: la pausa non apre ciò che la visibilità chiude
+    // but a "members" blog that is paused is not: the pause does not open what the visibility closes
     sqlx::query("UPDATE blogs SET is_paused = true WHERE id = $1").bind(members).execute(&env.pool).await.unwrap();
     assert_eq!(env.get("/blogs/soci", Some(carla)).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.get("/blogs/soci", Some(anna)).await.0, StatusCode::OK);
 
-    // cancellato: sparisce per tutti tranne il proprietario
+    // deleted: it disappears for everyone except the owner
     sqlx::query("UPDATE blogs SET is_suspended = false, deleted_at = now() WHERE id = $1")
         .bind(public)
         .execute(&env.pool)
@@ -246,7 +246,7 @@ async fn blog_detail_follows_visibility_and_state() {
     env.teardown().await;
 }
 
-// ---- modifica ---------------------------------------------------------------------------------------------
+// ---- editing ---------------------------------------------------------------------------------------------
 
 #[tokio::test]
 async fn update_blog_is_owner_only_and_tristate() {
@@ -266,7 +266,7 @@ async fn update_blog_is_owner_only_and_tristate() {
     assert_eq!((s, detail(&b)), (StatusCode::FORBIDDEN, "Solo il proprietario può modificare il blog."));
     assert_eq!(env.patch("/blogs/nessuno", Some(anna), json!({})).await.0, StatusCode::NOT_FOUND);
 
-    // assente = invariato; "" = azzera
+    // absent = unchanged; "" = clear
     let (s, b) = env
         .patch(
             "/blogs/diario",
@@ -298,7 +298,7 @@ async fn update_blog_is_owner_only_and_tristate() {
     ] {
         assert_eq!(env.patch("/blogs/diario", Some(anna), body.clone()).await.0, StatusCode::BAD_REQUEST, "{body}");
     }
-    // corpo vuoto: nessuna modifica, risposta 200
+    // empty body: no change, response 200
     assert_eq!(env.patch("/blogs/diario", Some(anna), json!({})).await.0, StatusCode::OK);
     env.teardown().await;
 }
@@ -329,7 +329,7 @@ async fn my_blogs_and_memberships_are_listed() {
     assert_eq!(member_of[0]["blog"]["owner_id"], Value::Null, "non è il proprietario");
     assert_eq!(member_of[0]["author_display_name"], Value::Null);
 
-    // alias di firma del collaboratore
+    // signature alias of the collaborator
     let (s, m) = env.patch("/blogs/terzo/my-membership", Some(anna), json!({"author_display_name": "Firma"})).await;
     assert_eq!(s, StatusCode::OK, "{m}");
     assert_eq!((m["role"].as_str(), m["author_display_name"].as_str()), (Some("mediatore"), Some("Firma")));
@@ -342,7 +342,7 @@ async fn my_blogs_and_memberships_are_listed() {
     env.teardown().await;
 }
 
-// ---- collaboratori e inviti ----------------------------------------------------------------------------
+// ---- collaborators and invitations ----------------------------------------------------------------------------
 
 #[tokio::test]
 async fn invitation_flow_creates_the_membership_and_is_audited() {
@@ -352,7 +352,7 @@ async fn invitation_flow_creates_the_membership_and_is_audited() {
     let carla = env.user("carla", "utente").await;
     let blog = env.blog("diario", anna, "public").await;
 
-    // solo il proprietario gestisce inviti e collaboratori
+    // only the owner manages invitations and collaborators
     assert_eq!(env.get("/blogs/diario/invitations", Some(bruno)).await.0, StatusCode::FORBIDDEN);
     assert_eq!(env.get("/blogs/diario/members", Some(bruno)).await.0, StatusCode::FORBIDDEN);
     assert_eq!(
@@ -384,7 +384,7 @@ async fn invitation_flow_creates_the_membership_and_is_audited() {
         env.post("/blogs/diario/invitations", Some(anna), json!({"username": "bruno", "role": "mediatore"})).await;
     assert_eq!((s, detail(&b)), (StatusCode::CONFLICT, "C'è già un invito in attesa per questo utente."));
 
-    // l'invitato lo vede; un altro utente no e non può rispondere
+    // the invitee sees it; another user does not, and cannot respond
     let (_, received) = env.get("/blogs/received-invitations", Some(bruno)).await;
     assert_eq!(received.as_array().unwrap().len(), 1);
     assert!(env.get("/blogs/received-invitations", Some(carla)).await.1.as_array().unwrap().is_empty());
@@ -405,7 +405,7 @@ async fn invitation_flow_creates_the_membership_and_is_audited() {
     assert_eq!((s, detail(&b)), (StatusCode::CONFLICT, "Invito già gestito."));
     assert!(env.get("/blogs/received-invitations", Some(bruno)).await.1.as_array().unwrap().is_empty());
 
-    // ora è un collaboratore: scrive, ed è elencato
+    // now a collaborator: it writes, and is listed
     let (_, members) = env.get("/blogs/diario/members", Some(anna)).await;
     assert_eq!(members.as_array().unwrap().len(), 1);
     assert_eq!((members[0]["username"].as_str(), members[0]["role"].as_str()), (Some("bruno"), Some("co_autore")));
@@ -413,7 +413,7 @@ async fn invitation_flow_creates_the_membership_and_is_audited() {
         env.post("/blogs/diario/invitations", Some(anna), json!({"username": "bruno", "role": "mediatore"})).await;
     assert_eq!((s, detail(&b)), (StatusCode::CONFLICT, "L'utente è già un collaboratore."));
 
-    // ruolo: solo co_autore/mediatore; membro inesistente 404
+    // role: only co-author/mediator; non-existent member 404
     let (s, m) = env.patch(&format!("/blogs/diario/members/{bruno}"), Some(anna), json!({"role": "mediatore"})).await;
     assert_eq!((s, m["role"].as_str()), (StatusCode::OK, Some("mediatore")));
     assert_eq!(
@@ -425,12 +425,12 @@ async fn invitation_flow_creates_the_membership_and_is_audited() {
         StatusCode::NOT_FOUND
     );
 
-    // rimozione idempotente
+    // idempotent removal
     assert_eq!(env.delete(&format!("/blogs/diario/members/{bruno}"), Some(anna)).await, StatusCode::NO_CONTENT);
     assert_eq!(env.delete(&format!("/blogs/diario/members/{bruno}"), Some(anna)).await, StatusCode::NO_CONTENT);
     assert!(env.get("/blogs/diario/members", Some(anna)).await.1.as_array().unwrap().is_empty());
 
-    // rifiuto e nuovo invito riusano la stessa riga
+    // refusal and a new invitation reuse the same row
     let (_, inv2) =
         env.post("/blogs/diario/invitations", Some(anna), json!({"username": "bruno", "role": "mediatore"})).await;
     assert_eq!(inv2["id"], inv["id"], "stessa riga riportata a pending");
@@ -444,7 +444,7 @@ async fn invitation_flow_creates_the_membership_and_is_audited() {
         .unwrap();
     assert_eq!(rows, 1, "una sola riga per (blog, invitato)");
 
-    // revoca: solo se in attesa
+    // revoke: only while pending
     env.post("/blogs/diario/invitations", Some(anna), json!({"username": "carla", "role": "co_autore"})).await;
     let carla_inv = env.get("/blogs/received-invitations", Some(carla)).await.1[0]["id"].as_str().unwrap().to_string();
     assert_eq!(env.delete(&format!("/blogs/diario/invitations/{carla_inv}"), Some(anna)).await, StatusCode::NO_CONTENT);
@@ -493,7 +493,7 @@ async fn concurrent_accepts_create_one_membership() {
     env.teardown().await;
 }
 
-// ---- ciclo di vita ------------------------------------------------------------------------------------------
+// ---- life cycle ------------------------------------------------------------------------------------------
 
 #[tokio::test]
 async fn delete_restore_and_transfer() {
@@ -505,7 +505,7 @@ async fn delete_restore_and_transfer() {
     env.member(blog, bruno, "co_autore").await;
     env.member(blog, carla, "mediatore").await;
 
-    // cancellazione: serve lo slug; solo il proprietario
+    // deletion: requires the slug; only the owner
     let (s, b) = env.delete_json("/blogs/diario", Some(anna), json!({"confirm_slug": "sbagliato"})).await;
     assert_eq!((s, detail(&b)), (StatusCode::BAD_REQUEST, "Lo slug digitato non corrisponde."));
     let (s, _) = env.delete_json("/blogs/diario", Some(bruno), json!({"confirm_slug": "diario"})).await;
@@ -514,7 +514,7 @@ async fn delete_restore_and_transfer() {
     assert_eq!(s, StatusCode::OK, "{b}");
     assert!(b["deleted_at"].is_string());
     let first = b["deleted_at"].clone();
-    // idempotente: la data non cambia e non si duplica l'audit
+    // idempotent: the date does not change and the audit is not duplicated
     let (_, b) = env.delete_json("/blogs/diario", Some(anna), json!({"confirm_slug": "diario"})).await;
     assert_eq!(b["deleted_at"], first);
     assert_eq!(env.get("/blogs/diario", None).await.0, StatusCode::NOT_FOUND);
@@ -526,7 +526,7 @@ async fn delete_restore_and_transfer() {
     assert_eq!(env.post("/blogs/diario/restore", Some(anna), json!({})).await.0, StatusCode::OK, "no-op");
     assert_eq!(env.get("/blogs/diario", None).await.0, StatusCode::OK);
 
-    // trasferimento: solo a un coautore attivo
+    // transfer: only to an active co-author
     let (s, b) = env.post("/blogs/diario/transfer", Some(anna), json!({"username": "carla"})).await;
     assert_eq!((s, detail(&b)), (StatusCode::BAD_REQUEST, "Il nuovo proprietario deve essere un coautore del blog."));
     assert_eq!(
@@ -577,7 +577,7 @@ async fn delete_restore_and_transfer() {
     env.teardown().await;
 }
 
-// ---- configurazione di presentazione ------------------------------------------------------------------------
+// ---- presentation configuration ------------------------------------------------------------------------
 
 #[tokio::test]
 async fn blog_config_defaults_validation_and_visibility() {
@@ -587,7 +587,7 @@ async fn blog_config_defaults_validation_and_visibility() {
     env.blog("diario", anna, "public").await;
     env.blog("riservato", anna, "private").await;
 
-    // default della piattaforma finché il proprietario non salva nulla
+    // platform defaults until the owner saves anything
     let (s, cfg) = env.get("/blogs/diario/config", None).await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(cfg["typography"]["heading_font"], "Lora");
@@ -610,13 +610,34 @@ async fn blog_config_defaults_validation_and_visibility() {
     let (s, b) = put(Some(anna), saved.clone()).await;
     assert_eq!((s, &b), (StatusCode::OK, &saved));
     assert_eq!(env.get("/blogs/diario/config", None).await.1, saved, "conservato com'è, chiavi sconosciute comprese");
-    // sostituzione, non merge
+    // replacement, not merge
     let (_, b) = put(Some(anna), json!({"layout": "standard"})).await;
     assert_eq!(b, json!({"layout": "standard"}));
     assert_eq!(env.get("/blogs/diario/config", None).await.1, json!({"layout": "standard"}));
 
-    // segue la visibilità del blog
+    // follows the visibility of the blog
     assert_eq!(env.get("/blogs/riservato/config", None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.get("/blogs/riservato/config", Some(anna)).await.0, StatusCode::OK);
+    env.teardown().await;
+}
+
+/// PATCH `default_locale`: the owner changes the primary language, invalid codes and other users are refused.
+#[tokio::test]
+async fn update_blog_changes_default_locale() {
+    let env = setup(&[], &[]).await;
+    let anna = env.user("anna", "utente").await;
+    let bruno = env.user("bruno", "utente").await;
+    let id = env.blog("diario", anna, "public").await;
+    env.member(id, bruno, "co_autore").await;
+
+    let (s, b) = env.patch("/blogs/diario", Some(bruno), json!({"default_locale": "en"})).await;
+    assert_eq!((s, detail(&b)), (StatusCode::FORBIDDEN, "Solo il proprietario può modificare il blog."));
+    let (s, b) = env.patch("/blogs/diario", Some(anna), json!({"default_locale": "eng"})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{b}");
+    let (s, b) = env.patch("/blogs/diario", Some(anna), json!({"default_locale": "en"})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(b["default_locale"], "en");
+    let (_, b) = env.get("/blogs/diario", Some(anna)).await;
+    assert_eq!(b["default_locale"], "en", "persisted");
     env.teardown().await;
 }

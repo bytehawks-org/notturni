@@ -58,7 +58,7 @@ export default function PostEditorPage() {
   const [searchIndexingEnabled, setSearchIndexingEnabled] = useState<boolean | null>(null);
   const [aiCrawlingEnabled, setAiCrawlingEnabled] = useState<boolean | null>(null);
   const [notes, setNotes] = useState<PostNote[]>([]);
-  // Spazi wiki/docs: pagina padre, nota di revisione, cronologia
+  // Wiki/docs spaces: parent page, revision note, history
   const [isWikiSpace, setIsWikiSpace] = useState(false);
   const [parentId, setParentId] = useState<string | null>(null);
   const [revisionSummary, setRevisionSummary] = useState("");
@@ -99,8 +99,8 @@ export default function PostEditorPage() {
       .catch(() => undefined);
   }, [params.postId, params.slug, accessToken, tc]);
 
-  // Le lingue di fallback del profilo (vedi dashboard/profile) popolano il
-  // selettore lingua in "Aggiungi traduzione", invece di dover scrivere la sigla.
+  // The fallback languages of the profile (see dashboard/profile) fill the
+  // language selector in "Aggiungi traduzione", so users do not have to type the code.
   useEffect(() => {
     if (!user) return;
     api.users
@@ -146,8 +146,8 @@ export default function PostEditorPage() {
     }
   }
 
-  /** Ripristina una revisione salvandone di nuovo titolo e contenuto; l'editor viene rimontato
-   * perché non segue i cambi esterni di `value`. Le modifiche non salvate si perdono. */
+  /** Restores a revision by saving its title and content again. The editor is remounted
+   * because it does not follow external changes of `value`. Unsaved changes are lost. */
   async function handleRestore(revision: number) {
     if (!window.confirm(t("restoreConfirm", { revision }))) return;
     const old = await authFetch((token) => api.wiki.revision(token, params.postId, revision));

@@ -20,24 +20,23 @@ import { type PostFragment } from "@/lib/types";
 
 type SelectionMenu = { sel: FragmentSelection; fragmentIds: string[] };
 
-/** Contenuto reso del post (HTML già sanificato lato server, vedi
- * lib/markdown.ts) con evidenziazione e salvataggio dei frammenti: selezione
- * → menu contestuale (mockup 1a/1b) → salvataggio → raccolta unificata
- * (/dashboard/frammenti). I frammenti già salvati dall'utente su questo post
- * vengono ri-evidenziati ad ogni lettura. "Copia link"/"Cita" funzionano
- * anche da anonimi: sono pure operazioni sugli appunti. */
+/** Rendered post content (HTML already sanitized on the server, see lib/markdown.ts).
+ * It supports highlighting and saving of fragments. The flow is: selection, then a context
+ * menu (mockup 1a/1b), then save, then the unified collection (/dashboard/frammenti).
+ * Fragments the user already saved on this post are highlighted again on each read.
+ * "Copy link" and "Cite" also work for anonymous users. They are plain clipboard operations. */
 type FragmentReaderProps = {
   postId: string;
   html: string;
   className: string;
-  /** URL assoluto o relativo del post, per "Copia link"/"Cita". */
+  /** Absolute or relative URL of the post, for "Copy link" and "Cite". */
   permalink: string;
-  /** "Autore, Titolo" da accodare alla citazione. */
+  /** "Author, Title", appended to the citation. */
   quoteAttribution: string;
 };
 
-/** In modalità solo i frammenti non esistono: il corpo del post è reso senza menu né evidenziazioni
- * e senza alcuna chiamata API. Altrove, il lettore con selezione (`FragmentSelectionReader`). */
+/** In solo mode, fragments do not exist. The post body renders with no menu, no highlighting
+ * and no API call. Elsewhere, the selection reader (`FragmentSelectionReader`) is used. */
 export function FragmentReader(props: FragmentReaderProps) {
   const { isSolo } = useSiteFlags();
   if (isSolo) return <div className={props.className} dangerouslySetInnerHTML={{ __html: props.html }} />;
@@ -98,16 +97,16 @@ function FragmentSelectionReader({
       top: rect.top,
       left: rect.left + rect.width / 2,
     };
-    // ri-selezionare (anche solo in parte) un frammento già evidenziato
-    // propone di rimuoverlo, invece di salvarne uno nuovo.
+    // Selecting (even partly) a fragment that is already highlighted
+    // offers to remove it, instead of saving a new one.
     setMenu({ sel, fragmentIds: findOverlappingFragmentIds(container, range) });
   }, []);
 
   useEffect(() => {
     document.addEventListener("mouseup", handleSelectionEnd);
     document.addEventListener("touchend", handleSelectionEnd);
-    // lo scroll non fa scattare mouseup: il menu resterebbe ancorato a una
-    // posizione (position: fixed) non più sotto la selezione.
+    // Scrolling does not fire mouseup. The menu would stay anchored to a
+    // position (position: fixed) that is no longer under the selection.
     const closeOnScroll = () => setMenu((m) => (m && window.innerWidth >= 768 ? null : m));
     window.addEventListener("scroll", closeOnScroll, true);
     return () => {
@@ -136,12 +135,12 @@ function FragmentSelectionReader({
     return permalink.startsWith("http") ? permalink : `${window.location.origin}${permalink}`;
   }
 
-  async function handleSave(isPublic: boolean) {
+  async function handleSave() {
     if (!menu || menu.sel.ratio > 0.15) return;
     setSaving(true);
     setError(null);
     try {
-      const fragment = await authFetch((token) => api.fragments.create(token, postId, menu.sel.text, isPublic));
+      const fragment = await authFetch((token) => api.fragments.create(token, postId, menu.sel.text));
       setFragments((prev) => (prev.some((f) => f.id === fragment.id) ? prev : [...prev, fragment]));
       notify(t("savedToast"));
       close();

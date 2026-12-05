@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import type { OutlineNode } from "@/lib/types";
 
-/** Percorso dalla radice dello Spazio alla pagina corrente. */
+/** Path from the Space root to the current page. */
 export function Breadcrumbs({
   spaceName,
   spaceHref,
@@ -33,7 +33,7 @@ export function Breadcrumbs({
   );
 }
 
-/** Pagina precedente e successiva in ordine di lettura (modalità docs). */
+/** Previous and next page in reading order (docs mode). */
 export function PrevNext({
   prev,
   next,

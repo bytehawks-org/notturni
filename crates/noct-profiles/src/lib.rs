@@ -1,6 +1,8 @@
-//! Profilo utente: anagrafica pubblica e privata, avatar, link social, cambio email in tre passi,
-//! directory degli utenti e blog/post pubblici di un utente. Il sigillo di verifica si calcola
-//! in lettura (`rules::verification_tier`), non è una colonna da tenere allineata.
+//! User profile: public and private personal data, avatar, social links, email change in three steps,
+//! directory of users and public blogs/posts of a user. The verification seal is computed
+//! on reading (`rules::verification_tier`), it is not a column to keep aligned.
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
@@ -11,15 +13,15 @@ pub mod rules;
 mod view;
 
 pub mod handlers {
-    //! Handler delle rotte `custom` di api.toml.
+    //! Handler for the `custom` routes of api.toml.
     pub use crate::handlers_impl::*;
 }
 
-/// Scopi per derivare i codici del cambio email (vedi `noct_core::security::otp`): uno per passo,
-/// così il codice della vecchia casella non vale per la nuova.
+/// Purposes used to derive the email change codes (see `noct_core::security::otp`): one per step,
+/// so the code of the old mailbox is not valid for the new one.
 pub const PURPOSE_EMAIL_OLD: &str = "email_change_old";
 pub const PURPOSE_EMAIL_NEW: &str = "email_change_new";
-/// Validità di ciascun codice.
+/// Validity of each code.
 pub const EMAIL_CODE_TTL_MINUTES: i64 = 10;
 
 pub mod admin_sections;

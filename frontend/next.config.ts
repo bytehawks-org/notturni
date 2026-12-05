@@ -6,8 +6,8 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 const nextConfig: NextConfig = {
   output: "standalone",
   experimental: {
-    // CSS nell'HTML invece di <link> bloccanti: sono ~22 KB (Tailwind) e il pubblico di un
-    // articolo arriva spesso da fuori, a cache fredda — vedi docs di Next "inlineCss".
+    // Inline CSS in the HTML instead of blocking <link> tags. It is about 22 KB (Tailwind), and readers of an
+    // article often arrive from outside, with a cold cache. See the Next docs on "inlineCss".
     inlineCss: true,
   },
 };

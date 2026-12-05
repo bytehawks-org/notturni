@@ -1,8 +1,8 @@
-//! Registro di audit. `record()` scrive nella **stessa transazione** dell'azione
-//! tracciata, senza commit propri: la riga esiste se e solo se l'azione è andata a
-//! buon fine (un log di sicurezza non deve poter divergere dallo stato reale).
-//! Per gli eventi che devono restare anche se l'azione fallisce (es. login
-//! fallito) il chiamante apre una transazione dedicata.
+//! Audit log. `record()` writes in the **same transaction** as the audited action,
+//! without its own commit: the row exists if and only if the action succeeded
+//! (a security log must not diverge from the real state).
+//! For events that must remain even if the action fails (e.g. a failed login),
+//! the caller opens a dedicated transaction.
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
@@ -11,7 +11,7 @@ use serde_json::Value;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-/// Chi ha originato l'evento.
+/// Who originated the event.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuditActor {
     User {
@@ -25,16 +25,16 @@ pub enum AuditActor {
         id: Uuid,
         user_id: Uuid,
     },
-    /// Processo interno senza attore umano (avvio, job schedulati).
+    /// Internal process without a human actor (startup, scheduled jobs).
     System,
-    /// Richiesta non autenticata (es. login fallito); `label` è ciò che ha dichiarato.
+    /// Unauthenticated request (e.g. failed login); `label` is what it declared.
     Anonymous {
         label: Option<String>,
     },
 }
 
 impl AuditActor {
-    /// Snapshot leggibile dell'utente, da salvare in `actor_label`.
+    /// Readable snapshot of the user, to store in `actor_label`.
     pub fn user(id: Uuid, username: &str, email: &str) -> Self {
         AuditActor::User { id, label: format!("{username} <{email}>") }
     }
@@ -58,7 +58,7 @@ impl AuditActor {
 }
 
 pub struct Entry<'a> {
-    /// Verbo puntato: `auth.login`, `api_token.created`...
+    /// Dotted verb: `auth.login`, `api_token.created`...
     pub action: &'a str,
     pub actor: AuditActor,
     pub target: Option<(&'a str, Uuid)>,
@@ -83,14 +83,14 @@ fn valid_action(action: &str) -> bool {
             .all(|t| !t.is_empty() && t.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
 }
 
-/// L'attore per un utente con sessione: etichetta `username <email>` letta dal database.
+/// The actor for a user with a session: label `username <email>` read from the database.
 pub async fn user_actor(conn: &mut PgConnection, user_id: Uuid) -> Result<AuditActor, AuditError> {
     let (username, email): (String, String) =
         sqlx::query_as("SELECT username, email FROM users WHERE id = $1").bind(user_id).fetch_one(conn).await?;
     Ok(AuditActor::user(user_id, &username, &email))
 }
 
-/// Aggiunge una riga al registro nella transazione `conn`.
+/// Adds a row to the log in the transaction `conn`.
 pub async fn record(conn: &mut PgConnection, entry: Entry<'_>) -> Result<(), AuditError> {
     if !valid_action(entry.action) {
         return Err(AuditError::InvalidAction(entry.action.to_string()));

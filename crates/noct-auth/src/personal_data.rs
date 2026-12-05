@@ -1,4 +1,4 @@
-//! Dati personali del modulo: sezioni dell'esportazione e cancellazione (modulo `gdpr`).
+//! Personal data of the module: export sections and deletion (`gdpr` module).
 
 use async_trait::async_trait;
 use noct_core::{ApiError, AppState, JsonMap, PersonalData, StoredObject};
@@ -24,7 +24,7 @@ impl PersonalData for Provider {
     }
 
     async fn export(&self, st: &AppState, user: Uuid) -> Result<JsonMap, ApiError> {
-        // mai il valore del token né il suo hash: solo i metadati
+        // Never the token value nor its hash: metadata only.
         let rows: Vec<(String, String, chrono::DateTime<chrono::Utc>, Option<chrono::DateTime<chrono::Utc>>, Option<chrono::DateTime<chrono::Utc>>)> =
             sqlx::query_as(
                 "SELECT name, token_prefix, created_at, last_used_at, revoked_at FROM api_tokens WHERE user_id = $1 ORDER BY created_at",

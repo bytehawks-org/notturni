@@ -1,4 +1,4 @@
-//! Handler `custom` del modulo.
+//! Custom handlers of the module.
 
 use crate::{DomainRequest, dns, rules};
 use noct_audit::{Entry, user_actor};
@@ -9,10 +9,11 @@ use sqlx::PgConnection;
 use std::time::Duration;
 use uuid::Uuid;
 
-const MSG_TAKEN: &str = "Dominio già rivendicato da un altro account.";
-
 fn user_id(ctx: &RouteCtx) -> Result<Uuid, ApiError> {
-    ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))
+    ctx.actor
+        .as_ref()
+        .map(|a| a.user_id)
+        .ok_or_else(|| ApiError::unauthorized(noct_core::tr!("custom_domains.auth_required")))
 }
 
 fn dns_server(ctx: &RouteCtx) -> String {
@@ -52,15 +53,15 @@ async fn audit(
     .map_err(ApiError::internal)
 }
 
-/// Registra (o sostituisce) il dominio in attesa di verifica.
+/// Registers (or replaces) the domain pending verification.
 pub async fn set_domain(ctx: RouteCtx, body: DomainRequest) -> Result<Value, ApiError> {
     let me = user_id(&ctx)?;
     let domain =
         rules::validate_domain(&body.domain, &ctx.state.config.instance_fqdn).map_err(ApiError::bad_request)?;
     let token = random_secret(16);
     let mut tx = ctx.state.db.begin().await?;
-    // solo un dominio già verificato da un altro account blocca: una richiesta non verificata non
-    // prova alcun controllo sul dominio, altrimenti chiunque potrebbe «prenotarlo» all'infinito
+    // Only a domain already verified by another account blocks: an unverified request does not
+    // prove anything about the domain, otherwise anyone could "reserve" it indefinitely
     let taken: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM custom_domains WHERE domain = $1 AND user_id <> $2 AND status = 'verified')",
     )
@@ -69,15 +70,15 @@ pub async fn set_domain(ctx: RouteCtx, body: DomainRequest) -> Result<Value, Api
     .fetch_one(&mut *tx)
     .await?;
     if taken {
-        return Err(ApiError::conflict(MSG_TAKEN));
+        return Err(ApiError::conflict(noct_core::tr!("custom_domains.domain_taken")));
     }
-    // le richieste non verificate di altri su questo dominio si riconquistano, non si ereditano
+    // Other users' unverified requests on this domain are taken over, not inherited
     sqlx::query("DELETE FROM custom_domains WHERE domain = $1 AND user_id <> $2 AND status <> 'verified'")
         .bind(&domain)
         .bind(me)
         .execute(&mut *tx)
         .await?;
-    // sostituire un dominio verificato con uno nuovo non deve lasciare il profilo con il vecchio
+    // Replacing a verified domain with a new one must not leave the profile with the old one
     sqlx::query(
         "UPDATE users SET verified_domain = NULL, updated_at = now() WHERE id = $1 AND verified_domain IS NOT NULL",
     )
@@ -94,13 +95,16 @@ pub async fn set_domain(ctx: RouteCtx, body: DomainRequest) -> Result<Value, Api
     .bind(&token)
     .execute(&mut *tx)
     .await
-    // due utenti che rivendicano in parallelo lo stesso dominio: il secondo riceve un 409 pulito
-    .map_err(|e| map_db_error(e, &[("uq_custom_domains_domain", 409, MSG_TAKEN)]))?;
+    // Two users claiming the same domain in parallel: the second receives a clean 409
+    .map_err(|e| {
+        let taken = noct_core::tr!("custom_domains.domain_taken");
+        map_db_error(e, &[("uq_custom_domains_domain", 409, taken.as_str())])
+    })?;
     tx.commit().await?;
     Ok(domain_out(&domain, "pending", &token))
 }
 
-/// Interroga il DNS: se il record TXT combacia il dominio è verificato.
+/// Queries DNS: if the TXT record matches, the domain is verified.
 pub async fn verify_domain(ctx: RouteCtx) -> Result<Value, ApiError> {
     let me = user_id(&ctx)?;
     let row: Option<(String, String, String)> =
@@ -108,7 +112,8 @@ pub async fn verify_domain(ctx: RouteCtx) -> Result<Value, ApiError> {
             .bind(me)
             .fetch_optional(&ctx.state.db)
             .await?;
-    let (domain, token, status) = row.ok_or_else(|| ApiError::not_found("Nessun dominio impostato."))?;
+    let (domain, token, status) =
+        row.ok_or_else(|| ApiError::not_found(noct_core::tr!("custom_domains.domain_not_set")))?;
     if status == "verified" {
         return Ok(domain_out(&domain, &status, &token));
     }
@@ -127,11 +132,9 @@ pub async fn verify_domain(ctx: RouteCtx) -> Result<Value, ApiError> {
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;
-        return Err(ApiError::bad_request(
-            "Record TXT non trovato o non corrispondente. Riprova dopo aver aggiornato il DNS.",
-        ));
+        return Err(ApiError::bad_request(noct_core::tr!("custom_domains.txt_record_mismatch")));
     }
-    // un altro account può aver verificato lo stesso dominio nel frattempo: vince il primo
+    // Another account may have verified the same domain in the meantime: the first one wins
     let done = sqlx::query(
         "UPDATE custom_domains SET status = 'verified', verified_at = now(), updated_at = now()
          WHERE user_id = $1 AND domain = $2 AND NOT EXISTS (SELECT 1 FROM custom_domains o WHERE o.domain = $2 AND o.user_id <> $1 AND o.status = 'verified')",
@@ -141,7 +144,7 @@ pub async fn verify_domain(ctx: RouteCtx) -> Result<Value, ApiError> {
     .execute(&mut *tx)
     .await?;
     if done.rows_affected() == 0 {
-        return Err(ApiError::conflict(MSG_TAKEN));
+        return Err(ApiError::conflict(noct_core::tr!("custom_domains.domain_taken")));
     }
     sqlx::query("UPDATE users SET verified_domain = $2, updated_at = now() WHERE id = $1")
         .bind(me)

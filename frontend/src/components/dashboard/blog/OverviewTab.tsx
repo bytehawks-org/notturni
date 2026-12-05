@@ -20,8 +20,8 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-/** Grafico a barre delle letture giornaliere (mockup 5a): solo aggregati
- * lato server, nessun tracciamento del singolo lettore. */
+/** Bar chart of daily reads (mockup 5a). It shows server-side aggregates only.
+ * Individual readers are not tracked. */
 function ReadsChart({ data, ariaLabel }: { data: { day: string; reads: number }[]; ariaLabel: string }) {
   const max = Math.max(1, ...data.map((d) => d.reads));
   const w = 600;
@@ -50,9 +50,9 @@ function ReadsChart({ data, ariaLabel }: { data: { day: string; reads: number }[
   );
 }
 
-/** Tab Panoramica: KPI, "richiede la
- * tua attenzione", letture aggregate degli ultimi 30 giorni e spazio
- * occupato, da `GET /blogs/{slug}/overview`. */
+/** Overview tab. It shows KPIs, an "Needs your attention" list, the reads
+ * aggregated over the last 30 days, and the storage used. The data comes from
+ * `GET /blogs/{slug}/overview`. */
 export function OverviewTab({ blogSlug }: { blogSlug: string }) {
   const { authFetch } = useAuth();
   const t = useTranslations("Overview");

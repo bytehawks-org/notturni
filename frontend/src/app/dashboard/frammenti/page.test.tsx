@@ -14,7 +14,7 @@ vi.mock("@/lib/auth-context", () => ({
   }),
 }));
 
-const api = vi.hoisted(() => ({ fragments: { listMine: vi.fn(), remove: vi.fn(), setPublic: vi.fn() } }));
+const api = vi.hoisted(() => ({ fragments: { listMine: vi.fn(), remove: vi.fn() } }));
 vi.mock("@/lib/api", () => {
   class ApiClientError extends Error {}
   return { ApiClientError, api };
@@ -24,7 +24,6 @@ vi.mock("@/lib/api", () => {
 const fragment = (i: number, year: number) => ({
   id: `f${i}`,
   text: `Quote ${i}`,
-  is_public: false,
   created_at: `${year}-05-01T00:00:00Z`,
   post_title: `Post ${i}`,
   author_display_name: "Anna",
@@ -34,6 +33,18 @@ const fragment = (i: number, year: number) => ({
 beforeEach(() => {
   flags.isSolo = false;
   api.fragments.listMine.mockReset();
+});
+
+describe("dashboard fragments: visibility", () => {
+  it("has no visibility toggle, so no fragment is ever changed from this page", async () => {
+    api.fragments.listMine.mockResolvedValue([fragment(1, 2025)]);
+    renderWithIntl(<FragmentsPage />);
+    await screen.findByText("“Quote 1”");
+
+    expect(screen.queryByText("Private")).toBeNull();
+    expect(screen.queryByText("Public")).toBeNull();
+    expect(screen.queryByRole("button", { name: /visibility|visibilità/i })).toBeNull();
+  });
 });
 
 describe("dashboard fragments: pagination and filters", () => {

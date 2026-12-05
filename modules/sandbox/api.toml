@@ -48,7 +48,7 @@ table = "sandbox_notes"
 scope = { blog = "slug" }
 key = { param = "note_id", column = "id" }
 response = "Note"
-not_found = "Nota non trovata."
+not_found = "sandbox.note_not_found"
 
 [[route]]
 id = "create_note"
@@ -60,7 +60,7 @@ table = "sandbox_notes"
 scope = { blog = "slug" }
 request = "NoteCreate"
 response = "Note"
-conflict = [{ constraint = "uq_sandbox_note_title", status = 409, message = "Titolo già usato." }]
+conflict = [{ constraint = "uq_sandbox_note_title", status = 409, message = "sandbox.title_taken" }]
 emits = "sandbox.note.created"
 
 [[route]]
@@ -74,8 +74,8 @@ scope = { blog = "slug" }
 key = { param = "note_id", column = "id" }
 request = "NoteUpdate"
 response = "Note"
-not_found = "Nota non trovata."
-conflict = [{ constraint = "uq_sandbox_note_title", status = 409, message = "Titolo già usato." }]
+not_found = "sandbox.note_not_found"
+conflict = [{ constraint = "uq_sandbox_note_title", status = 409, message = "sandbox.title_taken" }]
 
 [[route]]
 id = "delete_note"
@@ -86,10 +86,10 @@ kind = "delete"
 table = "sandbox_notes"
 scope = { blog = "slug" }
 key = { param = "note_id", column = "id" }
-not_found = "Nota non trovata."
+not_found = "sandbox.note_not_found"
 emits = "sandbox.note.deleted"
 
-# handler scritto a mano, con rate limit e configurazione del modulo
+# hand-written handler, with rate limit and module configuration
 [[route]]
 id = "echo"
 method = "GET"
@@ -100,7 +100,7 @@ handler = "echo"
 response = "Echo"
 rate_limit = { key = "user", max = 3, window = "1m" }
 
-# riservata ai ruoli di piattaforma indicati
+# reserved for the platform roles listed
 [[route]]
 id = "admin_ping"
 method = "GET"

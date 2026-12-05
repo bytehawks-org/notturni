@@ -1,4 +1,4 @@
-//! Handler `custom`: la sola logica scritta a mano del modulo.
+//! Custom handlers: the only hand-written logic of the module.
 
 use crate::{Echo, RequestEcho};
 use noct_core::{ApiError, RouteCtx};

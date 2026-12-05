@@ -1,4 +1,4 @@
-//! Handler `custom` del crate: raccolti dai file per area.
+//! Custom handlers of the crate, grouped by area in the files.
 
 pub use crate::audit_log::list_audit_log;
 pub use crate::blogs::{create_blog_for_user, list_blogs, list_posts, update_blog, update_post};
@@ -22,7 +22,10 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 pub(crate) fn actor_id(ctx: &RouteCtx) -> Result<Uuid, ApiError> {
-    ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))
+    ctx.actor
+        .as_ref()
+        .map(|a| a.user_id)
+        .ok_or_else(|| ApiError::unauthorized(noct_core::tr!("admin.authentication_required")))
 }
 
 pub(crate) fn is_super_admin(ctx: &RouteCtx) -> bool {
@@ -37,17 +40,17 @@ pub(crate) fn path_uuid(ctx: &RouteCtx, name: &str) -> Result<Uuid, ApiError> {
     parse_uuid(ctx.path.get(name).map(String::as_str).unwrap_or_default())
 }
 
-/// Ogni azione che cambia lo stato di un utente, blog o post richiede una nota che finisce nel
-/// registro (`payload.note`).
+/// Every action that changes the state of a user, blog or post requires a note that ends up in the
+/// log (`payload.note`).
 pub(crate) fn require_note(note: Option<&str>) -> Result<String, ApiError> {
     let cleaned = note.unwrap_or_default().trim();
     if cleaned.chars().count() < 3 {
-        return Err(ApiError::bad_request("Serve una nota per il registro (almeno 3 caratteri)."));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.audit_note_required")));
     }
     Ok(cleaned.chars().take(1000).collect())
 }
 
-/// Filtro di testo: sottostringa letterale, senza distinguere le maiuscole (`%` e `_` non sono jolly).
+/// Text filter: literal substring, case insensitive (`%` and `_` are not wildcards).
 pub(crate) fn text_filter(ctx: &RouteCtx, key: &str) -> Option<String> {
     ctx.query.get(key).map(|q| q.trim().to_string()).filter(|q| !q.is_empty())
 }

@@ -1,6 +1,8 @@
-//! Impostazioni di piattaforma. Questo crate espone la lettura (con creazione lazy
-//! della riga di default); le rotte di amministrazione arrivano con la fase operazioni.
-//! Le impostazioni salvate dal web stanno in [`settings`].
+//! Platform settings. This crate exposes the reading (with lazy creation
+//! of the default row); the administration routes arrive with the operations phase.
+//! The settings saved from the web live in [`settings`].
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
@@ -9,7 +11,7 @@ pub mod rules;
 pub mod settings;
 
 pub mod handlers {
-    //! Handler delle rotte `custom` di api.toml.
+    //! Handlers of the `custom` routes of api.toml.
     pub use crate::handlers_impl::*;
 }
 
@@ -32,14 +34,14 @@ pub struct PlatformConfig {
 
 const SELECT: &str = "SELECT default_locale, registration_mode, reserved_blog_names, moderation_threshold, max_blogs_per_user, max_blog_storage_mb, audit_retention_days, reader_signup_enabled FROM platform_config WHERE id = 1";
 
-/// La configurazione corrente. Su un'installazione nuova la riga viene creata con i default
-/// (`ON CONFLICT DO NOTHING`: due prime richieste concorrenti non si ostacolano).
+/// The current configuration. On a new installation the row is created with the defaults
+/// (`ON CONFLICT DO NOTHING`: two concurrent first requests do not block each other).
 pub async fn get(db: &PgPool) -> Result<PlatformConfig, ApiError> {
     sqlx::query("INSERT INTO platform_config (id) VALUES (1) ON CONFLICT (id) DO NOTHING").execute(db).await?;
     Ok(sqlx::query_as::<_, PlatformConfig>(SELECT).fetch_one(db).await?)
 }
 
-/// Come [`get`], dentro una transazione già aperta.
+/// Like [`get`], inside an already open transaction.
 pub async fn get_in(conn: &mut PgConnection) -> Result<PlatformConfig, ApiError> {
     sqlx::query("INSERT INTO platform_config (id) VALUES (1) ON CONFLICT (id) DO NOTHING").execute(&mut *conn).await?;
     Ok(sqlx::query_as::<_, PlatformConfig>(SELECT).fetch_one(&mut *conn).await?)

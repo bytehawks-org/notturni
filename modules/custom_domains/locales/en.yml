@@ -1,0 +1,8 @@
+custom_domains:
+  domain_required: "Provide the domain to verify."
+  domain_taken: "The domain is already claimed by another account."
+  auth_required: "Authentication required."
+  domain_not_set: "No domain is set."
+  txt_record_mismatch: "The TXT record was not found or does not match. Try again after updating the DNS."
+  domain_format_invalid: "Invalid domain format."
+  domain_is_platform: "You cannot use a (sub)domain of the platform itself."

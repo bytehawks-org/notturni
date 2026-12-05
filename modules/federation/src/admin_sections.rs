@@ -37,7 +37,7 @@ impl AdminSection for FederationAdmin {
         patch: &JsonMap,
     ) -> Result<JsonMap, ApiError> {
         let Some(Value::Bool(new)) = patch.get(KEY) else {
-            return Err(ApiError::bad_request(format!("`{KEY}` deve essere booleano.")));
+            return Err(ApiError::bad_request(noct_core::tr!("federation.bool_required", key = KEY)));
         };
         let old = store::save_accept_solo_joins(conn, *new).await?;
         let mut changes = JsonMap::new();

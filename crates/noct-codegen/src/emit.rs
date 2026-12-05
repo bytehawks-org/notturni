@@ -6,9 +6,32 @@ use noct_manifest::{
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-/// Letterale stringa Rust (con escape) per un testo qualsiasi.
+/// Rust string literal (with escapes) for any text.
 fn lit(s: &str) -> String {
     format!("{s:?}")
+}
+
+/// `true` if a manifest message is a catalog key (`module.some_key`), not a literal text.
+fn is_message_key(s: &str) -> bool {
+    let mut parts = 0;
+    for part in s.split('.') {
+        if part.is_empty() || !part.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_') {
+            return false;
+        }
+        parts += 1;
+    }
+    parts >= 2
+}
+
+/// Rust expression (a `String`) for a manifest message: a catalog key is translated at
+/// runtime with the catalog of the compiling crate, any other text stays a literal.
+fn message_expr(msg: &str) -> String {
+    if is_message_key(msg) { format!("noct_core::tr!({})", lit(msg)) } else { lit(msg) }
+}
+
+/// Like [`message_expr`] but a `&str` (for the table of conflicts).
+fn message_str_expr(msg: &str) -> String {
+    if is_message_key(msg) { format!("noct_core::tr!({}).as_str()", lit(msg)) } else { lit(msg) }
 }
 
 fn q(ident: &str) -> String {
@@ -143,7 +166,7 @@ pub fn emit(
         )
         .unwrap();
     }
-    // il codice generato non deve sottostare ai lint stilistici del crate che lo include
+    // The generated code must not be subject to the style lints of the crate that includes it
     Ok(format!(
         "#[allow(clippy::all, clippy::pedantic, dead_code)]\npub mod generated {{\n{out}\n}}\npub use generated::*;\n"
     ))
@@ -198,20 +221,18 @@ fn emit_type(out: &mut String, schema: &Schema, tname: &str, fields: &BTreeMap<S
 
 fn field_checks(schema: &Schema, fname: &str, f: &Field) -> String {
     let mut s = String::new();
-    let err = |msg: String| format!("return Err(noct_core::ApiError::bad_request({}));", lit(&msg));
+    let err = |msg: String| format!("return Err(noct_core::ApiError::bad_request({msg}));");
+    let custom = |default: String| f.message.as_deref().map_or(default, message_expr);
+    let opt = |v: Option<i64>| v.map_or("None".to_string(), |n| format!("Some({n})"));
     match f.field_type() {
         FieldType::String => {
             if f.non_blank {
-                let msg = f.message.clone().unwrap_or_else(|| format!("Il campo `{fname}` non può essere vuoto."));
+                let msg = custom(format!("noct_core::i18n::field_required({})", lit(fname)));
                 writeln!(s, "            if v.trim().is_empty() {{ {} }}", err(msg)).unwrap();
             }
             if f.min.is_some() || f.max.is_some() {
-                let msg = f.message.clone().unwrap_or_else(|| match (f.min, f.max) {
-                    (Some(a), Some(b)) => format!("Il campo `{fname}` deve avere tra {a} e {b} caratteri."),
-                    (Some(a), None) => format!("Il campo `{fname}` deve avere almeno {a} caratteri."),
-                    (None, Some(b)) => format!("Il campo `{fname}` deve avere al massimo {b} caratteri."),
-                    (None, None) => unreachable!(),
-                });
+                let msg =
+                    custom(format!("noct_core::i18n::field_length({}, {}, {})", lit(fname), opt(f.min), opt(f.max)));
                 writeln!(s, "            let n = v.chars().count() as i64;").unwrap();
                 if let Some(a) = f.min {
                     writeln!(s, "            if n < {a} {{ {} }}", err(msg.clone())).unwrap();
@@ -221,7 +242,7 @@ fn field_checks(schema: &Schema, fname: &str, f: &Field) -> String {
                 }
             }
             if let Some(p) = &f.pattern {
-                let msg = f.message.clone().unwrap_or_else(|| format!("Il campo `{fname}` non ha un formato valido."));
+                let msg = custom(format!("noct_core::i18n::field_format({})", lit(fname)));
                 writeln!(
                     s,
                     "            static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new({}).expect(\"pattern validato dal manifest\"));\n            if !RE.is_match(v) {{ {} }}",
@@ -233,10 +254,7 @@ fn field_checks(schema: &Schema, fname: &str, f: &Field) -> String {
         }
         FieldType::StringList => {
             if f.min.is_some() || f.max.is_some() {
-                let msg = f
-                    .message
-                    .clone()
-                    .unwrap_or_else(|| format!("Il campo `{fname}` ha un numero di elementi non consentito."));
+                let msg = custom(format!("noct_core::i18n::field_items({})", lit(fname)));
                 writeln!(s, "            let n = v.len() as i64;").unwrap();
                 if let Some(a) = f.min {
                     writeln!(s, "            if n < {a} {{ {} }}", err(msg.clone())).unwrap();
@@ -248,10 +266,7 @@ fn field_checks(schema: &Schema, fname: &str, f: &Field) -> String {
         }
         FieldType::Int => {
             if f.min.is_some() || f.max.is_some() {
-                let msg = f
-                    .message
-                    .clone()
-                    .unwrap_or_else(|| format!("Il campo `{fname}` non è nell'intervallo consentito."));
+                let msg = custom(format!("noct_core::i18n::field_range({})", lit(fname)));
                 writeln!(s, "            let n = i64::from(*v);").unwrap();
                 if let Some(a) = f.min {
                     writeln!(s, "            if n < {a} {{ {} }}", err(msg.clone())).unwrap();
@@ -264,10 +279,7 @@ fn field_checks(schema: &Schema, fname: &str, f: &Field) -> String {
         FieldType::Enum(name) => {
             if let Some(e) = schema.enum_def(name) {
                 let list = e.values.iter().map(|v| lit(v)).collect::<Vec<_>>().join(", ");
-                let msg = f
-                    .message
-                    .clone()
-                    .unwrap_or_else(|| format!("Il campo `{fname}` deve essere uno tra: {}.", e.values.join(", ")));
+                let msg = custom(format!("noct_core::i18n::field_enum({}, {})", lit(fname), lit(&e.values.join(", "))));
                 writeln!(s, "            if ![{list}].contains(&v.as_str()) {{ {} }}", err(msg)).unwrap();
             }
         }
@@ -405,11 +417,12 @@ fn emit_route(out: &mut String, m: &Manifest, r: &Route) -> Result<(), String> {
         writeln!(out, "    let blog = access.blog.as_ref().expect(\"scope risolto da enforce\");").unwrap();
     }
     let tq = q(table_name);
-    let not_found = lit(r.not_found.as_deref().unwrap_or("Risorsa non trovata."));
+    let not_found =
+        r.not_found.as_deref().map_or_else(|| "noct_core::i18n::resource_not_found()".to_string(), message_expr);
     let conflicts = r
         .conflict
         .iter()
-        .map(|c| format!("({}, {}, {})", lit(&c.constraint), c.status, lit(&c.message)))
+        .map(|c| format!("({}, {}, {})", lit(&c.constraint), c.status, message_str_expr(&c.message)))
         .collect::<Vec<_>>()
         .join(", ");
     let resp_type = r.response.as_deref().map(|t| type_ref(t).0.to_string());
@@ -588,7 +601,7 @@ fn emit_route(out: &mut String, m: &Manifest, r: &Route) -> Result<(), String> {
                 writeln!(out, "        if changed > 0 {{ set.push({}); }}", lit("\"updated_at\" = now()")).unwrap();
             }
             writeln!(out, "    }}").unwrap();
-            // nessun campo inviato: risposta con lo stato corrente, senza scrivere
+            // No field sent: responds with the current state, without writing
             let mut sel = format!("SELECT {cols} FROM {tq} WHERE {} = $1", q(&k.column));
             if scoped {
                 sel.push_str(" AND \"blog_id\" = $2");
@@ -630,9 +643,9 @@ fn emit_route(out: &mut String, m: &Manifest, r: &Route) -> Result<(), String> {
     Ok(())
 }
 
-// ---- consumer di eventi e job -------------------------------------------------------
+// ---- event and job consumers -------------------------------------------------------
 
-/// Nome di funzione per un subject: `sandbox.note.created` → `sandbox_note_created`.
+/// Function name for a subject: `sandbox.note.created` → `sandbox_note_created`.
 pub fn subject_ident(subject: &str) -> String {
     subject
         .split('.')

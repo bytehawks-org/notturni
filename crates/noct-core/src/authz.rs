@@ -15,7 +15,7 @@ pub struct Actor {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenOwner {
-    /// Motore core (machine-to-machine): nessun utente associato.
+    /// Core engine (machine-to-machine): no associated user.
     Core,
     User(Uuid),
 }
@@ -26,32 +26,32 @@ pub struct TokenPrincipal {
     pub owner: TokenOwner,
 }
 
-/// Esito dell'identificazione della richiesta.
+/// Result of identifying the request.
 #[derive(Debug, Clone)]
 pub enum Identity {
     Anonymous,
-    /// Credenziali presenti ma non valide (scadute, revocate, manomesse...).
+    /// Credentials present but not valid (expired, revoked, tampered...).
     Invalid,
-    /// Sessione utente (JWT).
+    /// User session (JWT).
     User(Actor),
     Token(TokenPrincipal),
 }
 
-/// Dati della richiesta utili a audit e rate limit.
+/// Request data useful for audit and rate limit.
 #[derive(Debug, Clone, Default)]
 pub struct RequestMeta {
     pub ip: Option<String>,
     pub user_agent: Option<String>,
 }
 
-/// Header interno con l'IP del peer TCP: lo imposta il middleware di `noct-api`
-/// (sovrascrivendo sempre quello inviato dal client).
+/// Internal header with the IP of the TCP peer: the `noct-api` middleware sets it
+/// (always overwriting the one sent by the client).
 pub const PEER_IP_HEADER: &str = "x-noct-peer-ip";
 
-/// IP del client. Con `trusted_proxies = N` si prende l'N-esimo valore da destra di
-/// `X-Forwarded-For` (quello scritto dall'ultimo hop fidato: i valori a sinistra li
-/// controlla il client e si possono falsificare). Senza abbastanza valori, o con
-/// 0 proxy fidati, si usa l'IP del peer. Un valore che non è un IP viene scartato.
+/// Client IP. With `trusted_proxies = N` it takes the N-th value from the right of
+/// `X-Forwarded-For` (the one written by the last trusted hop: the client controls the
+/// values on the left and can forge them). Without enough values, or with
+/// 0 trusted proxies, it uses the IP of the peer. A value that is not an IP is discarded.
 pub fn client_ip(headers: &HeaderMap, trusted_proxies: usize) -> Option<String> {
     let from_xff = (trusted_proxies > 0)
         .then(|| {
@@ -100,7 +100,7 @@ pub struct BlogRef {
     pub deleted_at: Option<DateTime<Utc>>,
 }
 
-/// Identifica chi chiama: API token (`noct_…`) oppure access token JWT.
+/// Identifies the caller: API token (`noct_…`) or JWT access token.
 pub async fn authenticate(st: &AppState, headers: &HeaderMap) -> Result<Identity, ApiError> {
     let Some(value) = headers.get(axum::http::header::AUTHORIZATION) else {
         return Ok(Identity::Anonymous);
@@ -130,9 +130,9 @@ async fn jwt_identity(st: &AppState, token: &str) -> Result<Identity, ApiError> 
     if !row.get::<bool, _>("is_active") {
         return Ok(Identity::Invalid);
     }
-    // un cambio di password invalida gli access token emessi prima. `iat` è in secondi
-    // interi: si confronta con il cambio troncato al secondo, altrimenti un login subito
-    // dopo il cambio (stesso secondo) verrebbe respinto.
+    // A password change invalidates the access tokens issued before. `iat` is in whole
+    // seconds: compare it with the change truncated to the second, otherwise a login right
+    // after the change (same second) would be rejected.
     if let Some(changed) = row.get::<Option<DateTime<Utc>>, _>("credentials_changed_at")
         && claims.iat < changed.timestamp()
     {
@@ -168,7 +168,7 @@ async fn token_identity(st: &AppState, token: &str) -> Result<Identity, ApiError
         ("user", Some(uid)) => TokenOwner::User(uid),
         _ => return Ok(Identity::Invalid), // riga incoerente: meglio rifiutare
     };
-    // traccia l'ultimo uso senza una scrittura per ogni richiesta
+    // tracks the last use without a write for each request
     sqlx::query("UPDATE api_tokens SET last_used_at = now() WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')")
         .bind(id)
         .execute(&st.db)
@@ -194,8 +194,8 @@ pub fn access_gate(blog: &BlogRef, is_authenticated: bool) -> Option<ApiError> {
     gated.then(|| ApiError::access_required(AccessRequirement::Login))
 }
 
-/// Pipeline comune a ogni rotta: identità → rate limit → policy → blog nello
-/// scope (404) → visibilità/scrittura.
+/// Common pipeline for every route: identity → rate limit → policy → blog in the
+/// scope (404) → visibility/write.
 pub async fn enforce(
     st: &AppState,
     headers: &HeaderMap,
@@ -229,18 +229,18 @@ pub async fn enforce(
         Policy::UserOrToken => actor.is_some() || token.is_some(),
     };
     if !authenticated {
-        return Err(ApiError::unauthorized("Not authenticated"));
+        return Err(ApiError::unauthorized(crate::tr!("core.not_authenticated")));
     }
     // deny by default: a reader uses an authenticated route only if the manifest allows it
     if !matches!(route.policy, Policy::Public) && !route.reader && actor.as_ref().is_some_and(|a| a.is_reader) {
-        return Err(ApiError::forbidden("Funzione non disponibile per gli account lettore."));
+        return Err(ApiError::forbidden(crate::tr!("core.reader_account_forbidden")));
     }
     if let (Policy::PlatformRole(roles), Some(a)) = (&route.policy, &actor)
         && !roles.contains(&a.platform_role.as_str())
     {
-        return Err(ApiError::forbidden("Permessi insufficienti."));
+        return Err(ApiError::forbidden(crate::tr!("core.insufficient_permissions")));
     }
-    // con `mfa_required_for_admins` gli amministratori senza MFA non usano l'area di amministrazione
+    // with `mfa_required_for_admins`, administrators without MFA cannot use the administration area
     if let (Policy::PlatformRole(_), Some(a)) = (&route.policy, &actor)
         && matches!(a.platform_role.as_str(), "super_admin" | "amministratore")
     {
@@ -252,22 +252,18 @@ pub async fn enforce(
         .fetch_optional(&st.db)
         .await?;
         if blocked == Some(true) {
-            return Err(ApiError::forbidden(
-                "Questa piattaforma richiede l'autenticazione a due fattori agli amministratori: attivala nel profilo.",
-            ));
+            return Err(ApiError::forbidden(crate::tr!("core.admin_two_factor_required")));
         }
     }
 
     let mut blog = None;
     if let Some(slug) = blog_slug {
-        let b = load_blog(st, slug).await?.ok_or_else(|| ApiError::not_found("Blog non trovato."))?;
+        let b = load_blog(st, slug).await?.ok_or_else(|| ApiError::not_found(crate::tr!("core.blog_not_found")))?;
         match route.policy {
             Policy::BlogWrite => {
                 let user = actor.as_ref().map(|a| a.user_id);
                 if !can_write_blog(st, user, &b).await? {
-                    return Err(ApiError::forbidden(
-                        "Serve essere proprietario del blog o avere ruolo autore/co-autore.",
-                    ));
+                    return Err(ApiError::forbidden(crate::tr!("core.blog_write_required")));
                 }
             }
             _ => {
@@ -277,8 +273,8 @@ pub async fn enforce(
                     let deferred = ACCESS_GATED_ROUTES.contains(&(route.module, route.id))
                         && access_gate(&b, actor.is_some()).is_some();
                     if !deferred {
-                        // un blog non visibile non rivela di esistere
-                        return Err(ApiError::not_found("Blog non trovato."));
+                        // a blog that is not visible does not reveal that it exists
+                        return Err(ApiError::not_found(crate::tr!("core.blog_not_found")));
                     }
                 }
             }
@@ -307,7 +303,7 @@ pub async fn load_blog(st: &AppState, slug: &str) -> Result<Option<BlogRef>, Api
     }))
 }
 
-/// Ruolo di `user` nel blog (`None` se non è membro; il proprietario non ha una membership).
+/// Role of `user` in the blog (`None` if not a member; the owner has no membership).
 pub async fn membership_role(st: &AppState, user: Uuid, blog: Uuid) -> Result<Option<String>, ApiError> {
     Ok(sqlx::query_scalar("SELECT role::text FROM blog_memberships WHERE user_id = $1 AND blog_id = $2")
         .bind(user)
@@ -316,8 +312,8 @@ pub async fn membership_role(st: &AppState, user: Uuid, blog: Uuid) -> Result<Op
         .await?)
 }
 
-/// Chi può scrivere: non sospeso/cancellato; il proprietario sempre; un blog
-/// privato è un diario (solo proprietario); altrimenti ruolo autore/co-autore.
+/// Who can write: not suspended or deleted; the owner always; a private blog
+/// is a diary (owner only); otherwise the author/co-author role.
 pub async fn can_write_blog(st: &AppState, user: Option<Uuid>, blog: &BlogRef) -> Result<bool, ApiError> {
     let Some(user) = user else { return Ok(false) };
     if blog.is_suspended || blog.deleted_at.is_some() {
@@ -332,8 +328,8 @@ pub async fn can_write_blog(st: &AppState, user: Option<Uuid>, blog: &BlogRef) -
     Ok(matches!(membership_role(st, user, blog.id).await?.as_deref(), Some("autore" | "co_autore")))
 }
 
-/// Chi può vedere: sospeso → nessuno; in cancellazione → solo il proprietario;
-/// in pausa → proprietario e membri; poi per visibilità public/members/private.
+/// Who can view: suspended → nobody; in deletion → owner only;
+/// paused → owner and members; then by visibility public/members/private.
 pub async fn can_view_blog(st: &AppState, user: Option<Uuid>, blog: &BlogRef) -> Result<bool, ApiError> {
     if blog.is_suspended {
         return Ok(false);
@@ -369,10 +365,10 @@ mod tests {
 
     #[test]
     fn client_ip_trusts_only_the_hop_we_control() {
-        // un client malevolo antepone un IP falso; Traefik aggiunge quello reale in coda
+        // a malicious client prepends a fake IP; Traefik appends the real one at the end
         let headers = h(&[("x-forwarded-for", "6.6.6.6, 203.0.113.9")]);
         assert_eq!(client_ip(&headers, 1).as_deref(), Some("203.0.113.9"));
-        // due hop fidati (CDN + ingress): il secondo da destra
+        // two trusted hops (CDN + ingress): the second from the right
         let headers = h(&[("x-forwarded-for", "6.6.6.6, 198.51.100.7, 10.0.0.2")]);
         assert_eq!(client_ip(&headers, 2).as_deref(), Some("198.51.100.7"));
     }
@@ -380,10 +376,10 @@ mod tests {
     #[test]
     fn client_ip_falls_back_to_the_peer() {
         assert_eq!(client_ip(&h(&[(PEER_IP_HEADER, "192.0.2.1")]), 1).as_deref(), Some("192.0.2.1"));
-        // 0 proxy fidati: l'header del client è ignorato del tutto
+        // 0 trusted proxies: the client header is ignored entirely
         let headers = h(&[("x-forwarded-for", "6.6.6.6"), (PEER_IP_HEADER, "192.0.2.1")]);
         assert_eq!(client_ip(&headers, 0).as_deref(), Some("192.0.2.1"));
-        // meno valori dei proxy attesi: l'header non è affidabile
+        // fewer values than the expected proxies: the header is not reliable
         let headers = h(&[("x-forwarded-for", "6.6.6.6"), (PEER_IP_HEADER, "192.0.2.1")]);
         assert_eq!(client_ip(&headers, 2).as_deref(), Some("192.0.2.1"));
         assert_eq!(client_ip(&HeaderMap::new(), 1), None);

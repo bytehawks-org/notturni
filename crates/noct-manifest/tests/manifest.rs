@@ -131,7 +131,7 @@ fn valid_modules_parse_and_register() {
     let (u, b, t) = (users(), blogs(), taxonomy());
     validate_registry(&[&u, &b, &t]).unwrap();
     assert_eq!(t.api.routes.len(), 4);
-    // `timestamps = true` aggiunge le due colonne con default now()
+    // `timestamps = true` adds the two columns with default now()
     let cats = t.schema.table("categories").unwrap();
     assert_eq!(cats.column("created_at").unwrap().default.as_deref(), Some("now()"));
     assert!(cats.indexes.is_empty() && cats.uniques.len() == 1);
@@ -140,7 +140,7 @@ fn valid_modules_parse_and_register() {
 #[test]
 fn topological_order_follows_requires() {
     let (u, b, t) = (users(), blogs(), taxonomy());
-    // elenco volutamente in ordine inverso
+    // list deliberately in reverse order
     let order = topological_order(&[&t, &b, &u]).unwrap();
     assert_eq!(order, vec![2, 1, 0]);
 }
@@ -194,7 +194,7 @@ fn route_references_are_checked() {
 
 #[test]
 fn create_must_cover_required_columns() {
-    // `CategoryCreate` senza `slug`: colonna NOT NULL senza default
+    // `CategoryCreate` without `slug`: NOT NULL column without default
     let bad = TAX_API.replace("slug = { type = \"string\", max = 60, pattern = \"^[a-z0-9]+(-[a-z0-9]+)*$\" }\n", "");
     assert!(tax_with(&bad).unwrap_err().contains("manca il campo per la colonna obbligatoria `slug`"));
 }
@@ -252,7 +252,7 @@ response = "Out"
 fn registry_rejects_cycles_core_on_optional_and_foreign_fk() {
     let (u, b, t) = (users(), blogs(), taxonomy());
 
-    // core che richiede un modulo opzionale
+    // core that requires an optional module
     let core_on_opt = Manifest::parse(Sources {
         module: "[module]\nname='blogs'\nversion='0.1.0'\nkind='core'\nrequires=['users','taxonomy']\n",
         db: Some(BLOGS_DB),
@@ -263,7 +263,7 @@ fn registry_rejects_cycles_core_on_optional_and_foreign_fk() {
     assert!(err.contains("non può dipendere dal modulo opzionale"), "{err}");
     assert!(err.contains("ciclo di dipendenze"), "{err}");
 
-    // FK verso un modulo non dichiarato in `requires`
+    // FK to a module not declared in `requires`
     let no_req = Manifest::parse(Sources {
         module: "[module]\nname='taxonomy'\nversion='0.1.0'\nkind='optional'\n",
         db: Some(TAX_DB),
@@ -349,7 +349,7 @@ fn openapi_describes_routes_schemas_and_security() {
     assert_eq!(req["required"], serde_json::json!(["name", "slug"]));
 }
 
-// ---- tipi lista/float e rotte di upload -----------------------------------------------------
+// ---- list/float types and upload routes -----------------------------------------------------
 
 const LISTS_DB: &str = r#"
 [[table]]
@@ -391,7 +391,7 @@ response = "Thing[]"
     assert_eq!(m.schema.table("things").unwrap().column("labels").unwrap().ty.to_string(), "text[]");
     assert_eq!(m.schema.table("things").unwrap().column("score").unwrap().ty.to_string(), "double precision");
 
-    // un campo `string[]` non corrisponde a una colonna jsonb o varchar
+    // a `string[]` field does not match a jsonb or varchar column
     let bad = lists(
         r#"
 [type.Thing]
@@ -436,7 +436,7 @@ response = "Out"
     assert!(tax_with(&base("upload = 0")).unwrap_err().contains("tra 1 e 67108864"));
     assert!(tax_with(&base("upload = 99999999999")).unwrap_err().contains("tra 1 e 67108864"));
     assert!(tax_with(&base("upload = 100\nrequest = \"In\"")).unwrap_err().contains("alternativi"));
-    // su una rotta CRUD non ha senso
+    // makes no sense on a CRUD route
     let crud = TAX_API.replace("kind = \"create\"", "kind = \"create\"\nupload = 100");
     assert!(tax_with(&crud).unwrap_err().contains("`upload` è ammesso solo"));
 }

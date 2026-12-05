@@ -1,7 +1,7 @@
-//! Processo di sola elaborazione in background: relay dell'outbox, pianificatore dei job periodici e
-//! consumer di eventi e job dei moduli attivi. Stesso binario di configurazione dell'API; se ne
-//! possono avviare più repliche (NATS distribuisce i job fra loro). Segue anche l'attivazione a caldo
-//! dei moduli decisa dall'amministrazione.
+//! Background processing-only process: outbox relay, scheduler of the periodic jobs and
+//! event and job consumers of the active modules. Same configuration binary as the API; several
+//! replicas can be started (NATS distributes the jobs among them). It also follows the hot activation
+//! of the modules decided by the administration.
 
 use anyhow::Result;
 use noct_core::cache::MemoryCache;

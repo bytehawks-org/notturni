@@ -268,6 +268,12 @@ describe("PlatformSettingsPage in platform", () => {
     expect(await screen.findByText("synthetic notice")).toBeInTheDocument();
   });
 
+  it("shows the captcha label in the infrastructure panel", async () => {
+    renderWithIntl(<PlatformSettingsPage />);
+    await screen.findByText("Footer");
+    expect(screen.getByText("Captcha", { selector: "dt" })).toBeInTheDocument();
+  });
+
   it("shows the verification card", async () => {
     renderWithIntl(<PlatformSettingsPage />);
     await screen.findByText("Footer");

@@ -1,4 +1,4 @@
-//! Modulo `wiki`: albero delle pagine, cronologia delle revisioni con differenze, link interni e
+//! `wiki` module: page tree, revision history with diffs, internal links and
 //! backlink. Router completo + Postgres vero.
 
 mod common;
@@ -8,7 +8,7 @@ use common::*;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-/// Un utente con uno Spazio del tipo `kind`.
+/// A user with a Space of the `kind` type.
 async fn space(env: &Env, owner: Uuid, slug: &str, kind: &str) {
     env.blog(slug, owner, "public").await;
     sqlx::query("UPDATE blogs SET kind = $2::space_kind WHERE slug = $1")
@@ -70,7 +70,7 @@ async fn pages_form_a_tree_that_can_be_moved_and_reordered() {
     let (_, o) = env.get("/blogs/manuale/outline", Some(anna)).await;
     assert_eq!(slugs(&o), pairs(&[("intro", 0), ("install", 1), ("deep", 2), ("api", 0)]));
 
-    // cicli, padri di altri Spazi, profondità
+    // cycles, parents of other Spaces, depth
     let (s, b) = env.patch(&format!("/posts/{}", id(&intro)), Some(anna), json!({"parent_id": id(&deep)})).await;
     assert_eq!((s, detail(&b).contains("sotto sé stessa")), (StatusCode::BAD_REQUEST, true), "{b}");
     let (s, _) = env.patch(&format!("/posts/{}", id(&intro)), Some(anna), json!({"parent_id": id(&intro)})).await;
@@ -78,7 +78,7 @@ async fn pages_form_a_tree_that_can_be_moved_and_reordered() {
     let (s, _) = env.patch(&format!("/posts/{}", id(&intro)), Some(anna), json!({"parent_id": Uuid::new_v4()})).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 
-    // sposta `deep` sotto `api`, poi riordina in blocco
+    // moves `deep` under `api`, then reorders the whole block
     let (s, b) = env.patch(&format!("/posts/{}", id(&deep)), Some(anna), json!({"parent_id": id(&other)})).await;
     assert_eq!(
         (s, b["parent_id"].clone(), b["position"].clone()),
@@ -95,7 +95,7 @@ async fn pages_form_a_tree_that_can_be_moved_and_reordered() {
     assert_eq!(s, StatusCode::OK, "{o}");
     assert_eq!(slugs(&o), pairs(&[("api", 0), ("deep", 1), ("intro", 0), ("install", 1)]));
 
-    // l'elenco deve coincidere con i post dello Spazio
+    // the list must match the posts of the Space
     let partial = json!({"items": [{"id": id(&other), "parent_id": null}]});
     assert_eq!(env.put("/blogs/manuale/outline", Some(anna), partial).await.0, StatusCode::CONFLICT);
     let cycle = json!({"items": [
@@ -105,7 +105,7 @@ async fn pages_form_a_tree_that_can_be_moved_and_reordered() {
     assert_eq!(env.put("/blogs/manuale/outline", Some(anna), cycle).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(env.put("/blogs/manuale/outline", None, json!({"items": []})).await.0, StatusCode::UNAUTHORIZED);
 
-    // eliminare un padre porta i figli alla radice
+    // deleting a parent moves its children to the root
     assert_eq!(env.delete(&format!("/posts/{}", id(&other)), Some(anna)).await, StatusCode::NO_CONTENT);
     let (_, o) = env.get("/blogs/manuale/outline", Some(anna)).await;
     assert_eq!(slugs(&o), pairs(&[("deep", 0), ("intro", 0), ("install", 1)]));
@@ -212,7 +212,7 @@ async fn revisions_record_changes_with_diffs_and_are_for_writers_only() {
     let p = page(&env, anna, "guida", "home", json!({"content": "uno\ndue\ntre"})).await;
     let url = format!("/posts/{}", id(&p));
 
-    // lo stesso testo non crea una revisione; una modifica sì, con il riassunto
+    // the same text does not create a revision; a change does, with the summary
     let (s, b) = env.patch(&url, Some(anna), json!({"content": "uno\ndue\ntre"})).await;
     assert_eq!((s, b["revisions"].clone()), (StatusCode::OK, json!(1)), "{b}");
     let (_, b) = env
@@ -248,7 +248,7 @@ async fn revisions_record_changes_with_diffs_and_are_for_writers_only() {
     assert_eq!(env.get(&format!("{url}/revisions/9"), Some(anna)).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.get(&format!("{url}/revisions/0"), Some(anna)).await.0, StatusCode::BAD_REQUEST);
 
-    // ripristinare = salvare di nuovo il vecchio testo: nasce una nuova revisione
+    // restore = save the old text again: a new revision is created
     let (_, r1) = env.get(&format!("{url}/revisions/1"), Some(anna)).await;
     let (_, b) =
         env.patch(&url, Some(anna), json!({"content": r1["content"].clone(), "revision_summary": "ripristino"})).await;
@@ -282,12 +282,12 @@ async fn wikilinks_produce_backlinks_for_visible_pages_only() {
     let (_, writer) = env.get(&url, Some(anna)).await;
     assert_eq!(names(&writer), ["bozza", "home"]);
 
-    // modificare il contenuto riscrive i link
+    // changing the content rewrites the links
     env.patch(&format!("/posts/{}", id(&from_draft)), Some(anna), json!({"content": "niente"})).await;
     let (_, writer) = env.get(&url, Some(anna)).await;
     assert_eq!(names(&writer), ["home"]);
 
-    // la pagina di destinazione non pubblicata è invisibile ai lettori
+    // the unpublished target page is invisible to readers
     let hidden = page(&env, anna, "guida", "nascosta", json!({})).await;
     assert_eq!(env.get(&format!("/posts/{}/backlinks", id(&hidden)), None).await.0, StatusCode::NOT_FOUND);
     env.teardown().await;

@@ -1,5 +1,7 @@
-//! Pagine statiche del sito e dei blog. L'attivazione per blog (`static_pages_enabled`) è un
-//! campo del blog aggiunto dall'estensione (`extensions.rs`).
+//! Static pages of the site and of the blogs. The per-blog activation (`static_pages_enabled`) is a
+//! blog field added by the extension (`extensions.rs`).
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
@@ -7,7 +9,7 @@ pub mod extensions;
 mod handlers_impl;
 
 pub mod handlers {
-    //! Handler delle rotte `custom` di api.toml.
+    //! Handlers for the `custom` routes of api.toml.
     pub use crate::handlers_impl::*;
 }
 

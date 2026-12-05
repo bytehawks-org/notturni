@@ -3,41 +3,44 @@ name: Pubblica chart Helm (OCI su GHCR)
 # Pubblica il chart `helm/notturni` come artefatto OCI in
 # oci://ghcr.io/<owner>/charts/notturni, così si installa da remoto senza clonare il repository:
 #
-#   helm install notturni oci://ghcr.io/bytehawks-org/charts/notturni --version 0.3.0-develop \
+#   helm install notturni oci://ghcr.io/bytehawks-org/charts/notturni --version 0.3.3-develop \
 #     -n <namespace> --create-namespace -f my-values.yaml --set image.pullPolicy=Always
 #
-# Versioni pubblicate:
-#   - push su `develop`: `<versione di Chart.yaml>-develop` (tag mobile, sovrascritto a ogni push) e
-#     `<versione di Chart.yaml>-develop.<sha7>` (fissa). L'appVersion è `develop`: senza `image.*.tag`
-#     nei values il chart usa quindi le immagini `notturni-{backend,frontend,moderation}:develop`
-#     pubblicate da publish-images.yml. Il tag `develop` è mobile: usa `image.pullPolicy=Always`.
-#   - tag `vX.Y.Z`: versione e appVersion = `X.Y.Z` (stesso tag semver delle immagini).
+# Versioni pubblicate (da `[workspace.package] version` di Cargo.toml, che deve coincidere con
+# `version`/`appVersion` di Chart.yaml):
+#   - channel develop: chart `X.Y.Z-develop`, appVersion `X.Y.Z-develop` (tag mobile, sovrascritto a
+#     ogni pubblicazione). Senza `image.*.tag` nei values il chart usa le immagini
+#     `notturni-{backend,frontend,moderation}:X.Y.Z-develop` di publish-images.yml: usa
+#     `image.pullPolicy=Always`.
+#   - channel release: chart e appVersion `X.Y.Z` (stesso tag semver delle immagini).
+#
+# Reusable workflow: called by develop.yml and release.yml after the images job. No direct triggers.
 #
 # Come per le immagini, il pacchetto GHCR creato da un workflow nasce privato: va reso pubblico a mano
 # una volta (Package settings), oppure `helm registry login` con un token `read:packages`.
 on:
-  push:
-    branches:
-      - develop
-    tags:
-      - "v*.*.*"
-    paths:
-      - "helm/**"
-      - ".github/workflows/publish-chart.yml"
-  workflow_dispatch: {}
+  workflow_call:
+    inputs:
+      channel:
+        description: "develop or release"
+        type: string
+        required: true
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
-  group: publish-chart-${{ github.ref }}
+  group: publish-chart-${{ inputs.channel }}
   cancel-in-progress: false
 
 jobs:
   publish:
     name: Lint, package e push
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
     env:
       # stessa versione e checksum di ci.yml (job `helm`)
       HELM_VERSION: v3.19.0
@@ -64,19 +67,28 @@ jobs:
       - name: Calcola versione e appVersion
         id: ver
         env:
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
-          SHA: ${{ github.sha }}
+          CHANNEL: ${{ inputs.channel }}
         run: |
-          base="$(awk '/^version:/ {print $2}' helm/notturni/Chart.yaml)"
-          if [ "$REF_TYPE" = "tag" ]; then
-            v="${REF_NAME#v}"
-            echo "versions=${v}" >> "$GITHUB_OUTPUT"
-            echo "app=${v}" >> "$GITHUB_OUTPUT"
-          else
-            echo "versions=${base}-develop.${SHA:0:7} ${base}-develop" >> "$GITHUB_OUTPUT"
-            echo "app=develop" >> "$GITHUB_OUTPUT"
+          case "$CHANNEL" in
+            develop|release) ;;
+            *) echo "::error::channel must be develop or release, got '$CHANNEL'"; exit 1 ;;
+          esac
+          # first `version = "..."` after the [workspace.package] header
+          version="$(awk '/^\[workspace\.package\]/ {f=1; next} /^\[/ {f=0} f && /^version *=/ {gsub(/[" ]/, "", $3); print $3; exit}' Cargo.toml)"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid workspace version '$version'"
+            exit 1
           fi
+          chart_version="$(awk '/^version:/ {gsub(/"/, "", $2); print $2}' helm/notturni/Chart.yaml)"
+          chart_app="$(awk '/^appVersion:/ {gsub(/"/, "", $2); print $2}' helm/notturni/Chart.yaml)"
+          if [ "$chart_version" != "$version" ] || [ "$chart_app" != "$version" ]; then
+            echo "::error::Chart.yaml version/appVersion ($chart_version/$chart_app) differ from Cargo.toml ($version)"
+            exit 1
+          fi
+          out="$version"
+          if [ "$CHANNEL" = "develop" ]; then out="${version}-develop"; fi
+          echo "versions=${out}" >> "$GITHUB_OUTPUT"
+          echo "app=${out}" >> "$GITHUB_OUTPUT"
 
       - name: Login a GHCR
         env:

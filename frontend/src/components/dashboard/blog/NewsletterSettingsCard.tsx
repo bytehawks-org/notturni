@@ -17,13 +17,13 @@ interface NewsletterBrandingValue {
   newsletter_banner_alt_text: string;
 }
 
-/** Nome mittente e banner delle email di campagna (backend
- * NewsletterSettingsRequest/AdminNewsletterSettingsRequest), condiviso tra
- * la tab Newsletter di un blog e `/admin/newsletter` (digest di
- * piattaforma): stesso form, endpoint diverso passato dal chiamante.
- * `onUpload` assente (digest di piattaforma, nessun blog a cui associare
- * l'upload): il banner si imposta incollando un URL già ospitato altrove,
- * come già il Markdown del footer di piattaforma. */
+/** Sender name and banner for campaign emails (backend
+ * NewsletterSettingsRequest/AdminNewsletterSettingsRequest). It is shared by the
+ * Newsletter tab of a blog and by `/admin/newsletter` (platform digest). The
+ * form is the same. The caller passes a different endpoint.
+ * Without `onUpload` (platform digest, no blog to attach the upload to), the banner
+ * is set by pasting a URL that is already hosted elsewhere. The platform footer
+ * Markdown works the same way. */
 export function NewsletterSettingsCard({
   value,
   onSave,
@@ -100,7 +100,7 @@ export function NewsletterSettingsCard({
         <Label htmlFor="newsletter-banner-url">{t("bannerLabel")}</Label>
         {bannerUrl && (
           <div className="mb-2 overflow-hidden rounded-lg border border-border">
-            {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- external URL storage */}
             <img src={bannerUrl} alt={bannerAlt || t("bannerPreviewAlt")} className="max-h-32 w-full object-cover" />
           </div>
         )}

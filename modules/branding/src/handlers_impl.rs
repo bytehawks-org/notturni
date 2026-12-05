@@ -1,4 +1,4 @@
-//! Handler `custom` del modulo. Le immagini stanno nel bucket pubblico degli avatar sotto `branding/`.
+//! Custom handlers of the module. The images live in the public avatars bucket under `branding/`.
 
 use crate::{
     SeoSettingsIn, icons,
@@ -44,7 +44,10 @@ struct SeoRow {
 }
 
 fn admin(ctx: &RouteCtx) -> Result<Uuid, ApiError> {
-    ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))
+    ctx.actor
+        .as_ref()
+        .map(|a| a.user_id)
+        .ok_or_else(|| ApiError::unauthorized(noct_core::tr!("branding.auth_required")))
 }
 
 async fn load(conn: &mut PgConnection) -> Result<Branding, ApiError> {
@@ -64,7 +67,7 @@ fn sizes(b: &Branding) -> Vec<u32> {
     b.icon_sizes.as_deref().unwrap_or_default().split(',').filter_map(|s| s.trim().parse().ok()).collect()
 }
 
-/// `(lato, URL)` delle PNG dell'icona.
+/// `(side, URL)` of the icon PNGs.
 fn icon_urls(st: &AppState, b: &Branding) -> Vec<(u32, String)> {
     match &b.icon_key {
         Some(prefix) => sizes(b).into_iter().map(|s| (s, url(st, &format!("{prefix}-{s}.png")))).collect(),
@@ -89,7 +92,7 @@ async fn audit(
         .map_err(ApiError::internal)
 }
 
-// ---- lettura -------------------------------------------------------------------------------------------------------------
+// ---- read -------------------------------------------------------------------------------------------------------------
 
 pub async fn get_seo_site(ctx: RouteCtx) -> Result<Value, ApiError> {
     let st = &ctx.state;
@@ -156,7 +159,7 @@ pub async fn get_seo_admin(ctx: RouteCtx) -> Result<Value, ApiError> {
     admin_out(&ctx.state, &mut conn).await
 }
 
-// ---- impostazioni --------------------------------------------------------------------------------------------------------
+// ---- settings --------------------------------------------------------------------------------------------------------
 
 pub async fn put_seo_admin(ctx: RouteCtx, body: SeoSettingsIn) -> Result<Value, ApiError> {
     let user = admin(&ctx)?;
@@ -219,7 +222,7 @@ pub async fn put_seo_admin(ctx: RouteCtx, body: SeoSettingsIn) -> Result<Value, 
     Ok(out)
 }
 
-// ---- immagini ------------------------------------------------------------------------------------------------------------
+// ---- images ------------------------------------------------------------------------------------------------------------
 
 async fn read_image(ctx: &RouteCtx) -> Result<Upload, ApiError> {
     let ct = ctx.headers.get(axum::http::header::CONTENT_TYPE).and_then(|v| v.to_str().ok());
@@ -315,9 +318,9 @@ pub async fn upload_branding_social(ctx: RouteCtx) -> Result<Value, ApiError> {
     .await
     .map_err(ApiError::internal)?
     .map(|(w, _)| w)
-    .ok_or_else(|| ApiError::bad_request("L'immagine non si riesce a leggere."))?;
+    .ok_or_else(|| ApiError::bad_request(noct_core::tr!("branding.image_unreadable")))?;
     if width < MIN_SOCIAL_WIDTH {
-        return Err(ApiError::bad_request(format!("L'immagine deve essere larga almeno {MIN_SOCIAL_WIDTH} pixel.")));
+        return Err(ApiError::bad_request(noct_core::tr!("branding.image_too_narrow", min = MIN_SOCIAL_WIDTH)));
     }
     let key = format!("branding/social-{}.{ext}", Uuid::new_v4());
     st.services.storage.put(bucket(st), &key, up.data.clone(), &up.content_type).await.map_err(ApiError::internal)?;

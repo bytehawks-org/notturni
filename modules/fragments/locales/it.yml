@@ -1,0 +1,7 @@
+fragments:
+  text_empty: "Il frammento non può essere vuoto."
+  text_too_long: "Il frammento selezionato supera il 15% del testo del post."
+  solo_mode: "Frammenti non disponibili in modalità solo."
+  auth_required: "Autenticazione richiesta."
+  post_not_found: "Post non trovato."
+  fragment_not_found: "Frammento non trovato."

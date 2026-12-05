@@ -37,9 +37,9 @@ export default function NewPostPage() {
   const tc = useTranslations("Common");
 
   const [slug, setSlug] = useState("");
-  // Finché l'utente non tocca lo slug a mano, resta agganciato al titolo
-  // (proposta automatica) — un solo carattere digitato nel campo slug basta
-  // a sganciarlo, per non sovrascrivere una modifica manuale in corso.
+  // While the user does not edit the slug by hand, it stays linked to the title
+  // (automatic suggestion). One typed character in the slug field is enough
+  // to unlink it, so a manual edit in progress is not overwritten.
   const [slugTouched, setSlugTouched] = useState(false);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -93,10 +93,10 @@ export default function NewPostPage() {
           ...(isWikiSpace ? { parent_id: parentId } : {}),
         })
       );
-      // I metadati sotto (commenti, crawler) non fanno parte di
-      // PostCreateRequest — un post nasce sempre bozza lato backend, quindi
-      // qui li applichiamo con lo stesso PATCH dell'editor, subito dopo la
-      // creazione, prima di eseguire l'eventuale transizione di stato scelta.
+      // The metadata below (comments, crawler) is not part of
+      // PostCreateRequest. A post is always created as a draft on the backend, so
+      // we apply it here with the same PATCH as the editor, right after the
+      // creation and before running the chosen status transition, if any.
       if (commentsMode !== null || searchIndexingEnabled !== null || aiCrawlingEnabled !== null) {
         post = await authFetch((token) =>
           api.posts.update(token, post.id, {

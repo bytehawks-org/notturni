@@ -1,9 +1,9 @@
 use noct_core::{ApiError, RouteCtx};
 use serde_json::{Value, json};
 
-/// Panoramica di piattaforma: KPI, code aperte, audit di oggi, salute dei servizi. Un moderatore vede
-/// gli stessi numeri (sono aggregati, nessun dato personale). Le code dei moduli opzionali valgono 0
-/// finché il modulo è spento; quando è attivo il modulo sovrascrive il contatore.
+/// Platform overview: KPIs, open queues, today's audit, service health. A moderator sees the
+/// same numbers (they are aggregates, no personal data). The queues of the optional modules are 0
+/// while the module is off; when it is active the module overwrites the counter.
 pub async fn admin_overview(ctx: RouteCtx) -> Result<Value, ApiError> {
     let st = &ctx.state;
     let (

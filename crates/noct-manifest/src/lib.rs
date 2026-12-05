@@ -1,8 +1,8 @@
-//! Parsing, normalizzazione e validazione dei manifest dichiarativi di un
-//! modulo (`module.toml`, `api.toml`, `db.toml`).
+//! Parsing, normalization and validation of the declarative manifests of a
+//! module (`module.toml`, `api.toml`, `db.toml`).
 //!
-//! Il crate è puro (nessun I/O, nessun database): lo usano sia `build.rs` dei
-//! moduli (via `noct-codegen`) sia il runtime e `noct-ctl`.
+//! The crate is pure (no I/O, no database): it is used both by the `build.rs` of the
+//! modules (via `noct-codegen`) and by the runtime and `noct-ctl`.
 
 mod api;
 mod config;

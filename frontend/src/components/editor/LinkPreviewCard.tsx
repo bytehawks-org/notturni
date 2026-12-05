@@ -3,30 +3,29 @@
 import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { ApiClientError, api } from "@/lib/api";
 import { CloseIcon } from "./icons";
 
-/** Anteprima di un link, stile Bluesky (CLAUDE.md #1): un nodo a sé, non
- * legato al testo del link incollato — così quest'ultimo resta liberamente
- * modificabile/cancellabile (anche del tutto, lasciando solo la card) senza
- * intaccare la card, che vive come blocco indipendente subito sotto.
+/** Link preview card, in the Bluesky style (CLAUDE.md #1). It is a node of its own, not
+ * tied to the text of the pasted link. The link text stays freely editable or deletable
+ * (even fully, leaving only the card) without affecting the card, which is an independent
+ * block just below it.
  *
- * Nessun dato dell'anteprima (titolo/descrizione/immagine) è salvato nel
- * documento: solo l'URL. Il titolo/descrizione/immagine si (ri)caricano ad
- * ogni apertura dell'editor tramite GET /api/v1/link-preview — stesso
- * principio "niente snapshot" già scelto per il nome pubblico dell'autore
- * (CLAUDE.md #1), anche se il backend ora tiene una propria cache
- * (Redis + tabella dedicata, deduplicata per URL — app/domain/link_preview.py)
- * invece di rifare il fetch dell'URL esterno a ogni apertura: un'anteprima
- * riuscita resta valida fino a una settimana prima di essere riverificata
- * dal vivo. Nel Markdown il nodo è salvato
- * come un link con `title="card"` (`[url](url "card")`, stessa convenzione
- * di `sensitive` sulle immagini) — vedi il plugin ProseMirror più sotto per
- * come un link con quel marcatore, caricato da un post esistente, si
- * "promuove" di nuovo a card nell'editor. */
+ * The document stores no preview data (title, description, image). It stores only the URL.
+ * The title, description and image are loaded again each time the editor opens, through
+ * GET /api/v1/link-preview. This follows the same "no snapshot" principle already used for
+ * the author's public name (CLAUDE.md #1). The backend now keeps its own cache (Redis and a
+ * dedicated table, deduplicated by URL; see app/domain/link_preview.py). So the external URL
+ * is not fetched again on every open. A successful preview stays valid for one week before
+ * it is checked live again. In Markdown, the node is saved as a link with `title="card"`
+ * (`[url](url "card")`, the same convention as `sensitive` on images). See the ProseMirror
+ * plugin below for how a link with that marker, loaded from an existing post, is promoted
+ * back to a card in the editor. */
 function LinkPreviewCardView({ node, deleteNode }: NodeViewProps) {
+  const t = useTranslations("LinkPreviewCard");
   const href = node.attrs.href as string;
   const [preview, setPreview] = useState<{ title: string | null; description: string | null; image: string | null } | null>(
     null
@@ -55,7 +54,7 @@ function LinkPreviewCardView({ node, deleteNode }: NodeViewProps) {
   try {
     hostname = new URL(href).hostname;
   } catch {
-    // href non valido/relativo: mostriamo il testo così com'è.
+    // href is invalid or relative. Show the text as it is.
   }
 
   return (
@@ -68,17 +67,17 @@ function LinkPreviewCardView({ node, deleteNode }: NodeViewProps) {
         className="block overflow-hidden rounded-xl border border-border transition hover:border-primary/50"
       >
         {preview?.image && (
-          // eslint-disable-next-line @next/next/no-img-element -- URL esterno arbitrario
+          // eslint-disable-next-line @next/next/no-img-element -- arbitrary external URL
           <img src={preview.image} alt="" className="h-40 w-full object-cover" />
         )}
         <div className="p-3">
           <p className="text-xs text-muted">{hostname}</p>
           <p className="mt-0.5 line-clamp-2 text-sm font-medium text-foreground">
-            {/* "Caricamento…" solo prima che la risposta arrivi: una volta
-                arrivata (anche con titolo/descrizione/immagine tutti nulli,
-                es. sito irraggiungibile) si ripiega subito sull'URL, non si
-                resta bloccati sul messaggio di caricamento. */}
-            {preview ? preview.title || href : failed ? href : "Caricamento anteprima…"}
+            {/* The loading text shows only until the response arrives. Once it arrives
+                (even with title, description and image all null, for example an
+                unreachable site), the card falls back to the URL at once. It does not
+                stay stuck on the loading text. */}
+            {preview ? preview.title || href : failed ? href : t("loading")}
           </p>
           {preview?.description && (
             <p className="mt-1 line-clamp-2 text-xs text-muted">{preview.description}</p>
@@ -88,7 +87,7 @@ function LinkPreviewCardView({ node, deleteNode }: NodeViewProps) {
       <button
         type="button"
         onClick={() => deleteNode()}
-        title="Rimuovi anteprima"
+        title={t("removePreview")}
         className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-foreground/70 text-background"
       >
         <CloseIcon />
@@ -125,7 +124,7 @@ export const LinkPreviewCard = Node.create({
   addStorage() {
     return {
       markdown: {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- MarkdownSerializerState non è tipizzato da tiptap-markdown
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- MarkdownSerializerState is not typed by tiptap-markdown
         serialize: (state: any, node: any) => {
           state.write(`[${node.attrs.href}](${node.attrs.href} "card")`);
           state.closeBlock(node);
@@ -134,11 +133,11 @@ export const LinkPreviewCard = Node.create({
     };
   },
 
-  // Un post/pagina esistente ha la card salvata come un normale link con
-  // title="card" (markdown-it non sa nulla di questo nodo custom, la
-  // analizza come mark `link`) — questo plugin la "promuove" a card non
-  // appena il documento viene caricato nell'editor, sostituendo il
-  // paragrafo che contiene solo quel link con il nodo linkPreviewCard.
+  // An existing post or page stores the card as a normal link with
+  // title="card". markdown-it knows nothing about this custom node. It parses
+  // the link as a `link` mark. This plugin promotes it to a card as soon as the
+  // document loads into the editor. It replaces the paragraph that contains only
+  // that link with a linkPreviewCard node.
   addProseMirrorPlugins() {
     const nodeName = this.name;
     return [

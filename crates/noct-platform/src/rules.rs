@@ -1,11 +1,11 @@
-//! Regole pure dei testi dell'interfaccia modificabili dagli amministratori.
+//! Pure rules for the interface texts that administrators can edit.
 
 use regex::Regex;
 use serde_json::Value;
 use std::sync::LazyLock;
 
-/// Gruppi di messaggi del frontend che gli amministratori possono riscrivere: la home (manifesto, pilastri,
-/// pulsanti) e il modulo di iscrizione alla newsletter. Estendere l'elenco è una scelta di prodotto, non solo tecnica.
+/// Groups of frontend messages that administrators can rewrite: the home (manifesto, pillars,
+/// buttons) and the newsletter sign-up form. Extending the list is a product choice, not only a technical one.
 pub const EDITABLE_PREFIXES: &[&str] = &["Home.", "NewsletterSignup."];
 pub const MAX_VALUE_CHARS: usize = 2000;
 pub const MAX_CHANGES: usize = 200;
@@ -15,30 +15,30 @@ static KEY: LazyLock<Regex> =
 static LOCALE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z]{2}$").expect("regex valida"));
 
 pub fn validate_text_locale(locale: &str) -> Result<(), String> {
-    if LOCALE.is_match(locale) { Ok(()) } else { Err("Lingua non valida: due lettere minuscole (es. it, en).".into()) }
+    if LOCALE.is_match(locale) { Ok(()) } else { Err(noct_core::tr!("platform.locale_invalid")) }
 }
 
 pub fn validate_key(key: &str) -> Result<(), String> {
     if key.len() > 120 || !KEY.is_match(key) || !EDITABLE_PREFIXES.iter().any(|p| key.starts_with(p)) {
-        return Err(format!("Il testo `{key}` non è modificabile."));
+        return Err(noct_core::tr!("platform.key_read_only", key = key));
     }
     Ok(())
 }
 
-/// Tag ammessi per chiave: il componente che mostra quel messaggio fornisce il renderer del tag (qui il link
-/// all'informativa sulla privacy). Per tutte le altre chiavi nessun tag.
+/// Tags allowed per key: the component that shows that message provides the tag renderer (here the link
+/// to the privacy notice). For all other keys, no tag.
 pub const RICH_TAGS: &[(&str, &[&str])] = &[("NewsletterSignup.consent", &["privacy"])];
 
-/// Il testo viene mostrato da un renderer di messaggi ICU: graffe e angolari lo spezzerebbero (o iniettano
-/// markup), quindi è testo semplice, una riga, senza caratteri di controllo. Sono ammessi solo i tag di
-/// `RICH_TAGS` per quella chiave, ben formati (aperti e chiusi, mai annidati o ripetuti).
+/// The text is shown by an ICU message renderer: braces and angle brackets would break it (or inject
+/// markup), so it is plain text, one line, without control characters. Only the tags of
+/// `RICH_TAGS` for that key are allowed, well formed (opened and closed, never nested or repeated).
 pub fn validate_value(key: &str, value: &str) -> Result<(), String> {
     if value.chars().count() > MAX_VALUE_CHARS {
-        return Err(format!("`{key}`: al massimo {MAX_VALUE_CHARS} caratteri."));
+        return Err(noct_core::tr!("platform.value_too_long", key = key, max = MAX_VALUE_CHARS));
     }
-    // un apostrofo davanti a un angolare avvia una citazione nei messaggi ICU
+    // an apostrophe before an angle bracket starts a quote in ICU messages
     if value.contains("'<") || value.contains("'>") {
-        return Err(format!("`{key}`: niente apostrofo subito prima di < o >."));
+        return Err(noct_core::tr!("platform.value_apostrophe", key = key));
     }
     let tags = RICH_TAGS.iter().find(|(k, _)| *k == key).map_or(&[][..], |(_, t)| *t);
     let mut rest = value.to_string();
@@ -47,7 +47,7 @@ pub fn validate_value(key: &str, value: &str) -> Result<(), String> {
         let (o, c) = (rest.matches(&open).count(), rest.matches(&close).count());
         let ordered = rest.find(&open).zip(rest.find(&close)).is_none_or(|(a, b)| a < b);
         if o != c || o > 1 || !ordered {
-            return Err(format!("`{key}`: il tag <{tag}> va aperto e chiuso una sola volta."));
+            return Err(noct_core::tr!("platform.tag_repeated", key = key, tag = tag));
         }
         rest = rest.replace(&open, "").replace(&close, "");
     }
@@ -55,17 +55,17 @@ pub fn validate_value(key: &str, value: &str) -> Result<(), String> {
         || rest.contains("'<")
         || rest.contains("'>")
     {
-        return Err(format!("`{key}`: testo semplice su una riga, senza {{ }} < >."));
+        return Err(noct_core::tr!("platform.value_plain_text", key = key));
     }
     Ok(())
 }
 
-/// Le modifiche richieste: `(chiave, Some(testo))` da impostare, `(chiave, None)` da ripristinare (valore
-/// `null` o stringa vuota/di soli spazi).
+/// The requested changes: `(key, Some(text))` to set, `(key, None)` to restore (value
+/// `null` or an empty or whitespace-only string).
 pub fn parse_changes(texts: &Value) -> Result<Vec<(String, Option<String>)>, String> {
-    let map = texts.as_object().ok_or("`texts` deve essere un oggetto chiave → testo.")?;
+    let map = texts.as_object().ok_or(noct_core::tr!("platform.texts_not_object"))?;
     if map.is_empty() || map.len() > MAX_CHANGES {
-        return Err(format!("Servono da 1 a {MAX_CHANGES} modifiche."));
+        return Err(noct_core::tr!("platform.changes_range", max = MAX_CHANGES));
     }
     let mut out = Vec::with_capacity(map.len());
     for (key, value) in map {
@@ -77,7 +77,7 @@ pub fn parse_changes(texts: &Value) -> Result<Vec<(String, Option<String>)>, Str
                 validate_value(key, s.trim())?;
                 Some(s.trim().to_string())
             }
-            _ => return Err(format!("`{key}`: serve un testo oppure null.")),
+            _ => return Err(noct_core::tr!("platform.value_text_or_null", key = key)),
         };
         out.push((key.clone(), value));
     }
@@ -110,7 +110,7 @@ mod tests {
         for bad in ["{count} blog", "<b>x</b>", "a\nb", "x\u{0}y", &"x".repeat(2001)] {
             assert!(validate_value("Home.eyebrow", bad).is_err(), "{bad:?}");
         }
-        // il tag del link alla privacy è ammesso solo sulla chiave che lo prevede, ben formato
+        // the privacy link tag is allowed only on the key that expects it, well formed
         let consent = "NewsletterSignup.consent";
         assert!(validate_value(consent, "Accetto la <privacy>informativa</privacy> e l'email").is_ok());
         assert!(validate_value(consent, "Accetto l'informativa").is_ok(), "il tag si può anche togliere");

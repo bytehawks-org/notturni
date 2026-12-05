@@ -10,10 +10,9 @@ export interface EditorRailTab {
 }
 
 /**
- * Rail destro dell'editor (mockup 1d, 300px): raccoglie i controlli del post
- * sotto tab invece di accumularli tutti sopra la toolbar di formattazione.
- * Un solo tab non mostra la barra (usato da "Nuovo post", dove non esistono
- * ancora traduzioni).
+ * Right rail of the editor (mockup 1d, 300px). It groups the post controls
+ * under tabs, instead of stacking them all above the formatting toolbar.
+ * A single tab hides the bar. "New post" uses this case, because no translations exist yet.
  */
 export function EditorRail({ tabs }: { tabs: EditorRailTab[] }) {
   const [activeId, setActiveId] = useState(tabs[0]?.id);

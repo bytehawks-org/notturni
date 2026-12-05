@@ -9,7 +9,7 @@ interface PageParams {
   slug: string;
 }
 
-/** Post del blog primario di un'istanza solo (`/post/{slug}`). Su piattaforma non esiste: 404. */
+/** Post of the primary blog of a solo instance (`/post/{slug}`). It does not exist on the platform: 404. */
 async function resolvePrimary(slug: string) {
   if (!isSolo()) notFound();
   const primary = await getPrimaryBlogSlug();

@@ -1,4 +1,4 @@
-//! Consumer dei job del modulo (`[jobs.*]` di module.toml).
+//! Consumers of the module jobs (`[jobs.*]` in module.toml).
 
 use crate::{SUBJECT_RUN, sync};
 use noct_core::{
@@ -12,8 +12,8 @@ fn retry(e: impl ToString) -> HandlerError {
     HandlerError::Retry(e.to_string())
 }
 
-/// Accoda una sincronizzazione per ogni configurazione attiva. Quelle senza modifiche si fermano subito
-/// (impronta invariata) senza toccare la rete.
+/// Enqueues a synchronization for each active configuration. Those without changes stop immediately
+/// (same fingerprint) without touching the network.
 pub async fn dispatch(st: AppState, _msg: Message) -> Result<(), HandlerError> {
     let ids: Vec<Uuid> =
         sqlx::query_scalar("SELECT id FROM git_sync_configs WHERE enabled").fetch_all(&st.db).await.map_err(retry)?;

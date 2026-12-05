@@ -1,17 +1,17 @@
 use crate::{ApiFile, ConfigType, Issues, Kind, ModuleFile, Schema, is_ident, parse_duration};
 use regex::Regex;
 
-/// Contenuto grezzo dei file di un modulo.
+/// Raw content of the files of a module.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Sources<'a> {
     pub module: &'a str,
     pub api: Option<&'a str>,
     pub db: Option<&'a str>,
-    /// `schema.lock.json`: istantanea dello schema all'ultima `migrate generate`.
+    /// `schema.lock.json`: snapshot of the schema at the last `migrate generate`.
     pub lock: Option<&'a str>,
 }
 
-/// Manifest di un modulo già parsato e validato internamente.
+/// Manifest of a module, already parsed and validated internally.
 #[derive(Debug, Clone)]
 pub struct Manifest {
     pub module: ModuleFile,
@@ -65,8 +65,8 @@ impl Manifest {
         self.module.module.kind
     }
 
-    /// `Some(descrizione)` se `db.toml` e `schema.lock.json` non coincidono:
-    /// qualcuno ha modificato lo schema senza lanciare `noct-ctl migrate generate`.
+    /// `Some(description)` if `db.toml` and `schema.lock.json` do not match:
+    /// someone changed the schema without running `noct-ctl migrate generate`.
     pub fn drift(&self) -> Option<String> {
         let current = self.schema.canonical();
         match &self.lock {
@@ -139,8 +139,8 @@ fn validate_module_file(m: &ModuleFile, issues: &mut Issues) {
     }
 }
 
-/// Riferimenti che si risolvono dentro il solo modulo: FK verso tabelle proprie
-/// (quelle verso altri moduli le controlla `validate_registry`).
+/// References that resolve inside the module only: FKs to its own tables
+/// (those to other modules are checked by `validate_registry`).
 fn validate_schema_refs(module: &str, schema: &Schema, issues: &mut Issues) {
     for t in &schema.tables {
         for c in &t.columns {

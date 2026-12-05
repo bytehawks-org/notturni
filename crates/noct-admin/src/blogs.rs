@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
-/// Le segnalazioni aperte esistono solo se il modulo `reports` è attivo.
+/// Open reports exist only if the `reports` module is active.
 async fn reports_enabled(st: &AppState) -> bool {
     st.module_enabled("reports")
 }
@@ -55,7 +55,7 @@ pub async fn list_blogs(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     if let Some(v) = &visibility
         && !["public", "members", "private"].contains(&v.as_str())
     {
-        return Err(ApiError::unprocessable("`visibility` non valido."));
+        return Err(ApiError::unprocessable(noct_core::tr!("admin.visibility_invalid")));
     }
     let state = text_filter(&ctx, "state");
     let state_sql = match state.as_deref() {
@@ -67,9 +67,9 @@ pub async fn list_blogs(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
         Some("reported") if reports => {
             "EXISTS (SELECT 1 FROM content_reports r WHERE r.blog_id = b.id AND r.status = 'open')".into()
         }
-        // senza il modulo non ci sono segnalazioni: l'elenco è vuoto
+        // without the module there are no reports: the list is empty
         Some("reported") => "FALSE".into(),
-        Some(_) => return Err(ApiError::unprocessable("`state` non valido.")),
+        Some(_) => return Err(ApiError::unprocessable(noct_core::tr!("admin.state_invalid"))),
     };
     let mut rows: Vec<BlogRow> = sqlx::query_as(&format!(
         "{} WHERE ($1::text IS NULL OR position(lower($1) IN lower(b.slug)) > 0
@@ -91,7 +91,9 @@ pub async fn list_blogs(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
 /// Refuses a value outside the database enum before it reaches the query.
 fn one_of(field: &str, value: Option<&str>, allowed: &[&str]) -> Result<(), ApiError> {
     match value {
-        Some(v) if !allowed.contains(&v) => Err(ApiError::unprocessable(format!("`{field}` non valido."))),
+        Some(v) if !allowed.contains(&v) => {
+            Err(ApiError::unprocessable(noct_core::tr!("admin.field_invalid", field = field)))
+        }
         _ => Ok(()),
     }
 }
@@ -128,7 +130,8 @@ pub async fn update_blog(ctx: RouteCtx, body: crate::AdminBlogUpdate) -> Result<
             .bind(id)
             .fetch_optional(&mut *tx)
             .await?;
-    let (slug, suspended, alias) = current.ok_or_else(|| ApiError::not_found("Blog non trovato."))?;
+    let (slug, suspended, alias) =
+        current.ok_or_else(|| ApiError::not_found(noct_core::tr!("admin.blog_not_found")))?;
     let changed = body.is_suspended != suspended;
     if changed {
         let note = require_note(body.note.as_deref())?;
@@ -150,13 +153,13 @@ pub async fn update_blog(ctx: RouteCtx, body: crate::AdminBlogUpdate) -> Result<
         sqlx::query_as(&format!("{} WHERE b.id = $1", blog_select(reports))).bind(id).fetch_one(&mut *tx).await?;
     tx.commit().await?;
     if changed {
-        // la sospensione blocca lettura e scrittura pubbliche: pagine del blog e home da rigenerare
+        // suspension blocks public reads and writes: blog pages and home must be regenerated
         ctx.state.services.revalidate.spawn(vec![revalidate::blog(&slug), revalidate::feed()]);
     }
     Ok(blog_out(row))
 }
 
-// ---- post -----------------------------------------------------------------------------------------------------------
+// ---- posts -----------------------------------------------------------------------------------------------------------
 
 #[derive(FromRow)]
 struct PostRow {
@@ -219,7 +222,8 @@ pub async fn update_post(ctx: RouteCtx, body: crate::AdminPostUpdate) -> Result<
     .bind(id)
     .fetch_optional(&mut *tx)
     .await?;
-    let (blog_id, slug, hidden, blog_slug, alias) = current.ok_or_else(|| ApiError::not_found("Post non trovato."))?;
+    let (blog_id, slug, hidden, blog_slug, alias) =
+        current.ok_or_else(|| ApiError::not_found(noct_core::tr!("admin.post_not_found")))?;
     let changed = body.is_hidden != hidden;
     if changed {
         let note = require_note(body.note.as_deref())?;

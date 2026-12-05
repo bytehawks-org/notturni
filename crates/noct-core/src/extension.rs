@@ -1,19 +1,19 @@
-//! Punti di estensione di blog e post per i moduli opzionali.
+//! Extension points of blogs and posts for the optional modules.
 //!
-//! Il core possiede le colonne essenziali di `blogs` e `posts`; ciò che appartiene a
-//! un modulo (categoria → `taxonomy`, modalità commenti → `comments`, note a piè di
-//! pagina → `notes`, ...) vive in tabelle del modulo. Per mantenere il contratto
-//! `/api/v1` (un solo `PATCH /posts/{id}` con `category_id`, un solo `PostOut`)
-//! il modulo registra un [`EntityExtension`] che:
+//! The core owns the essential columns of `blogs` and `posts`. What belongs to
+//! a module (category → `taxonomy`, comment mode → `comments`, footer notes →
+//! `notes`, ...) lives in the module tables. To keep the `/api/v1` contract
+//! (one `PATCH /posts/{id}` with `category_id`, one `PostOut`), the module
+//! registers an [`EntityExtension`] that:
 //!
-//! * **legge** i propri campi dal corpo di create/update e li scrive nella *stessa
-//!   transazione* del core ([`EntityExtension::apply`]);
-//! * **aggiunge** i propri campi alle risposte, in blocco per un insieme di entità
-//!   ([`EntityExtension::enrich`], una query per elenco e non una per riga).
+//! * **reads** its own fields from the create/update body and writes them in the
+//!   *same transaction* as the core ([`EntityExtension::apply`]);
+//! * **adds** its own fields to the responses, in bulk for a set of entities
+//!   ([`EntityExtension::enrich`], one query per list and not one per row).
 //!
-//! Un modulo disattivato non registra nulla: i suoi campi non compaiono né vengono
-//! accettati. I campi dichiarati da due estensioni della stessa entità non possono
-//! sovrapporsi (verificato all'avvio).
+//! A disabled module registers nothing: its fields do not appear and are not
+//! accepted. The fields that two extensions of the same entity declare cannot
+//! overlap (checked at startup).
 
 use crate::{Actor, ApiError, AppState, BlogRef};
 use async_trait::async_trait;
@@ -28,7 +28,7 @@ pub type JsonMap = Map<String, Value>;
 pub enum Entity {
     Blog,
     Post,
-    /// Profilo utente: solo campi in uscita ([`EntityExtension::enrich`]); `apply` non viene chiamato.
+    /// User profile: output fields only ([`EntityExtension::enrich`]); `apply` is not called.
     User,
 }
 
@@ -36,25 +36,25 @@ pub enum Entity {
 pub enum Op {
     Create,
     Update,
-    /// Creazione di un post come traduzione di un altro (`source_id`).
+    /// Creation of a post as a translation of another post (`source_id`).
     Translate,
 }
 
-/// Contesto di una scrittura, passato a [`EntityExtension::apply`].
+/// Context of a write, passed to [`EntityExtension::apply`].
 pub struct ExtCtx<'a> {
-    /// Stato dell'applicazione (configurazione dei moduli, servizi).
+    /// Application state (module configuration, services).
     pub state: &'a AppState,
     pub op: Op,
-    /// Id dell'entità appena scritta (già presente nella transazione).
+    /// Id of the entity just written (already present in the transaction).
     pub entity_id: Uuid,
-    /// Per [`Op::Translate`], il post originale.
+    /// For [`Op::Translate`], the original post.
     pub source_id: Option<Uuid>,
     pub blog: &'a BlogRef,
     pub actor: &'a Actor,
 }
 
 impl ExtCtx<'_> {
-    /// Valore stringa della configurazione di `module` (vuoto se non impostato).
+    /// String value of the configuration of `module` (empty if not set).
     pub fn config_str(&self, module: &str, key: &str) -> Option<&str> {
         match self.state.module_config.get(module)?.get(key)? {
             noct_manifest::ConfigValue::String(s) if !s.is_empty() => Some(s),
@@ -67,22 +67,22 @@ impl ExtCtx<'_> {
 pub trait EntityExtension: Send + Sync {
     fn module(&self) -> &'static str;
     fn entity(&self) -> Entity;
-    /// Chiavi JSON del corpo di create/update gestite da questa estensione, e
-    /// anche chiavi che aggiunge alla risposta.
+    /// JSON keys of the create/update body handled by this extension, and
+    /// also keys that it adds to the response.
     fn fields(&self) -> &'static [&'static str];
 
-    /// Scrive nella transazione `conn`, dopo il salvataggio del core. `input` contiene
-    /// solo le chiavi di [`EntityExtension::fields`] presenti nel corpo (può essere vuoto:
-    /// alla creazione serve comunque a inizializzare i default). Un errore annulla l'intera
-    /// richiesta.
+    /// Writes in the transaction `conn`, after the core has saved. `input` contains
+    /// only the keys of [`EntityExtension::fields`] present in the body (it can be empty:
+    /// on create it still initializes the defaults). An error cancels the whole
+    /// request.
     async fn apply(&self, conn: &mut PgConnection, ctx: &ExtCtx<'_>, input: &JsonMap) -> Result<(), ApiError>;
 
-    /// Campi aggiuntivi in uscita per `ids`; ogni id deve avere una voce (con i default
-    /// del modulo se non ha dati propri).
+    /// Extra output fields for `ids`; each id must have an entry (with the module
+    /// defaults if it has no data of its own).
     async fn enrich(&self, db: &PgPool, ids: &[Uuid]) -> Result<HashMap<Uuid, JsonMap>, ApiError>;
 }
 
-/// Estensioni dei moduli attivi.
+/// Extensions of the active modules.
 #[derive(Clone, Default)]
 pub struct Extensions {
     list: Arc<Vec<Arc<dyn EntityExtension>>>,
@@ -113,12 +113,12 @@ impl Extensions {
         self.list.iter().filter(move |e| e.entity() == entity)
     }
 
-    /// Chiavi extra accettate per `entity`.
+    /// Extra keys accepted for `entity`.
     pub fn fields(&self, entity: Entity) -> Vec<&'static str> {
         self.of(entity).flat_map(|e| e.fields().iter().copied()).collect()
     }
 
-    /// Passa a ogni estensione le sue chiavi del corpo e ne esegue la scrittura.
+    /// Passes each extension its own body keys and runs its write.
     pub async fn apply(
         &self,
         conn: &mut PgConnection,
@@ -134,7 +134,7 @@ impl Extensions {
         Ok(())
     }
 
-    /// Campi extra per ogni id, unendo i contributi di tutte le estensioni.
+    /// Extra fields for each id, merging the contributions of all extensions.
     pub async fn enrich(&self, db: &PgPool, entity: Entity, ids: &[Uuid]) -> Result<HashMap<Uuid, JsonMap>, ApiError> {
         let mut out: HashMap<Uuid, JsonMap> = HashMap::new();
         if ids.is_empty() {

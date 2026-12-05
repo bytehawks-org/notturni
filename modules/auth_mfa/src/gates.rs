@@ -1,4 +1,4 @@
-//! Gate del login: se l'utente ha l'MFA attiva, il login si ferma con una sfida.
+//! Login gate: if the user has MFA enabled, the login stops with a challenge.
 
 use crate::{CHALLENGE_TTL_SECS, CHALLENGE_TYPE, EMAIL_CODE_TTL_MINUTES, handlers_impl::consume_code};
 use async_trait::async_trait;
@@ -17,8 +17,8 @@ pub fn all() -> Vec<Arc<dyn LoginGate>> {
     vec![Arc::new(MfaGate)]
 }
 
-/// Crea un codice via email per `user` e accoda il job che lo spedisce (stessa transazione:
-/// se il bus è giù il messaggio resta nell'outbox). Vale solo l'ultimo codice richiesto.
+/// Creates an email code for `user` and enqueues the job that sends it (same transaction:
+/// if the bus is down, the message stays in the outbox). Only the last requested code is valid.
 pub async fn issue_email_code(conn: &mut PgConnection, user: Uuid) -> Result<Uuid, ApiError> {
     sqlx::query("UPDATE mfa_email_codes SET consumed_at = now() WHERE user_id = $1 AND consumed_at IS NULL")
         .bind(user)
@@ -37,7 +37,7 @@ pub async fn issue_email_code(conn: &mut PgConnection, user: Uuid) -> Result<Uui
     Ok(id)
 }
 
-/// Il metodo MFA attivo dell'utente, se c'è.
+/// The active MFA method of the user, if any.
 async fn active_method(st: &AppState, user_id: Uuid) -> Result<Option<String>, ApiError> {
     Ok(sqlx::query_scalar(
         "SELECT s.method::text FROM mfa_settings s JOIN users u ON u.id = s.user_id
@@ -91,7 +91,7 @@ impl LoginGate for MfaGate {
             issue_email_code(&mut tx, user_id).await?;
             tx.commit().await?;
         }
-        // il collegamento SSO in attesa viaggia nella sfida e si completa solo dopo la verifica
+        // The pending SSO link travels in the challenge and completes only after verification
         let mut claims = serde_json::Map::new();
         claims.insert("method".into(), method.clone().into());
         if let Some(link) = extra {

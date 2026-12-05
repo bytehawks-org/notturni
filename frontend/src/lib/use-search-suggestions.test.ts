@@ -22,7 +22,7 @@ interface Call {
   reject: (err: unknown) => void;
 }
 
-/** Stub di fetch con risposte controllate dal test. Ignora il segnale, come farebbe un server lento. */
+/** Fetch stub with responses controlled by the test. It ignores the signal, as a slow server would. */
 function stubFetch() {
   const calls: Call[] = [];
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -34,7 +34,7 @@ function stubFetch() {
   return { fetchMock, calls };
 }
 
-/** Lascia scorrere il debounce e le promise pendenti. */
+/** Lets the debounce and the pending promises run. */
 async function advance(ms: number) {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms);

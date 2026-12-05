@@ -4,8 +4,8 @@ import { useTranslations } from "next-intl";
 
 import { useToast } from "@/components/ui/Toast";
 
-/** Mockup 1a: "Condividi" (Web Share API, altrimenti copia del link) e
- * "Cita" (citazione testuale con autore, titolo, blog, data e permalink). */
+/** Mockup 1a: "Share" (Web Share API, otherwise copies the link) and
+ * "Cite" (text citation with author, title, blog, date and permalink). */
 export function PostActions({
   permalink,
   title,
@@ -29,7 +29,7 @@ export function PostActions({
       await navigator.clipboard.writeText(url);
       notify(t("linkCopied"));
     } catch {
-      // condivisione annullata dall'utente o appunti non disponibili: nessun errore da mostrare
+      // The user cancelled the share, or the clipboard is not available. No error to show.
     }
   }
 

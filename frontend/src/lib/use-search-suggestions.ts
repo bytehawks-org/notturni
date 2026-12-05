@@ -31,15 +31,15 @@ interface Settled {
 }
 
 /**
- * Suggerimenti di ricerca per l'ambito dato (piattaforma o singolo blog).
+ * Search suggestions for the given scope (platform or single blog).
  *
- * - `query` vuota: `idle`; sotto `SEARCH_MIN_LENGTH` caratteri: `short`, nessuna richiesta.
- * - Dopo `SEARCH_DEBOUNCE_MS` dall'ultimo cambio parte una sola richiesta, con `AbortSignal`.
- * - Un cambio di query o di ambito, o `enabled=false`, annulla la richiesta in corso e il timer.
- * - Le risposte di query precedenti non vengono mai mostrate: lo stato è legato alla chiave query+ambito.
- * - Nessun token o cookie: la ricerca usa solo i contenuti pubblici.
+ * - Empty `query`: `idle`. Below `SEARCH_MIN_LENGTH` characters: `short`, no request.
+ * - After `SEARCH_DEBOUNCE_MS` from the last change, only one request starts, with an `AbortSignal`.
+ * - A change of query or scope, or `enabled=false`, cancels the request in progress and the timer.
+ * - Responses to earlier queries are never shown. The state is tied to the query+scope key.
+ * - No token or cookie: the search uses only public content.
  *
- * Gli stati `loading` e `idle` sono ricavati nel render, non memorizzati.
+ * The `loading` and `idle` states are derived during render, not stored.
  */
 export function useSearchSuggestions(
   scope: SearchScope,

@@ -1,10 +1,10 @@
-# Compatibile con /api/v1/newsletter/*, /blogs/{slug}/newsletter/* e /admin/newsletter/* della v1.
-# Differenze: (link di conferma derivato e non salvato, conferma solo di
-# iscrizioni in attesa, errori di validazione come `400`).
+# Compatible with /api/v1/newsletter/*, /blogs/{slug}/newsletter/* and /admin/newsletter/* of v1.
+# Differences: (the confirmation link is derived and not stored; confirmation only of
+# pending subscriptions; validation errors as `400`).
 
 [type.SubscribeRequest]
 email = { type = "string", max = 255 }
-# assente = digest di piattaforma
+# absent = platform digest
 blog_slug = "string?"
 locale = "string?"
 
@@ -39,15 +39,15 @@ failed_count = "int"
 created_at = "timestamp"
 
 [type.CampaignCreate]
-subject = { type = "string", max = 255, non_blank = true, message = "L'oggetto non può essere vuoto (max 255 caratteri)." }
-body_markdown = { type = "string", max = 200000, non_blank = true, message = "Il testo della campagna non può essere vuoto." }
-# assente o nel passato = invio immediato; deve avere il fuso orario
+subject = { type = "string", max = 255, non_blank = true, message = "newsletter.subject_invalid" }
+body_markdown = { type = "string", max = 200000, non_blank = true, message = "newsletter.body_required" }
+# absent or in the past = immediate send; it must have a time zone
 scheduled_at = { type = "timestamp", optional = true }
 
 [type.CampaignUpdate]
-subject = { type = "string", max = 255, non_blank = true, optional = true, message = "L'oggetto non può essere vuoto (max 255 caratteri)." }
-body_markdown = { type = "string", max = 200000, non_blank = true, optional = true, message = "Il testo della campagna non può essere vuoto." }
-# assente = invariato; `null` o nel passato = invio immediato
+subject = { type = "string", max = 255, non_blank = true, optional = true, message = "newsletter.subject_invalid" }
+body_markdown = { type = "string", max = 200000, non_blank = true, optional = true, message = "newsletter.body_required" }
+# absent = unchanged; `null` or in the past = immediate send
 scheduled_at = { type = "timestamp", nullable = true, optional = true }
 
 [type.NewsletterSettingsUpdate]
@@ -63,11 +63,11 @@ newsletter_sender_name = { type = "string", nullable = true }
 newsletter_banner_url = { type = "string", nullable = true }
 newsletter_banner_alt_text = "string"
 
-# Come sopra, per il digest di piattaforma: nessun invio automatico
+# Same as above, for the platform digest: no automatic send
 [type.AdminNewsletterSettingsUpdate]
-# solo super_admin: blog e utenti di una piattaforma possono usare un SMTP proprio
+# super_admin only: blogs and users of a platform may use an own SMTP
 custom_smtp_allowed = "bool?"
-# solo super_admin: blog e utenti possono usare un SMTP senza cifratura
+# super_admin only: blogs and users may use an SMTP without encryption
 custom_smtp_plaintext_allowed = "bool?"
 newsletter_sender_name = { type = "string", max = 120, nullable = true, optional = true }
 newsletter_banner_url = { type = "string", max = 2048, nullable = true, optional = true }
@@ -82,17 +82,17 @@ newsletter_banner_alt_text = "string"
 
 # ---- SMTP proprio ----
 
-# `password`: assente = invariata (solo con stessi host, porta e utente), `null` = nessuna.
+# `password`: absent = unchanged (only with the same host, port and user), `null` = none.
 [type.NewsletterSmtpIn]
 host = "string"
 port = "int"
-# starttls | tls | none (`none` solo se il super admin lo consente)
+# starttls | tls | none (`none` only if the super admin allows it)
 security = "string"
 user = "string?"
 from = "string"
 password = { type = "json", optional = true }
 
-# Corpo vuoto = impostazioni salvate; altrimenti tutti i campi di NewsletterSmtpIn.
+# Empty body = saved settings; otherwise all the fields of NewsletterSmtpIn.
 [type.NewsletterSmtpTestIn]
 host = "string?"
 port = "int?"
@@ -103,10 +103,10 @@ password = { type = "json", optional = true }
 
 [type.NewsletterSmtpOut]
 configured = "bool"
-# solo per un blog: esistono impostazioni del proprietario precedente, ignorate
+# blog only: settings of a previous owner exist and are ignored
 stale = "bool"
 allowed = "bool"
-# `security = none` è consentito
+# `security = none` is allowed
 plaintext_allowed = "bool"
 host = { type = "string", nullable = true }
 port = { type = "int", nullable = true }
@@ -121,7 +121,7 @@ updated_at = { type = "timestamp", nullable = true }
 
 [type.NewsletterSmtpTestOut]
 ok = "bool"
-# dns | connect | tls | auth | rejected | other (mai il testo del server)
+# dns | connect | tls | auth | rejected | other (never the server text)
 error = { type = "string", nullable = true }
 
 # ---- pubbliche ----
@@ -174,7 +174,7 @@ response = "StatusOut"
 rate_limit = { key = "ip", max = 30, window = "5m" }
 summary = "Cancellazione dei propri dati dalla lista (GDPR art. 17), senza login"
 
-# ---- per blog ----
+# ---- blog settings ----
 
 [[route]]
 id = "blog_stats"
@@ -358,7 +358,7 @@ request = "NewsletterSmtpTestIn"
 response = "NewsletterSmtpTestOut"
 summary = "Email di prova all'indirizzo di chi la chiede, con l'SMTP dell'utente (solo lui) salvato o inviato (3 l'ora per utente)"
 
-# ---- digest di piattaforma ----
+# ---- platform digest ----
 
 [[route]]
 id = "admin_stats"

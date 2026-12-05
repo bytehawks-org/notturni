@@ -2,7 +2,7 @@ use crate::{Issues, is_ident};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::{collections::BTreeSet, fmt, str::FromStr};
 
-// ---- forma grezza di db.toml -------------------------------------------------
+// ---- raw form of db.toml -------------------------------------------------
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -66,7 +66,7 @@ struct RawUnique {
     columns: Vec<String>,
 }
 
-// ---- schema normalizzato (anche formato di schema.lock.json) ---------------------
+// ---- normalized schema (also the format of schema.lock.json) ---------------------
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EnumDef {
@@ -107,7 +107,7 @@ pub enum ColType {
     Float,
     /// `text[]`
     TextArray,
-    /// `date` (giorno di calendario, senza fuso)
+    /// `date` (calendar day, without time zone)
     Date,
     Enum(String),
 }
@@ -169,7 +169,7 @@ impl FromStr for ColType {
 }
 
 impl ColType {
-    /// Tipo SQL per `CREATE TABLE`/`ALTER TABLE`.
+    /// SQL type for `CREATE TABLE`/`ALTER TABLE`.
     pub fn sql(&self) -> String {
         match self {
             ColType::Enum(name) => format!("\"{name}\""),
@@ -236,7 +236,7 @@ impl Table {
         self.columns.iter().find(|c| c.name == name)
     }
 
-    /// Un vincolo di unicità (constraint o indice unico) con questo nome.
+    /// A uniqueness constraint (constraint or unique index) with this name.
     pub fn has_unique_named(&self, name: &str) -> bool {
         self.uniques.iter().any(|u| u.name == name) || self.indexes.iter().any(|i| i.unique && i.name == name)
     }
@@ -257,8 +257,8 @@ impl Schema {
         self.enums.iter().find(|e| e.name == name)
     }
 
-    /// Ordine deterministico (tabelle ed enum per nome; le colonne mantengono
-    /// l'ordine dichiarato): base del confronto con `schema.lock.json`.
+    /// Deterministic order (tables and enums by name; columns keep the
+    /// declared order): basis of the comparison with `schema.lock.json`.
     pub fn canonical(&self) -> Schema {
         let mut s = self.clone();
         s.enums.sort_by(|a, b| a.name.cmp(&b.name));

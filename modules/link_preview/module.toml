@@ -1,11 +1,11 @@
 [module]
 name = "link_preview"
-version = "0.3.0"
+version = "0.3.3"
 kind = "optional"
 default_enabled = true
 requires = []
-description = "Anteprima Open Graph dei link incollati nell'editor e delle card nei post (fetch lato server, protetto da SSRF)"
+description = "Open Graph preview of links pasted in the editor and of the cards in posts (server-side fetch, SSRF protected)"
 
 [config]
-# Solo per prove locali e test: consente di leggere anteprime da indirizzi privati/loopback.
+# Local tests only: allows reading previews from private/loopback addresses.
 allow_private_hosts = { type = "bool", env = "NOCT_LINK_PREVIEW_ALLOW_PRIVATE", default = false }

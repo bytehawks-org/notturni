@@ -1,4 +1,4 @@
-//! Dati personali del modulo: sezioni dell'esportazione e cancellazione (modulo `gdpr`).
+//! Personal data of the module: export and erasure sections (`gdpr` module).
 
 use async_trait::async_trait;
 use noct_core::{ApiError, AppState, JsonMap, PersonalData, StoredObject};
@@ -24,7 +24,7 @@ impl PersonalData for Provider {
     }
 
     async fn export(&self, st: &AppState, user: Uuid) -> Result<JsonMap, ApiError> {
-        // anche la richiesta non ancora verificata, mai il token di verifica (un segreto operativo)
+        // Also the unverified request, never the verification token (an operational secret)
         let row: Option<(String, String, chrono::DateTime<chrono::Utc>, Option<chrono::DateTime<chrono::Utc>>)> =
             sqlx::query_as(
                 "SELECT domain, status::text, created_at, verified_at FROM custom_domains WHERE user_id = $1",

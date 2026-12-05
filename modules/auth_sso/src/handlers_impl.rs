@@ -1,4 +1,4 @@
-//! Handler `custom` del modulo: avvio e chiusura dell'accesso con un provider esterno.
+//! Custom handlers of the module: start and finish sign-in with an external provider.
 
 use crate::providers::{self, ExternalProfile, Provider, percent_encode};
 use axum::{
@@ -46,7 +46,7 @@ fn redirect_uri(ctx: &RouteCtx, p: Provider) -> String {
 }
 
 fn state_cookie<'a>(s: &'a AuthSettings, value: &'a str, max_age: i64) -> Cookie<'a> {
-    // Lax: il ritorno dal provider è una navigazione di primo livello e deve portare il cookie
+    // Lax: the return from the provider is a top-level navigation and must carry the cookie
     Cookie {
         name: STATE_COOKIE,
         value,
@@ -70,7 +70,7 @@ fn redirect(location: &str, cookies: Vec<String>) -> Result<Response, ApiError> 
     Ok(res)
 }
 
-/// Un solo esito di errore verso il frontend: i dettagli restano nei log, non nell'URL.
+/// A single error outcome toward the frontend: the details stay in the logs, not in the URL.
 fn failure(ctx: &RouteCtx, s: &AuthSettings, why: &str) -> Result<Response, ApiError> {
     tracing::warn!("accesso SSO non riuscito: {why}");
     let clear = state_cookie(s, "", 0).to_clearing_header().map_err(ApiError::internal)?;
@@ -86,19 +86,19 @@ async fn provider_allowed(st: &AppState, p: Provider) -> Result<bool, ApiError> 
     })
 }
 
-// ---- avvio ----------------------------------------------------------------------------------------------------------
+// ---- start ----------------------------------------------------------------------------------------------------------
 
 pub async fn sso_login(ctx: RouteCtx) -> Result<Response, ApiError> {
     let s = AuthSettings::from_state(&ctx.state).map_err(ApiError::internal)?;
     let name = ctx.path.get("provider").cloned().unwrap_or_default();
     let Some(p) = provider_of(&ctx) else {
-        return Err(ApiError::new(503, format!("Provider '{name}' non configurato.")));
+        return Err(ApiError::new(503, noct_core::tr!("auth_sso.provider_not_configured", name = name.as_str())));
     };
     let Some((client_id, _)) = credentials(&ctx, p) else {
-        return Err(ApiError::new(503, format!("Provider '{name}' non configurato.")));
+        return Err(ApiError::new(503, noct_core::tr!("auth_sso.provider_not_configured", name = name.as_str())));
     };
     if !provider_allowed(&ctx.state, p).await? {
-        return Err(ApiError::forbidden(format!("Provider '{name}' disattivato dall'amministratore.")));
+        return Err(ApiError::forbidden(noct_core::tr!("auth_sso.provider_disabled", name = name.as_str())));
     }
     let state = random_secret(32);
     let verifier = random_secret(48);
@@ -111,19 +111,19 @@ pub async fn sso_login(ctx: RouteCtx) -> Result<Response, ApiError> {
         &state,
         &providers::pkce_challenge(&verifier),
     );
-    // state e verifier sono legati a questo browser: un callback senza il cookie giusto è respinto
+    // The state and verifier are bound to this browser: a callback without the right cookie is rejected
     let cookie =
         state_cookie(&s, &format!("{state}.{verifier}"), STATE_TTL_SECS).to_header().map_err(ApiError::internal)?;
     redirect(&url, vec![cookie])
 }
 
-// ---- chiusura -------------------------------------------------------------------------------------------------------
+// ---- finish -------------------------------------------------------------------------------------------------------
 
 fn http() -> Result<reqwest::Client, ApiError> {
     reqwest::Client::builder().timeout(HTTP_TIMEOUT).user_agent("Notturni-SSO/1.0").build().map_err(ApiError::internal)
 }
 
-/// Scambia il codice per un access token direttamente con il provider (TLS, segreto del client).
+/// Exchanges the code for an access token directly with the provider (TLS, client secret).
 async fn exchange_code(ctx: &RouteCtx, p: Provider, code: &str, verifier: &str) -> Option<String> {
     let (client_id, secret) = credentials(ctx, p)?;
     let ep = providers::endpoints(p, ctx.config_str("endpoint_base").unwrap_or_default());
@@ -159,9 +159,9 @@ async fn fetch_profile(ctx: &RouteCtx, p: Provider, token: &str) -> Option<Exter
 }
 
 enum Resolved {
-    /// L'utente può entrare.
+    /// The user can sign in.
     User(Uuid),
-    /// Serve prima la verifica MFA: URL a cui mandare il browser.
+    /// MFA verification is required first: URL to send the browser to.
     Challenge(String),
     Denied(&'static str),
 }
@@ -187,9 +187,9 @@ async fn free_username(st: &AppState, email: &str) -> Result<String, ApiError> {
     Err(ApiError::internal("nessuno username libero"))
 }
 
-/// Applica l'account linking per email: identità già nota → il suo utente; email di un utente
-/// esistente → collegamento (solo se l'email è garantita dal provider, e dopo la verifica MFA
-/// se attiva); altrimenti nuovo utente, se la piattaforma accetta registrazioni aperte.
+/// Applies account linking by email: known identity → its user; email of an existing user
+/// → link (only if the provider guarantees the email, and after MFA verification if enabled);
+/// otherwise a new user, if the platform accepts open registration.
 async fn resolve(
     ctx: &RouteCtx,
     s: &AuthSettings,
@@ -218,7 +218,7 @@ async fn resolve(
         if !active {
             return Ok(Resolved::Denied("utente disattivato"));
         }
-        // chiunque può dichiarare l'email di un altro presso un provider che non la verifica
+        // Anyone can claim another person's email at a provider that does not verify it
         if !profile.email_verified {
             return Ok(Resolved::Denied("email non verificata dal provider"));
         }
@@ -297,7 +297,7 @@ pub async fn sso_callback(ctx: RouteCtx) -> Result<Response, ApiError> {
     if credentials(&ctx, p).is_none() || !provider_allowed(st, p).await? {
         return failure(&ctx, &s, "provider non disponibile");
     }
-    // il cookie dice che questo browser ha avviato il flusso: senza, è un callback forgiato
+    // The cookie shows that this browser started the flow: without it, the callback is forged
     let cookie = noct_auth::session::cookie_value(&ctx.headers, STATE_COOKIE).unwrap_or_default();
     let (state, verifier) = cookie.split_once('.').unwrap_or_default();
     let query_state = ctx.query.get("state").map(String::as_str).unwrap_or_default();

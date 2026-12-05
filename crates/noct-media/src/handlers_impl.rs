@@ -22,9 +22,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 
-/// Decodifiche e ricodifiche contemporanee in tutto il processo: limita il picco di memoria.
+/// Decodings and re-encodings at the same time across the whole process: limits the memory peak.
 static IMAGE_JOBS: Semaphore = Semaphore::const_new(2);
-/// Oltre questa dimensione la moderazione riceve la variante WebP più grande invece del file.
+/// Above this size, moderation receives the largest WebP variant instead of the file.
 const MODERATION_MAX_BYTES: usize = 4 * 1024 * 1024;
 
 fn blog(ctx: &RouteCtx) -> Result<&BlogRef, ApiError> {
@@ -32,14 +32,17 @@ fn blog(ctx: &RouteCtx) -> Result<&BlogRef, ApiError> {
 }
 
 fn user(ctx: &RouteCtx) -> Result<Uuid, ApiError> {
-    ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized("Not authenticated"))
+    ctx.actor
+        .as_ref()
+        .map(|a| a.user_id)
+        .ok_or_else(|| ApiError::unauthorized(noct_core::tr!("media.not_authenticated")))
 }
 
-/// Solo il proprietario gestisce copertina e favicon.
+/// Only the owner manages the cover and the favicon.
 fn owner_only(ctx: &RouteCtx) -> Result<&BlogRef, ApiError> {
     let b = blog(ctx)?;
     if b.owner_id != user(ctx)? {
-        return Err(ApiError::forbidden("Solo il proprietario può farlo."));
+        return Err(ApiError::forbidden(noct_core::tr!("media.owner_only")));
     }
     Ok(b)
 }
@@ -49,8 +52,8 @@ async fn read_identity_upload(ctx: &RouteCtx) -> Result<(Upload, bool), ApiError
     upload::read_identity_file(ct, ctx.body.clone()).await
 }
 
-/// Controlla lo spazio massimo per blog (`platform_config.max_blog_storage_mb`): somma dei
-/// media già in libreria più il nuovo file. Nessun limite se non è impostato.
+/// Checks the maximum space per blog (`platform_config.max_blog_storage_mb`): sum of the
+/// media already in the library plus the new file. No limit if it is not set.
 async fn assert_quota(st: &AppState, blog: Uuid, extra: usize) -> Result<(), ApiError> {
     let Some(limit_mb) = noct_platform::get(&st.db).await?.max_blog_storage_mb else {
         return Ok(());
@@ -61,7 +64,7 @@ async fn assert_quota(st: &AppState, blog: Uuid, extra: usize) -> Result<(), Api
             .fetch_one(&st.db)
             .await?;
     if used + extra as i64 > i64::from(limit_mb) * 1024 * 1024 {
-        return Err(ApiError::new(413, format!("Spazio massimo per questo blog superato ({limit_mb} MB).")));
+        return Err(ApiError::new(413, noct_core::tr!("media.quota_exceeded", limit = limit_mb)));
     }
     Ok(())
 }
@@ -79,22 +82,22 @@ async fn read_content_upload(ctx: &RouteCtx) -> Result<(Upload, bool), ApiError>
     upload::read_content_file(ct, ctx.body.clone()).await
 }
 
-/// Valida, riduce se serve, toglie i metadati (salvo `keep_original`), controlla la quota, salva sullo storage e classifica un'immagine di
+/// Validates, reduces if needed, strips the metadata (unless `keep_original`), checks the quota, saves to the storage and classifies an image of
 /// contenuto.
 async fn store_content_image(ctx: &RouteCtx, up: &Upload, keep_original: bool) -> Result<Stored, ApiError> {
     let ext = upload::check_image(up, MEDIA_TYPES, MAX_MEDIA_BYTES, "PNG, JPEG, WEBP o GIF", "25 MiB")?;
-    // varianti WebP responsive (le GIF restano com'è: potrebbero essere animate). Decodifica e
-    // ridimensionamento pesano sulla CPU: fuori dal thread del runtime.
+    // Responsive WebP variants (GIFs stay as they are: they may be animated). Decoding and
+    // resizing weigh on the CPU: outside the runtime thread.
     let (prepared, clean) = if ext == "gif" {
         (None, None)
     } else {
         let data = up.data.clone();
         let permit = IMAGE_JOBS.acquire().await.map_err(ApiError::internal)?;
-        // il permesso entra nella closure: resta occupato anche se la richiesta viene annullata
+        // The permit enters the closure: it stays busy even if the request is cancelled
         let job = tokio::task::spawn_blocking(move || {
             let _permit = permit;
             variants::prepare(&data, keep_original).map(|prepared| {
-                // la copia ridotta nasce senza metadati; un file salvato così com'è va ripulito
+                // The reduced copy is born without metadata; a file saved as it is must be cleaned
                 let resized = prepared.as_ref().is_some_and(|p| p.resized.is_some());
                 let clean = if keep_original || resized { None } else { metadata::strip(&data) };
                 (prepared, clean)
@@ -103,9 +106,9 @@ async fn store_content_image(ctx: &RouteCtx, up: &Upload, keep_original: bool) -
         match job.await.map_err(ApiError::internal)? {
             Ok(p) => p,
             Err(PrepareError::TooLarge) => {
-                return Err(ApiError::bad_request(format!(
-                    "L'immagine supera i {} megapixel consentiti.",
-                    variants::MAX_PIXELS / 1_000_000
+                return Err(ApiError::bad_request(noct_core::tr!(
+                    "media.too_many_pixels",
+                    megapixels = variants::MAX_PIXELS / 1_000_000
                 )));
             }
         }
@@ -139,7 +142,7 @@ async fn store_image(
     if let Some(p) = prepared {
         for (i, v) in p.variants.into_iter().enumerate() {
             let bytes = Bytes::from(v.data);
-            // la prima variante è la più larga
+            // The first variant is the widest
             if i == 0 {
                 largest = Some(bytes.clone());
             }
@@ -148,7 +151,7 @@ async fn store_image(
             }
         }
     }
-    // la classificazione è del modulo opzionale `image_moderation`: spento, nessun controllo
+    // Classification belongs to the optional module `image_moderation`: when off, no check
     let is_sensitive = if st.module_enabled("image_moderation") {
         let threshold = noct_platform::get(&st.db).await?.moderation_threshold;
         let (sample, name, content_type) = match largest {
@@ -210,14 +213,14 @@ struct EditSource {
 
 fn edit_error(e: EditError) -> ApiError {
     match e {
-        EditError::TooLarge => ApiError::bad_request(format!(
-            "L'immagine supera i {} megapixel consentiti.",
-            variants::MAX_PIXELS / 1_000_000
+        EditError::TooLarge => ApiError::bad_request(noct_core::tr!(
+            "media.too_many_pixels",
+            megapixels = variants::MAX_PIXELS / 1_000_000
         )),
-        EditError::Animated => ApiError::bad_request("Le immagini animate non si possono modificare."),
-        EditError::Undecodable => ApiError::bad_request("L'immagine non si può leggere e quindi modificare."),
-        EditError::EmptyCrop => ApiError::bad_request("Il ritaglio deve misurare almeno 1x1 pixel."),
-        EditError::Encoding => ApiError::bad_request("Non è stato possibile salvare l'immagine modificata."),
+        EditError::Animated => ApiError::bad_request(noct_core::tr!("media.animated_not_editable")),
+        EditError::Undecodable => ApiError::bad_request(noct_core::tr!("media.undecodable")),
+        EditError::EmptyCrop => ApiError::bad_request(noct_core::tr!("media.crop_empty")),
+        EditError::Encoding => ApiError::bad_request(noct_core::tr!("media.encoding_failed")),
     }
 }
 
@@ -231,7 +234,7 @@ pub async fn edit_media(ctx: RouteCtx, _body: MediaEdit) -> Result<MediaUploaded
     let raw = body_map(&ctx.body);
     let operations = Edit::parse(&raw).map_err(ApiError::bad_request)?;
     let use_as_cover = edit::flag(&raw, "use_as_cover")
-        .ok_or_else(|| ApiError::bad_request("`use_as_cover` deve essere `true` o `false`."))?;
+        .ok_or_else(|| ApiError::bad_request(noct_core::tr!("media.use_as_cover_invalid")))?;
     if use_as_cover {
         owner_only(&ctx)?;
     }
@@ -243,11 +246,11 @@ pub async fn edit_media(ctx: RouteCtx, _body: MediaEdit) -> Result<MediaUploaded
     .bind(b.id)
     .fetch_optional(&st.db)
     .await?
-    .ok_or_else(|| ApiError::not_found("Media non trovato."))?;
+    .ok_or_else(|| ApiError::not_found(noct_core::tr!("media.not_found")))?;
     let key = source
         .object_key
         .as_deref()
-        .ok_or_else(|| ApiError::bad_request("Le immagini importate dai post non si possono modificare."))?;
+        .ok_or_else(|| ApiError::bad_request(noct_core::tr!("media.post_import_not_editable")))?;
 
     // the permit is taken before the download: waiting requests must not hold the source file
     let permit = IMAGE_JOBS.acquire().await.map_err(ApiError::internal)?;
@@ -257,14 +260,14 @@ pub async fn edit_media(ctx: RouteCtx, _body: MediaEdit) -> Result<MediaUploaded
         .get(&st.config.storage.bucket_content, key)
         .await
         .map_err(ApiError::internal)?
-        .ok_or_else(|| ApiError::not_found("Il file dell'immagine non esiste più."))?
+        .ok_or_else(|| ApiError::not_found(noct_core::tr!("media.file_missing")))?
         .data;
     // the type comes from the bytes: the copy keeps the native format of the source
     let (content_type, ext) = upload::sniff(&data)
         .and_then(|real| MEDIA_TYPES.iter().find(|(ct, _)| *ct == real))
         .ok_or_else(|| edit_error(EditError::Undecodable))?;
     if *ext == "gif" {
-        return Err(ApiError::bad_request("Le immagini GIF non si possono modificare."));
+        return Err(ApiError::bad_request(noct_core::tr!("media.gif_not_editable")));
     }
     // the permit moves into the closure: it stays taken even if the request is cancelled
     let job = tokio::task::spawn_blocking(move || {
@@ -273,7 +276,7 @@ pub async fn edit_media(ctx: RouteCtx, _body: MediaEdit) -> Result<MediaUploaded
     });
     let (data, prepared) = job.await.map_err(ApiError::internal)?.map_err(edit_error)?;
     if prepared.resized.as_ref().is_some_and(|main| main.len() > MAX_MEDIA_BYTES) {
-        return Err(ApiError::bad_request("L'immagine modificata supera la dimensione massima di 25 MiB."));
+        return Err(ApiError::bad_request(noct_core::tr!("media.edited_too_large")));
     }
     let file = Upload {
         filename: key.rsplit('/').next().unwrap_or(key).to_string(),
@@ -441,7 +444,7 @@ pub async fn list_media(ctx: RouteCtx) -> Result<MediaLibraryOut, ApiError> {
     let b = blog(&ctx)?;
     let uid = user(&ctx)?;
     if b.owner_id != uid && membership_role(st, uid, b.id).await?.is_none() {
-        return Err(ApiError::forbidden("Serve essere proprietario o collaboratore del blog."));
+        return Err(ApiError::forbidden(noct_core::tr!("media.collaborator_required")));
     }
     library(st, b, uid).await
 }
@@ -449,7 +452,7 @@ pub async fn list_media(ctx: RouteCtx) -> Result<MediaLibraryOut, ApiError> {
 pub async fn sync_media(ctx: RouteCtx) -> Result<MediaLibraryOut, ApiError> {
     let st = &ctx.state;
     let b = blog(&ctx)?;
-    // una sola riga per URL; una citazione sensibile basta a marcare l'intera riga importata
+    // One row per URL; a single sensitive citation is enough to mark the whole imported row
     sqlx::query(
         "WITH refs AS (
              SELECT pm.url, pm.alt_text, pm.categories, pm.is_sensitive, p.created_at, pm.position
@@ -476,18 +479,17 @@ async fn assert_in_blog(st: &AppState, blog: &BlogRef, id: Uuid) -> Result<(), A
         .fetch_optional(&st.db)
         .await?
         .map(|_| ())
-        .ok_or_else(|| ApiError::not_found("Media non trovato."))
+        .ok_or_else(|| ApiError::not_found(noct_core::tr!("media.not_found")))
 }
 
 /// Optional `tags` of a PATCH body: `None` if absent, otherwise the normalized and sorted list.
 /// Read from the raw JSON so that `null` fails instead of being ignored.
 fn parse_tags(body: &JsonMap) -> Result<Option<Vec<String>>, String> {
     let Some(value) = body.get("tags") else { return Ok(None) };
-    let raw: Vec<String> =
-        Vec::deserialize(value).map_err(|_| "`tags` deve essere un elenco di stringhe.".to_string())?;
+    let raw: Vec<String> = Vec::deserialize(value).map_err(|_| noct_core::tr!("media.tags_not_list").to_string())?;
     let mut tags = normalize_tags(&raw)?;
     if tags.len() > MAX_TAGS_PER_POST {
-        return Err(format!("Massimo {MAX_TAGS_PER_POST} tag per immagine, trovati {}.", tags.len()));
+        return Err(noct_core::tr!("media.tags_too_many", max = MAX_TAGS_PER_POST, found = tags.len()));
     }
     tags.sort();
     Ok(Some(tags))
@@ -523,7 +525,10 @@ pub async fn update_media(ctx: RouteCtx, body: MediaFileUpdate) -> Result<Value,
     qb.push(" WHERE id = ").push_bind(id);
     qb.build().execute(&st.db).await?;
     let row: MediaRow = sqlx::query_as(&format!("{MEDIA_SELECT} WHERE m.id = $1")).bind(id).fetch_one(&st.db).await?;
-    media_out(st, b, user(&ctx)?, vec![row]).await?.pop().ok_or_else(|| ApiError::not_found("Media non trovato."))
+    media_out(st, b, user(&ctx)?, vec![row])
+        .await?
+        .pop()
+        .ok_or_else(|| ApiError::not_found(noct_core::tr!("media.not_found")))
 }
 
 /// Outcome of a guarded delete for one requested id.
@@ -588,7 +593,7 @@ async fn delete_unused(ctx: &RouteCtx, ids: &[Uuid]) -> Result<Vec<(Uuid, Deleti
     for key in keys {
         for k in std::iter::once(key.clone()).chain(variants::variant_keys(&key)) {
             if let Err(e) = st.services.storage.delete(bucket, &k).await {
-                // la riga è già andata: un oggetto orfano non deve far fallire la richiesta
+                // The row is already gone: an orphan object must not make the request fail
                 tracing::warn!(error = %e, key = k, "cancellazione dell'oggetto su storage non riuscita");
             }
         }
@@ -599,14 +604,14 @@ async fn delete_unused(ctx: &RouteCtx, ids: &[Uuid]) -> Result<Vec<(Uuid, Deleti
 /// 409 message for an image that is still referenced.
 fn in_use_error(blog: Uuid, used: &[Usage]) -> ApiError {
     if used.iter().any(|u| u.kind == "blog_cover" && u.blog_id == Some(blog)) {
-        return ApiError::conflict("L'immagine è ancora la cover del blog: rimuovila prima da lì.");
+        return ApiError::conflict(noct_core::tr!("media.in_use_cover"));
     }
     if used.iter().any(|u| matches!(u.kind, "post" | "post_cover")) {
-        return ApiError::conflict("L'immagine è ancora usata in un post: rimuovila prima dal contenuto.");
+        return ApiError::conflict(noct_core::tr!("media.in_use_post"));
     }
     let mut kinds: Vec<&str> = used.iter().map(|u| u.kind).collect();
     kinds.dedup();
-    ApiError::conflict(format!("L'immagine è ancora usata ({}): rimuovila prima da lì.", kinds.join(", ")))
+    ApiError::conflict(noct_core::tr!("media.in_use_kinds", kinds = kinds.join(", ")))
 }
 
 pub async fn delete_media(ctx: RouteCtx) -> Result<(), ApiError> {
@@ -614,7 +619,7 @@ pub async fn delete_media(ctx: RouteCtx) -> Result<(), ApiError> {
     match delete_unused(&ctx, &[id]).await?.pop() {
         Some((_, Deletion::Deleted)) => Ok(()),
         Some((_, Deletion::InUse(used))) => Err(in_use_error(blog(&ctx)?.id, &used)),
-        _ => Err(ApiError::not_found("Media non trovato.")),
+        _ => Err(ApiError::not_found(noct_core::tr!("media.not_found"))),
     }
 }
 
@@ -631,7 +636,7 @@ pub async fn delete_unused_media(ctx: RouteCtx, body: MediaBulkDelete) -> Result
         }
     }
     if ids.is_empty() || ids.len() > MAX_BULK_DELETE {
-        return Err(ApiError::bad_request(format!("Indicare da 1 a {MAX_BULK_DELETE} immagini.")));
+        return Err(ApiError::bad_request(noct_core::tr!("media.bulk_delete_range", max = MAX_BULK_DELETE)));
     }
     let outcomes = delete_unused(&ctx, &ids).await?;
     let links = Permalinks::load(&ctx.state).await?;
@@ -651,9 +656,9 @@ pub async fn delete_unused_media(ctx: RouteCtx, body: MediaBulkDelete) -> Result
     Ok(MediaBulkDeleteOut { deleted: Value::Array(deleted), blocked: Value::Array(blocked) })
 }
 
-// ---- copertina e favicon ----------------------------------------------------------------------------------
+// ---- cover and favicon ----------------------------------------------------------------------------------
 
-/// Formati ammessi per la copertina (colonna `cover_image_format`).
+/// Accepted formats for the cover (column `cover_image_format`).
 const COVER_FORMATS: &[&str] = &["panoramic", "standard", "tall"];
 
 async fn images_response(ctx: &RouteCtx) -> Result<Value, ApiError> {
@@ -667,7 +672,7 @@ pub async fn upload_cover(ctx: RouteCtx) -> Result<Value, ApiError> {
     let b = owner_only(&ctx)?;
     let (up, keep_original) = read_content_upload(&ctx).await?;
     let stored = store_content_image(&ctx, &up, keep_original).await?;
-    // come ogni altra immagine, anche la copertina entra nella libreria
+    // Like any other image, the cover also enters the library
     insert_media(st, b.id, user(&ctx)?, &stored).await?;
     sqlx::query(
         "UPDATE blogs SET cover_image_url = $2, cover_image_is_sensitive = $3, cover_image_categories = '{}',
@@ -689,22 +694,24 @@ pub async fn update_cover(ctx: RouteCtx, body: CoverImageUpdate) -> Result<Value
         .fetch_one(&st.db)
         .await?;
     if !has_cover {
-        return Err(ApiError::bad_request("Il blog non ha una cover da annotare."));
+        return Err(ApiError::bad_request(noct_core::tr!("media.no_cover")));
     }
-    // ogni campo è letto dal corpo grezzo: assente = invariato, null o valore non valido = 400
+    // Each field is read from the raw body: absent = unchanged, null or invalid value = 400
     let raw = body_map(&ctx.body);
     let format = match raw.get("format") {
         None => None,
-        Some(v) => Some(v.as_str().filter(|f| COVER_FORMATS.contains(f)).ok_or_else(|| {
-            ApiError::bad_request("Formato della copertina non valido (panoramic, standard o tall).")
-        })?),
+        Some(v) => Some(
+            v.as_str()
+                .filter(|f| COVER_FORMATS.contains(f))
+                .ok_or_else(|| ApiError::bad_request(noct_core::tr!("media.cover_format_invalid")))?,
+        ),
     };
     let focus_y = match raw.get("focus_y") {
         None => None,
         Some(v) => Some(
             v.as_i64()
                 .filter(|n| (0..=100).contains(n))
-                .ok_or_else(|| ApiError::bad_request("Il punto focale verticale deve essere un intero da 0 a 100."))?,
+                .ok_or_else(|| ApiError::bad_request(noct_core::tr!("media.focus_invalid")))?,
         ),
     };
     let categories = match &body.categories {
@@ -712,7 +719,7 @@ pub async fn update_cover(ctx: RouteCtx, body: CoverImageUpdate) -> Result<Value
         None => None,
     };
     let mut qb = QueryBuilder::<Postgres>::new("UPDATE blogs SET updated_at = now()");
-    // le categorie determinano l'avviso: si toccano insieme, e solo se il corpo le contiene
+    // The categories determine the notice: they are touched together, and only if the body contains them
     if let Some(categories) = categories {
         qb.push(", cover_image_is_sensitive = ").push_bind(!categories.is_empty());
         qb.push(", cover_image_categories = ").push_bind(categories);
@@ -721,7 +728,7 @@ pub async fn update_cover(ctx: RouteCtx, body: CoverImageUpdate) -> Result<Value
         qb.push(", cover_image_format = ").push_bind(format);
     }
     if let Some(focus_y) = focus_y {
-        // l'intervallo 0..=100 è già validato sopra, quindi la conversione in i32 riesce sempre
+        // The 0..=100 range is already validated above, so the conversion into i32 always succeeds
         qb.push(", cover_image_focus_y = ").push_bind(i32::try_from(focus_y).map_err(ApiError::internal)?);
     }
     if raw.contains_key("alt_text") {
@@ -734,7 +741,7 @@ pub async fn update_cover(ctx: RouteCtx, body: CoverImageUpdate) -> Result<Value
 
 pub async fn delete_cover(ctx: RouteCtx) -> Result<Value, ApiError> {
     let b = owner_only(&ctx)?;
-    // l'oggetto su storage resta: potrebbe essere citato altrove; il formato resta, il focus torna al centro
+    // The object on storage stays: it may be cited elsewhere; the format stays, the focus returns to the center
     sqlx::query(
         "UPDATE blogs SET cover_image_url = NULL, cover_image_is_sensitive = false, cover_image_categories = '{}',
                 cover_image_alt_text = '', cover_image_focus_y = 50, updated_at = now() WHERE id = $1",
@@ -761,7 +768,7 @@ pub async fn upload_favicon(ctx: RouteCtx) -> Result<Value, ApiError> {
         .bind(&key)
         .execute(&st.db)
         .await?;
-    // la favicon è piccola e dedicata: la precedente si cancella (a differenza della copertina)
+    // The favicon is small and dedicated: the previous one is deleted (unlike the cover)
     if let Some(old) = old
         && let Err(e) = st.services.storage.delete(bucket, &old).await
     {
@@ -787,8 +794,8 @@ pub async fn delete_favicon(ctx: RouteCtx) -> Result<Value, ApiError> {
     images_response(&ctx).await
 }
 
-/// Libreria di tutti i blog dell'utente (proprietario o collaboratore, esclusi quelli in
-/// cancellazione), con il blog di appartenenza e tutti i riferimenti a ogni immagine.
+/// Library of all the blogs of the user (owner or collaborator, excluding those in
+/// deletion), with the owning blog and all the references to each image.
 pub async fn my_media(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let st = &ctx.state;
     let uid = user(&ctx)?;

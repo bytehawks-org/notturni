@@ -1,7 +1,7 @@
 import Link from "next/link";
 
-/** Tag di un post, cliccabili: rimandano al filtro per tag della homepage.
- * `label`, se passato (es. "Tag:"), precede l'elenco. */
+/** Post tags, clickable. They link to the tag filter on the home page.
+ * `label`, if passed (for example "Tag:"), comes before the list. */
 export function TagPills({ tags, label }: { tags: string[]; label?: string }) {
   if (tags.length === 0) return null;
   return (

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import { useState } from "react";
 
@@ -13,14 +14,15 @@ import {
 import { ContentWarningModal } from "./ContentWarningModal";
 import { CloseIcon, PencilIcon, ShieldIcon } from "./icons";
 
-/** Immagine incorporata nel corpo del post, stile Bluesky (CLAUDE.md #2/#3):
- * pillola "+ ALT" in alto a sinistra per il testo alternativo, "X" per
- * rimuoverla, e un pulsante in sovraimpressione in basso che apre il modal
- * di avviso sui contenuti. Se segnalata sensibile (automoderazione o scelta
- * manuale), resta sfocata finché non ci si clicca sopra — stessa idea del
- * trucco CSS usato sulla pagina pubblica (frontend/src/lib/markdown.ts), qui
- * con lo stato di React perché siamo già dentro l'app, non in HTML statico. */
+/** Image embedded in the post body, Bluesky style (CLAUDE.md #2/#3).
+ * A "+ ALT" pill at the top left sets the alt text. An "X" removes the image.
+ * A button overlaid at the bottom opens the content warning modal. If the image is
+ * flagged as sensitive (by automoderation or by a manual choice), it stays blurred until
+ * the user clicks it. This is the same idea as the CSS trick on the public page
+ * (frontend/src/lib/markdown.ts). Here it uses React state, because we are already inside
+ * the app, not in static HTML. */
 function ImageNodeView({ node, updateAttributes, deleteNode, selected }: NodeViewProps) {
+  const t = useTranslations("SensitiveImageNodeView");
   const src = node.attrs.src as string;
   const alt = (node.attrs.alt as string | null) ?? "";
   const title = node.attrs.title as string | null;
@@ -49,7 +51,7 @@ function ImageNodeView({ node, updateAttributes, deleteNode, selected }: NodeVie
       as="span"
       className={`relative my-2 inline-block max-w-full align-top ${selected ? "outline outline-2 outline-primary" : ""}`}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno, non ottimizzabile da next/image senza configurare i domini */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- external URL storage, cannot be optimized by next/image without configuring domains */}
       <img
         src={src}
         alt={alt}
@@ -60,7 +62,7 @@ function ImageNodeView({ node, updateAttributes, deleteNode, selected }: NodeVie
       {blurred && (
         <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-foreground/10">
           <span className="rounded-full bg-foreground/70 px-3 py-1 text-sm text-background">
-            Contenuto sensibile — clicca per vedere
+            {t("sensitiveContent")}
           </span>
         </div>
       )}
@@ -80,7 +82,7 @@ function ImageNodeView({ node, updateAttributes, deleteNode, selected }: NodeVie
       <button
         type="button"
         onClick={() => deleteNode()}
-        title="Rimuovi immagine"
+        title={t("removeImage")}
         className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-foreground/70 text-background"
       >
         <CloseIcon />
@@ -92,7 +94,7 @@ function ImageNodeView({ node, updateAttributes, deleteNode, selected }: NodeVie
         className="absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-foreground/70 px-3 py-1 text-xs font-medium text-background"
       >
         <ShieldIcon />
-        {sensitive ? "Avviso sul contenuto" : "Aggiungi un avviso"}
+        {sensitive ? t("contentWarning") : t("addWarning")}
       </button>
 
       {editingAlt && (
@@ -100,7 +102,7 @@ function ImageNodeView({ node, updateAttributes, deleteNode, selected }: NodeVie
           onClick={(e) => e.stopPropagation()}
           className="absolute inset-x-2 bottom-2 rounded-lg border border-border bg-background p-3 shadow-lg"
         >
-          <label className="mb-1 block text-xs font-medium text-muted">Testo alternativo</label>
+          <label className="mb-1 block text-xs font-medium text-muted">{t("altText")}</label>
           <textarea
             autoFocus
             rows={2}
@@ -110,10 +112,10 @@ function ImageNodeView({ node, updateAttributes, deleteNode, selected }: NodeVie
           />
           <div className="mt-2 flex justify-end gap-3 text-xs">
             <button type="button" onClick={() => setEditingAlt(false)} className="text-muted">
-              Annulla
+              {t("cancel")}
             </button>
             <button type="button" onClick={saveAlt} className="font-medium text-primary">
-              Salva
+              {t("save")}
             </button>
           </div>
         </div>

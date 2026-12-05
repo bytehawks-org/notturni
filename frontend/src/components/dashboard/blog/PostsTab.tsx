@@ -19,8 +19,8 @@ import { errorMessage } from "./shared";
 
 const FILTERS: ("all" | DisplayPostStatus)[] = ["all", "draft", "review", "scheduled", "published"];
 
-/** Tab "Post" del blog (mockup 1e/5a): elenco con filtro per stato,
- * pubblicazione rapida delle bozze. */
+/** "Posts" tab of the blog (mockup 1e/5a): list with a status filter and
+ * quick publishing of drafts. */
 export function PostsTab({ blogSlug, canWrite }: { blogSlug: string; canWrite: boolean }) {
   const { accessToken, authFetch } = useAuth();
   const t = useTranslations("PostsTab");

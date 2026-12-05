@@ -33,7 +33,7 @@ function Avatar({ blog, size = 44 }: { blog: PublicBlog; size?: number }) {
   );
 }
 
-/** Elenco compatto nella sidebar della home (mockup 4a), con i conteggi di `GET /blogs`. */
+/** Compact list in the home page sidebar (mockup 4a), with the counts from `GET /blogs`. */
 export async function BlogDirectoryList({ blogs, total }: { blogs: PublicBlog[]; total: number }) {
   const [t, primarySlug] = await Promise.all([getTranslations("Directory"), getPrimaryBlogSlug()]);
   const addressOf = (slug: string) =>
@@ -69,7 +69,7 @@ export async function BlogDirectoryList({ blogs, total }: { blogs: PublicBlog[];
   );
 }
 
-/** Griglia di card per /blogs (mockup 4c). */
+/** Card grid for /blogs (mockup 4c). */
 export async function BlogDirectoryGrid({ blogs }: { blogs: PublicBlog[] }) {
   const [t, primarySlug] = await Promise.all([getTranslations("Directory"), getPrimaryBlogSlug()]);
   const addressOf = (slug: string) =>

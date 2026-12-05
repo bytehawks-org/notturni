@@ -15,9 +15,9 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
   return blogHomeMetadata({ blogSlug }, parent);
 }
 
-/** Home del blog a `/{blogSlug}`. In solo la home del blog primario sta su `/`: qui il path esatto
- * `/{primarySlug}` reindirizza a `/` (le sottopagine restano su `/{primarySlug}/...`). Sul sottodominio il proxy
- * riscrive `/` in `/{slug}`: lì non si reindirizza, altrimenti il loop. */
+/** Blog home at `/{blogSlug}`. In solo mode the primary blog home is at `/`. Here the exact path
+ * `/{primarySlug}` redirects to `/` (subpages stay at `/{primarySlug}/...`). On a subdomain the proxy
+ * rewrites `/` to `/{slug}`, so no redirect happens there, otherwise it would loop. */
 export default async function BlogHomePage({
   params,
   searchParams,

@@ -1,9 +1,9 @@
-//! Opt-in dei crawler (motori di ricerca e IA/LLM separatamente, a livello di blog e di post) ed
-//! elenchi per `robots.txt` e `sitemap.xml`.
+//! Crawler opt-in (search engines and AI/LLM separately, at blog and post level) and
+//! lists for `robots.txt` and `sitemap.xml`.
 //!
-//! Un blog escluso non può essere «riaperto» dall'override di un post. Gli elenchi derivano solo da
-//! blog pubblici non sospesi né in pausa né cancellati e da post pubblicamente visibili: un blog
-//! `members` o `private` non è comunque raggiungibile da un crawler anonimo.
+//! An excluded blog cannot be "reopened" by the override of a post. The lists derive only from
+//! public blogs that are not suspended, paused or deleted, and from publicly visible posts: a
+//! `members` or `private` blog is anyway not reachable by an anonymous crawler.
 
 use crate::VISIBLE_SQL;
 use chrono::{DateTime, Utc};
@@ -11,9 +11,9 @@ use noct_core::{ApiError, AppState, RouteCtx};
 use serde_json::{Value, json};
 use sqlx::FromRow;
 
-/// User-agent dei crawler noti usati per addestrare modelli o per il retrieval in tempo reale di
-/// assistenti IA. Elenco non esaustivo, da estendere a mano; gli spider dei motori di ricerca
-/// tradizionali restano ammessi salvo `search_indexing_enabled = false`.
+/// User-agents of known crawlers used to train models or for real-time retrieval by
+/// AI assistants. Not an exhaustive list, to extend by hand; the spiders of traditional
+/// search engines remain allowed unless `search_indexing_enabled = false`.
 pub const AI_CRAWLER_USER_AGENTS: &[&str] = &[
     "GPTBot",
     "ChatGPT-User",
@@ -36,10 +36,10 @@ pub const AI_CRAWLER_USER_AGENTS: &[&str] = &[
 pub const LISTABLE_BLOG: &str =
     "b.visibility = 'public' AND NOT b.is_suspended AND NOT b.is_paused AND b.deleted_at IS NULL";
 
-/// Esclusione dell'intero blog primario in modalità `solo`: il suo spazio è la radice del sito, quindi si
-/// elencano una per una le sue rotte (quelle servite da `frontend/src/proxy.ts`, più home, post e feed).
-/// Mai `/`, che chiuderebbe tutto il sito; `$` (fine dell'URL) e `?` evitano di bloccare per prefisso gli
-/// Spazi con uno slug che inizia allo stesso modo (es. `/media-lab`).
+/// Exclusion of the whole primary blog in `solo` mode: its space is the root of the site, so its
+/// routes are listed one by one (those served by `frontend/src/proxy.ts`, plus home, posts and feed).
+/// Never `/`, which would close the whole site; `$` (end of the URL) and `?` avoid blocking by prefix the
+/// Spaces with a slug that starts the same way (for example `/media-lab`).
 const PRIMARY_ROOT_DISALLOW: &[&str] = &[
     "/$",
     "/?",
@@ -62,8 +62,8 @@ const PRIMARY_ROOT_DISALLOW: &[&str] = &[
     "/atom.xml$",
 ];
 
-/// Il blog vieta il tipo di crawling → il post non può riaprirlo; altrimenti decide il post, se ha un
-/// override, e in sua assenza il blog.
+/// The blog forbids the type of crawling → the post cannot reopen it; otherwise the post decides, if it has an
+/// override, and in its absence the blog.
 pub fn effective(blog: bool, post: Option<bool>) -> bool {
     blog && post.unwrap_or(blog)
 }
@@ -112,7 +112,7 @@ pub async fn crawl_directives(ctx: RouteCtx) -> Result<Value, ApiError> {
         }
     }
     for p in visible_posts(&ctx).await? {
-        // già escluso per intero a livello di blog: nessun percorso in più
+        // already fully excluded at blog level: no more paths
         if !p.blog_search && !p.blog_ai {
             continue;
         }
@@ -126,7 +126,7 @@ pub async fn crawl_directives(ctx: RouteCtx) -> Result<Value, ApiError> {
     }
     search.sort();
     search.dedup();
-    // un contenuto già escluso dai motori di ricerca non ha senso lasciarlo aperto ai soli crawler di IA
+    // content already excluded from search engines makes no sense to leave open to AI crawlers only
     ai.extend(search.iter().cloned());
     ai.sort();
     ai.dedup();
@@ -177,7 +177,7 @@ async fn table_exists(st: &AppState, name: &str) -> Result<bool, ApiError> {
     Ok(sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL").bind(name).fetch_one(&st.db).await?)
 }
 
-/// Le traduzioni indicizzabili dei post `groups`, come `{locale, path}` per gruppo.
+/// The indexable translations of the posts `groups`, as `{locale, path}` per group.
 async fn post_alternates(
     ctx: &RouteCtx,
     groups: &[uuid::Uuid],
@@ -200,7 +200,7 @@ async fn post_alternates(
     for r in rows {
         map.entry(r.grp).or_default().push(json!({"locale": r.locale, "path": r.path}));
     }
-    // una sola lingua non ha alternative da dichiarare
+    // a single language has no alternatives to declare
     map.retain(|_, v| v.len() > 1);
     Ok(map)
 }
@@ -209,7 +209,7 @@ fn entry(path: &str, updated_at: Option<DateTime<Utc>>, alternates: Vec<Value>) 
     json!({"path": path, "updated_at": updated_at.map(|d| d.to_rfc3339()), "alternates": alternates})
 }
 
-/// Il portale è chiuso agli indici dei motori di ricerca (impostazione del modulo `branding`, se presente).
+/// The portal is closed to search engine indexes (setting of the `branding` module, if present).
 pub async fn portal_noindex(st: &AppState) -> Result<bool, ApiError> {
     if !table_exists(st, "site_branding").await? {
         return Ok(false);
@@ -219,21 +219,21 @@ pub async fn portal_noindex(st: &AppState) -> Result<bool, ApiError> {
         .await?)
 }
 
-/// Pagina della sitemap globale. L'ordine è stabile (home, pagine del sito, Spazi, post) così le pagine
-/// successive non si spostano tra una richiesta e l'altra.
+/// Page of the global sitemap. The order is stable (home, site pages, Spaces, posts) so that the next
+/// pages do not move between one request and the next.
 pub async fn sitemap_page(ctx: RouteCtx) -> Result<Value, ApiError> {
     let int = |name: &str, default: i64, max: i64| -> Result<i64, ApiError> {
         match ctx.query.get(name) {
             Some(v) => v
                 .parse::<i64>()
                 .map(|n| n.clamp(0, max))
-                .map_err(|_| ApiError::bad_request(format!("`{name}` non valido."))),
+                .map_err(|_| ApiError::bad_request(noct_core::tr!("posts.value_invalid", name = name))),
             None => Ok(default),
         }
     };
     let (offset, limit) = (int("offset", 0, i64::MAX / 2)?, int("limit", MAX_SITEMAP_LIMIT, MAX_SITEMAP_LIMIT)?.max(1));
     let noindex = portal_noindex(&ctx.state).await?;
-    // solo: il blog primario è la radice del sito e i suoi post stanno su `/post/<slug>`
+    // solo mode: the primary blog is the root of the site and its posts live at `/post/<slug>`
     let links = crate::permalink::Permalinks::load(&ctx.state).await?;
     let primary = links.primary_slug();
     if noindex {
@@ -265,10 +265,10 @@ pub async fn sitemap_page(ctx: RouteCtx) -> Result<Value, ApiError> {
     let total = rows.first().map_or(0, |r| r.total);
     let groups: Vec<uuid::Uuid> = rows.iter().filter_map(|r| r.grp).collect();
     let alts = post_alternates(&ctx, &groups, None, primary).await?;
-    // le traduzioni di una pagina del sito stanno sullo stesso indirizzo, scelte con `?locale=`
+    // the translations of a site page live at the same address, chosen with `?locale=`
     let mut page_alts: std::collections::HashMap<String, Vec<Value>> = std::collections::HashMap::new();
     if pages.is_empty() {
-        // nessuna pagina del sito
+        // no site page
     } else {
         let slugs: Vec<String> = rows.iter().filter_map(|r| r.path.strip_prefix("/p/").map(str::to_string)).collect();
         let tr: Vec<(String, String)> = sqlx::query_as(
@@ -298,12 +298,12 @@ pub async fn sitemap_page(ctx: RouteCtx) -> Result<Value, ApiError> {
     Ok(json!({"total": total, "noindex": false, "entries": entries}))
 }
 
-/// Sitemap di un solo Spazio. Un crawler anonimo non vede Spazi privati, sospesi, in pausa o in cancellazione, né
-/// quelli che hanno escluso i motori di ricerca: per tutti loro non esiste (404).
+/// Sitemap of a single Space. An anonymous crawler does not see private, suspended, paused or deleted Spaces, nor
+/// those that excluded the search engines: for all of them it does not exist (404).
 pub async fn space_sitemap(ctx: RouteCtx) -> Result<Value, ApiError> {
     let slug = ctx.path.get("slug").cloned().unwrap_or_default();
     if portal_noindex(&ctx.state).await? {
-        return Err(ApiError::not_found("Spazio non trovato."));
+        return Err(ApiError::not_found(noct_core::tr!("posts.space_not_found")));
     }
     let blog: Option<(uuid::Uuid, DateTime<Utc>)> = sqlx::query_as(&format!(
         "SELECT b.id, b.updated_at FROM blogs b WHERE b.slug = $1 AND {LISTABLE_BLOG} AND b.search_indexing_enabled"
@@ -311,7 +311,9 @@ pub async fn space_sitemap(ctx: RouteCtx) -> Result<Value, ApiError> {
     .bind(&slug)
     .fetch_optional(&ctx.state.db)
     .await?;
-    let Some((blog_id, updated_at)) = blog else { return Err(ApiError::not_found("Spazio non trovato.")) };
+    let Some((blog_id, updated_at)) = blog else {
+        return Err(ApiError::not_found(noct_core::tr!("posts.space_not_found")));
+    };
     let links = crate::permalink::Permalinks::load(&ctx.state).await?;
     let is_primary = links.primary_slug() == Some(slug.as_str());
     let posts: Vec<EntryRow> = sqlx::query_as(&format!(

@@ -1,6 +1,6 @@
-/** Estratto in solo testo lato client (nessun DOMPurify/JSDOM: lib/markdown.ts
- * è `server-only`). Approssimazione con regex, sufficiente per le anteprime
- * dei feed renderizzati nel browser (feed "Seguiti", tab del profilo). */
+/** Plain-text excerpt on the client side (no DOMPurify/JSDOM: lib/markdown.ts
+ * is `server-only`). Regex approximation, good enough for the previews of
+ * feeds rendered in the browser (feed "Seguiti", profile tab). */
 export function excerptClient(markdown: string, maxLength = 160): string {
   const text = markdown
     .replace(/```[\s\S]*?```/g, " ")

@@ -68,7 +68,7 @@ describe("getPrimaryBlogSlug", () => {
   });
 
   it("solo: returns primary_blog_slug from GET /api/v1/config", async () => {
-    const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({ primary_blog_slug: "foo" }), { status: 200 }));
+    const fetchMock = vi.fn<(url: string) => Promise<Response>>(async () => new Response(JSON.stringify({ primary_blog_slug: "foo" }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     expect(await getPrimaryBlogSlug()).toBe("foo");
     expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/\/api\/v1\/config$/);

@@ -1,5 +1,5 @@
-# Compatibile con POST /api/v1/blogs/{slug}/report e /posts/{id}/report della v1. Le rotte di
-# lettura e chiusura delle segnalazioni (`/admin/reports*`) arrivano con la Fase 7.
+# Compatible with POST /api/v1/blogs/{slug}/report and /posts/{id}/report of v1. The routes for
+# reading and closing reports (`/admin/reports*`) arrive with Phase 7.
 
 [type.ReportRequest]
 reason = "enum:report_reason"
@@ -80,7 +80,7 @@ reports = "json"
 [type.BlogAction]
 # suspend | restore | hide_reported_posts | deactivate_owner | dismiss
 action = "string"
-note = { type = "string", max = 5000, non_blank = true, message = "Serve una nota per il registro." }
+note = { type = "string", max = 5000, non_blank = true, message = "reports.note_required" }
 
 [[route]]
 id = "blog_reports"

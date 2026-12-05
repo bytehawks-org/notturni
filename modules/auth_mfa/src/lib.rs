@@ -1,5 +1,7 @@
-//! Autenticazione a due fattori. Al login, dopo la password, il [`gates::MfaGate`] risponde con
-//! una sfida se l'utente ha l'MFA attiva; `POST /auth/mfa/verify` la completa ed emette la sessione.
+//! Two-factor authentication. At login, after the password, the `MfaGate` login gate (module `gates`) answers with
+//! a challenge if the user has MFA enabled; `POST /auth/mfa/verify` completes it and issues the session.
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
@@ -10,14 +12,14 @@ pub mod personal_data;
 pub mod totp;
 
 pub mod handlers {
-    //! Handler delle rotte `custom` di api.toml.
+    //! Handlers for the `custom` routes of api.toml.
     pub use crate::handlers_impl::*;
 }
 
-/// Scopo per derivare il codice via email (vedi `noct_core::security::otp`).
+/// Purpose used to derive the email code (see `noct_core::security::otp`).
 pub const PURPOSE_MFA_EMAIL: &str = "mfa_email";
-/// Validità del codice via email.
+/// Validity of the email code.
 pub const EMAIL_CODE_TTL_MINUTES: i32 = 10;
-/// Validità della sfida emessa al login.
+/// Validity of the challenge issued at login.
 pub const CHALLENGE_TTL_SECS: i64 = 300;
 pub const CHALLENGE_TYPE: &str = "mfa_challenge";

@@ -67,6 +67,7 @@ import type {
   CommentStatus,
   CommentsMode,
   CurrentUser,
+  FollowListsOut,
   FollowStats,
   FragmentCollectionEntry,
   GdprRequest,
@@ -139,10 +140,10 @@ interface RequestOptions {
   body?: unknown;
   token?: string | null;
   formData?: FormData;
-  /** Solo per refresh/logout: cookie di sessione, mai per le altre richieste
-   * (autenticate via header Authorization con l'access token in memoria). */
+  /** Only for refresh/logout: session cookie, never for the other requests
+   * (authenticated by the Authorization header with the access token in memory). */
   withCredentials?: boolean;
-  /** Annulla la richiesta (es. al cambio della query nel suggeritore di ricerca). */
+  /** Aborts the request (for example when the query changes in the search suggestion list). */
   signal?: AbortSignal;
   /** HTTP cache mode of `fetch`. */
   cache?: RequestCache;
@@ -152,9 +153,9 @@ interface RequestOptions {
 
 const CSRF_COOKIE_NAME = "noct_csrf_token";
 
-/** Letto dal cookie (non httpOnly per costruzione, pattern double-submit —
- * vedi crates/noct-auth) e riecheggiato come header per le sole
- * richieste autenticate dal cookie di refresh. */
+/** Read from the cookie (not httpOnly by design, double-submit pattern,
+ * see crates/noct-auth). It is echoed as a header only for the
+ * requests authenticated by the refresh cookie. */
 export function readCsrfCookie(): string | null {
   if (typeof document === "undefined") return null;
   const match = document.cookie.match(new RegExp(`(?:^|; )${CSRF_COOKIE_NAME}=([^;]*)`));
@@ -186,6 +187,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
 async function send<T>(path: string, options: RequestOptions, stepUp?: string | null): Promise<T> {
   const headers: Record<string, string> = {};
+  // The backend translates error messages by `Accept-Language`: send the UI language (<html lang>).
+  const uiLocale = typeof document === "undefined" ? "" : document.documentElement.lang;
+  if (uiLocale) headers["Accept-Language"] = uiLocale;
   if (stepUp) headers["X-Noct-Step-Up"] = stepUp;
   if (options.token) headers["Authorization"] = `Bearer ${options.token}`;
   if (options.withCredentials) {
@@ -289,8 +293,8 @@ export const api = {
     /** Step 2: the emailed code with the chosen username and password creates the reader account. */
     readerVerify: (payload: { email: string; code: string; username: string; password: string }) =>
       request<CurrentUser>("/api/v1/auth/reader/verify", { method: "POST", body: payload }),
-    /** Verifica in tempo reale durante la registrazione, prima di inviare il
-     * form: `reason` distingue formato non valido da username già preso. */
+    /** Live check during sign-up, before the form is sent.
+     * `reason` tells an invalid format apart from a username already taken. */
     usernameAvailable: (username: string) =>
       request<{ available: boolean; reason: "invalid_format" | "taken" | null }>(
         `/api/v1/auth/username-available?username=${encodeURIComponent(username)}`
@@ -303,8 +307,8 @@ export const api = {
         body: payload,
         withCredentials: true,
       }),
-    /** Nessun refresh_token da passare: viaggia nel cookie httpOnly, inviato
-     * automaticamente dal browser. */
+    /** No refresh_token to pass: it travels in the httpOnly cookie, sent
+     * automatically by the browser. */
     refresh: () => request<SessionResponse>("/api/v1/auth/refresh", { method: "POST", withCredentials: true }),
     logout: () => request<void>("/api/v1/auth/logout", { method: "POST", withCredentials: true }),
     me: (token: string) => request<CurrentUser>("/api/v1/auth/me", { token }),
@@ -319,8 +323,8 @@ export const api = {
       request<void>("/api/v1/auth/mfa/email/setup", { method: "POST", token, stepUp: true }),
     emailConfirm: (token: string, code: string) =>
       request<void>("/api/v1/auth/mfa/email/confirm", { method: "POST", token, body: { code }, stepUp: true }),
-    /** Senza `code` il backend risponde 202 (`code_required`; con il metodo email spedisce il codice),
-     * con un `code` valido 204. */
+    /** Without `code` the backend responds 202 (`code_required`; with the email method it sends the code).
+     * With a valid `code`, it responds 204. */
     disableMfa: (token: string, code?: string) =>
       request<{ code_required: boolean; method: "totp" | "email" } | undefined>("/api/v1/auth/mfa/disable", {
         method: "POST",
@@ -333,11 +337,11 @@ export const api = {
       request<void>("/api/v1/auth/password/reset", { method: "POST", body: payload }),
   },
 
-  /** Ricerca pubblica nella piattaforma (post, Spazi, utenti): serve al modal del link dell'editor. */
+  /** Public search across the platform (posts, Spaces, users). Used by the editor's link modal. */
   search: {
     posts: (q: string, limit = 5, signal?: AbortSignal) =>
       request<Post[]>(withQuery("/api/v1/search/posts", { q, limit: String(limit) }), { signal }),
-    /** Ricerca tra i post pubblicati di un singolo blog (Space). */
+    /** Search among the published posts of a single blog (Space). */
     blogPosts: (slug: string, q: string, limit = 8, signal?: AbortSignal) =>
       request<Post[]>(
         withQuery(`/api/v1/blogs/${encodeURIComponent(slug)}/search`, { q, limit: String(limit) }),
@@ -348,7 +352,7 @@ export const api = {
   },
 
   graph: {
-    /** Mappa dei collegamenti dei propri Spazi (`scope=mine`) o, agli amministratori, di tutta la piattaforma. */
+    /** Link map of the user's own Spaces (`scope=mine`) or, for administrators, of the whole platform. */
     get: (token: string, params: { scope?: "mine" | "platform"; drafts?: boolean; limit?: number } = {}) =>
       request<GraphData>(
         withQuery("/api/v1/graph", {
@@ -361,17 +365,17 @@ export const api = {
   },
 
   interests: {
-    /** Pubblico, nessun token — elenco di interessi correnti (blocco
-     * "interessi utente"): usato dal selettore del profilo e dalla
-     * directory utenti, entrambi client component. */
+    /** Public, no token. List of the current interests (block
+     * "user interests"). Used by the profile selector and the
+     * user directory, both client components. */
     list: () => request<Interest[]>("/api/v1/interests"),
   },
 
   blogs: {
     listMine: (token: string) => request<Blog[]>("/api/v1/blogs/mine", { token }),
-    /** Blog altrui su cui l'utente ha una membership. */
+    /** Other people's blogs on which the user has a membership. */
     memberOf: (token: string) => request<MembershipBlog[]>("/api/v1/blogs/member-of", { token }),
-    /** Il token è opzionale ma necessario per i blog `members`/`private`. */
+    /** The token is optional but required for `members`/`private` blogs. */
     get: (slug: string, token?: string | null) =>
       request<Blog>(`/api/v1/blogs/${slug}`, { token }),
     create: (
@@ -395,35 +399,37 @@ export const api = {
         extra_locales?: string[];
         comments_auto_close_days?: number | null;
         title?: string;
-        /** "" azzera; assente non tocca. */
+        /** "" clears it; absent leaves it unchanged. */
         subtitle?: string;
         description?: string;
         visibility?: BlogVisibility;
-        /** wiki/docs: `wiki` o `docs`; un blog usa sempre `feed`. */
+        /** wiki/docs: `wiki` or `docs`. A blog always uses `feed`. */
         display_mode?: SpaceDisplayMode;
         comments_mode?: CommentsMode;
         mentions_enabled?: boolean;
         static_pages_enabled?: boolean;
-        /** Mappa pubblica su `/{slug}/mappa`. */
+        /** Public map at `/{slug}/mappa`. */
         public_map_enabled?: boolean;
         search_indexing_enabled?: boolean;
         ai_crawling_enabled?: boolean;
-        /** "" azzera (torna allo username di chi scrive); assente non tocca. */
+        /** "" clears it (falls back to the username of the author); absent leaves it unchanged. */
         default_author_display_name?: string;
+        /** Primary language (ISO 639-1). Owner only. */
+        default_locale?: string;
       }
     ) => request<Blog>(`/api/v1/blogs/${slug}`, { method: "PATCH", token, body: payload }),
     getConfig: (slug: string, token?: string | null) =>
       request<BlogConfig>(`/api/v1/blogs/${slug}/config`, { token }),
-    /** Bibliografia automatica del blog: tutte le note dei post pubblicati. */
+    /** Automatic bibliography of the blog: all the notes of the published posts. */
     bibliography: (slug: string, token?: string | null) =>
       request<BibliographyEntry[]>(`/api/v1/blogs/${slug}/bibliography`, { token }),
-    /** CLAUDE.md #4: come sopra, per i media (immagini) citati nei post pubblicati. */
+    /** CLAUDE.md #4: same as above, for the media (images) cited in the published posts. */
     mediaBibliography: (slug: string, token?: string | null) =>
       request<MediaBibliographyEntry[]>(`/api/v1/blogs/${slug}/media-bibliography`, { token }),
-    /** CLAUDE.md #4: come sopra, per i link citati nei post pubblicati. */
+    /** CLAUDE.md #4: same as above, for the links cited in the published posts. */
     linksBibliography: (slug: string, token?: string | null) =>
       request<LinkBibliographyEntry[]>(`/api/v1/blogs/${slug}/links-bibliography`, { token }),
-    /** Suggerimenti per l'autocomplete delle @menzioni nell'editor. */
+    /** Suggestions for the @mentions autocomplete in the editor. */
     mentionableUsers: (token: string, slug: string, q: string) =>
       request<{ username: string; display_name: string | null; avatar_url: string | null }[]>(
         `/api/v1/blogs/${slug}/mentionable-users?q=${encodeURIComponent(q)}`,
@@ -435,19 +441,23 @@ export const api = {
       request<void>(`/api/v1/blogs/${slug}/follow`, { method: "POST", token }),
     unfollow: (token: string, slug: string) =>
       request<void>(`/api/v1/blogs/${slug}/follow`, { method: "DELETE", token }),
+    /** Whether the signed-in user follows the blog. Read from the user's own row, so it is correct
+     * even when the user is hidden from the public follower list. */
+    followStatus: (token: string, slug: string) =>
+      request<{ following: boolean }>(`/api/v1/blogs/${slug}/follow`, { token }),
     followers: (slug: string) => request<{ username: string }[]>(`/api/v1/blogs/${slug}/followers`),
     overview: (token: string, slug: string) => request<BlogOverview>(`/api/v1/blogs/${slug}/overview`, { token }),
-    /** B3 (danger zone): trasferimento a un coautore, cancellazione con tolleranza, ripristino. */
+    /** B3 (danger zone): transfer to a co-author, soft deletion, restore. */
     transfer: (token: string, slug: string, username: string) =>
       request<Blog>(`/api/v1/blogs/${slug}/transfer`, { method: "POST", token, body: { username } }),
     softDelete: (token: string, slug: string, confirmSlug: string) =>
       request<Blog>(`/api/v1/blogs/${slug}`, { method: "DELETE", token, body: { confirm_slug: confirmSlug } }),
     restore: (token: string, slug: string) => request<Blog>(`/api/v1/blogs/${slug}/restore`, { method: "POST", token }),
-    /** URL dell'export ZIP (solo proprietario): scaricato con fetch + blob, vedi SettingsTab. */
+    /** ZIP export URL (owner only): downloaded with fetch + blob. See SettingsTab. */
     exportUrl: (slug: string) => `${apiUrl()}/api/v1/blogs/${slug}/export`,
-    /** Immagine da incorporare nel contenuto o da usare come cover di un post.
-     * `is_sensitive`: risultato della moderazione automatica (nudità/contenuti
-     * sensibili) fatta lato backend al momento dell'upload — vedi API.md. */
+    /** Image to embed in the content or to use as the cover of a post.
+     * `is_sensitive`: result of the automatic moderation (nudity/sensitive content)
+     * done by the backend at upload time. See API.md. */
     uploadMedia: (token: string, slug: string, file: File, options: UploadOptions = {}) => {
       const formData = buildUploadForm(file, options);
       return request<{ url: string; is_sensitive: boolean }>(`/api/v1/blogs/${slug}/media`, {
@@ -456,22 +466,22 @@ export const api = {
         formData,
       });
     },
-    /** Immagine di copertina del blog (banner della home pubblica, facoltativa):
-     * stessa moderazione automatica di uploadMedia. */
+    /** Blog cover image (public home banner, optional).
+     * Same automatic moderation as uploadMedia. */
     uploadCoverImage: (token: string, slug: string, file: File, options: UploadOptions = {}) => {
       const formData = buildUploadForm(file, options);
       return request<Blog>(`/api/v1/blogs/${slug}/cover-image`, { method: "POST", token, formData });
     },
-    /** Avviso manuale sui contenuti della cover già caricata, senza ricaricarla.
-     * `altText` assente: non tocca l'alt text attuale. */
+    /** Manual content warning for the cover already uploaded, without re-uploading it.
+     * Absent `altText` leaves the current alt text unchanged. */
     updateCoverImageCategories: (token: string, slug: string, categories: string[], altText?: string) =>
       request<Blog>(`/api/v1/blogs/${slug}/cover-image`, {
         method: "PATCH",
         token,
         body: altText === undefined ? { categories } : { categories, alt_text: altText },
       }),
-    /** Formato e punto focale della copertina. Solo le chiavi passate vengono inviate:
-     * le altre restano invariate, categorie e flag sensibili compresi. */
+    /** Cover format and focal point. Only the keys passed are sent.
+     * The others stay unchanged, including the categories and sensitive flags. */
     updateCoverImageLayout: (
       token: string,
       slug: string,
@@ -479,12 +489,12 @@ export const api = {
     ) => request<Blog>(`/api/v1/blogs/${slug}/cover-image`, { method: "PATCH", token, body: layout }),
     deleteCoverImage: (token: string, slug: string) =>
       request<Blog>(`/api/v1/blogs/${slug}/cover-image`, { method: "DELETE", token }),
-    /** Favicon dedicata del blog (facoltativa): nessuna moderazione, icona di identità. */
+    /** Dedicated blog favicon (optional): no moderation, identity icon. */
     uploadFavicon: (token: string, slug: string, file: File, keepMetadata = false) =>
       request<Blog>(`/api/v1/blogs/${slug}/favicon`, { method: "POST", token, formData: buildIdentityForm(file, keepMetadata) }),
     deleteFavicon: (token: string, slug: string) =>
       request<Blog>(`/api/v1/blogs/${slug}/favicon`, { method: "DELETE", token }),
-    /** B9: pubblicazioni. */
+    /** B9: publications. */
     listPublications: (slug: string, token?: string | null) => request<Publication[]>(`/api/v1/blogs/${slug}/publications`, { token }),
     getPublication: (slug: string, ref: string, token?: string | null) =>
       request<PublicationDetail>(`/api/v1/blogs/${slug}/publications/${ref}`, { token }),
@@ -496,7 +506,7 @@ export const api = {
       request<void>(`/api/v1/blogs/${slug}/publications/${ref}`, { method: "DELETE", token }),
     orderPublication: (token: string, slug: string, ref: string, postIds: string[]) =>
       request<PublicationDetail>(`/api/v1/blogs/${slug}/publications/${ref}/order`, { method: "PUT", token, body: { post_ids: postIds } }),
-    /** B8: libreria note (proprietario e collaboratori). */
+    /** B8: notes library (owner and collaborators). */
     listNotes: (token: string, slug: string, q?: string) => request<BlogNote[]>(withQuery(`/api/v1/blogs/${slug}/notes`, { q }), { token }),
     createNote: (token: string, slug: string, payload: { content: string; kind: NoteKind; url?: string | null }) =>
       request<BlogNote>(`/api/v1/blogs/${slug}/notes`, { method: "POST", token, body: payload }),
@@ -508,7 +518,7 @@ export const api = {
     importNotes: (token: string, slug: string, bibtex: string) =>
       request<BlogNote[]>(`/api/v1/blogs/${slug}/notes/import`, { method: "POST", token, body: { bibtex } }),
     notesExportUrl: (slug: string) => `${apiUrl()}/api/v1/blogs/${slug}/notes/export.bib`,
-    /** B7: libreria media (proprietario e collaboratori). */
+    /** B7: media library (owner and collaborators). */
     mediaLibrary: (token: string, slug: string) => request<MediaLibrary>(`/api/v1/blogs/${slug}/media`, { token }),
     syncMediaLibrary: (token: string, slug: string) => request<MediaLibrary>(`/api/v1/blogs/${slug}/media/sync`, { method: "POST", token }),
     updateMedia: (
@@ -543,12 +553,12 @@ export const api = {
     deleteCategory: (token: string, slug: string, categoryId: string) =>
       request<void>(`/api/v1/blogs/${slug}/categories/${categoryId}`, { method: "DELETE", token }),
 
-    // --- Pagine statiche del blog: feature opt-in (Blog.static_pages_enabled) ---
+    // --- Static pages of the blog: opt-in feature (Blog.static_pages_enabled) ---
     listPages: (slug: string, locale: string, token?: string | null) =>
       request<Page[]>(`/api/v1/blogs/${slug}/pages?locale=${locale}`, { token }),
     getPage: (slug: string, pageSlug: string, locale: string, token?: string | null) =>
       request<Page>(`/api/v1/blogs/${slug}/pages/${pageSlug}?locale=${locale}`, { token }),
-    /** Per l'editor di dashboard: recupera per id (bozza inclusa), non per slug/locale. */
+    /** For the dashboard editor: fetches by id (draft included), not by slug/locale. */
     getPageById: (token: string | null, slug: string, pageId: string) =>
       request<Page>(`/api/v1/blogs/${slug}/pages/by-id/${pageId}`, { token }),
     createPage: (
@@ -579,7 +589,7 @@ export const api = {
     deletePage: (token: string, slug: string, pageId: string) =>
       request<void>(`/api/v1/blogs/${slug}/pages/${pageId}`, { method: "DELETE", token }),
 
-    // --- Collaboratori: membership e inviti ---
+    // --- Collaborators: membership and invitations ---
     members: (token: string, slug: string) =>
       request<BlogMember[]>(`/api/v1/blogs/${slug}/members`, { token }),
     updateMemberRole: (token: string, slug: string, userId: string, role: BlogRole) =>
@@ -590,7 +600,7 @@ export const api = {
       }),
     removeMember: (token: string, slug: string, userId: string) =>
       request<void>(`/api/v1/blogs/${slug}/members/${userId}`, { method: "DELETE", token }),
-    /** Il collaboratore imposta il proprio alias per questo blog. */
+    /** The collaborator sets their own alias for this blog. */
     updateMyMembership: (token: string, slug: string, authorDisplayName: string) =>
       request<MembershipBlog>(`/api/v1/blogs/${slug}/my-membership`, {
         method: "PATCH",
@@ -610,7 +620,7 @@ export const api = {
         method: "DELETE",
         token,
       }),
-    /** Inviti a collaborare ricevuti dall'utente corrente, ancora in attesa. */
+    /** Collaboration invitations received by the current user, still pending. */
     receivedInvitations: (token: string) =>
       request<BlogInvitation[]>("/api/v1/blogs/received-invitations", { token }),
     acceptInvitation: (token: string, invitationId: string) =>
@@ -626,9 +636,9 @@ export const api = {
   },
 
   seo: {
-    /** Identità e SEO del portale (Super Admin e amministratori). */
+    /** Portal identity and SEO (Super Admin and administrators). */
     get: (token: string) => request<SeoAdmin>("/api/v1/admin/seo", { token }),
-    /** Sostituisce l'insieme: i campi assenti si azzerano, le lingue non inviate spariscono. */
+    /** Replaces the whole set: absent fields are cleared, and languages not sent are removed. */
     save: (
       token: string,
       payload: {
@@ -662,7 +672,7 @@ export const api = {
       request<LegalDoc>(`/api/v1/admin/legal/${doc}/${locale}`, { token }),
     saveDoc: (token: string, doc: LegalDocKey, locale: string, payload: { title: string; content: string }) =>
       request<LegalDoc>(`/api/v1/admin/legal/${doc}/${locale}`, { method: "PUT", token, body: payload }),
-    /** `from`: lingua da cui ripartire; assente = il modello della stessa lingua (solo it/en). */
+    /** `from`: language to start from. Absent = the model of the same language (it/en only). */
     reset: (token: string, doc: LegalDocKey, locale: string, from?: string) =>
       request<LegalDoc>(`/api/v1/admin/legal/${doc}/${locale}/reset`, { method: "POST", token, body: from ? { from } : {} }),
     publish: (token: string, doc: LegalDocKey, locale: string, replaceExisting = false) =>
@@ -678,9 +688,9 @@ export const api = {
   },
 
   siteTexts: {
-    /** Testi sovrascritti per una lingua (solo le chiavi modificate). */
+    /** Texts overridden for a language (only the changed keys). */
     get: (locale: string) => request<{ locale: string; texts: Record<string, string> }>(`/api/v1/site-texts?locale=${locale}`),
-    /** `null` ripristina il testo predefinito di quella chiave. */
+    /** `null` restores the default text of that key. */
     save: (token: string, locale: string, texts: Record<string, string | null>) =>
       request<{ locale: string; texts: Record<string, string> }>(`/api/v1/admin/site-texts/${locale}`, {
         method: "PUT",
@@ -690,8 +700,8 @@ export const api = {
   },
   gitSync: {
     get: (token: string, slug: string) => request<GitSyncStatus>(`/api/v1/blogs/${slug}/git-sync`, { token }),
-    /** `secret` (solo https) assente = invariato (obbligatorio alla prima configurazione); con `ssh` la chiave la
-     * genera la piattaforma e `host_fingerprint` è l'impronta attesa dell'host. */
+    /** `secret` (https only). Absent = unchanged (required at the first configuration). With `ssh`, the platform
+     * generates the key, and `host_fingerprint` is the expected fingerprint of the host. */
     save: (
       token: string,
       slug: string,
@@ -708,7 +718,7 @@ export const api = {
       }
     ) => request<GitSyncStatus>(`/api/v1/blogs/${slug}/git-sync`, { method: "PUT", token, body: payload }),
     remove: (token: string, slug: string) => request<void>(`/api/v1/blogs/${slug}/git-sync`, { method: "DELETE", token }),
-    /** Impronte attese delle host key dei provider (Super Admin). */
+    /** Expected host key fingerprints of the providers (Super Admin). */
     knownHosts: {
       list: (token: string) => request<KnownHost[]>("/api/v1/admin/git-sync/known-hosts", { token }),
       save: (
@@ -723,7 +733,7 @@ export const api = {
   wiki: {
     outline: (token: string | null, blogSlug: string, locale?: string) =>
       request<OutlineNode[]>(`/api/v1/blogs/${blogSlug}/outline${locale ? `?locale=${locale}` : ""}`, { token }),
-    /** Sostituisce l'indice: `items` nell'ordine voluto, con tutti i post dello Spazio. */
+    /** Replaces the index: `items` in the wanted order, with all the posts of the Space. */
     saveOutline: (token: string, blogSlug: string, items: { id: string; parent_id: string | null }[]) =>
       request<OutlineNode[]>(`/api/v1/blogs/${blogSlug}/outline`, { method: "PUT", token, body: { items } }),
     revisions: (token: string, postId: string) => request<RevisionSummary[]>(`/api/v1/posts/${postId}/revisions`, { token }),
@@ -734,11 +744,11 @@ export const api = {
     backlinks: (token: string | null, postId: string) => request<Backlink[]>(`/api/v1/posts/${postId}/backlinks`, { token }),
   },
   posts: {
-    /** Pubblico: solo pubblicati. Con token e accesso in scrittura: anche le bozze. */
+    /** Public: only published items. With a token and write access: drafts too. */
     list: (token: string | null, blogSlug: string, locale?: string) =>
       request<Post[]>(`/api/v1/blogs/${blogSlug}/posts${locale ? `?locale=${locale}` : ""}`, { token }),
     get: (token: string | null, postId: string) => request<Post>(`/api/v1/posts/${postId}`, { token }),
-    /** Risolve il permalink pubblico /{blogSlug}/{postSlug} (niente UUID nell'URL). */
+    /** Resolves the public permalink /{blogSlug}/{postSlug} (no UUID in the URL). */
     getByPermalink: (token: string | null, blogSlug: string, postSlug: string) =>
       request<Post>(`/api/v1/blogs/${blogSlug}/posts/${postSlug}`, { token }),
     create: (
@@ -757,7 +767,7 @@ export const api = {
         category_id?: string | null;
         publication_id?: string | null;
         notes?: PostNote[];
-        /** Spazi wiki/docs: pagina padre (assente o null = radice). */
+        /** Wiki/docs spaces: parent page (absent or null = root). */
         parent_id?: string | null;
       }
     ) => request<Post>(`/api/v1/blogs/${blogSlug}/posts`, { method: "POST", token, body: payload }),
@@ -769,48 +779,48 @@ export const api = {
         content?: string;
         cover_image_url?: string | null;
         cover_image_is_sensitive?: boolean;
-        /** assente: non tocca le categorie; lista (anche []): le sostituisce
-         * — indipendente da cover_image_url, a differenza di
-         * cover_image_is_sensitive (vedi backend/API.md). */
+        /** Absent: does not touch the categories; a list (even []) replaces them
+         * — independent of cover_image_url, unlike
+         * cover_image_is_sensitive (see backend/API.md). */
         cover_image_categories?: SensitivityCategory[];
-        /** assente: non tocca; presente (anche null/""): azzera o sostituisce
-         * — indipendente da cover_image_url, come cover_image_categories. */
+        /** Absent: does not touch; present (even null or ""): clears or replaces
+         * — independent of cover_image_url, like cover_image_categories. */
         cover_image_alt_text?: string | null;
         tags?: string[];
-        /** assente: non tocca la categoria; null: la rimuove; id: la imposta. */
+        /** Absent: does not touch the category; null: removes it; id: sets it. */
         category_id?: string | null;
-        /** B9: stesso schema di category_id per la pubblicazione. */
+        /** B9: same schema as category_id, for publication. */
         publication_id?: string | null;
-        /** assente: non tocca le note; lista (anche []): le sostituisce. */
+        /** Absent: does not touch the notes; a list (even []): replaces them. */
         notes?: PostNote[];
-        /** assente: non tocca; null: torna a ereditare da Blog.comments_mode;
-         * valore: imposta un override per questo solo post. */
+        /** Absent: does not touch; null: reverts to inheriting from Blog.comments_mode;
+         * value: sets an override for this post only. */
         comments_mode?: CommentsMode | null;
-        /** assente: non tocca; null: torna a ereditare da Blog.search_indexing_enabled/
-         * ai_crawling_enabled; valore: imposta un override per questo solo post. */
+        /** Absent: does not touch; null: reverts to inheriting from Blog.search_indexing_enabled/
+         * ai_crawling_enabled; value: sets an override for this post only. */
         search_indexing_enabled?: boolean | null;
         ai_crawling_enabled?: boolean | null;
-        /** Spazi wiki/docs: assente non tocca; null: radice; id: sposta sotto quella pagina. */
+        /** Wiki/docs spaces: absent does not touch; null: root; id: moves it under that page. */
         parent_id?: string | null;
-        /** Spazi wiki/docs: nota che accompagna la revisione creata da questo salvataggio. */
+        /** Wiki/docs spaces: note that accompanies the revision created by this save. */
         revision_summary?: string;
       }
     ) => request<Post>(`/api/v1/posts/${postId}`, { method: "PATCH", token, body: payload }),
-    /** Pubblica subito, o pianifica se `publishedAt` (ISO) è nel futuro. */
+    /** Publishes now, or schedules if `publishedAt` (ISO) is in the future. */
     publish: (token: string, postId: string, publishedAt?: string) =>
       request<Post>(`/api/v1/posts/${postId}/publish`, {
         method: "POST",
         token,
         body: publishedAt ? { published_at: publishedAt } : undefined,
       }),
-    /** Conteggio lettura aggregato (B2): pubblico, nessun dato del lettore. */
+    /** Aggregated read count (B2): public, no reader data. */
     recordRead: (postId: string) => request<void>(`/api/v1/posts/${postId}/read`, { method: "POST" }),
     submitForReview: (token: string, postId: string) =>
       request<Post>(`/api/v1/posts/${postId}/submit-for-review`, { method: "POST", token }),
-    /** Toglie dalla pubblicazione (anche un post pianificato): torna in bozza. */
+    /** Removes from publication (also a scheduled post): returns to draft. */
     unpublish: (token: string, postId: string) =>
       request<Post>(`/api/v1/posts/${postId}/unpublish`, { method: "POST", token }),
-    /** Eliminazione definitiva (commenti, note e frammenti del post compresi). */
+    /** Permanent deletion (including the comments, notes and fragments of the post). */
     remove: (token: string, postId: string) => request<void>(`/api/v1/posts/${postId}`, { method: "DELETE", token }),
     returnToDraft: (token: string, postId: string) =>
       request<Post>(`/api/v1/posts/${postId}/return-to-draft`, { method: "POST", token }),
@@ -838,9 +848,9 @@ export const api = {
     listApproved: (postId: string) => request<Comment[]>(`/api/v1/posts/${postId}/comments`),
     listPending: (token: string, postId: string) =>
       request<Comment[]>(`/api/v1/posts/${postId}/comments/pending`, { token }),
-    /** Moderazione trasversale: commenti di tutti i post del blog in una sola
-     * richiesta (default `pending`), invece di una fetch per post. */
-    /** B4: `reported` mostra i segnalati alla piattaforma (qualunque stato). */
+    /** Cross-blog moderation: comments of all posts of the blog in one
+     * request (default `pending`), instead of one fetch per post. */
+    /** B4: `reported` shows the ones reported to the platform (any state). */
     listForBlog: (token: string, blogSlug: string, status: CommentStatus = "pending", reported = false) =>
       request<BlogComment[]>(`/api/v1/blogs/${blogSlug}/comments?status=${status}${reported ? "&reported=true" : ""}`, { token }),
     create: (
@@ -851,8 +861,8 @@ export const api = {
         parent_id?: string;
         author_display_name?: string;
         author_email?: string;
-        /** Richiesto solo per un commento anonimo su un post/blog con
-         * comments_mode "everyone" — token del widget Cloudflare Turnstile. */
+        /** Required only for an anonymous comment on a post/blog with
+         * comments_mode "everyone" — Cloudflare Turnstile widget token. */
         captcha_token?: string;
       }
     ) => request<Comment>(`/api/v1/posts/${postId}/comments`, { method: "POST", token, body: payload }),
@@ -869,11 +879,11 @@ export const api = {
       request<Comment>(`/api/v1/comments/${commentId}/reject`, { method: "POST", token }),
   },
 
-  /** CLAUDE.md #1: anteprima di un link (titolo/descrizione/immagine Open
-   * Graph), usata sia dall'editor sia dal rendering pubblico del post per i
-   * link salvati come card. Pubblico, nessun token. */
+  /** CLAUDE.md #1: preview of a link (Open Graph title/description/image),
+   * used by both the editor and the public rendering of the post for
+   * links saved as cards. Public, no token. */
   reports: {
-    /** B5: segnalazione di un blog/post ai moderatori (sessione richiesta). */
+    /** B5: report of a blog/post to the moderators (session required). */
     reportBlog: (token: string, slug: string, reason: ReportReason, note?: string) =>
       request<{ id: string }>(`/api/v1/blogs/${slug}/report`, { method: "POST", token, body: { reason, note } }),
     reportPost: (token: string, postId: string, reason: ReportReason, note?: string) =>
@@ -889,31 +899,38 @@ export const api = {
 
   users: {
     profile: (username: string) => request<Profile>(`/api/v1/users/${username}`),
-    /** Profilo privato del proprietario (include l'email) — a differenza di
-     * `profile()`, mai leggibile su un altro utente. */
+    /** Private owner profile (includes the email), unlike
+     * `profile()`, never readable by another user. */
     me: (token: string) => request<MeProfile>("/api/v1/users/me", { token }),
     updateMe: (
       token: string,
       payload: {
         ui_locale?: string;
-        /** Citabile ovunque come @username; unico, minuscolo (vedi
-         * crates/noct-security/src/validate.rs). Assente non tocca. */
+        /** Citable anywhere as @username; unique, lowercase (see
+         * crates/noct-security/src/validate.rs). Absent does not touch. */
         username?: string;
         bio?: string;
         first_name?: string;
         last_name?: string;
-        /** "" azzera l'alias globale; assente non tocca. */
+        /** "" clears the global alias; absent does not touch. */
         display_name?: string;
         post_author_name_style?: PostAuthorNameStyle;
         country?: string;
         native_language?: string;
         fallback_languages?: string[];
-        /** Opt-out dalla directory pubblica (`GET /users`); assente non tocca. */
+        /** Opt-out from the public directory (`GET /users`); absent does not touch. */
         directory_listed?: boolean;
-        /** Chiavi canoniche (blocco "interessi utente"), al più 5; assente non tocca. */
+        /** Canonical keys (the "user interests" block), at most 5; absent does not touch. */
         interests?: string[];
       }
     ) => request<MeProfile>("/api/v1/users/me", { method: "PATCH", token, body: payload }),
+    /** Hides (true) or shows (false) the followers/following lists to other users. */
+    updateFollowLists: (token: string, followListsPrivate: boolean) =>
+      request<FollowListsOut>("/api/v1/users/me/follow-lists", {
+        method: "PATCH",
+        token,
+        body: { follow_lists_private: followListsPrivate },
+      }),
     followStats: (token: string) => request<FollowStats>("/api/v1/users/me/follow-stats", { token }),
     uploadAvatar: (token: string, file: File, keepMetadata = false) =>
       request<{ avatar_url: string | null }>("/api/v1/users/me/avatar", {
@@ -936,58 +953,59 @@ export const api = {
     publicComments: (username: string) => request<PublicComment[]>(`/api/v1/users/${username}/comments`),
     followers: (username: string) =>
       request<{ username: string }[]>(`/api/v1/users/${username}/followers`),
-    following: (username: string) =>
-      request<{ username: string }[]>(`/api/v1/users/${username}/following`),
-    /** GDPR Art. 20: istantanea di tutti i dati collegati all'account,
-     * struttura libera. */
+    /** Pass the owner's token to get the full list (lists hidden from others are omitted otherwise). */
+    following: (username: string, token?: string | null) =>
+      request<{ username: string }[]>(`/api/v1/users/${username}/following`, { token }),
+    /** GDPR Art. 20: snapshot of all data linked to the account,
+     * free structure. */
     exportData: (token: string) => request<Record<string, unknown>>("/api/v1/users/me/export-data", { token }),
-    /** GDPR Art. 17: anonimizza l'account (non lo cancella fisicamente — vedi
-     * modules/gdpr). Richiede di ridigitare il proprio username. */
+    /** GDPR Art. 17: anonymizes the account (it is not physically deleted — see
+     * modules/gdpr). Requires retyping your own username. */
     deleteAccount: (token: string, confirmUsername: string) =>
       request<void>("/api/v1/users/me", {
         method: "DELETE",
         token,
         body: { confirm_username: confirmUsername },
       }),
-    /** Cambio email, passo 1/3: invia un codice alla casella attuale. */
+    /** Email change, step 1/3: sends a code to the current mailbox. */
     requestEmailChange: (token: string, newEmail: string) =>
       request<{ detail: string }>("/api/v1/users/me/email/request", {
         method: "POST",
         token,
         body: { new_email: newEmail },
       }),
-    /** Passo 2/3: verifica il codice inviato alla vecchia casella. */
+    /** Step 2/3: verifies the code sent to the old mailbox. */
     verifyCurrentEmail: (token: string, code: string) =>
       request<{ detail: string }>("/api/v1/users/me/email/verify-current", {
         method: "POST",
         token,
         body: { code },
       }),
-    /** Passo 3/3: verifica il codice inviato alla nuova casella e applica il cambio. */
+    /** Step 3/3: verifies the code sent to the new mailbox and applies the change. */
     verifyNewEmail: (token: string, code: string) =>
       request<MeProfile>("/api/v1/users/me/email/verify-new", {
         method: "POST",
         token,
         body: { code },
       }),
-    /** Annulla una richiesta di cambio email pending, a qualunque passo. */
+    /** Cancels a pending email change request, at any step. */
     cancelEmailChange: (token: string) =>
       request<void>("/api/v1/users/me/email/request", { method: "DELETE", token }),
-    /** Registra/sostituisce il dominio custom (stato `pending`), ritorna le
-     * istruzioni per il record TXT da pubblicare sul DNS. */
+    /** Registers or replaces the custom domain (state `pending`), returns the
+     * instructions for the TXT record to publish on the DNS. */
     setDomain: (token: string, domain: string) =>
       request<DomainOut>("/api/v1/users/me/domain", { method: "POST", token, body: { domain } }),
     verifyDomain: (token: string) =>
       request<DomainOut>("/api/v1/users/me/domain/verify", { method: "POST", token }),
     deleteDomain: (token: string) =>
       request<void>("/api/v1/users/me/domain", { method: "DELETE", token }),
-    /** Cambio password autenticato (richiede la password attuale): invalida
-     * ogni sessione già aperta, anche quella corrente — il chiamante deve
-     * rifare login subito dopo. */
+    /** Authenticated password change (requires the current password): invalidates
+     * every session already open, including the current one — the caller must
+     * log in again right after. */
     changePassword: (token: string, payload: { current_password: string; new_password: string }) =>
       request<{ status: string }>("/api/v1/users/me/password", { method: "POST", token, body: payload }),
-    /** Vista aggregata "tutti i miei blog": tutti i post (qualunque stato),
-     * dal più recente — generalizza `posts.list` a più blog insieme. */
+    /** Aggregated view "all my blogs": all posts (any state), newest first —
+     * generalizes `posts.list` to several blogs at once. */
     myPosts: (token: string) => request<Post[]>("/api/v1/users/me/posts", { token }),
     myMedia: (token: string) => request<MyMediaFile[]>("/api/v1/users/me/media", { token }),
     myPublications: (token: string) => request<MyPublication[]>("/api/v1/users/me/publications", { token }),
@@ -996,25 +1014,19 @@ export const api = {
   },
 
   fragments: {
-    /** Frammenti già salvati dall'utente corrente su questo post — per
-     * ri-evidenziarli ad ogni lettura. */
+    /** Fragments already saved by the current user on this post — to
+     * re-highlight them on every read. */
     listForPost: (token: string, postId: string) =>
       request<PostFragment[]>(`/api/v1/posts/${postId}/fragments`, { token }),
-    create: (token: string, postId: string, text: string, isPublic: boolean = false) =>
+    /** Fragments are private to the saver: no visibility is sent. */
+    create: (token: string, postId: string, text: string) =>
       request<PostFragment>(`/api/v1/posts/${postId}/fragments`, {
         method: "POST",
         token,
-        body: { text, is_public: isPublic },
+        body: { text },
       }),
-    /** Raccolta unificata di tutti i frammenti salvati dall'utente. */
+    /** Unified collection of all fragments saved by the user. */
     listMine: (token: string) => request<FragmentCollectionEntry[]>("/api/v1/users/me/fragments", { token }),
-    /** Cambia la visibilità di un frammento già salvato, anche ex-post. */
-    setPublic: (token: string, fragmentId: string, isPublic: boolean) =>
-      request<PostFragment>(`/api/v1/fragments/${fragmentId}`, {
-        method: "PATCH",
-        token,
-        body: { is_public: isPublic },
-      }),
     remove: (token: string, fragmentId: string) =>
       request<void>(`/api/v1/fragments/${fragmentId}`, { method: "DELETE", token }),
   },
@@ -1023,11 +1035,11 @@ export const api = {
     get: () => request<InstanceConfig>("/api/v1/config"),
   },
 
-  /** Pagine statiche del sito principale (admin/pagine, riservato ad
-   * Amministratore/Super Admin) — non le pagine di un blog (vedi `blogs.pages` sopra). */
+  /** Static pages of the main site (admin/pages, reserved to Administrator/
+   * Super Admin) — not the pages of a blog (see `blogs.pages` above). */
   pages: {
-    /** Pubblico: solo pubblicate. Con token admin: anche le bozze. Parametro
-     * `q` opzionale: filtra per titolo o slug (sottostringa). */
+    /** Public: only published. With an admin token: drafts too. Optional
+     * `q` parameter: filters by title or slug (substring). */
     list: (token: string | null, locale: string, q?: string) =>
       request<Page[]>(withQuery("/api/v1/pages", { locale, q }), { token }),
     create: (
@@ -1049,7 +1061,7 @@ export const api = {
   },
 
   feed: {
-    /** Post dei blog/utenti seguiti (mockup 1c "Seguiti"): richiede sessione. */
+    /** Posts of followed blogs/users (mockup 1c "Following"): session required. */
     following: (token: string, limit = 20) =>
       request<Post[]>(`/api/v1/feed/posts?following=true&limit=${limit}`, { token }),
   },
@@ -1126,7 +1138,7 @@ export const api = {
 
   admin: {
     overview: (token: string) => request<AdminOverview>("/api/v1/admin/overview", { token }),
-    /** B6: impostazioni di piattaforma (solo super admin) e coda GDPR. */
+    /** B6: platform settings (super admin only) and the GDPR queue. */
     getConfig: (token: string) => request<PlatformConfig>("/api/v1/admin/config", { token }),
     updateConfig: (token: string, payload: Partial<Omit<PlatformConfig, "sso_configured" | "reserved_builtin" | "updated_at" | "infrastructure">>) =>
       request<PlatformConfig>("/api/v1/admin/config", { method: "PATCH", token, body: payload, stepUp: true }),
@@ -1189,14 +1201,14 @@ export const api = {
       userId: string,
       payload: Partial<{ platform_role: PlatformRole; is_active: boolean; note: string }>
     ) => request<AdminUser>(`/api/v1/admin/users/${userId}`, { method: "PATCH", token, body: payload, stepUp: true }),
-    /** Reset forzoso della password: innesca verso l'utente lo stesso ciclo
-     * email di "password dimenticata" — l'admin non imposta una password,
-     * solo avvia l'invio. Sempre 202, nessun corpo. */
+    /** Forced password reset: sends the user the same "forgot password" email
+     * flow — the admin does not set a password, it only starts the sending. Always
+     * 202, no body. */
     resetUserPassword: (token: string, userId: string) =>
       request<void>(`/api/v1/admin/users/${userId}/reset-password`, { method: "POST", token }),
     listBlogs: (token: string, q?: string) =>
       request<AdminBlog[]>(withQuery("/api/v1/admin/blogs", { q }), { token }),
-    /** B5: `state` filtra per stato, `reported` = solo con segnalazioni aperte. */
+    /** B5: `state` filters by state, `reported` = only with open reports. */
     listBlogsFiltered: (token: string, filters: Partial<{ q: string; visibility: string; state: string }> = {}) =>
       request<AdminBlog[]>(withQuery("/api/v1/admin/blogs", filters), { token }),
     blogReports: (token: string, blogId: string) => request<BlogReports>(`/api/v1/admin/blogs/${blogId}/reports`, { token }),
@@ -1236,6 +1248,9 @@ export const api = {
         withQuery("/api/v1/admin/comments", { status: filters.status, q: filters.q, reported: filters.reported ? "true" : undefined }),
         { token }
       ),
+    /** Clears the platform report of a comment (flag, note and date). Idempotent. */
+    dismissCommentReport: (token: string, commentId: string) =>
+      request<Comment>(`/api/v1/admin/comments/${commentId}/dismiss-report`, { method: "POST", token }),
   },
 
   tokens: {
@@ -1247,9 +1262,9 @@ export const api = {
   },
 
   newsletter: {
-    /** Pubblico, nessuna autenticazione: doppio opt-in. Risposta sempre
-     * generica (202 `{status:"ok"}`), anche se l'indirizzo è già iscritto —
-     * anti-enumerazione, vedi modules/newsletter. */
+    /** Public, no authentication: double opt-in. Response always generic
+     * (202 `{status:"ok"}`), even if the address is already subscribed —
+     * anti-enumeration, see modules/newsletter. */
     subscribe: (payload: { email: string; blog_slug?: string | null; locale?: string | null }) =>
       request<{ status: string }>("/api/v1/newsletter/subscribe", { method: "POST", body: payload }),
     confirm: (token: string) =>
@@ -1258,8 +1273,8 @@ export const api = {
       ),
     unsubscribe: (payload: { token: string; reason?: string | null }) =>
       request<{ status: string }>("/api/v1/newsletter/unsubscribe", { method: "POST", body: payload }),
-    /** Cancellazione GDPR self-service (Art. 17), idempotente, senza login:
-     * chi riceve l'email è già identificato dal token firmato del link. */
+    /** Self-service GDPR deletion (Art. 17), idempotent, without login:
+     * the recipient of the email is already identified by the signed link token. */
     unsubscribeAndDelete: (payload: { token: string }) =>
       request<{ status: string }>("/api/v1/newsletter/unsubscribe/delete", { method: "POST", body: payload }),
     blogStats: (token: string, slug: string) =>
@@ -1276,7 +1291,7 @@ export const api = {
         token,
         body: payload,
       }),
-    /** Solo mentre `status === "scheduled"` (409 altrimenti, vedi
+    /** Only while `status === "scheduled"` (409 otherwise, see
      * NewsletterCampaignUpdate). */
     updateBlogCampaign: (token: string, slug: string, campaignId: string, payload: NewsletterCampaignUpdate) =>
       request<NewsletterCampaign>(`/api/v1/blogs/${slug}/newsletter/campaigns/${campaignId}`, {

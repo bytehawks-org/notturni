@@ -1,5 +1,5 @@
-//! Permalink dei post in modalità solo: il post del blog primario usa `/post/<slug>`, quello
-//! degli altri spazi resta `/<blog-slug>/<post-slug>`. La modalità platform resta invariata.
+//! Post permalinks in solo mode: the post of the primary blog uses `/post/<slug>`, that of
+//! the other spaces stays `/<blog-slug>/<post-slug>`. The platform mode is unchanged.
 
 mod common;
 
@@ -175,7 +175,7 @@ async fn solo_newsletter_post_notification_uses_post_prefix_for_the_primary_blog
     assert_eq!(s, StatusCode::CREATED, "{b}");
     let background = env.registry.start_background(&env.enabled, &env.state).await.unwrap();
 
-    // iscrizione e conferma: restituisce il link di conferma inviato per email
+    // sign-up and confirmation: returns the confirmation link sent by email
     for (ip, email, blog) in
         [("203.0.113.10", "uno@example.com", "anna"), ("203.0.113.11", "due@example.com", "diario")]
     {

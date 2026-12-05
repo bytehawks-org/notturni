@@ -10,11 +10,10 @@ import { Button } from "@/components/ui/Button";
 import { FieldGroup, Label, TextArea } from "@/components/ui/Field";
 import { ApiClientError, api } from "@/lib/api";
 
-/** Disiscrizione (link dall'email di ogni campagna): niente side-effect al
- * solo caricamento della pagina (`GET`) — email scanner e prefetch dei
- * client di posta seguirebbero il link senza che l'utente l'abbia mai
- * cliccato. Le due azioni partono solo da un click esplicito su un
- * pulsante, ciascuna con un proprio `POST`. */
+/** Unsubscribe (link from the email of each campaign). No side effect on
+ * page load (`GET`). Email scanners and mail client prefetch would follow the link
+ * without the user ever clicking it. Both actions start only from an explicit click on a
+ * button, each with its own `POST`. */
 export default function NewsletterUnsubscribePage() {
   const t = useTranslations("NewsletterUnsubscribePage");
   const tc = useTranslations("Common");

@@ -4,14 +4,13 @@ import { useEffect } from "react";
 
 const COPIED_RESET_MS = 2000;
 
-/** Tasto "copia" sui blocchi di codice dei post pubblici (blocco
- * "evidenziazione sintassi"): stessa delega globale di `LightboxProvider`
- * per lo stesso motivo — il contenuto dei post arriva via
- * `dangerouslySetInnerHTML` (lib/markdown.ts), niente handler React per
- * ciascun blocco. Il pulsante e il testo da copiare (`data-copy-text`) sono
- * già nel markup renderizzato server-side; qui solo il click-to-clipboard e
- * il feedback visivo (`data-copied`, stile in globals.css). Montato una
- * sola volta alla radice (app/layout.tsx), come LightboxProvider. */
+/** "Copy" button on the code blocks of public posts (the syntax-highlighted block).
+ * It uses the same global event delegation as `LightboxProvider`, for the same reason:
+ * the post content arrives through `dangerouslySetInnerHTML` (lib/markdown.ts), so there
+ * are no React handlers per block. The button and the text to copy (`data-copy-text`) are
+ * already in the server-rendered markup. This component handles only the click-to-clipboard
+ * and the visual feedback (`data-copied`, styled in globals.css). It mounts once at the
+ * root (app/layout.tsx), like LightboxProvider. */
 export function CodeCopyProvider() {
   useEffect(() => {
     function onClick(event: MouseEvent) {

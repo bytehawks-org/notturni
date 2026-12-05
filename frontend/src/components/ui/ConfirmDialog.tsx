@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Button } from "./Button";
 import { Input } from "./Field";
 
-/** Conferma distruttiva (mockup 3d): l'utente deve ridigitare `confirmText` (es. lo slug del blog). */
+/** Destructive confirmation (mockup 3d). The user must retype `confirmText` (for example, the blog slug). */
 export function ConfirmDialog({
   open,
   title,

@@ -32,7 +32,7 @@ export const NODE_COLOR: Record<GraphNode["type"], string> = {
 };
 const BASE_RADIUS: Record<GraphNode["type"], number> = { blog: 11, post: 4, tag: 5, category: 6 };
 const LINK_DISTANCE: Record<GraphEdge["type"], number> = { in: 36, tag: 64, category: 64, link: 90 };
-/** `source`/`target` di un arco: stringa prima che d3 risolva i riferimenti, nodo dopo. */
+/** `source` and `target` of an edge: a string before d3 resolves the references, a node after. */
 const endId = (end: string | number | SimNode): string => (typeof end === "object" ? end.id : String(end));
 
 const MIN_ZOOM = 0.25;
@@ -45,11 +45,11 @@ interface View {
   k: number;
 }
 
-/** Grafo a forze (d3-force) in SVG: pan e zoom con rotella/trascinamento, nodi trascinabili, evidenza dei
- * vicini al passaggio o alla selezione. Il layout si ricalcola solo se cambia l'insieme di nodi/archi; le
- * posizioni si aggiornano direttamente sul DOM a ogni tick (niente re-render React per frame). */
-/** Vista che contiene tutti i nodi (con un margine), mai oltre l'ingrandimento 1.8. Il grafo è centrato
- * nell'origine e il gruppo interno è traslato al centro del riquadro. */
+/** Force graph (d3-force) in SVG. It supports pan and zoom with the wheel or drag, draggable nodes,
+ * and highlighting of the neighbors on hover or selection. The layout recalculates only when the set of
+ * nodes or edges changes. Positions update directly in the DOM on each tick (no React re-render per frame). */
+/** View that contains all nodes (with a margin), never zoomed beyond 1.8. The graph is centered
+ * on the origin, and the inner group is translated to the center of the box. */
 function fitView(nodes: SimNode[], { w, h }: { w: number; h: number }): View {
   const pad = 48;
   const xs = nodes.map((n) => n.x ?? 0);
@@ -73,7 +73,7 @@ export function KnowledgeGraph({
   nodes: GraphNode[];
   edges: GraphEdge[];
   selectedId: string | null;
-  /** nodi che corrispondono alla ricerca: gli altri si attenuano; `null` = nessuna ricerca */
+  /** Nodes that match the search. The others fade. `null` means no search. */
   matches: Set<string> | null;
   onSelect: (id: string | null) => void;
   ariaLabel: string;
@@ -92,7 +92,7 @@ export function KnowledgeGraph({
   }, [view]);
   const [hovered, setHovered] = useState<string | null>(null);
   const sizeRef = useRef(size);
-  // finché l'utente non sposta o ingrandisce la vista, a layout assestato la mappa si adatta allo spazio disponibile
+  // Until the user pans or zooms the view, the map fits the available space once the layout settles.
   const adjusted = useRef(false);
 
   useEffect(() => {
@@ -114,7 +114,7 @@ export function KnowledgeGraph({
     }
     const simNodes: SimNode[] = nodes.map((node, i) => {
       const d = degree.get(node.id) ?? 0;
-      // posizione iniziale su una spirale: evita sovrapposizioni esatte e rende il layout ripetibile
+      // Initial position on a spiral. It avoids exact overlaps and makes the layout repeatable.
       const angle = i * 2.399963;
       const radius = 14 * Math.sqrt(i + 1);
       return { id: node.id, node, degree: d, r: BASE_RADIUS[node.type] + Math.sqrt(d) * 1.6, x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
@@ -123,7 +123,7 @@ export function KnowledgeGraph({
     return { simNodes, simLinks, neighbours: adj };
   }, [nodes, edges]);
 
-  // dimensioni del contenitore
+  // Container size
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
@@ -135,7 +135,7 @@ export function KnowledgeGraph({
     return () => ro.disconnect();
   }, []);
 
-  // simulazione: posizioni scritte direttamente sul DOM
+  // Simulation: positions are written directly to the DOM
   useEffect(() => {
     const sim = forceSimulation<SimNode>(simNodes)
       .force("link", forceLink<SimNode, SimLink>(simLinks).id((d) => d.id).distance((l) => LINK_DISTANCE[l.edge.type]).strength(0.5))
@@ -169,7 +169,7 @@ export function KnowledgeGraph({
     };
   }, [simNodes, simLinks]);
 
-  // rotella = zoom centrato sul puntatore (listener non passivo per poter bloccare lo scroll della pagina)
+  // Wheel = zoom centered on the pointer. The listener is not passive, so it can block page scrolling.
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
@@ -244,7 +244,7 @@ export function KnowledgeGraph({
     });
   }
 
-  // nodi in evidenza: ricerca, altrimenti selezione/passaggio con i loro vicini
+  // Highlighted nodes: the search results, otherwise the selection or hover with their neighbors
   const focusId = hovered ?? selectedId;
   const focusSet = useMemo(() => {
     if (matches) return matches;

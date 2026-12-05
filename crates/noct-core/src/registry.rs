@@ -11,7 +11,7 @@ use std::{
     sync::Arc,
 };
 
-/// Un modulo compilato nel binario, come lo emette `noct-codegen`.
+/// A module compiled into the binary, as `noct-codegen` emits it.
 #[derive(Clone, Copy)]
 pub struct ModuleDef {
     pub name: &'static str,
@@ -21,19 +21,19 @@ pub struct ModuleDef {
     pub lock_json: Option<&'static str>,
     pub migrations: &'static [Migration<'static>],
     pub router: fn() -> Router<AppState>,
-    /// Consumer di eventi e job dichiarati in `module.toml`, legati ai loro handler.
+    /// Event and job consumers declared in `module.toml`, bound to their handlers.
     pub consumers: fn(AppState) -> Vec<ConsumerDef>,
-    /// `startup::run` del modulo (se dichiarato in `[lifecycle]`), altrimenti un no-op.
+    /// The module `startup::run` (if declared in `[lifecycle]`), otherwise a no-op.
     pub startup: fn(AppState) -> StartupFuture,
-    /// Estensioni di blog/post dichiarate in `[lifecycle] extensions` (altrimenti nessuna).
+    /// Blog/post extensions declared in `[lifecycle] extensions` (otherwise none).
     pub extensions: fn() -> Vec<Arc<dyn EntityExtension>>,
-    /// Gate del login dichiarati in `[lifecycle] login_gates` (altrimenti nessuno).
+    /// Login gates declared in `[lifecycle] login_gates` (otherwise none).
     pub login_gates: fn() -> Vec<Arc<dyn crate::LoginGate>>,
-    /// Fornitori di dati personali dichiarati in `[lifecycle] personal_data` (altrimenti nessuno).
+    /// Personal data providers declared in `[lifecycle] personal_data` (otherwise none).
     pub personal_data: fn() -> Vec<Arc<dyn crate::PersonalData>>,
-    /// Sezioni di amministrazione dichiarate in `[lifecycle] admin_sections` (altrimenti nessuna).
+    /// Administration sections declared in `[lifecycle] admin_sections` (otherwise none).
     pub admin_sections: fn() -> Vec<Arc<dyn crate::AdminSection>>,
-    /// Directory dei sorgenti del modulo (solo per gli strumenti di sviluppo).
+    /// Source directory of the module (for development tools only).
     pub source_dir: &'static str,
 }
 
@@ -42,14 +42,14 @@ struct Entry {
     manifest: Manifest,
 }
 
-/// Insieme dei moduli compilati, già validati tra loro, in ordine di dipendenza.
+/// Set of the compiled modules, already validated against each other, in dependency order.
 pub struct Registry {
     entries: Vec<Entry>,
 }
 
 impl Registry {
-    /// Parsa e valida ogni manifest e le relazioni tra moduli; segnala come errore
-    /// anche il drift tra `db.toml` e `schema.lock.json`.
+    /// Parses and validates each manifest and the relations between modules; it also reports
+    /// as an error the drift between `db.toml` and `schema.lock.json`.
     pub fn new(defs: Vec<ModuleDef>) -> Result<Registry, Issues> {
         let mut issues = Issues::default();
         let mut entries = Vec::new();
@@ -84,7 +84,7 @@ impl Registry {
         Ok(Registry { entries })
     }
 
-    /// Moduli compilati, in ordine di dipendenza.
+    /// Compiled modules, in dependency order.
     pub fn manifests(&self) -> Vec<&Manifest> {
         self.entries.iter().map(|e| &e.manifest).collect()
     }
@@ -93,8 +93,8 @@ impl Registry {
         self.entries.iter().map(|e| &e.def).collect()
     }
 
-    /// Indici dei moduli da attivare: i core, più `requested` (o, se `None`, gli
-    /// opzionali con `default_enabled`). Ogni dipendenza deve essere attiva.
+    /// Indexes of the modules to activate: the core ones, plus `requested` (or, if `None`, the
+    /// optional ones with `default_enabled`). Each dependency must be active.
     pub fn resolve_enabled(&self, requested: Option<&[String]>) -> Result<Vec<usize>, Issues> {
         let mut issues = Issues::default();
         let known: BTreeSet<&str> = self.entries.iter().map(|e| e.manifest.name()).collect();
@@ -138,7 +138,7 @@ impl Registry {
         issues.into_result(enabled)
     }
 
-    /// Configurazione risolta (env → default) dei moduli attivi.
+    /// Resolved configuration (env → default) of the active modules.
     pub fn module_configs(
         &self,
         enabled: &[usize],
@@ -169,13 +169,13 @@ impl Registry {
         noct_migrate::apply(pool, &self.migration_sets(enabled)).await
     }
 
-    /// Router dei moduli attivi (senza prefisso `/api/v1`).
+    /// Router of the active modules (without the `/api/v1` prefix).
     pub fn router(&self, enabled: &[usize]) -> Router<AppState> {
         enabled.iter().fold(Router::new(), |r, &i| r.merge((self.entries[i].def.router)()))
     }
 
-    /// Esegue gli hook di avvio dei moduli attivi, in ordine di dipendenza. Va chiamato
-    /// dopo le migrazioni e una sola volta per processo API.
+    /// Runs the startup hooks of the active modules, in dependency order. Call it
+    /// after the migrations and only once per API process.
     pub async fn run_startup(&self, enabled: &[usize], state: &AppState) -> Result<(), String> {
         for &i in enabled {
             let def = &self.entries[i].def;
@@ -184,7 +184,7 @@ impl Registry {
         Ok(())
     }
 
-    /// Avvia relay dell'outbox e consumer dei moduli attivi (nel processo API o in un worker).
+    /// Starts the outbox relay and the consumers of the active modules (in the API process or in a worker).
     pub async fn start_background(
         &self,
         enabled: &[usize],
@@ -200,7 +200,7 @@ impl Registry {
         Ok(Background::start(state, consumers, self.schedules(enabled)))
     }
 
-    /// Job periodici dei moduli attivi.
+    /// Periodic jobs of the active modules.
     pub fn schedules(&self, enabled: &[usize]) -> Vec<crate::Schedule> {
         let mut out = Vec::new();
         for &i in enabled {
@@ -218,14 +218,14 @@ impl Registry {
         out
     }
 
-    /// Gate del login dei moduli attivi.
+    /// Login gates of the active modules.
     pub fn login_gates(&self, enabled: &[usize]) -> crate::LoginGates {
         crate::LoginGates::new(enabled.iter().flat_map(|&i| (self.entries[i].def.login_gates)()).collect())
     }
 
-    /// Fornitori di dati personali. Quelli dei moduli attivi contano sempre. Quelli dei moduli
-    /// compilati ma disattivati sono avvolti in `IfApplied`: lavorano solo se le migrazioni del modulo
-    /// risultano applicate, perché le righe di un modulo disattivato restano nel database (art. 15, 17, 20).
+    /// Personal data providers. Those of the active modules always count. Those of the compiled
+    /// but disabled modules are wrapped in `IfApplied`: they work only if the module migrations
+    /// are applied, because the rows of a disabled module stay in the database (GDPR art. 15, 17, 20).
     pub fn personal_data(&self, enabled: &[usize]) -> crate::PersonalDataProviders {
         let mut list: Vec<Arc<dyn crate::PersonalData>> = Vec::new();
         for (i, e) in self.entries.iter().enumerate() {
@@ -244,14 +244,14 @@ impl Registry {
         crate::PersonalDataProviders::new(list)
     }
 
-    /// Sezioni di amministrazione dei moduli attivi.
+    /// Administration sections of the active modules.
     pub fn admin_sections(&self, enabled: &[usize]) -> crate::AdminSections {
         crate::AdminSections::new(enabled.iter().flat_map(|&i| (self.entries[i].def.admin_sections)()).collect())
     }
 
-    /// Collega allo stato tutto ciò che dipende dai moduli attivi (estensioni, gate del login, dati
-    /// personali, sezioni di amministrazione, elenco dei nomi). Un solo punto per l'avvio, per i
-    /// test e per la ricostruzione dopo l'attivazione a caldo di un modulo.
+    /// Attaches to the state everything that depends on the active modules (extensions, login gates,
+    /// personal data, administration sections, list of names). One single point for the startup, for
+    /// tests, and for the rebuild after a hot activation of a module.
     pub fn wire(&self, enabled: &[usize], state: AppState) -> Result<AppState, String> {
         let extensions = self.extensions(enabled)?;
         Ok(state
@@ -263,7 +263,7 @@ impl Registry {
             .with_modules(self.names(enabled)))
     }
 
-    /// Tutti i moduli compilati, con tipo e dipendenze.
+    /// All compiled modules, with type and dependencies.
     pub fn catalog(&self) -> Vec<crate::ModuleInfo> {
         self.entries
             .iter()
@@ -281,12 +281,12 @@ impl Registry {
             .collect()
     }
 
-    /// Nomi dei moduli attivi.
+    /// Names of the active modules.
     pub fn names(&self, enabled: &[usize]) -> Vec<String> {
         enabled.iter().map(|&i| self.entries[i].manifest.name().to_string()).collect()
     }
 
-    /// Estensioni di blog e post dei moduli attivi.
+    /// Blog and post extensions of the active modules.
     pub fn extensions(&self, enabled: &[usize]) -> Result<Extensions, String> {
         Extensions::new(enabled.iter().flat_map(|&i| (self.entries[i].def.extensions)()).collect())
     }
@@ -297,9 +297,9 @@ impl Registry {
     }
 }
 
-/// Fornitore di un modulo disattivato: esporta e cancella solo se tutte le sue migrazioni sono
-/// registrate come applicate (altrimenti le tabelle non esistono e la query farebbe fallire la
-/// transazione di cancellazione).
+/// Provider of a disabled module: it exports and deletes only if all its migrations are
+/// recorded as applied (otherwise the tables do not exist and the query would fail the
+/// deletion transaction).
 struct IfApplied {
     inner: Arc<dyn crate::PersonalData>,
     required: i64,

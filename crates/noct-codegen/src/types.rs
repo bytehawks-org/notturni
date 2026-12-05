@@ -1,8 +1,8 @@
 use noct_manifest::{ApiFile, ColType, Field, FieldType, RouteKind, Schema, type_ref};
 use std::collections::BTreeMap;
 
-/// Come un tipo di `api.toml` viene usato dalle rotte: determina i derive e il
-/// tipo Rust dei campi opzionali.
+/// How a type of `api.toml` is used by the routes: determines the derives and the
+/// Rust type of the optional fields.
 #[derive(Debug, Default, Clone)]
 pub struct Usage {
     pub table: Option<String>,
@@ -61,8 +61,8 @@ pub fn rust_ident(name: &str) -> String {
     if RUST_KEYWORDS.contains(&name) { format!("r#{name}") } else { name.to_string() }
 }
 
-/// Tipo Rust base di un campo; per i campi legati a una colonna conta la colonna
-/// (es. `integer` → `i32`), altrimenti il tipo dichiarato.
+/// Base Rust type of a field; for fields bound to a column, the column matters
+/// (e.g. `integer` → `i32`), otherwise the declared type.
 pub fn base_type(f: &Field, col: Option<&noct_manifest::Column>) -> String {
     match f.field_type() {
         FieldType::String | FieldType::Enum(_) => "String".into(),
@@ -79,7 +79,7 @@ pub fn base_type(f: &Field, col: Option<&noct_manifest::Column>) -> String {
     }
 }
 
-/// Tipo Rust completo del campo (con `Option`/`Patch`) secondo l'uso del tipo.
+/// Full Rust type of the field (with `Option`/`Patch`) according to the use of the type.
 pub fn field_type(f: &Field, col: Option<&noct_manifest::Column>, usage: &Usage) -> String {
     let base = base_type(f, col);
     if usage.update_request {

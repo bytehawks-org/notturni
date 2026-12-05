@@ -1,6 +1,6 @@
-//! Tag di invalidazione della cache del frontend. Le stringhe devono restare identiche a
-//! quelle di `frontend/src/lib/revalidate.ts`: un disallineamento rompe l'invalidazione
-//! mirata senza errori visibili.
+//! Frontend cache invalidation tags. The strings must stay identical to
+//! those in `frontend/src/lib/revalidate.ts`: a mismatch breaks targeted
+//! invalidation without visible errors.
 
 use crate::AppState;
 use uuid::Uuid;
@@ -37,19 +37,19 @@ pub fn platform_footer() -> String {
     "platform-footer".into()
 }
 
-/// Testi dell'interfaccia modificati dagli amministratori (mostrati su ogni pagina pubblica).
+/// UI texts edited by administrators (shown on every public page).
 pub fn site_texts() -> String {
     "site-texts".into()
 }
 
-/// Identità e meta tag del portale (icona, titolo, descrizione, verifiche): letti dal layout di ogni pagina.
+/// Portal identity and meta tags (icon, title, description, verifications): read by the layout of every page.
 pub fn site_seo() -> String {
     "site-seo".into()
 }
 
-/// Invalida tutto ciò che mostra dati pubblici di un utente: la sua pagina (`user:`), i feed e
-/// le pagine dei blog di cui è proprietario (nome e avatar dell'autore, conteggi).
-/// `extra_usernames`: vecchi username, la cui pagina pubblica non esiste più (rinomina).
+/// Invalidates everything that shows public data of a user: their page (`user:`), the feeds and
+/// the pages of the blogs they own (author name and avatar, counts).
+/// `extra_usernames`: old usernames whose public page no longer exists (rename).
 pub async fn invalidate_user(st: &AppState, user_id: Uuid, extra_usernames: &[String]) {
     let username: Option<String> = sqlx::query_scalar("SELECT username FROM users WHERE id = $1")
         .bind(user_id)

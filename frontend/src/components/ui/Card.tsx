@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
 
-// p-6 di default (il kit lo lascia a ogni chiamante): tutti gli usi
-// esistenti di <Card> nel resto dell'app non passano ancora un padding
-// esplicito — verrà sovrascritto con className mirate man mano che le
-// singole schermate vengono restilizzate nelle fasi successive.
+// p-6 by default (the kit leaves it to each caller). All existing uses of <Card>
+// elsewhere in the app do not pass an explicit padding yet. It will be overridden
+// with targeted className values as each screen is restyled in later phases.
 export function Card({
   children,
   className = "",

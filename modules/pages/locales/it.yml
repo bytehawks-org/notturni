@@ -1,0 +1,12 @@
+pages:
+  locale_invalid: "Il codice lingua deve essere ISO 639-1 di 2 lettere minuscole (es. it, en, de)."
+  content_too_long: "Il contenuto supera la lunghezza massima consentita."
+  title_invalid: "Il titolo non può essere vuoto (max 255 caratteri)."
+  slug_invalid: "Lo slug della pagina deve contenere solo lettere minuscole, cifre e trattini singoli, max 80 caratteri."
+  static_pages_flag_invalid: "`static_pages_enabled` deve essere un booleano."
+  locale_required: "Il parametro `locale` è obbligatorio."
+  auth_required: "Autenticazione richiesta."
+  page_not_found: "Pagina non trovata."
+  static_pages_disabled: "Le pagine statiche non sono attive per questo blog."
+  slug_taken: "Slug già in uso per questa lingua."
+  translation_taken: "Traduzione già presente per questa lingua."

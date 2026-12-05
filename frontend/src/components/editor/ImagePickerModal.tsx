@@ -14,8 +14,8 @@ export interface PickedImage {
 }
 
 interface ImagePickerModalProps {
-  /** Blog a cui va registrato un eventuale nuovo upload (tab "Carica") e di
-   * cui mostrare la libreria (tab "Libreria del blog"). */
+  /** Blog that receives any new upload (tab "Upload") and whose library is shown
+   * (tab "Blog library"). */
   blogSlug: string;
   authFetch: <T>(fn: (token: string) => Promise<T>) => Promise<T>;
   /** Called with one image when a single file is picked or a library item is chosen. */
@@ -39,13 +39,13 @@ interface BatchItem {
   error?: string;
 }
 
-/** Modal "Inserisci immagine", stesso stile a overlay di ContentWarningModal/
- * NoteModal: tre schede — caricamento diretto (singolo file: comportamento
- * preesistente; da 2 a GALLERY_MAX file: caricamento multiplo con stato per
- * file), libreria del blog corrente (B7) e libreria aggregata di tutti i blog
- * dell'utente (già esposta in `/dashboard/media`, qui riusata come sorgente
- * di selezione invece che di sola consultazione). Nessuna integrazione
- * Unsplash in questo blocco. */
+/** "Insert image" modal, with the same overlay style as ContentWarningModal and
+ * NoteModal. It has three tabs. The first is direct upload: a single file keeps
+ * the existing behavior, and 2 to GALLERY_MAX files use a multi-file upload with a
+ * status per file. The second is the current blog library (B7). The third is the
+ * combined library of all the user's blogs. It is already shown in
+ * `/dashboard/media`, and here it serves as a selection source, not only for
+ * browsing. This block has no Unsplash integration. */
 export function ImagePickerModal({ blogSlug, authFetch, onSelect, onPickMany, onClose }: ImagePickerModalProps) {
   const t = useTranslations("ImagePickerModal");
   const tg = useTranslations("Gallery");
@@ -193,7 +193,7 @@ export function ImagePickerModal({ blogSlug, authFetch, onSelect, onPickMany, on
             title={item.alt_text || undefined}
             className="group relative aspect-square overflow-hidden rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno, non ottimizzabile da next/image */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- external URL storage, cannot be optimized by next/image */}
             <img
               src={item.url}
               alt=""

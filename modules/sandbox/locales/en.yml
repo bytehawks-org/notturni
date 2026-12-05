@@ -1,0 +1,3 @@
+sandbox:
+  note_not_found: "Note not found."
+  title_taken: "Title already used."

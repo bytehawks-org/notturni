@@ -16,8 +16,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const DIRECTORY_LOCALES = ["it", "en", "de", "fr"];
 
-/** Directory pubblica dei blog indicizzabili (mockup 4c): ricerca e filtro
- * lingua passati a `GET /blogs`, ordinati per attività. */
+/** Public directory of indexable blogs (mockup 4c). Search and language filter
+ * are passed to `GET /blogs`, sorted by activity. */
 export default async function BlogsPage({ searchParams }: { searchParams: Promise<{ locale?: string; q?: string }> }) {
   const { locale, q } = await searchParams;
   const [blogs, t] = await Promise.all([

@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-/// Canale da cui è partita l'azione, derivato da `actor_type` (nessuna colonna dedicata).
+/// Channel the action came from, derived from `actor_type` (no dedicated column).
 fn channel(actor_type: &str) -> &'static str {
     match actor_type {
         "core_token" | "user_token" => "api",
@@ -18,7 +18,7 @@ fn channel_types(channel: &str) -> Result<&'static [&'static str], ApiError> {
         "web" => Ok(&["user", "anonymous"]),
         "api" => Ok(&["core_token", "user_token"]),
         "system" => Ok(&["system"]),
-        _ => Err(ApiError::unprocessable("`channel` deve essere web, api o system.")),
+        _ => Err(ApiError::unprocessable(noct_core::tr!("admin.audit_channel_invalid"))),
     }
 }
 
@@ -42,7 +42,9 @@ fn uuid_param(ctx: &RouteCtx, key: &str) -> Result<Option<Uuid>, ApiError> {
     ctx.query
         .get(key)
         .filter(|v| !v.is_empty())
-        .map(|v| Uuid::parse_str(v).map_err(|_| ApiError::unprocessable(format!("`{key}` non è un UUID."))))
+        .map(|v| {
+            Uuid::parse_str(v).map_err(|_| ApiError::unprocessable(noct_core::tr!("admin.key_not_uuid", key = key)))
+        })
         .transpose()
 }
 
@@ -53,7 +55,7 @@ fn time_param(ctx: &RouteCtx, key: &str) -> Result<Option<DateTime<Utc>>, ApiErr
         .map(|v| {
             DateTime::parse_from_rfc3339(v)
                 .map(|d| d.with_timezone(&Utc))
-                .map_err(|_| ApiError::unprocessable(format!("`{key}` non è una data RFC 3339.")))
+                .map_err(|_| ApiError::unprocessable(noct_core::tr!("admin.key_not_rfc3339", key = key)))
         })
         .transpose()
 }
@@ -64,14 +66,16 @@ fn int_param(ctx: &RouteCtx, key: &str, default: i64) -> Result<i64, ApiError> {
         .get(key)
         .filter(|v| !v.is_empty())
         .map(|v| {
-            v.trim().parse::<i64>().map_err(|_| ApiError::unprocessable(format!("`{key}` deve essere un intero.")))
+            v.trim()
+                .parse::<i64>()
+                .map_err(|_| ApiError::unprocessable(noct_core::tr!("admin.key_must_be_integer", key = key)))
         })
         .transpose()?
         .unwrap_or(default))
 }
 
-/// Registro di audit (append-only), dal più recente. Gli eventi oltre la conservazione stanno negli
-/// archivi su storage (job `audit.maintenance`).
+/// Audit log (append-only), newest first. Events past the retention period are kept in the
+/// archives on storage (job `audit.maintenance`).
 pub async fn list_audit_log(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let channel_filter: Option<Vec<String>> = ctx
         .query

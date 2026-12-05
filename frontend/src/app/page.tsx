@@ -22,7 +22,7 @@ import {
   getTrendingTags,
 } from "@/lib/server-api";
 
-/** In solo con un blog primario la home `/` è quella del blog (stesso canonical, stessi feed); altrimenti home di piattaforma. */
+/** In solo mode with a primary blog, the home `/` is the blog home (same canonical, same feeds). Otherwise it is the platform home. */
 export async function generateMetadata(_props: unknown, parent: ResolvingMetadata): Promise<Metadata> {
   const primary = await getPrimaryBlogSlug();
   if (primary) return blogHomeMetadata({ blogSlug: primary, root: true }, parent);
@@ -35,9 +35,9 @@ export async function generateMetadata(_props: unknown, parent: ResolvingMetadat
   };
 }
 
-/** Home di piattaforma (mockup 4a desktop / 4b mobile): manifesto, tendenze,
- * feed con filtri tag/categoria/lingua, tab "Seguiti" (client, richiede
- * sessione), directory dei blog in sidebar. "Pubblicazioni in corso" arriva con B9. */
+/** Platform home (mockup 4a desktop / 4b mobile): manifesto, trends,
+ * feed with tag/category/language filters, "Seguiti" tab (client, requires
+ * a session), blog directory in the sidebar. "Pubblicazioni in corso" arrives with B9. */
 export default async function Home({
   searchParams,
 }: {

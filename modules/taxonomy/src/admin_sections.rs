@@ -1,4 +1,4 @@
-//! Contributo del modulo all'esportazione completa di un blog.
+//! Contribution of the module to the full export of a blog.
 
 use async_trait::async_trait;
 use noct_core::{AdminSection, ApiError, AppState};

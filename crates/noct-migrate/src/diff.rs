@@ -8,14 +8,14 @@ pub struct Step {
     pub sql: String,
 }
 
-/// Esito del confronto fra due schemi.
+/// Result of the comparison between two schemas.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Plan {
-    /// Istruzioni generabili in automatico, nell'ordine di esecuzione.
+    /// Instructions that can be generated automatically, in execution order.
     pub steps: Vec<Step>,
-    /// Cambiamenti che richiedono una migrazione scritta a mano.
+    /// Changes that require a hand-written migration.
     pub blocked: Vec<String>,
-    /// Passi generati ma da rivedere (possono fallire su dati esistenti).
+    /// Generated steps that need review (they may fail on existing data).
     pub warnings: Vec<String>,
 }
 
@@ -29,7 +29,7 @@ impl Plan {
     }
 }
 
-/// Differenze tra l'istantanea `old` e lo schema desiderato `new`.
+/// Differences between the snapshot `old` and the desired schema `new`.
 pub fn diff(old: &Schema, new: &Schema) -> Plan {
     let mut plan = Plan::default();
 
@@ -62,7 +62,7 @@ pub fn diff(old: &Schema, new: &Schema) -> Plan {
         }
     }
 
-    // --- tabelle nuove, in ordine di dipendenza delle FK interne -----------------
+    // --- new tables, in dependency order of the internal FKs -----------------
     let new_tables: Vec<&Table> = new.tables.iter().filter(|t| old.table(&t.name).is_none()).collect();
     match order_new_tables(&new_tables) {
         Ok(ordered) => {

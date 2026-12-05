@@ -1,4 +1,4 @@
-//! Dati personali del modulo: sezioni dell'esportazione e cancellazione (modulo `gdpr`).
+//! Personal data of the module: export sections and deletion (`gdpr` module).
 
 use async_trait::async_trait;
 use noct_core::{ApiError, AppState, JsonMap, PersonalData, StoredObject};
@@ -57,7 +57,7 @@ impl PersonalData for Provider {
         for table in ["social_links", "email_change_requests"] {
             sqlx::query(&format!("DELETE FROM {table} WHERE user_id = $1")).bind(user).execute(&mut *conn).await?;
         }
-        // il dominio verificato è un identificativo pubblico quanto lo username
+        // The verified domain is a public identifier as much as the username
         sqlx::query(
             "UPDATE users SET bio = NULL, first_name = NULL, last_name = NULL, country = NULL, native_language = NULL,
                     fallback_languages = '{}', interests = '{}', avatar_object_key = NULL, verified_domain = NULL,

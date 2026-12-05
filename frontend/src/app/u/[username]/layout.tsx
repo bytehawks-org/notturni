@@ -8,10 +8,10 @@ interface PageParams {
   username: string;
 }
 
-/** Metadata del profilo pubblico (mockup 3e). La stessa chiamata a
- * `getPublicUserProfile` viene rifatta anche in `page.tsx`: Next.js
- * deduplica i `fetch` con lo stesso URL/opzioni entro la stessa richiesta,
- * quindi non è una seconda round-trip verso il backend. */
+/** Public profile metadata (mockup 3e). The same call to
+ * `getPublicUserProfile` is also made in `page.tsx`. Next.js
+ * deduplicates `fetch` calls with the same URL and options within one request,
+ * so it is not a second round trip to the backend. */
 export async function generateMetadata({
   params,
 }: {

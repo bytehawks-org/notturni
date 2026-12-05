@@ -1,5 +1,5 @@
-//! Estensione di `posts`: `notes` in ingresso (assente o `null` = invariate, elenco anche vuoto =
-//! sostituisce) e in uscita, ordinate per numero.
+//! Extension of `posts`: incoming `notes` (absent or `null` = unchanged, a list, even empty, =
+//! replaces) and outgoing ones, sorted by number.
 
 use crate::rules::{self, Note};
 use async_trait::async_trait;
@@ -13,16 +13,16 @@ pub fn all() -> Vec<Arc<dyn EntityExtension>> {
     vec![Arc::new(PostNotes)]
 }
 
-/// Aggancia ogni nota del post alla nota del blog con lo stesso testo normalizzato, creandola se
-/// manca. I campi bibliografici si riportano **solo alla creazione**: una nota di libreria già
-/// esistente non si sovrascrive mai da qui. Restituisce `contenuto → id`.
+/// Links each note of the post to the blog note with the same normalized text, creating it if
+/// missing. Bibliographic fields are copied **only on creation**: an existing library note
+/// is never overwritten from here. Returns `content → id`.
 async fn link_blog_notes(
     conn: &mut PgConnection,
     blog_id: Uuid,
     created_by: Uuid,
     notes: &[Note],
 ) -> Result<HashMap<String, Uuid>, ApiError> {
-    // serializza i salvataggi dello stesso blog: due post con la stessa nota nuova non la duplicano
+    // Serializes the saves of the same blog: two posts with the same new note do not duplicate it
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(format!("blog_notes:{blog_id}"))
         .execute(&mut *conn)
@@ -43,7 +43,7 @@ async fn link_blog_notes(
         let id = match existing {
             Some(id) => id,
             None => {
-                // tipo e URL scelti dall'autore battono le euristiche
+                // Type and URL chosen by the author override the heuristics
                 let url = n.url.clone().or_else(|| rules::extract_url(&n.content));
                 let kind = n.kind.clone().unwrap_or_else(|| rules::guess_kind(&n.content, url.as_deref()).to_string());
                 sqlx::query_scalar(

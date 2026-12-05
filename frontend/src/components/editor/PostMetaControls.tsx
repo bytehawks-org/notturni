@@ -9,14 +9,13 @@ function RailLabel({ children }: { children: React.ReactNode }) {
   return <span className="mb-1.5 block text-xs font-semibold uppercase tracking-[.04em] text-muted">{children}</span>;
 }
 
-// SegmentedControl vuole un value di tipo stringa: "inherit" rappresenta qui
-// il `null` dell'API (eredita dal blog), tradotto ai margini di questi
-// componenti — mai esposto al chiamante.
+// SegmentedControl expects a string value. Here "inherit" stands for the API `null`
+// (inherit from the blog). These components translate it at their edges, so the caller never sees it.
 const INHERIT = "inherit" as const;
 
-/** Override di Blog.comments_mode per il solo post corrente — stessa
- * semantica tri-state di PostCommentsModeSelect, ma come selettore a
- * segmenti (stile del controllo di stato) invece di un <select>. */
+/** Override of Blog.comments_mode for the current post only. It has the same tri-state
+ * semantics as PostCommentsModeSelect, but it is a segmented control (the status control style)
+ * instead of a <select>. */
 export function PostCommentsModeControl({
   value,
   onChange,
@@ -43,10 +42,10 @@ export function PostCommentsModeControl({
 
 export type NewPostStatus = "draft" | "review" | "published";
 
-/** Stato scelto per un post non ancora creato (dashboard/blogs/[slug]/posts/new):
- * a differenza di PostStatusControl non compie transizioni via API (il post
- * non esiste ancora) — è solo la selezione che NewPostPage applica dopo la
- * creazione della bozza (submit-for-review/publish incatenati alla POST). */
+/** Status chosen for a post that does not exist yet (dashboard/blogs/[slug]/posts/new).
+ * Unlike PostStatusControl, it makes no API transitions, because the post does not exist yet.
+ * It only records the choice that NewPostPage applies after it creates the draft
+ * (submit-for-review or publish, chained to the POST). */
 export function NewPostStatusControl({ value, onChange }: { value: NewPostStatus; onChange: (v: NewPostStatus) => void }) {
   const t = useTranslations("Editor");
   const ts = useTranslations("Status");
@@ -63,9 +62,9 @@ export function NewPostStatusControl({ value, onChange }: { value: NewPostStatus
   );
 }
 
-/** Override di Blog.search_indexing_enabled/ai_crawling_enabled per il solo
- * post corrente (non può riaprire un crawler già escluso dal blog, solo
- * restringerlo ulteriormente — app/domain/seo.py), come selettore a segmenti. */
+/** Override of Blog.search_indexing_enabled and Blog.ai_crawling_enabled for the current post only.
+ * It cannot reopen a crawler that the blog already excluded. It can only restrict it further
+ * (app/domain/seo.py). It is a segmented control. */
 export function PostCrawlingControl({
   label,
   value,

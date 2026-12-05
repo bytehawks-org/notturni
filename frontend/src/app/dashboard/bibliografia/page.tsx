@@ -11,11 +11,10 @@ import { ARCHIVE_PAGE_SIZE, filterArchive, listArchiveYears, paginateArchive } f
 import { useAuth } from "@/lib/auth-context";
 import type { MyBibliographyEntry } from "@/lib/types";
 
-/** Vista "tutti i miei blog", generalizza la
- * bibliografia automatica del singolo blog (/{blog}/bibliografia) a tutti i
- * blog dell'utente insieme, con l'attribuzione del blog per citazione. Il
- * contenuto della nota è mostrato come testo semplice: `renderNoteInline`
- * (lib/markdown.ts) è `server-only`, non utilizzabile in questa pagina client. */
+/** "All my blogs" view. It extends the automatic bibliography of a single blog
+ * (/{blog}/bibliografia) to all the user's blogs together, with the blog attribution for each citation. The
+ * note content is shown as plain text. `renderNoteInline`
+ * (lib/markdown.ts) is `server-only` and cannot be used in this client page. */
 export default function MyBibliographyPage() {
   const { authFetch } = useAuth();
   const t = useTranslations("MyBibliographyPage");

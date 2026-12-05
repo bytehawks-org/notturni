@@ -1,14 +1,14 @@
-# Compatibile con /api/v1/posts/{id}/comments, /comments/{id}/* e /blogs/{slug}/{comments,blocked} della v1.
-# I campi `comments_mode` di blog e post (e `effective_comments_mode`, `comments_auto_close_days`) sono
-# delle estensioni di `blogs` e `posts`.
+# Compatible with /api/v1/posts/{id}/comments, /comments/{id}/* and /blogs/{slug}/{comments,blocked} of v1.
+# The `comments_mode` fields of blogs and posts (and `effective_comments_mode`, `comments_auto_close_days`) are
+# extensions of `blogs` and `posts`.
 
 [type.CommentCreate]
-content = { type = "string", max = 10000, non_blank = true, message = "Il commento non può essere vuoto (max 10000 caratteri)." }
+content = { type = "string", max = 10000, non_blank = true, message = "comments.content_invalid" }
 parent_id = "string?"
-# richiesti solo senza account
+# required only for anonymous users
 author_display_name = { type = "string", max = 255, optional = true }
 author_email = { type = "string", max = 255, optional = true }
-# token del widget Turnstile, richiesto per i commenti non registrati
+# Turnstile widget token, required for anonymous comments
 captcha_token = { type = "string", max = 4096, optional = true }
 
 [type.ReportRequest]
@@ -27,7 +27,7 @@ author_avatar_url = { type = "string", nullable = true }
 status = "string"
 content = "string"
 created_at = "timestamp"
-# solo per chi modera
+# only for moderators
 reported_to_platform = "bool"
 report_note = { type = "string", nullable = true }
 
@@ -199,6 +199,16 @@ post_slug = "string"
 blog_id = "uuid"
 blog_slug = "string"
 blog_title = "string"
+
+[[route]]
+id = "dismiss_comment_report"
+method = "POST"
+path = "/admin/comments/{comment_id}/dismiss-report"
+auth = "platform_role:super_admin,amministratore,moderatore"
+kind = "custom"
+handler = "dismiss_comment_report"
+response = "CommentOut"
+summary = "Archivia la segnalazione alla piattaforma di un commento (azzera flag e nota)"
 
 [[route]]
 id = "list_all_comments"

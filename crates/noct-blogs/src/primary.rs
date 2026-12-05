@@ -1,5 +1,5 @@
-//! Blog primario dell'istanza in modalità `solo`: creato in modo idempotente alla prima
-//! registrazione e all'avvio, marcato in `platform_config.primary_blog_id`.
+//! Primary blog of the instance in `solo` mode: created idempotently at the first
+//! registration and at startup, marked in `platform_config.primary_blog_id`.
 
 use crate::rules;
 use noct_audit::{AuditActor, Entry};
@@ -8,25 +8,25 @@ use serde_json::json;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-/// Lock transazionale condiviso con la registrazione (`noct-auth`): serializza la prima
-/// registrazione, l'avvio e le repliche che partono insieme.
+/// Transactional lock shared with the registration (`noct-auth`): it serializes the first
+/// registration, the startup and the replicas that start together.
 pub const REGISTRATION_LOCK: i64 = 727_274_001;
 
-/// Dati del sito usati per nominare il blog primario.
+/// Site data used to name the primary blog.
 #[derive(Debug, Clone, Default)]
 pub struct SiteInfo {
-    /// `NOCT_SITE_NAME`; se assente si usa lo username del proprietario.
+    /// `NOCT_SITE_NAME`; if missing, the owner's username is used.
     pub name: Option<String>,
 }
 
 impl SiteInfo {
-    /// Legge `auth.site_name` (`NOCT_SITE_NAME`) dalla configurazione dei moduli.
+    /// Reads `auth.site_name` (`NOCT_SITE_NAME`) from the module configuration.
     pub fn from_state(st: &noct_core::AppState) -> Self {
         Self { name: st.module_config_str("auth", "site_name").map(str::to_string) }
     }
 }
 
-/// Slug derivato da un nome libero: minuscole ASCII, cifre e trattini; mai vuoto.
+/// Slug derived from a free name: lowercase ASCII, digits and hyphens; never empty.
 pub fn slugify(input: &str) -> String {
     let mut out = String::new();
     for c in input.chars().flat_map(char::to_lowercase) {
@@ -36,16 +36,16 @@ pub fn slugify(input: &str) -> String {
             out.push('-');
         }
     }
-    // lascia spazio al suffisso `-N` entro i 63 caratteri
+    // leaves room for the `-N` suffix within 63 characters
     let out = out.trim_end_matches('-');
     let out: String = out.chars().take(55).collect();
     let out = out.trim_end_matches('-').to_string();
     if out.is_empty() { "blog".into() } else { out }
 }
 
-/// Logga (una sola riga, solo slug) i blog esistenti in collisione con le rotte del sito in
-/// modalità solo, escluso il blog primario. Non rinomina né cancella nulla: un errore della
-/// query viene solo loggato, non blocca l'avvio.
+/// Logs (one line, slugs only) the existing blogs that collide with the site routes in
+/// solo mode, excluding the primary blog. It neither renames nor deletes anything: a query
+/// error is only logged, it does not block the startup.
 async fn warn_route_collisions(conn: &mut PgConnection, primary: Option<Uuid>) -> Result<(), ApiError> {
     let reserved: Vec<&str> = rules::SOLO_ROUTE_COLLISIONS.to_vec();
     let found: Result<Vec<String>, sqlx::Error> =
@@ -64,13 +64,13 @@ async fn warn_route_collisions(conn: &mut PgConnection, primary: Option<Uuid>) -
     Ok(())
 }
 
-/// Garantisce che esista il blog primario. `Ok(None)` se c'era già (marker valido), `Ok(Some(id))`
-/// se lo ha creato. Il marker vale solo se punta a un blog esistente: dopo una cancellazione
-/// definitiva (`purge_deleted`) il blog viene ricreato al prossimo avvio. Un blog in tolleranza
-/// (`deleted_at` valorizzato) esiste ancora e resta ripristinabile.
+/// Ensures that the primary blog exists. `Ok(None)` if it was already there (valid marker), `Ok(Some(id))`
+/// if it created it. The marker is valid only if it points to an existing blog: after a final deletion
+/// (`purge_deleted`) the blog is recreated at the next startup. A blog in its grace period
+/// (`deleted_at` set) still exists and stays restorable.
 ///
-/// Da chiamare dentro una transazione: prende [`REGISTRATION_LOCK`] e scrive blog, marker e
-/// audit (`blog.primary_created`, attore sistema) insieme.
+/// Call inside a transaction: it takes [`REGISTRATION_LOCK`] and writes blog, marker and
+/// audit (`blog.primary_created`, system actor) together.
 pub async fn ensure_primary_blog(
     conn: &mut PgConnection,
     owner_id: Uuid,
@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn site_named_like_a_root_page_gets_a_suffixed_solo_slug() {
-        // stessa logica del ciclo in `ensure_primary_blog`: i candidati riservati vengono saltati
+        // same logic as the loop in `ensure_primary_blog`: reserved candidates are skipped
         let base = slugify("Media");
         assert_eq!(base, "media");
         assert!(crate::rules::validate_slug_solo(&base).is_err());

@@ -2,39 +2,39 @@ import { headers } from "next/headers";
 import { isPrimaryBlog, siteHost, subdomainsEnabled } from "@/lib/site";
 
 export interface BlogLinks {
-  /** Prefisso da anteporre ai link interni *costruiti a mano* (es.
-   * `${basePath}/media`): `/{blogSlug}` quando la pagina è raggiunta
-   * path-based (`notturni.eu/{blogSlug}/...`, sempre vero finché il DNS
-   * wildcard non è configurato), stringa vuota quando è raggiunta dal
-   * proprio sottodominio (`{blogSlug}.notturni.eu/...`, `src/proxy.ts`
-   * ha già riscritto internamente il path aggiungendo lo slug — ripeterlo
-   * nell'href genererebbe un doppio segmento). Il blog primario in solo
-   * è alla radice del dominio principale: `basePath` è stringa vuota anche
-   * path-based (vedi `homeHref`). */
+  /** Prefix to prepend to internal links *built by hand* (for example
+   * `${basePath}/media`): `/{blogSlug}` when the page is reached
+   * path-based (`notturni.eu/{blogSlug}/...`, always true until the DNS
+   * wildcard is configured), empty string when it is reached from its
+   * own subdomain (`{blogSlug}.notturni.eu/...`). `src/proxy.ts`
+   * has already rewritten the path internally by adding the slug. Repeating it
+   * in the href would produce a double segment. The primary blog in solo mode
+   * is at the root of the main domain: `basePath` is also an empty string
+   * path-based (see `homeHref`). */
   basePath: string;
-  /** Href della home del blog. `/` per il blog primario in solo (anche
-   * path-based) e sul sottodominio; altrimenti `/{blogSlug}`. */
+  /** Href of the blog home. `/` for the primary blog in solo mode (also
+   * path-based) and on the subdomain; otherwise `/{blogSlug}`. */
   homeHref: string;
-  /** Converte un permalink assoluto già prefissato con lo slug (es.
-   * `Post.permalink`, `/{blogSlug}/{postSlug}`, calcolato dal backend — vedi
-   * crates/noct-posts) nell'href corretto per il contesto corrente. Invariato
-   * per i permalink `/post/...`. Sul sottodominio e per il blog primario in
-   * solo lo slug viene tolto in testa; altrimenti resta invariato. Va sempre
-   * usato per gli href che arrivano già formati dall'API, mai concatenato
-   * manualmente come `${basePath}${permalink}`. */
+  /** Converts an absolute permalink already prefixed with the slug (for example
+   * `Post.permalink`, `/{blogSlug}/{postSlug}`, computed by the backend, see
+   * crates/noct-posts) into the correct href for the current context. Unchanged
+   * for `/post/...` permalinks. On the subdomain, and for the primary blog in
+   * solo mode, the slug is removed from the start. Otherwise it stays unchanged. Always
+   * use it for hrefs that already arrive formatted from the API. Never concatenate
+   * them by hand as `${basePath}${permalink}`. */
   fromPermalink: (permalink: string) => string;
 }
 
-/** `true` se la richiesta arriva dal sottodominio del blog (`{blogSlug}.{host}`). */
+/** `true` if the request comes from the blog subdomain (`{blogSlug}.{host}`). */
 export async function isOnBlogSubdomain(blogSlug: string): Promise<boolean> {
   const host = (await headers()).get("host") ?? "";
   const hostname = host.split(":")[0];
   return subdomainsEnabled() && hostname === `${blogSlug}.${siteHost()}`;
 }
 
-/** `primarySlug`: slug del blog primario (`getPrimaryBlogSlug()`), o `null`/omesso. Per il blog primario in solo
- * `basePath` è `""` (radice del dominio principale) e `homeHref` è `/`; i permalink `/post/...` restano invariati.
- * Le pagine usano `currentBlogLinks` (`@/lib/blog-links`), che legge il primario dal backend. */
+/** `primarySlug`: slug of the primary blog (`getPrimaryBlogSlug()`), or `null`/omitted. For the primary blog in solo mode,
+ * `basePath` is `""` (root of the main domain) and `homeHref` is `/`. The `/post/...` permalinks stay unchanged.
+ * Pages use `currentBlogLinks` (`@/lib/blog-links`), which reads the primary blog from the backend. */
 export async function blogLinks(blogSlug: string, primarySlug?: string | null): Promise<BlogLinks> {
   const onSubdomain = await isOnBlogSubdomain(blogSlug);
   const primary = isPrimaryBlog(blogSlug, primarySlug);
@@ -50,8 +50,8 @@ export async function blogLinks(blogSlug: string, primarySlug?: string | null): 
   };
 }
 
-/** Solo il prefisso (pagine senza permalink da riscrivere) — scorciatoia su
- * `blogLinks` per i chiamanti che non ne hanno bisogno. */
+/** Only the prefix (pages without permalinks to rewrite). Shortcut over
+ * `blogLinks` for the callers that do not need it. */
 export async function blogBasePath(blogSlug: string): Promise<string> {
   return (await blogLinks(blogSlug)).basePath;
 }

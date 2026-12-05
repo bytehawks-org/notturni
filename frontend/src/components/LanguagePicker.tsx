@@ -12,9 +12,8 @@ interface LanguagePickerProps {
   onFallbackLanguagesChange: (codes: string[]) => void;
 }
 
-/** Lingua madre + lingue di fallback (anche verso cui tradurre i propri
- * contenuti), in stile fika.bar: la lingua madre come selettore singolo, le
- * altre come pillole da attivare/disattivare. */
+/** Native language plus fallback languages (also the languages the user can translate their content into),
+ * in fika.bar style. The native language is a single picker. The others are pills that can be turned on and off. */
 export function LanguagePicker({
   nativeLanguage,
   onNativeLanguageChange,

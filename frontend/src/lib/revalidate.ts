@@ -1,41 +1,41 @@
-/** Rivalidazione della cache dei Server Component pubblici.
+/** Revalidation of the cache of public Server Components.
  *
- * I fetch pubblici in `server-api.ts` (feed, post, blog, bibliografie, pagine)
- * sono cacheati con una finestra a tempo — `REVALIDATE_SECONDS` — e con un
- * insieme di tag, così il backend può invalidarli in modo mirato dopo una
- * modifica (publish/update di un post, config o impostazioni di un blog,
- * pagine statiche): vedi la route handler `app/api/revalidate`.
+ * The public fetches in `server-api.ts` (feed, post, blog, bibliographies, pages)
+ * are cached with a time window (`REVALIDATE_SECONDS`) and with a
+ * set of tags. This lets the backend invalidate them in a targeted way after a
+ * change (publish/update of a post, config or settings of a blog,
+ * static pages). See the route handler `app/api/revalidate`.
  *
- * Le stringhe dei tag devono restare identiche a quelle usate dal backend in
- * `crates/noct-core/src/revalidate.rs` — cambiarle in un solo posto rompe
- * l'invalidazione senza errori visibili.
+ * The tag strings must stay identical to those used by the backend in
+ * `crates/noct-core/src/revalidate.rs`. Changing them in one place breaks
+ * the invalidation without visible errors.
  */
 
-/** Finestra di rivalidazione a tempo (secondi). Anche senza il webhook del
- * backend, un contenuto pubblico modificato torna coerente entro questo
- * intervallo. */
+/** Time-based revalidation window (seconds). Even without the backend
+ * webhook, an edited public content becomes consistent again within this
+ * interval. */
 export const REVALIDATE_SECONDS = 60;
 
 export const revalidateTags = {
-  /** Homepage: feed cronologico + tendenze. */
+  /** Homepage: chronological feed + trends. */
   feed: (): string => "feed",
-  /** Tutte le pagine pubbliche di un blog (post, bibliografie, dettaglio blog). */
+  /** All public pages of a blog (posts, bibliographies, blog detail). */
   blog: (slug: string): string => `blog:${slug}`,
-  /** Pagina pubblica di un singolo post (permalink). */
+  /** Public page of a single post (permalink). */
   post: (blogSlug: string, postSlug: string): string => `post:${blogSlug}:${postSlug}`,
-  /** Elenco delle pagine statiche di piattaforma. */
+  /** List of the platform static pages. */
   platformPages: (): string => "platform-pages",
-  /** Una singola pagina statica di piattaforma (`/p/{slug}`). */
+  /** A single platform static page (`/p/{slug}`). */
   platformPage: (slug: string): string => `platform-page:${slug}`,
-  /** Una singola pagina statica di un blog (`/{blog}/pagina/{slug}`). */
+  /** A single static page of a blog (`/{blog}/pagina/{slug}`). */
   blogPage: (blogSlug: string, pageSlug: string): string => `blog-page:${blogSlug}:${pageSlug}`,
-  /** Pagina pubblica di un utente (`/u/{username}`): profilo, follower, blog, commenti. */
+  /** Public page of a user (`/u/{username}`): profile, followers, blog, comments. */
   user: (username: string): string => `user:${username}`,
-  /** Footer di piattaforma (colonne 1-3 + barra inferiore): un solo tag
-   * condiviso, non per-blog — mostrato su ogni pagina pubblica. */
+  /** Platform footer (columns 1-3 + bottom bar): one shared tag,
+   * not per blog. It is shown on every public page. */
   platformFooter: (): string => "platform-footer",
-  /** Testi dell'interfaccia modificati dagli amministratori (`/admin/testi`). */
+  /** UI texts changed by the administrators (`/admin/testi`). */
   siteTexts: (): string => "site-texts",
-  /** Identità e meta tag del portale (`/admin/seo`). */
+  /** Portal identity and meta tags (`/admin/seo`). */
   siteSeo: (): string => "site-seo",
 } as const;

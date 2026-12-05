@@ -17,7 +17,7 @@ vi.mock("@/lib/auth-context", () => ({
 }));
 vi.mock("@/components/ThemeToggle", () => ({ ThemeToggle: () => null }));
 vi.mock("@/components/shell/UiLanguagePicker", () => ({ UiLanguagePicker: () => null }));
-// Il modal reale è coperto da SearchModal.test.tsx: qui si verifica solo l'ambito passato.
+// The real modal is covered by SearchModal.test.tsx. This file only checks the scope passed in.
 vi.mock("@/components/SearchModal", () => ({
   SearchModal: ({ open, scope }: { open: boolean; scope?: SearchScope }) => {
     if (!open) return null;
@@ -78,7 +78,7 @@ describe("SiteHeader search scope", () => {
   });
 
   it("solo: falls back to the portal scope when the primary slug cannot be fetched", async () => {
-    // Primo test della file: la cache della richiesta condivisa non conserva i fallimenti.
+    // First test in the file: the shared request cache does not keep failures.
     stubConfigFetch(() => jsonResponse({ detail: "boom" }, 500));
     renderHeader(SOLO, null);
     await openSearch();

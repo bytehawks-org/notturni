@@ -38,9 +38,9 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
   };
 }
 
-/** /{blog}/bibliografia (mockup 2a/3a): note deduplicate dei post pubblicati,
- * numerate, con i post che le citano. Il filtro per tipo (libro/articolo/web)
- * richiede le note come entità con `kind` (blocco B8): qui solo l'ordinamento. */
+/** /{blog}/bibliografia (mockup 2a/3a): deduplicated notes from published posts,
+ * numbered, with the posts that cite them. The filter by type (book/article/web)
+ * needs notes as entities with `kind` (block B8). Here only the sorting. */
 export default async function BlogBibliographyPage({
   params,
   searchParams,

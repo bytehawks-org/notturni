@@ -1,5 +1,5 @@
-//! Profilo utente: lettura e modifica, username con cooldown, avatar, link social, cambio email in
-//! tre passi, directory, sigillo di verifica e viste pubbliche di blog e post.
+//! User profile: reading and editing, username with cooldown, avatar, social links, email change in
+//! three steps, directory, verification seal and public views of blogs and posts.
 
 mod common;
 
@@ -61,7 +61,7 @@ fn wrong(code: &str) -> &'static str {
     if code == "000000" { "000001" } else { "000000" }
 }
 
-// ---- lettura e modifica -------------------------------------------------------------------------------------------
+// ---- reading and editing -------------------------------------------------------------------------------------------
 
 #[tokio::test]
 async fn own_profile_has_private_fields_and_public_profile_has_none() {
@@ -92,12 +92,28 @@ async fn own_profile_has_private_fields_and_public_profile_has_none() {
         assert!(public.get(private).is_none(), "{private} non deve essere pubblico");
     }
     assert_eq!(env.get("/users/nessuno", None).await.0, StatusCode::NOT_FOUND);
-    // `me` non è uno username raggiungibile come profilo pubblico
+    // `me` is not a username reachable as a public profile
     assert_eq!(env.get("/users/ME", None).await.0, StatusCode::NOT_FOUND);
 
-    // un account disattivato non ha un profilo pubblico
+    // a disabled account has no public profile
     sqlx::query("UPDATE users SET is_active = false WHERE username = 'anna'").execute(&env.pool).await.unwrap();
     assert_eq!(env.get("/users/anna", None).await.0, StatusCode::NOT_FOUND);
+    env.teardown().await;
+}
+
+#[tokio::test]
+async fn public_profile_shows_legal_names_only_with_the_full_name_style() {
+    let (env, anna) = world(&[]).await;
+    let (s, _) = env.patch("/users/me", Some(anna), json!({"first_name": "Anna", "last_name": "Rossi"})).await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, public) = env.get("/users/anna", None).await;
+    assert_eq!((public["first_name"].clone(), public["last_name"].clone()), (Value::Null, Value::Null), "{public}");
+    let (_, me) = env.get("/users/me", Some(anna)).await;
+    assert_eq!((me["first_name"].as_str(), me["last_name"].as_str()), (Some("Anna"), Some("Rossi")));
+
+    env.patch("/users/me", Some(anna), json!({"post_author_name_style": "full_name"})).await;
+    let (_, public) = env.get("/users/anna", None).await;
+    assert_eq!((public["first_name"].as_str(), public["last_name"].as_str()), (Some("Anna"), Some("Rossi")));
     env.teardown().await;
 }
 
@@ -174,7 +190,7 @@ async fn interests_come_from_the_platform_list_and_need_the_module() {
     assert_eq!(me["interests"], json!([]));
     env.teardown().await;
 
-    // senza il modulo non c'è nulla da scegliere
+    // without the module there is nothing to choose
     let (env, anna) = world(&[]).await;
     assert_eq!(env.patch("/users/me", Some(anna), json!({"interests": ["music"]})).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(env.patch("/users/me", Some(anna), json!({"interests": []})).await.0, StatusCode::OK);
@@ -185,12 +201,12 @@ async fn interests_come_from_the_platform_list_and_need_the_module() {
 async fn username_change_has_a_cooldown_and_is_audited() {
     let (env, anna) = world(&[]).await;
     env.user("bruno", "utente").await;
-    // formato, riservati, già in uso
+    // format, reserved, already in use
     for (name, status) in [("A", 400), ("admin", 400), ("me", 400), ("ab", 400), ("bruno", 409), ("BRUNO", 409)] {
         let (s, b) = env.patch("/users/me", Some(anna), json!({"username": name})).await;
         assert_eq!(s.as_u16(), status, "{name}: {b}");
     }
-    // lo stesso username (anche con maiuscole e spazi) non è un cambio
+    // the same username (also with capitals and spaces) is not a change
     let (s, me) = env.patch("/users/me", Some(anna), json!({"username": " Anna "})).await;
     assert_eq!((s, me["username_changed_at"].clone()), (StatusCode::OK, Value::Null));
 
@@ -198,14 +214,14 @@ async fn username_change_has_a_cooldown_and_is_audited() {
     assert_eq!(s, StatusCode::OK, "{me}");
     assert_eq!(me["username"], "anna-rossi");
     assert!(me["username_changed_at"].is_string() && me["next_username_change_allowed_at"].is_string());
-    // il vecchio nome non risolve più, il nuovo sì
+    // the old name no longer resolves, the new one does
     assert_eq!(env.get("/users/anna", None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.get("/users/anna-rossi", None).await.0, StatusCode::OK);
 
     let (s, b) = env.patch("/users/me", Some(anna), json!({"username": "terzo"})).await;
     assert_eq!(s, StatusCode::CONFLICT, "{b}");
     assert!(detail(&b).contains("una volta ogni 5 giorni"), "{b}");
-    // passato il cooldown si può cambiare di nuovo
+    // once the cooldown has passed it can be changed again
     sqlx::query("UPDATE users SET username_changed_at = now() - interval '6 days'").execute(&env.pool).await.unwrap();
     assert_eq!(env.patch("/users/me", Some(anna), json!({"username": "terzo"})).await.0, StatusCode::OK);
 
@@ -228,7 +244,7 @@ async fn verification_tier_is_computed_on_read() {
         async move { env.get(&format!("/users/{who}"), None).await.1["verification_tier"].as_str().unwrap().to_string() }
     };
     assert_eq!(tier("anna").await, "none");
-    // dominio personale verificato → bronzo, e il profilo si trova anche con quel dominio
+    // verified personal domain → bronze, and the profile is also found with that domain
     sqlx::query("UPDATE users SET verified_domain = 'anna.example.org' WHERE username = 'anna'")
         .execute(&env.pool)
         .await
@@ -239,7 +255,7 @@ async fn verification_tier_is_computed_on_read() {
         (s, p["username"].clone(), p["custom_domain"].clone()),
         (StatusCode::OK, json!("anna"), json!("anna.example.org"))
     );
-    // dominio email dell'istanza o di un'organizzazione → blu
+    // email domain of the instance or of an organization → blue
     sqlx::query("UPDATE users SET email = 'anna@notturni.eu' WHERE username = 'anna'")
         .execute(&env.pool)
         .await
@@ -257,7 +273,7 @@ async fn verification_tier_is_computed_on_read() {
         .await
         .unwrap();
     assert_eq!(tier("anna").await, "gold");
-    // togliere l'utente dalle liste lo riporta al sigillo che gli spetta: nulla da risincronizzare
+    // removing the user from the lists brings back the seal they deserve: nothing to resync
     sqlx::query("UPDATE verification_settings SET gold_identifiers = '{}', silver_identifiers = '{}'")
         .execute(&env.pool)
         .await
@@ -280,13 +296,13 @@ async fn avatar_upload_replace_and_delete() {
     assert_eq!(env.get("/users/me", Some(anna)).await.1["avatar_url"], url);
     assert_eq!(env.get("/users/anna", None).await.1["avatar_url"], url);
 
-    // sostituire l'avatar cancella il file precedente
+    // replacing the avatar deletes the previous file
     let (s, out2) = upload(&env, anna, "image/jpeg", JPG).await;
     assert_eq!(s, StatusCode::OK, "{out2}");
     let url2 = out2["avatar_url"].as_str().unwrap();
     assert!(!on_disk(&env, &url).exists() && on_disk(&env, url2).exists());
 
-    // tipo dichiarato diverso dal reale, formato non ammesso, troppo grande, non autenticato
+    // declared type different from the real one, format not allowed, too large, not authenticated
     assert_eq!(upload(&env, anna, "image/jpeg", PNG).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(upload(&env, anna, "image/png", b"<svg onload=alert(1)>").await.0, StatusCode::BAD_REQUEST);
     assert_eq!(upload(&env, anna, "image/gif", b"GIF89a....").await.0, StatusCode::BAD_REQUEST);
@@ -339,12 +355,12 @@ async fn social_links_are_limited_validated_and_owned() {
         ["L0", "L1", "L2", "L3", "L4"]
     );
 
-    // solo il proprietario cancella; id inesistente o non valido → 404
+    // only the owner deletes; non-existent or invalid id → 404
     assert_eq!(env.delete(&format!("/users/me/social-links/{}", ids[0]), Some(bruno)).await, StatusCode::NOT_FOUND);
     assert_eq!(env.delete("/users/me/social-links/non-un-uuid", Some(anna)).await, StatusCode::NOT_FOUND);
     assert_eq!(env.delete(&format!("/users/me/social-links/{}", ids[0]), Some(anna)).await, StatusCode::NO_CONTENT);
     assert_eq!(env.delete(&format!("/users/me/social-links/{}", ids[0]), Some(anna)).await, StatusCode::NOT_FOUND);
-    // dopo una cancellazione la posizione successiva non collide con quelle esistenti
+    // after a deletion the next position does not collide with the existing ones
     let (_, l) =
         env.post("/users/me/social-links", Some(anna), json!({"label": "L5", "url": "https://example.com/5"})).await;
     assert_eq!(l["position"], 5);
@@ -367,7 +383,7 @@ async fn email_change_goes_through_three_steps() {
         assert_eq!(s, StatusCode::BAD_REQUEST, "{email}: {b}");
         assert!(detail(&b).contains(needle), "{email}: {b}");
     }
-    // i passi successivi senza una richiesta
+    // the next steps without a request
     assert_eq!(
         env.post("/users/me/email/verify-current", Some(anna), json!({"code": "123456"})).await.0,
         StatusCode::BAD_REQUEST
@@ -377,7 +393,7 @@ async fn email_change_goes_through_three_steps() {
         StatusCode::BAD_REQUEST
     );
 
-    // passo 1: il codice parte dalla casella attuale
+    // step 1: the code is sent to the current mailbox
     let (s, b) = env.post("/users/me/email/request", Some(anna), json!({"new_email": " Nuova@Example.com "})).await;
     assert_eq!(s, StatusCode::ACCEPTED, "{b}");
     let (to, old_code) = last_code(&env, 1).await;
@@ -387,20 +403,20 @@ async fn email_change_goes_through_three_steps() {
         me["pending_email_change"],
         json!({"new_email": "nuova@example.com", "stage": "awaiting_old_confirmation"})
     );
-    // il codice non sta né nel database né nell'outbox
+    // the code is neither in the database nor in the outbox
     let leaked: i64 = sqlx::query_scalar("SELECT count(*) FROM noct_outbox WHERE payload::text LIKE $1")
         .bind(format!("%{old_code}%"))
         .fetch_one(&env.pool)
         .await
         .unwrap();
     assert_eq!(leaked, 0);
-    // il passo 3 non si salta
+    // step 3 cannot be skipped
     assert_eq!(
         env.post("/users/me/email/verify-new", Some(anna), json!({"code": old_code})).await.0,
         StatusCode::BAD_REQUEST
     );
 
-    // passo 2: codice sbagliato, quello di un altro utente, poi quello giusto
+    // step 2: wrong code, the one of another user, then the right one
     let (s, b) = env.post("/users/me/email/verify-current", Some(anna), json!({"code": wrong(&old_code)})).await;
     assert_eq!((s, detail(&b)), (StatusCode::BAD_REQUEST, "Codice non valido o scaduto."));
     assert_eq!(
@@ -415,7 +431,7 @@ async fn email_change_goes_through_three_steps() {
         env.get("/users/me", Some(anna)).await.1["pending_email_change"],
         json!({"new_email": "nuova@example.com", "stage": "awaiting_new_confirmation"})
     );
-    // il passo 2 non si ripete e il codice vecchio non vale per la casella nuova
+    // step 2 is not repeated and the old code is not valid for the new mailbox
     let (s, b) = env.post("/users/me/email/verify-current", Some(anna), json!({"code": &old_code})).await;
     assert_eq!((s, detail(&b)), (StatusCode::BAD_REQUEST, "Passo già completato."));
     assert_ne!(old_code, new_code);
@@ -424,7 +440,7 @@ async fn email_change_goes_through_three_steps() {
         StatusCode::BAD_REQUEST
     );
 
-    // un altro account nel frattempo prende l'indirizzo: il cambio non si completa
+    // another account takes the address in the meantime: the change does not complete
     sqlx::query("UPDATE users SET email = 'nuova@example.com' WHERE username = 'bruno'")
         .execute(&env.pool)
         .await
@@ -460,7 +476,7 @@ async fn email_change_can_be_cancelled_replaced_and_expires() {
     let background = env.registry.start_background(&env.enabled, &env.state).await.unwrap();
     env.post("/users/me/email/request", Some(anna), json!({"new_email": "uno@example.com"})).await;
     let (_, first) = last_code(&env, 1).await;
-    // una nuova richiesta sostituisce la precedente: il suo codice non vale più
+    // a new request replaces the previous one: its code is no longer valid
     env.post("/users/me/email/request", Some(anna), json!({"new_email": "due@example.com"})).await;
     let (_, second) = last_code(&env, 2).await;
     let (s, _) = env.post("/users/me/email/verify-current", Some(anna), json!({"code": &first})).await;
@@ -510,7 +526,7 @@ async fn directory_lists_active_opted_in_users_with_filters() {
     env.patch("/users/me", Some(carla), json!({"directory_listed": true})).await;
     sqlx::query("UPDATE users SET directory_listed = false WHERE username = 'dario'").execute(&env.pool).await.unwrap();
     sqlx::query("UPDATE users SET is_active = false WHERE username = 'eva'").execute(&env.pool).await.unwrap();
-    // follower: carla è seguita da anna e bruno, anna da bruno
+    // followers: carla is followed by anna and bruno, anna by bruno
     for (who, target) in [(anna, "carla"), (bruno, "carla"), (bruno, "anna")] {
         assert_eq!(env.post(&format!("/users/{target}/follow"), Some(who), json!({})).await.0, StatusCode::NO_CONTENT);
     }
@@ -520,7 +536,7 @@ async fn directory_lists_active_opted_in_users_with_filters() {
 
     let (s, all) = env.get("/users", None).await;
     assert_eq!(s, StatusCode::OK, "{all}");
-    // più recenti prima; niente super admin, opt-out o disattivati
+    // most recent first; no super admin, opt-out or disabled users
     assert_eq!(names(&all), ["carla", "bruno", "anna"]);
     assert!(all[0].get("email").is_none() && all[0].get("directory_listed").is_none());
     assert_eq!(names(&env.get("/users?sort=followers", None).await.1), ["carla", "anna", "bruno"]);
@@ -536,7 +552,7 @@ async fn directory_lists_active_opted_in_users_with_filters() {
     assert_eq!(env.get("/users?limit=abc", None).await.0, StatusCode::UNPROCESSABLE_ENTITY);
     env.teardown().await;
 
-    // senza `discovery` non ci sono follow: nessun conteggio, ordinamento per data
+    // without `discovery` there are no follows: no count, sorted by date
     let (env, _) = world(&[]).await;
     let (s, list) = env.get("/users?sort=followers", None).await;
     assert_eq!((s, list[0]["follower_count"].clone()), (StatusCode::OK, json!(0)));
@@ -575,7 +591,7 @@ async fn public_blogs_and_posts_of_a_user_hide_aliased_ones() {
     publish("ombra", "con-alias", anna).await;
     publish("riservato", "privato", anna).await;
     publish("altrui", "di-bruno", bruno).await;
-    // un post in bozza non si vede
+    // a draft post is not visible
     env.post("/blogs/diario/posts", Some(anna), json!({"slug": "bozza", "title": "bozza", "content": "x"})).await;
 
     let (s, blogs) = env.get("/users/anna/blogs", None).await;
@@ -594,7 +610,7 @@ async fn public_blogs_and_posts_of_a_user_hide_aliased_ones() {
     assert_eq!(env.get("/users/nessuno/posts", None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.get("/users/nessuno/blogs", None).await.0, StatusCode::NOT_FOUND);
 
-    // firmare con lo username in un blog con alias (alias uguale allo username) lo rende visibile
+    // signing with the username in a blog with an alias (alias equal to the username) makes it visible
     sqlx::query("UPDATE blogs SET default_author_display_name = 'Anna' WHERE slug = 'ombra'")
         .execute(&env.pool)
         .await
@@ -622,9 +638,9 @@ async fn public_comments_of_a_user_are_approved_visible_and_signed_with_the_user
         let (s, c) = env.post(&format!("/posts/{post}/comments"), Some(bruno), json!({"content": text})).await;
         assert_eq!(s, StatusCode::CREATED, "{c}");
     }
-    // il blog diventa privato dopo il commento: il commento non è più pubblico
+    // the blog becomes private after the comment: the comment is no longer public
     sqlx::query("UPDATE blogs SET visibility = 'private' WHERE slug = 'riservato'").execute(&env.pool).await.unwrap();
-    // un commento rifiutato o firmato con un altro nome non si mostra
+    // a rejected comment, or one signed with another name, is not shown
     sqlx::query("UPDATE comments SET status = 'rejected' WHERE content = 'secondo'").execute(&env.pool).await.unwrap();
     let (_, extra) =
         env.post(&format!("/posts/{}/comments", posts[0]), Some(bruno), json!({"content": "con-nome"})).await;

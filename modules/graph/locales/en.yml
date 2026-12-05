@@ -1,0 +1,8 @@
+graph:
+  auth_required: "Authentication required."
+  scope_invalid: "`scope` accepts mine or platform."
+  platform_admin_only: "The map of the whole platform is reserved to administrators."
+  kind_invalid: "`kind` accepts blog, wiki or docs."
+  space_not_found: "Space not found."
+  map_unavailable: "Map not available."
+  limit_invalid: "`limit` is not valid."

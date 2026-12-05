@@ -1,12 +1,12 @@
-//! Handler `custom` del modulo.
+//! Custom handlers of the module.
 
 use noct_core::{ApiError, RouteCtx};
 use serde_json::Value;
 
-/// Sorgente di verità dell'elenco: `interests_settings.items`. Senza riga (installazione nuova)
-/// l'elenco è vuoto.
+/// Source of truth of the list: `interests_settings.items`. Without a row (new installation)
+/// the list is empty.
 pub async fn list_interests(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
-    // solo: nessun interesse offerto
+    // solo: no interest offered
     if ctx.state.is_solo() {
         return Ok(Vec::new());
     }

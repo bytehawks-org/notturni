@@ -18,7 +18,7 @@ import { VerificationBadge } from "@/components/ui/VerificationBadge";
 import { ApiClientError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { interestLabel } from "@/lib/interests";
-import { SOCIAL_PLATFORMS, getSocialPlatform } from "@/lib/social-platforms";
+import { SOCIAL_PLATFORMS, getSocialPlatform, socialPlatformLabel } from "@/lib/social-platforms";
 import {
   type DomainOut,
   type FollowStats,
@@ -39,16 +39,16 @@ export default function ProfilePage() {
   const uiLocale = useLocale();
   const tc = useTranslations("Common");
   const tTier = useTranslations("VerificationTier");
+  const tSocial = useTranslations("SocialPlatforms");
   const errorMessage = useCallback(
     (err: unknown): string => (err instanceof ApiClientError ? err.message : tc("unexpectedError")),
     [tc]
   );
   const [profile, setProfile] = useState<MeProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Aggiornato periodicamente (non catturato una sola volta al mount): il
-  // cooldown username dura 5 giorni, una scheda lasciata aperta oltre quel
-  // confine deve poter sbloccare da sola l'input invece di restarci
-  // bloccata fino a un refresh manuale della pagina.
+  // Refreshed periodically (not captured once at mount). The username cooldown lasts 5 days.
+  // A tab left open past that limit must unlock the input by itself, instead of
+  // staying locked until a manual page refresh.
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 60_000);
@@ -69,7 +69,7 @@ export default function ProfilePage() {
   const [savingBio, setSavingBio] = useState(false);
 
   useEffect(() => {
-    // In solo gli interessi non sono esposti: nessuna chiamata a GET /interests.
+    // In solo mode interests are not exposed: no call to GET /interests.
     if (isSolo) return;
     api.interests.list().then(setAvailableInterests).catch(() => {});
   }, [isSolo]);
@@ -106,7 +106,7 @@ export default function ProfilePage() {
   } | null>(null);
   const [totpCode, setTotpCode] = useState("");
   const [emailCode, setEmailCode] = useState("");
-  // disattivazione dell'MFA: serve un codice valido (app o email)
+  // Disabling MFA requires a valid code (app or email)
   const [disableCodeNeeded, setDisableCodeNeeded] = useState<"totp" | "email" | null>(null);
   const [disableCode, setDisableCode] = useState("");
   const [emailSetupSent, setEmailSetupSent] = useState(false);
@@ -144,10 +144,9 @@ export default function ProfilePage() {
         if (p.domain_pending_verification && p.domain_verification_instructions) {
           setDomainInfo({
             domain: p.domain_pending_verification,
-            // Prima era sempre "pending": un fallimento di verifica
-            // persistito in DB come "failed" tornava a mostrarsi "pending"
-            // a ogni refresh del profilo (bug segnalato dalla review
-            // Copilot).
+            // It used to be always "pending". A failed verification stored in the DB
+            // as "failed" went back to showing "pending" on every profile refresh
+            // (bug reported by the Copilot review).
             status: p.domain_status ?? "pending",
             txt_record_name: p.domain_verification_instructions.txt_record_name,
             txt_record_value: p.domain_verification_instructions.txt_record_value,
@@ -184,8 +183,8 @@ export default function ProfilePage() {
         })
       );
       setProfile(updated);
-      // Lo username può essere cambiato: riallinea subito il resto della UI
-      // (intestazione dashboard, autocomplete @menzioni, ecc.) che legge da qui.
+      // The username may have changed. Realign the rest of the UI right away
+      // (dashboard header, @mentions autocomplete, etc.), which reads it from here.
       await refreshUser();
     } catch (err) {
       setError(errorMessage(err));
@@ -204,6 +203,15 @@ export default function ProfilePage() {
     try {
       const updated = await authFetch((token) => api.users.updateMe(token, { directory_listed: value }));
       setProfile(updated);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  async function handleToggleFollowListsPrivate(value: boolean) {
+    try {
+      const res = await authFetch((token) => api.users.updateFollowLists(token, value));
+      setProfile((prev) => (prev ? { ...prev, follow_lists_private: res.follow_lists_private } : prev));
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -309,11 +317,10 @@ export default function ProfilePage() {
     setEmailChangeError(null);
     setEmailChangeMessage(null);
     try {
-      // Pulire lo stato locale solo dopo la conferma del server: prima
-      // azzerava subito React mentre la richiesta pending (e il vecchio
-      // OTP valido) restava in DB in caso di errore, mostrando "annullato"
-      // all'utente senza che lo fosse davvero (bug segnalato dalla review
-      // Copilot).
+      // Clear the local state only after the server confirms. Before, it
+      // reset React right away while the pending request (and the old valid
+      // OTP) stayed in the DB on error. The user then saw "annullato" (cancelled)
+      // when it was not really cancelled (bug reported by the Copilot review).
       await authFetch((token) => api.users.cancelEmailChange(token));
       setNewEmail("");
       setEmailChangeCode("");
@@ -352,12 +359,11 @@ export default function ProfilePage() {
       }
     } catch (err) {
       setDomainError(errorMessage(err));
-      // Il backend marca il record "failed" in DB solo per la risposta 400
-      // di mismatch DNS (vedi app/api/v1/users.py::verify_my_domain) — per
-      // qualunque altro errore (rete, 401/429, 404 dominio assente) il
-      // record resta invariato, e replicare "failed" qui a prescindere
-      // disallineava il badge dallo stato reale nel database (bug segnalato
-      // dalla review Copilot).
+      // The backend marks the record "failed" in the DB only for a 400 response
+      // caused by a DNS mismatch (see app/api/v1/users.py::verify_my_domain). For
+      // any other error (network, 401/429, 404 domain missing) the
+      // record stays unchanged. Setting "failed" here regardless would
+      // make the badge differ from the real database state (bug reported by the Copilot review).
       if (err instanceof ApiClientError && err.status === 400) {
         setDomainInfo((prev) => (prev ? { ...prev, status: "failed" } : prev));
       }
@@ -392,8 +398,8 @@ export default function ProfilePage() {
       await authFetch((token) =>
         api.users.changePassword(token, { current_password: currentPassword, new_password: newPassword })
       );
-      // Il backend revoca tutte le sessioni (anche quella corrente): serve
-      // rifare login, non ha senso restare su una sessione già invalidata.
+      // The backend revokes all sessions, including the current one. The user must
+      // log in again. Staying on an already invalidated session makes no sense.
       await logout();
       router.push("/login");
     } catch (err) {
@@ -776,7 +782,7 @@ export default function ProfilePage() {
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <platform.Icon className="shrink-0 text-foreground/70" />
-                      <span className="text-foreground">{platform.label}</span>
+                      <span className="text-foreground">{socialPlatformLabel(platform, tSocial("website"))}</span>
                       <span className="truncate text-muted">{link.url}</span>
                     </span>
                     <button
@@ -802,7 +808,7 @@ export default function ProfilePage() {
                   >
                     {SOCIAL_PLATFORMS.map((p) => (
                       <option key={p.key} value={p.key}>
-                        {p.label}
+                        {socialPlatformLabel(p, tSocial("website"))}
                       </option>
                     ))}
                   </select>
@@ -1046,7 +1052,7 @@ export default function ProfilePage() {
                     </Button>
                   ) : (
                     <form onSubmit={handleTotpConfirm} className="flex flex-col gap-3">
-                      {/* eslint-disable-next-line @next/next/no-img-element -- SVG generato dal backend come data URI */}
+                      {/* eslint-disable-next-line @next/next/no-img-element -- SVG generated by the backend as a data URI */}
                       <img
                         src={totpSetup.qr_code_data_uri}
                         alt={t("qrAlt")}
@@ -1167,6 +1173,16 @@ export default function ProfilePage() {
                     <p className="mt-1 text-[13px] text-muted">{t("directoryListedSub")}</p>
                   </div>
                 )
+              )}
+              {profile && (
+                <div className="border-b border-border px-4 py-4">
+                  <Toggle
+                    checked={profile.follow_lists_private}
+                    onChange={handleToggleFollowListsPrivate}
+                    label={t("followListsPrivate")}
+                  />
+                  <p className="mt-1 text-[13px] text-muted">{t("followListsPrivateSub")}</p>
+                </div>
               )}
               <div className="flex items-center justify-between gap-5 border-b border-border px-4 py-4 last:border-0">
                 <div className="flex flex-col gap-0.5">

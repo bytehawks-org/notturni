@@ -1,4 +1,4 @@
-//! Elenco dei moduli compilati nel binario, per l'amministrazione (attivazione e disattivazione).
+//! List of the modules compiled into the binary, for administration (enable and disable).
 
 use serde::Serialize;
 
@@ -6,7 +6,7 @@ use serde::Serialize;
 pub struct ModuleInfo {
     pub name: String,
     pub version: String,
-    /// `core` (sempre attivo) oppure `optional`.
+    /// `core` (always active) or `optional`.
     pub kind: String,
     pub description: String,
     pub requires: Vec<String>,

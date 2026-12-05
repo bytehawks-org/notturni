@@ -1,9 +1,9 @@
-# Compatibile con POST|DELETE /api/v1/users/me/domain e POST /users/me/domain/verify della v1.
-# Lo stato del dominio in attesa compare in `GET /users/me` (campi `domain_pending_verification`,
+# Compatible with POST|DELETE /api/v1/users/me/domain and POST /users/me/domain/verify of v1.
+# The pending domain status appears in `GET /users/me` (fields `domain_pending_verification`,
 # `domain_status`, `domain_verification_instructions`).
 
 [type.DomainRequest]
-domain = { type = "string", max = 255, non_blank = true, message = "Indica il dominio da verificare." }
+domain = { type = "string", max = 255, non_blank = true, message = "custom_domains.domain_required" }
 
 [type.DomainOut]
 domain = "string"

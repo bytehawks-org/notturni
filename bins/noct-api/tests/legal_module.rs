@@ -1,5 +1,5 @@
-//! Informativa privacy e cookie policy: modelli per lingua, dati del titolare, adattamento alle funzioni attive,
-//! pubblicazione come pagine del sito, lingue aggiunte e protezioni (dati mancanti, pagina preesistente).
+//! Privacy notice and cookie policy: templates per language, controller data, adaptation to the active features,
+//! publication as site pages, added languages and protections (missing data, pre-existing page).
 
 mod common;
 
@@ -22,7 +22,7 @@ fn complete() -> Value {
         "controller_address": "Via Roma 1, 00100 Roma (RM), Italia",
         "controller_email": "privacy@example.com",
         "hosting_description": "Hetzner Online GmbH (Germania, UE) per server e storage",
-        // l'archivio dell'audit è attivo di default: il testo deve dire per quanto si conserva
+        // the audit archive is active by default: the text must say how long it is kept
         "audit_archive_retention": "24 mesi",
     })
 }
@@ -33,11 +33,11 @@ async fn templates_adapt_to_active_features_and_publish_as_site_pages() {
     let root = env.user("root", "super_admin").await;
     let anna = env.user("anna", "utente").await;
 
-    // solo gli amministratori
+    // only the administrators
     assert_eq!(env.get("/admin/legal", None).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(env.get("/admin/legal", Some(anna)).await.0, StatusCode::FORBIDDEN);
 
-    // i quattro modelli ci sono subito, non pubblicati e incompleti; le funzioni attive sono rilevate
+    // the four templates are there at once, not published and incomplete; the active features are detected
     let (s, ov) = env.get("/admin/legal", Some(root)).await;
     assert_eq!(s, StatusCode::OK, "{ov}");
     assert_eq!(ov["documents"].as_array().unwrap().len(), 4);
@@ -56,12 +56,12 @@ async fn templates_adapt_to_active_features_and_publish_as_site_pages() {
     assert_eq!(privacy_it["issues"], json!([]), "i modelli forniti non hanno errori");
     assert_eq!(ov["values"]["audit_days"], "105");
 
-    // senza i dati del titolare non si pubblica
+    // without the controller data it is not published
     let (s, b) = env.post("/admin/legal/privacy/it/publish", Some(root), json!({})).await;
     assert_eq!((s, detail(&b).contains("dati mancanti")), (StatusCode::BAD_REQUEST, true), "{b}");
     assert_eq!(env.get("/pages/privacy?locale=it", None).await.0, StatusCode::NOT_FOUND);
 
-    // dati non validi
+    // invalid data
     for bad in [
         json!({"controller_email": "non-una-email"}),
         json!({"controller_name": "a{{b}}c"}),
@@ -75,7 +75,7 @@ async fn templates_adapt_to_active_features_and_publish_as_site_pages() {
     assert_eq!(ov["settings"]["controller_name"], "Associazione Esempio APS");
     assert_eq!(doc(&ov, "privacy", "it")["missing"], json!([]));
 
-    // pubblicazione: il testo risolto diventa una pagina pubblica, adattata ai moduli attivi
+    // publication: the resolved text becomes a public page, adapted to the active modules
     let (s, d) = env.post("/admin/legal/privacy/it/publish", Some(root), json!({})).await;
     assert_eq!(s, StatusCode::OK, "{d}");
     assert_eq!((d["published"].clone(), d["stale"].clone()), (json!(true), json!(false)));
@@ -98,7 +98,7 @@ async fn templates_adapt_to_active_features_and_publish_as_site_pages() {
     assert!(!text.contains("{{") && !text.contains("}}"), "nessun segnaposto residuo");
     assert!(!text.starts_with("# "), "il titolo lo mostra la pagina: il testo non lo ripete");
 
-    // la cookie policy elenca i cookie realmente usati e non quelli di funzioni spente
+    // the cookie policy lists the cookies really used and not those of disabled features
     env.post("/admin/legal/cookie/it/publish", Some(root), json!({})).await;
     let cookie = env.get("/pages/cookie-policy?locale=it", None).await.1["content"].as_str().unwrap().to_string();
     for name in ["noct_refresh_token", "noct_csrf_token", "notturni_ui_locale", "notturni_theme_mode"] {
@@ -106,7 +106,7 @@ async fn templates_adapt_to_active_features_and_publish_as_site_pages() {
     }
     assert!(!cookie.contains("noct_sso_state") && !cookie.contains("Turnstile"), "SSO e Turnstile non sono attivi");
 
-    // elenco pubblico per i link del footer; lingua inesistente → la migliore disponibile
+    // public list for the footer links; non-existent language → the best available
     let (s, links) = env.get("/legal/public?locale=it", None).await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(
@@ -115,7 +115,7 @@ async fn templates_adapt_to_active_features_and_publish_as_site_pages() {
     );
     assert_eq!(env.get("/legal/public?locale=fr", None).await.1[0]["locale"], "it");
 
-    // cambiare i dati riscrive le pagine pubblicate; svuotare un dato che usano è rifiutato
+    // changing the data rewrites the published pages; emptying a datum they use is refused
     let mut renamed = complete();
     renamed["controller_name"] = json!("Nuova Associazione");
     assert_eq!(env.put("/admin/legal/settings", Some(root), renamed).await.0, StatusCode::OK);
@@ -132,7 +132,7 @@ async fn templates_adapt_to_active_features_and_publish_as_site_pages() {
     assert!(audit >= 4, "{audit}");
     env.teardown().await;
 
-    // le funzioni opzionali compaiono solo se attive: stessa installazione senza newsletter né commenti
+    // the optional features appear only if active: same installation without newsletter or comments
     let env = setup(&["legal", "pages"], &[]).await;
     let root = env.user("root", "super_admin").await;
     env.put("/admin/legal/settings", Some(root), complete()).await;
@@ -152,7 +152,7 @@ async fn editing_translations_stale_detection_and_page_conflicts() {
     env.put("/admin/legal/settings", Some(root), complete()).await;
     let url = "/admin/legal/privacy";
 
-    // una modifica rende il documento «personalizzato»; il ripristino lo riporta al modello
+    // an edit makes the document «customized»; the restore brings it back to the template
     let (_, d) = env.get(&format!("{url}/it"), Some(root)).await;
     let original = d["content"].as_str().unwrap().to_string();
     let (s, d) = env
@@ -166,7 +166,7 @@ async fn editing_translations_stale_detection_and_page_conflicts() {
     let (_, d) = env.post(&format!("{url}/it/reset"), Some(root), json!({})).await;
     assert_eq!((d["customized"].clone(), d["content"].as_str().unwrap()), (json!(false), original.as_str()));
 
-    // un refuso nel modello (variabile inesistente) blocca la pubblicazione
+    // a typo in the template (non-existent variable) blocks the publication
     let (_, d) = env
         .put(
             &format!("{url}/it"),
@@ -193,7 +193,7 @@ async fn editing_translations_stale_detection_and_page_conflicts() {
     assert_eq!(d["stale"], false);
     assert_eq!(env.get("/pages/privacy?locale=it", None).await.1["title"], "Informativa");
 
-    // nuova lingua: parte dalla copia di un'altra, si pubblica come traduzione della stessa pagina
+    // new language: starts from a copy of another, is published as a translation of the same page
     let (s, b) = env.post(&format!("{url}/de/reset"), Some(root), json!({})).await;
     assert_eq!((s, detail(&b).contains("from")), (StatusCode::BAD_REQUEST, true), "{b}");
     let (s, d) = env.post(&format!("{url}/de/reset"), Some(root), json!({"from": "en"})).await;
@@ -211,19 +211,19 @@ async fn editing_translations_stale_detection_and_page_conflicts() {
     assert_eq!(langs, ["de", "it"]);
     assert_eq!(env.get("/legal/public?locale=de", None).await.1[0]["locale"], "de");
 
-    // le lingue del modello non si eliminano; quella aggiunta sì, con la sua pagina
+    // the languages of the template cannot be deleted; the added one can, with its page
     assert_eq!(env.delete(&format!("{url}/it"), Some(root)).await, StatusCode::BAD_REQUEST);
     assert_eq!(env.delete(&format!("{url}/de"), Some(root)).await, StatusCode::NO_CONTENT);
     assert_eq!(env.get("/pages/privacy?locale=de", None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.get(&format!("{url}/de"), Some(root)).await.0, StatusCode::NOT_FOUND);
 
-    // ritirare la pagina la toglie dal sito ma tiene il testo
+    // withdrawing the page removes it from the site but keeps the text
     let (_, d) = env.post(&format!("{url}/it/unpublish"), Some(root), json!({})).await;
     assert_eq!(d["published"], false);
     assert_eq!(env.get("/pages/privacy?locale=it", None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.get("/legal/public?locale=it", None).await.1.as_array().unwrap().len(), 0);
 
-    // una pagina con lo stesso indirizzo creata a mano non si sovrascrive senza conferma
+    // a page with the same address created by hand is not overwritten without confirmation
     let (s, _) = env
         .post("/pages", Some(root), json!({"slug": "cookie-policy", "locale": "it", "title": "Vecchia", "content": "testo manuale", "is_published": true}))
         .await;
@@ -272,7 +272,7 @@ async fn tenant_smtp_sentence_follows_toggle_and_saved_rows() {
     let text = env.get("/pages/privacy?locale=it", None).await.1["content"].as_str().unwrap().to_string();
     assert!(text.contains(MARKER), "frase presente con interruttore acceso");
 
-    // interruttore spento ma con una riga SMTP salvata di utente → fatto vero
+    // switch off but with a saved user SMTP row → true fact
     env.patch("/admin/newsletter/settings", Some(root), json!({"custom_smtp_allowed": false})).await;
     sqlx::query(
         "INSERT INTO newsletter_smtp_user (user_id, host, port, security, username, password_sealed, from_email)
@@ -290,8 +290,8 @@ async fn tenant_smtp_sentence_follows_toggle_and_saved_rows() {
     env.teardown().await;
 }
 
-/// In `solo` l'SMTP proprio è sempre permesso: la frase compare solo se una configurazione è salvata,
-/// anche con l'interruttore di piattaforma rimasto acceso.
+/// In `solo` the own SMTP is always allowed: the sentence appears only if a configuration is saved,
+/// even with the platform switch left on.
 #[tokio::test]
 async fn tenant_smtp_sentence_in_solo_needs_a_saved_row() {
     let env = setup(&["legal", "pages", "newsletter"], &[("NOCT_DEPLOYMENT_MODE", "solo")]).await;

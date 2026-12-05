@@ -1,7 +1,7 @@
-//! Elenco dei moduli compilati nel binario. È l'unico posto da toccare per
-//! aggiungere un modulo: dipendenza opzionale in Cargo.toml + una riga qui.
-//! Le feature Cargo permettono di produrre binari più piccoli; quali moduli
-//! siano *attivi* lo decide poi `NOCT_MODULES` (o il default dei manifest).
+//! List of the modules compiled into the binary. This is the only place to change to
+//! add a module: an optional dependency in Cargo.toml and one line here.
+//! Cargo features allow smaller binaries; which modules are *active* is then decided
+//! by `NOCT_MODULES` (or the default from the manifests).
 
 use noct_core::ModuleDef;
 

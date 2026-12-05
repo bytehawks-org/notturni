@@ -18,23 +18,23 @@ pub struct ModuleFile {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Lifecycle {
-    /// Il modulo definisce `startup::run(AppState)`, eseguito all'avvio dopo le migrazioni.
+    /// The module defines `startup::run(AppState)`, run at startup after the migrations.
     #[serde(default)]
     pub startup: bool,
-    /// Il modulo definisce `extensions::all()` con gli [`EntityExtension`] di blog/post.
+    /// The module defines `extensions::all()` with the `EntityExtension` of blog/post.
     #[serde(default)]
     pub extensions: bool,
     #[serde(default)]
-    /// Il modulo definisce `gates::all()` con i [`LoginGate`] che possono fermare un login
+    /// The module defines `gates::all()` with the `LoginGate` that can stop a login
     /// riuscito (es. sfida MFA).
     pub login_gates: bool,
     #[serde(default)]
-    /// Il modulo definisce `personal_data::all()` con i [`PersonalData`] che espongono e cancellano
-    /// i dati personali dell'utente (modulo `gdpr`).
+    /// The module defines `personal_data::all()` with the `PersonalData` that expose and delete
+    /// the personal data of the user (`gdpr` module).
     pub personal_data: bool,
     #[serde(default)]
-    /// Il modulo definisce `admin_sections::all()` con le [`AdminSection`] che aggiungono contatori
-    /// alla panoramica e impostazioni di piattaforma a `/admin/config`.
+    /// The module defines `admin_sections::all()` with the `AdminSection` that add counters
+    /// to the overview and platform settings to `/admin/config`.
     pub admin_sections: bool,
 }
 
@@ -55,7 +55,7 @@ pub struct ModuleMeta {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
-    /// Sempre attivo, non disattivabile; non può dipendere da moduli opzionali.
+    /// Always active, cannot be disabled; it cannot depend on optional modules.
     Core,
     Optional,
 }
@@ -76,10 +76,10 @@ pub struct ConfigField {
     pub env: String,
     #[serde(default)]
     pub default: Option<toml::Value>,
-    /// Mai loggato né esposto.
+    /// Never logged nor exposed.
     #[serde(default)]
     pub secret: bool,
-    /// Senza variabile né default il valore resta semplicemente assente.
+    /// Without variable or default the value is simply absent.
     #[serde(default)]
     pub optional: bool,
 }
@@ -101,8 +101,8 @@ pub struct JobSpec {
     pub max_deliver: u32,
     #[serde(default)]
     pub backoff: Vec<String>,
-    /// Intervallo (`1m`, `1h`, `1d`) con cui il pianificatore accoda il job. Una sola replica per
-    /// intervallo lo accoda (vedi `noct_schedules`); il consumer è quello normale del job.
+    /// Interval (`1m`, `1h`, `1d`) at which the scheduler enqueues the job. Only one replica per
+    /// interval enqueues it (see `noct_schedules`); the consumer is the normal one of the job.
     #[serde(default)]
     pub schedule: Option<String>,
 }

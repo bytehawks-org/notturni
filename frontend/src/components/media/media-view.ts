@@ -1,7 +1,7 @@
 import { type SensitivityCategory, isMediaSensitive } from "@/lib/content-media";
 import type { MediaUsage, MediaUsageKind } from "@/lib/types";
 
-/** A media file as the manager shows it: the blog-scoped and the user-wide lists both map to this. */
+/** A media file as the manager shows it. The blog-scoped and the user-wide lists both map to this. */
 export interface ManagerMedia {
   id: string;
   url: string;

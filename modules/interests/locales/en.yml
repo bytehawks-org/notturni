@@ -1,0 +1,6 @@
+interests:
+  too_many: "At most %{max} interests."
+  key_invalid: "Invalid interest key: '%{key}'."
+  key_duplicate: "Duplicate interest key: '%{key}'."
+  no_translation: "The interest '%{key}' has no translation."
+  not_list: "`interests` must be a list."

@@ -1,5 +1,5 @@
-//! Prove end-to-end dell'API reale (router completo, middleware, Postgres vero).
-//! Richiedono `NOCT_TEST_DATABASE_URL`; ogni test lavora su un database creato e distrutto da sé.
+//! End-to-end tests of the real API (full router, middleware, real Postgres).
+//! They require `NOCT_TEST_DATABASE_URL`; each test works on a database that it creates and drops.
 
 mod common;
 
@@ -61,10 +61,10 @@ async fn categories_crud_flow_matches_v1_contract() {
     env.member(blog, reviewer, "revisore").await;
     let base = "/blogs/diario/categories";
 
-    // lettura pubblica, vuota
+    // public reading, empty
     assert_eq!(env.get(base, None).await, (StatusCode::OK, json!([])));
 
-    // scrittura: 401 senza credenziali, 401 con credenziali non valide, 403 senza ruolo
+    // write: 401 without credentials, 401 with invalid credentials, 403 without role
     let body = json!({"name": "Viaggi", "slug": "viaggi"});
     assert_eq!(env.post(base, None, body.clone()).await.0, StatusCode::UNAUTHORIZED);
     let (s, _) = env.post(base, Some(Uuid::new_v4()), body.clone()).await;
@@ -76,7 +76,7 @@ async fn categories_crud_flow_matches_v1_contract() {
     );
     assert_eq!(env.post(base, Some(reviewer), body.clone()).await.0, StatusCode::FORBIDDEN, "il revisore non scrive");
 
-    // creazione: 201 con la forma della v1 (solo id, name, slug)
+    // creation: 201 with the v1 shape (only id, name, slug)
     let (s, created) = env.post(base, Some(owner), body.clone()).await;
     assert_eq!(s, StatusCode::CREATED);
     assert_eq!(created["name"], "Viaggi");
@@ -84,7 +84,7 @@ async fn categories_crud_flow_matches_v1_contract() {
     assert_eq!(created.as_object().unwrap().len(), 3);
     let id = created["id"].as_str().unwrap().to_string();
 
-    // un co-autore può creare; lo slug duplicato è 409 con il messaggio della v1
+    // a co-author can create; the duplicate slug is 409 with the v1 message
     assert_eq!(
         env.post(base, Some(coauthor), json!({"name": "Cucina", "slug": "cucina"})).await.0,
         StatusCode::CREATED
@@ -92,7 +92,7 @@ async fn categories_crud_flow_matches_v1_contract() {
     let (s, j) = env.post(base, Some(owner), json!({"name": "Altro", "slug": "viaggi"})).await;
     assert_eq!((s, detail(&j)), (StatusCode::CONFLICT, "Esiste già una categoria con questo slug."));
 
-    // validazione dichiarata nel manifest
+    // validation declared in the manifest
     let (s, j) = env.post(base, Some(owner), json!({"name": "X", "slug": "Non Valido"})).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     assert!(detail(&j).starts_with("Lo slug della categoria"));
@@ -103,24 +103,24 @@ async fn categories_crud_flow_matches_v1_contract() {
     );
     let (s, _) = env.post(base, Some(owner), json!({"name": "x".repeat(51), "slug": "lungo"})).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
-    // corpo mancante di un campo obbligatorio o non-JSON: 422
+    // body missing a required field or not JSON: 422
     assert_eq!(env.post(base, Some(owner), json!({"name": "Solo nome"})).await.0, StatusCode::UNPROCESSABLE_ENTITY);
 
-    // elenco ordinato per nome
+    // list sorted by name
     let (_, list) = env.get(base, None).await;
     let names: Vec<_> = list.as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["Cucina", "Viaggi"]);
 
-    // patch parziale: solo il nome, poi solo lo slug
+    // partial patch: only the name, then only the slug
     let item = format!("{base}/{id}");
     let (s, j) = env.patch(&item, Some(owner), json!({"name": "Viaggi & luoghi"})).await;
     assert_eq!((s, j["name"].as_str(), j["slug"].as_str()), (StatusCode::OK, Some("Viaggi & luoghi"), Some("viaggi")));
     let (s, j) = env.patch(&item, Some(owner), json!({"slug": "luoghi"})).await;
     assert_eq!((s, j["slug"].as_str()), (StatusCode::OK, Some("luoghi")));
-    // patch vuoto: nessuna scrittura, risposta con lo stato corrente
+    // empty patch: no write, response with the current state
     let (s, j) = env.patch(&item, Some(owner), json!({})).await;
     assert_eq!((s, j["slug"].as_str()), (StatusCode::OK, Some("luoghi")));
-    // patch su uno slug già usato: 409
+    // patch to a slug already in use: 409
     let (s, _) = env.patch(&item, Some(owner), json!({"slug": "cucina"})).await;
     assert_eq!(s, StatusCode::CONFLICT);
     // id inesistente: 404 col messaggio dichiarato; id malformato: 422
@@ -131,7 +131,7 @@ async fn categories_crud_flow_matches_v1_contract() {
         StatusCode::UNPROCESSABLE_ENTITY
     );
 
-    // updated_at viene aggiornato dal PATCH
+    // updated_at is updated by the PATCH
     let moved: bool = sqlx::query_scalar("SELECT updated_at > created_at FROM categories WHERE id = $1::uuid")
         .bind(&id)
         .fetch_one(&env.pool)
@@ -139,7 +139,7 @@ async fn categories_crud_flow_matches_v1_contract() {
         .unwrap();
     assert!(moved);
 
-    // cancellazione
+    // deletion
     assert_eq!(env.delete(&item, Some(stranger)).await, StatusCode::FORBIDDEN);
     assert_eq!(env.delete(&item, Some(owner)).await, StatusCode::NO_CONTENT);
     assert_eq!(env.delete(&item, Some(owner)).await, StatusCode::NOT_FOUND);
@@ -154,7 +154,7 @@ async fn category_belongs_to_its_blog_only() {
     env.blog("due", owner, "public").await;
     let (_, c) = env.post("/blogs/uno/categories", Some(owner), json!({"name": "A", "slug": "a"})).await;
     let id = c["id"].as_str().unwrap();
-    // la stessa categoria non è raggiungibile (né modificabile, né eliminabile) dall'altro blog
+    // the same category cannot be reached (nor edited, nor deleted) from the other blog
     assert_eq!(
         env.patch(&format!("/blogs/due/categories/{id}"), Some(owner), json!({"name": "Z"})).await.0,
         StatusCode::NOT_FOUND
@@ -176,25 +176,25 @@ async fn blog_visibility_rules_apply_to_generated_routes() {
     env.blog("sospeso", owner, "public").await;
     sqlx::query("UPDATE blogs SET is_suspended = true WHERE slug = 'sospeso'").execute(&env.pool).await.unwrap();
 
-    // privato: invisibile (404, non 403) a anonimi ed estranei, visibile a proprietario e membri
+    // private: invisible (404, not 403) to anonymous users and outsiders, visible to the owner and members
     assert_eq!(env.get("/blogs/segreto/categories", None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.get("/blogs/segreto/categories", Some(other)).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.get("/blogs/segreto/categories", Some(owner)).await.0, StatusCode::OK);
     assert_eq!(env.get("/blogs/segreto/categories", Some(member)).await.0, StatusCode::OK);
-    // in un blog privato scrive solo il proprietario, anche se esiste una membership di scrittura
+    // in a private blog only the owner writes, even if a write membership exists
     let body = json!({"name": "A", "slug": "a"});
     assert_eq!(env.post("/blogs/segreto/categories", Some(member), body.clone()).await.0, StatusCode::FORBIDDEN);
     assert_eq!(env.post("/blogs/segreto/categories", Some(owner), body.clone()).await.0, StatusCode::CREATED);
     // "members": serve essere autenticati
     assert_eq!(env.get("/blogs/soci/categories", None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.get("/blogs/soci/categories", Some(other)).await.0, StatusCode::OK);
-    // sospeso: irraggiungibile e non scrivibile da nessuno, proprietario incluso
+    // suspended: unreachable and not writable by anyone, owner included
     assert_eq!(env.get("/blogs/sospeso/categories", Some(owner)).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.post("/blogs/sospeso/categories", Some(owner), body.clone()).await.0, StatusCode::FORBIDDEN);
-    // blog inesistente
+    // non-existent blog
     let (s, j) = env.get("/blogs/non-esiste/categories", None).await;
     assert_eq!((s, detail(&j)), (StatusCode::NOT_FOUND, "Blog non trovato."));
-    // un bearer non valido su una rotta pubblica equivale a un anonimo
+    // an invalid bearer on a public route is the same as an anonymous user
     assert_eq!(env.get("/blogs/segreto/categories", Some(Uuid::new_v4())).await.0, StatusCode::NOT_FOUND);
     env.teardown().await;
 }
@@ -244,7 +244,7 @@ async fn sandbox_notes_exercise_enum_defaults_and_tristate_patch() {
     env.blog("lab", owner, "public").await;
     let base = "/blogs/lab/sandbox/notes";
 
-    // default del database e colonna enum restituita come stringa
+    // database default and enum column returned as a string
     let (s, n) = env.post(base, Some(owner), json!({"title": "Prima", "body": "testo"})).await;
     assert_eq!(s, StatusCode::CREATED, "{n}");
     assert_eq!(
@@ -254,7 +254,7 @@ async fn sandbox_notes_exercise_enum_defaults_and_tristate_patch() {
     let id = n["id"].as_str().unwrap().to_string();
     let item = format!("{base}/{id}");
 
-    // creazione con enum e posizione esplicite; campo nullable omesso → null
+    // creation with explicit enum and position; nullable field omitted → null
     let (s, n2) = env.post(base, Some(owner), json!({"title": "Seconda", "kind": "todo", "position": 5})).await;
     assert_eq!(
         (s, n2["kind"].as_str(), n2["position"].as_i64(), n2["body"].is_null()),
@@ -275,7 +275,7 @@ async fn sandbox_notes_exercise_enum_defaults_and_tristate_patch() {
     assert_eq!(j["position"], 3);
     let (_, j) = env.patch(&item, Some(owner), json!({"body": "nuovo", "kind": "todo"})).await;
     assert_eq!((j["body"].as_str(), j["kind"].as_str()), (Some("nuovo"), Some("todo")));
-    // null su un campo NOT NULL non è ammesso dal manifest (title non è nullable): rifiutato
+    // null on a NOT NULL field is not allowed by the manifest (title is not nullable): rejected
     assert_eq!(
         env.patch(&item, Some(owner), json!({"title": null})).await.0,
         StatusCode::OK,
@@ -300,12 +300,12 @@ async fn custom_handler_gets_config_policy_and_rate_limit() {
     let user = env.user("anna", "utente").await;
     let other = env.user("bruno", "utente").await;
 
-    // handler scritto a mano, con la configurazione del modulo risolta da env
+    // handler written by hand, with the module configuration resolved from env
     assert_eq!(env.get("/sandbox/echo/ciao", None).await.0, StatusCode::UNAUTHORIZED);
     let (s, j) = env.get("/sandbox/echo/ciao", Some(user)).await;
     assert_eq!((s, j), (StatusCode::OK, json!({"word": "CIAO", "greeting": "hello"})));
 
-    // rate limit dichiarato (3/min per utente): la quarta è 429 con Retry-After; un altro utente non è toccato
+    // declared rate limit (3/min per user): the fourth is 429 with Retry-After; another user is not affected
     assert_eq!(env.get("/sandbox/echo/a", Some(user)).await.0, StatusCode::OK);
     assert_eq!(env.get("/sandbox/echo/b", Some(user)).await.0, StatusCode::OK);
     let (s, j, h) = env.call(Method::GET, "/sandbox/echo/c", Some(user), None).await;
@@ -398,8 +398,8 @@ fn bytes_of(b: &'static [u8]) -> noct_core::storage::Bytes {
     noct_core::storage::Bytes::from_static(b)
 }
 
-/// Messaggi dell'outbox, esclusi quelli del pianificatore dei job periodici (`payload.scheduled`), che il
-/// processo in background accoda da sé a ogni avvio.
+/// Outbox messages, excluding those of the periodic job scheduler (`payload.scheduled`), which the
+/// background process enqueues by itself at each start.
 async fn outbox_counts(pool: &PgPool) -> (i64, i64) {
     let total: i64 = sqlx::query_scalar("SELECT count(*) FROM noct_outbox WHERE payload->>'scheduled' IS NULL")
         .fetch_one(pool)
@@ -414,26 +414,26 @@ async fn outbox_counts(pool: &PgPool) -> (i64, i64) {
     (total, published)
 }
 
-/// Scenario completo su un `Env` già configurato (servizi in memoria o reali).
+/// Full scenario on an already configured `Env` (in-memory or real services).
 async fn outbox_event_and_job_flow(env: Env) {
     let owner = env.user("anna", "utente").await;
     let blog = env.blog("lab", owner, "public").await;
     let base = "/blogs/lab/sandbox/notes";
 
-    // senza consumer né relay: l'evento resta nell'outbox, scritto con il dato
+    // without consumer or relay: the event stays in the outbox, written with the data
     let (s, note) = env.post(base, Some(owner), json!({"title": "Prima"})).await;
     assert_eq!(s, StatusCode::CREATED);
     assert_eq!(outbox_counts(&env.pool).await, (1, 0));
     let subject: String = sqlx::query_scalar("SELECT subject FROM noct_outbox").fetch_one(&env.pool).await.unwrap();
     assert_eq!(subject, "sandbox.note.created");
 
-    // una transazione annullata non lascia eventi: titolo duplicato → 409 → nessuna nuova riga
+    // a cancelled transaction leaves no events: duplicate title → 409 → no new row
     let (s, _) = env.post(base, Some(owner), json!({"title": "Prima"})).await;
     assert_eq!(s, StatusCode::CONFLICT);
     assert_eq!(outbox_counts(&env.pool).await.0, 1, "il rollback annulla anche l'evento");
 
-    // relay + consumer: l'evento arriva all'handler del modulo (che scrive nella cache)
-    // la chiave persiste in Redis fra un'esecuzione e l'altra: si parte da zero
+    // relay + consumer: the event reaches the handler of the module (which writes to the cache)
+    // the key persists in Redis between one run and the next: start from zero
     env.state.services.cache.delete("sandbox:last_created").await.unwrap();
     let background = env.registry.start_background(&env.enabled, &env.state).await.unwrap();
     assert_eq!(
@@ -455,12 +455,12 @@ async fn outbox_event_and_job_flow(env: Env) {
     assert_eq!(envelope["data"]["id"], note["id"]);
     eventually("outbox segnato come pubblicato", || async { outbox_counts(&env.pool).await == (1, 1) }).await;
 
-    // delete → evento (nessun consumer iscritto: pubblicato comunque)
+    // delete → event (no consumer subscribed: published anyway)
     let id = note["id"].as_str().unwrap();
     assert_eq!(env.delete(&format!("{base}/{id}"), Some(owner)).await, StatusCode::NO_CONTENT);
     eventually("evento di cancellazione pubblicato", || async { outbox_counts(&env.pool).await == (2, 2) }).await;
 
-    // job: accodato nella stessa transazione di una scrittura, eseguito dal consumer
+    // job: enqueued in the same transaction as a write, run by the consumer
     env.post(base, Some(owner), json!({"title": "Seconda"})).await;
     env.post(base, Some(owner), json!({"title": "Terza"})).await;
     let n = |pool: PgPool| async move {
@@ -472,7 +472,7 @@ async fn outbox_event_and_job_flow(env: Env) {
     tx.commit().await.unwrap();
     eventually("job eseguito", || async { n(env.pool.clone()).await == 0 }).await;
 
-    // job con payload invalido: errore permanente → dead letter, nessun retry infinito
+    // job with an invalid payload: permanent error → dead letter, no endless retry
     let mut tx = env.pool.begin().await.unwrap();
     noct_core::bus::outbox::enqueue(&mut tx, Kind::Job, "sandbox.cleanup", &json!({ "sbagliato": 1 })).await.unwrap();
     tx.commit().await.unwrap();
@@ -537,12 +537,12 @@ async fn rate_limit_is_shared_through_redis() {
     let configure = move |c: &mut Config| c.redis_url = Some(redis.clone());
     let env = setup_with(&["sandbox"], &[], Some(&configure)).await;
     let user = env.user("anna", "utente").await;
-    // 3 per minuto per utente; il contatore sta in Redis, non nel processo
+    // 3 per minute per user; the counter is in Redis, not in the process
     for w in ["a", "b", "c"] {
         assert_eq!(env.get(&format!("/sandbox/echo/{w}"), Some(user)).await.0, StatusCode::OK);
     }
     assert_eq!(env.get("/sandbox/echo/d", Some(user)).await.0, StatusCode::TOO_MANY_REQUESTS);
-    // il contatore sta nella cache condivisa: lo vede chiunque usi lo stesso Redis
+    // the counter is in the shared cache: anyone using the same Redis sees it
     let hit = env
         .state
         .services

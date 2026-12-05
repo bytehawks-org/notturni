@@ -1,13 +1,13 @@
 @import "tailwindcss";
 
-/* Palette (CLAUDE.md: massimo 5 colori) + tipografia (titoli serif, corpo/link sans-serif).
-   Il tema (chiaro/scuro/automatico) è gestito da ThemeProvider via
-   l'attributo data-theme su <html>; @media (prefers-color-scheme) copre solo
-   l'istante prima che il JS idrati (vedi script anti-flash in layout.tsx). */
+/* Palette (CLAUDE.md: at most 5 colors) + typography (serif headings, sans-serif body/links).
+   The theme (light/dark/automatic) is managed by ThemeProvider through
+   the data-theme attribute on <html>; @media (prefers-color-scheme) covers only
+   the moment before the JS hydrates (see the anti-flash script in layout.tsx). */
 :root {
   --background: #faf8f4;
-  /* Tinta della stessa famiglia del background (non un sesto colore di
-     palette, come il fragment-highlight sotto): superfici sollevate — card,
+  /* A tint of the same family as the background (not a sixth palette color, like
+     the fragment-highlight below): raised surfaces — cards,
      sidebar. */
   --surface: #ffffff;
   --foreground: #232220;
@@ -15,14 +15,14 @@
   --muted: #6e675e;
   --border-color: #e5dfd5;
   --shadow: 0 1px 2px rgb(35 34 32 / 5%), 0 8px 24px rgb(35 34 32 / 6%);
-  /* Evidenziatore dei frammenti salvati (task frammenti): colore funzionale,
-     non un sesto colore di palette — stesso principio delle sovrapposizioni
-     dei contenuti sensibili sopra, indipendenti dai 5 colori di CLAUDE.md #5. */
+  /* Saved fragment highlighter (fragments task): a functional color,
+     not a sixth palette color — same principle as the sensitive-content overlays above,
+     independent of the 5 colors of CLAUDE.md #5. */
   --fragment-highlight: rgb(56 189 248 / 22%);
   --fragment-highlight-border: rgb(14 165 233 / 50%);
-  /* Colori funzionali (stato, sensibilità, banda di visibilità blog): non
-     parte della palette di 5 colori, stesso principio del fragment-highlight
-     sopra. */
+  /* Functional colors (state, sensitivity, blog visibility band): not
+     part of the 5-color palette, same principle as the fragment-highlight
+     above. */
   --ok: #3f8a5f;
   --warn: #9a6b1a;
   --warn-bg: rgb(217 164 65 / 16%);
@@ -32,10 +32,10 @@
   --vis-public: #3f8a5f;
   --vis-members: #d9a441;
   --vis-private: repeating-linear-gradient(135deg, #8b2e2e 0 6px, #232220 6px 12px);
-  /* Font monospace dei blocchi di codice nei post pubblici (blocco
-     "evidenziazione sintassi"): sovrascritto per singolo blog da
-     BlogPageShell (typography.monospace_font, lib/blog-fonts.ts) — questo è
-     solo il fallback di piattaforma (nessun blog personalizzato). */
+  /* Monospace font of the code blocks in public posts (block
+     "syntax highlighting"): overridden per blog by
+     BlogPageShell (typography.monospace_font, lib/blog-fonts.ts); this is
+     only the platform fallback (no custom blog). */
   --font-monospace: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -89,10 +89,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Tipografia condivisa per il contenuto Markdown dei post: sia nell'editor
-   WYSIWYG (RichTextEditor / Tiptap) sia nella pagina pubblica del post
-   (Markdown renderizzato a HTML lato server, vedi lib/markdown.ts) — le due
-   viste restano visivamente vicine di proposito. */
+/* Shared typography for the Markdown content of posts: both in the
+   WYSIWYG editor (RichTextEditor / Tiptap) and in the public post page
+   (Markdown rendered to HTML on the server, see lib/markdown.ts) — the two
+   views stay visually close on purpose. */
 .notturni-prose h1,
 .notturni-prose h2,
 .notturni-prose h3 {
@@ -104,14 +104,14 @@ body {
 .notturni-prose h1 {
   font-size: 1.75em;
 }
-/* Titoli ancorabili dall'indice "In questo post" (mockup 1a): margine per
-   non finire sotto l'header al click. */
+/* Headings anchorable from the "In this post" index (mockup 1a): margin so
+   the heading does not end under the header on click. */
 .notturni-prose h2,
 .notturni-prose h3 {
   scroll-margin-top: 1.5rem;
 }
-/* Colonna di lettura del post pubblico (mockup 1a): titoli più ariosi del
-   Markdown "compatto" usato nell'editor. */
+/* Reading column of the public post (mockup 1a): airier headings than the
+   "compact" Markdown used in the editor. */
 .notturni-prose--reading h2 {
   font-size: 1.55em;
   font-weight: 500;
@@ -146,8 +146,8 @@ body {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-/* @menzione: link al profilo, senza sottolineatura per
-   distinguerla dai link normali nel testo. */
+/* @mention: link to the profile, without underline to
+   tell it apart from the normal links in the text. */
 .notturni-prose a.mention {
   text-decoration: none;
   font-weight: 500;
@@ -155,9 +155,9 @@ body {
 .notturni-prose a.mention:hover {
   text-decoration: underline;
 }
-/* Note a piè di pagina: riferimento in apice nel testo,
-   elenco numerato in fondo. Il testo della nota è anche nell'attributo
-   title del <sup>, quindi il browser mostra un tooltip al passaggio. */
+/* Footnotes: superscript reference in the text,
+   numbered list at the end. The note text is also in the
+   title attribute of the <sup>, so the browser shows a tooltip on hover. */
 .notturni-prose .footnote-ref {
   font-size: 0.75em;
   line-height: 0;
@@ -194,13 +194,13 @@ body {
   display: inline;
 }
 .notturni-prose .footnote-backref {
-  /* sottolineato: distinguerlo dal testo solo col colore non basta (a11y, link-in-text-block) */
+  /* Underline: telling it apart from the text by color alone is not enough (a11y, link-in-text-block) */
   text-decoration: underline;
   margin-left: 0.35rem;
 }
-/* Campi bibliografici opzionali (autore/titolo/pagina/ISBN/DOI, modal "Nota"
-   nell'editor) — su una riga propria sotto il testo libero, non inline come
-   la regola generale ".footnotes li p" sopra. */
+/* Optional bibliographic fields (author/title/page/ISBN/DOI, "Note" modal
+   in the editor) — on their own line below the free text, not inline like
+   the general ".footnotes li p" rule above. */
 .notturni-prose .footnotes li p.footnote-citation {
   display: block;
   margin-top: 0.2rem;
@@ -223,10 +223,10 @@ body {
   font-size: 0.9em;
   font-family: var(--font-monospace);
 }
-/* Blocco di codice con linguaggio (```lang, blocco "evidenziazione
-   sintassi"): il markup arriva già evidenziato da Shiki (span con colore
-   inline, vedi lib/markdown.ts) — qui solo il contenitore, la numerazione
-   righe opzionale (data-line-numbers) e il tasto copia iniettato lato
+/* Code block with a language (```lang, "syntax highlighting"
+   block): the markup arrives already highlighted by Shiki (span with inline color,
+   see lib/markdown.ts) — here only the container, the optional line numbering
+   (data-line-numbers) and the copy button injected on the
    client (CodeBlockEnhancer.tsx). */
 .notturni-prose pre {
   position: relative;
@@ -244,13 +244,13 @@ body {
   border-radius: 0;
   display: block;
 }
-/* Shiki (doppio tema, `defaultColor: false`, lib/shiki-highlighter.ts):
-   ogni token porta `--shiki-light`/`--shiki-dark`/`--shiki-light-bg`/
-   `--shiki-dark-bg` inline, tocca a noi scegliere quale applicare in base
-   allo stesso attributo data-theme usato dal resto del tema chiaro/scuro
-   (vedi ThemeProvider). Nessun linguaggio riconosciuto/evidenziato: il
-   fence resta testo semplice senza queste variabili, eredita i colori
-   normali del blocco di codice sopra. */
+/* Shiki (dual theme, `defaultColor: false`, lib/shiki-highlighter.ts):
+   each token carries `--shiki-light`/`--shiki-dark`/`--shiki-light-bg`/
+   `--shiki-dark-bg` inline; we choose which one to apply based on the
+   same data-theme attribute used by the rest of the light/dark theme
+   (see ThemeProvider). No language recognized/highlighted: the
+   fence stays plain text without these variables and inherits the
+   normal colors of the code block above. */
 .notturni-prose pre.shiki,
 .notturni-prose pre.shiki span {
   color: var(--shiki-light);
@@ -338,10 +338,10 @@ body {
   font-weight: 600;
 }
 
-/* Immagine segnalata come possibile contenuto sensibile dalla moderazione
-   automatica (vedi lib/markdown.ts e API.md) — sfocata finché non ci si
-   clicca sopra. Puro CSS (checkbox nascosto + selettore ~), non serve JS
-   lato client: la pagina pubblica del post resta un Server Component. */
+/* Image flagged as possibly sensitive content by automatic moderation
+   (see lib/markdown.ts and API.md) — blurred until clicked. Pure CSS
+   (hidden checkbox + ~ selector), no JS needed on the client side:
+   the public post page stays a Server Component. */
 .sensitive-image-wrapper {
   position: relative;
   display: block;
@@ -375,11 +375,11 @@ body {
   display: none;
 }
 
-/* Pulsante di ingrandimento (Lightbox, componenti/Lightbox.tsx): sulle
-   immagini sensibili compare solo dopo la rivelazione, non sullo stesso
-   click che la rivela — mai le due cose insieme (vedi Lightbox.tsx). Le
-   immagini non sensibili non hanno questo pulsante: l'intera immagine è
-   già cliccabile (attributo data-lightbox). */
+/* Enlarge button (Lightbox, components/Lightbox.tsx): on sensitive
+   images it appears only after the reveal, not on the same click that
+   reveals it — never both at once (see Lightbox.tsx). Non-sensitive
+   images do not have this button: the whole image is already clickable
+   (data-lightbox attribute). */
 .lightbox-expand-btn {
   position: absolute;
   top: 0.6em;
@@ -394,11 +394,10 @@ body {
   color: #fff;
   opacity: 0;
   pointer-events: none;
-  /* visibility (non solo opacity/pointer-events) toglie il pulsante anche
-     dall'ordine di tabulazione: senza, chi naviga da tastiera poteva
-     raggiungerlo e "premerlo" prima ancora di rivelare l'immagine sensibile
-     col checkbox, aprendo la lightbox senza passare dalla rivelazione
-     esplicita. */
+  /* visibility (not only opacity/pointer-events) also removes the button from
+     the tab order: without it, keyboard users could reach it and "press" it
+     before they revealed the sensitive image with the checkbox, and so open
+     the lightbox without the explicit reveal. */
   visibility: hidden;
   transition: opacity 0.2s, background 0.15s;
   z-index: 1;
@@ -416,11 +415,11 @@ img[data-lightbox] {
   cursor: zoom-in;
 }
 
-/* Gallery di immagini (blocco ```gallery, vedi lib/gallery.ts e lib/markdown.ts).
-   Layout n1..n4 con CSS grid; la tile grande è la prima, a piena larghezza.
-   Le tile non sensibili non hanno wrapper di blur: solo le tile segnalate
-   come sensibili (wrapSensitiveImages in markdown.ts) ricevono .sensitive-image-wrapper,
-   e le regole di blur restano quelle del blocco sopra. */
+/* Image gallery (```gallery block, see lib/gallery.ts and lib/markdown.ts).
+   Layout n1..n4 with CSS grid; the large tile is the first one, full width.
+   Non-sensitive tiles have no blur wrapper: only the tiles flagged
+   as sensitive (wrapSensitiveImages in markdown.ts) get .sensitive-image-wrapper,
+   and the blur rules stay those of the block above. */
 .post-gallery {
   display: grid;
   gap: 0.375rem;
@@ -436,7 +435,7 @@ img[data-lightbox] {
 .post-gallery--n4 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-/* Tile grande: prima tile, a piena larghezza, 16/9. Le altre restano 1/1. */
+/* Large tile: first tile, full width, 16/9. The others stay 1/1. */
 .post-gallery--n3 > .post-gallery__tile:first-child,
 .post-gallery--n4 > .post-gallery__tile:first-child {
   grid-column: 1 / -1;
@@ -480,19 +479,19 @@ img[data-lightbox] {
   object-fit: cover;
   border-radius: 0;
 }
-/* Il tile è l'unico contenitore: il wrapper riempie la tile senza cambiare il blur. */
+/* The tile is the only container: the wrapper fills the tile without changing the blur. */
 .post-gallery .sensitive-image-wrapper {
   width: 100%;
   height: 100%;
 }
-/* Focus visibile da tastiera: il checkbox di rivelazione è nascosto (opacity 0),
-   quindi il focus si mostra sull'intera tile. */
+/* Visible keyboard focus: the reveal checkbox is hidden (opacity 0),
+   so the focus shows on the whole tile. */
 .post-gallery__tile:focus-visible,
 .post-gallery__tile:has(:focus-visible) {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
-/* "+N": tile ultima visibile. Overlay scuro, contrasto AA anche su immagini chiare. */
+/* "+N": last visible tile. Dark overlay, AA contrast also on light images. */
 .post-gallery__more::after {
   content: "";
   position: absolute;
@@ -520,8 +519,8 @@ img[data-lightbox] {
   }
 }
 
-/* Anteprima di un link (stile Bluesky, CLAUDE.md #1) — vedi lib/markdown.ts
-   ::resolveLinkCards per come un link con title="card" diventa questo blocco. */
+/* Link preview (Bluesky style, CLAUDE.md #1) — see lib/markdown.ts
+   ::resolveLinkCards for how a link with title="card" becomes this block. */
 .link-preview-card {
   display: block;
   width: 90%;
@@ -538,7 +537,7 @@ img[data-lightbox] {
 .link-preview-card:hover {
   border-color: var(--color-primary);
 }
-/* `.notturni-prose img` darebbe all'immagine margini e angoli propri, staccandola dal bordo della card */
+/* `.notturni-prose img` would give the image its own margins and corners, detaching it from the card edge */
 .notturni-prose .link-preview-card img {
   margin: 0;
   border-radius: 0;
@@ -571,9 +570,9 @@ img[data-lightbox] {
   color: var(--color-muted);
 }
 
-/* Frammenti (task frammenti): porzione di testo selezionata dal lettore e
-   salvata nella raccolta unificata, evidenziata a ogni lettura successiva
-   (vedi lib/highlight-fragments.ts, components/FragmentReader.tsx). */
+/* Fragments (fragments task): a part of the text selected by the reader and
+   saved in the unified collection, highlighted on every later read
+   (see lib/highlight-fragments.ts, components/FragmentReader.tsx). */
 .notturni-prose mark.fragment-highlight {
   background: var(--fragment-highlight);
   box-shadow: inset 0 -2px 0 0 var(--fragment-highlight-border);
@@ -582,7 +581,7 @@ img[data-lightbox] {
   padding: 0.05em 0;
 }
 
-/* Menu contestuale mostrato dopo una selezione con il mouse. */
+/* Context menu shown after a mouse selection. */
 .fragment-menu {
   position: fixed;
   transform: translate(-50%, calc(-100% - 10px));
@@ -628,16 +627,16 @@ img[data-lightbox] {
   color: var(--muted);
 }
 
-/* Citazione di un frammento nella pagina di raccolta (/dashboard/frammenti). */
+/* Quote of a fragment on the collection page (/dashboard/frammenti). */
 .fragment-quote {
   padding-left: 1rem;
   border-left: 3px solid var(--fragment-highlight-border);
 }
 
-/* Palette personalizzata di un blog (mockup 3f, components/blog/BlogPageShell.tsx):
-   le variabili arrivano come style inline sulla root della pagina e valgono
-   per il tema chiaro. In modalità scura si torna alla palette scura di
-   piattaforma, salvo `palette_dark` del blog (variabili `--blog-dark-*`). */
+/* Custom palette of a blog (mockup 3f, components/blog/BlogPageShell.tsx):
+   the variables arrive as inline style on the root of the page and apply
+   to the light theme. In dark mode it falls back to the platform dark
+   palette, unless the blog sets `palette_dark` (`--blog-dark-*` variables). */
 :root[data-theme="dark"] .blog-palette {
   --background: var(--blog-dark-background, #18191b) !important;
   --surface: var(--blog-dark-surface, #1f2023) !important;

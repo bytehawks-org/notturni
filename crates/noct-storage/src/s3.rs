@@ -13,21 +13,21 @@ use std::time::Duration;
 
 #[derive(Debug, Clone, Default)]
 pub struct S3Config {
-    /// Endpoint dello storage: mai fisso nel codice (Garage in locale, S3/R2 in produzione).
+    /// Storage endpoint: never hard-coded in the code (Garage locally, S3/R2 in production).
     pub endpoint_url: Option<String>,
     pub region: Option<String>,
-    /// Credenziali esplicite solo se entrambe presenti; altrimenti catena di
-    /// default dell'SDK (ruolo AWS, variabili `AWS_*`, ...).
+    /// Explicit credentials only if both are present; otherwise the default credential
+    /// SDK default (AWS role, `AWS_*` variables, ...).
     pub access_key_id: Option<String>,
     pub secret_access_key: Option<String>,
-    /// Base degli URL pubblici (`<base>/<bucket>/<key>`); senza, si usa l'endpoint.
+    /// Base of the public URLs (`<base>/<bucket>/<key>`); without it, the endpoint is used.
     pub public_url: Option<String>,
 }
 
 pub struct S3Storage {
     client: Client,
     public_url: String,
-    /// Regione effettiva: fuori da `us-east-1` AWS richiede il `LocationConstraint` alla creazione dei bucket.
+    /// Effective region: outside AWS `us-east-1` it requires the `LocationConstraint` when creating buckets.
     region: String,
 }
 
@@ -38,16 +38,16 @@ fn backend<E: std::error::Error + 'static>(e: E) -> StorageError {
 impl S3Storage {
     pub async fn new(cfg: &S3Config) -> Self {
         let mut loader = aws_config::defaults(BehaviorVersion::latest());
-        // gli S3-compatible self-hosted vogliono comunque una regione: se manca ne basta una qualunque
+        // Self-hosted S3-compatible services still want a region: if it is missing, any region is enough
         if let Some(region) = cfg.region.clone().or_else(|| cfg.endpoint_url.is_some().then(|| "us-east-1".to_string()))
         {
             loader = loader.region(Region::new(region));
         }
         let shared = loader.load().await;
         let mut b = aws_sdk_s3::config::Builder::from(&shared)
-            // Garage e gli S3-compatible non risolvono `bucket.host` in DNS
+            // Garage and the S3-compatible services do not resolve `bucket.host` in DNS
             .force_path_style(true)
-            // i checksum di default dell'SDK non sono accettati da tutti gli S3-compatible
+            // The SDK default checksums are not accepted by all S3-compatible services
             .request_checksum_calculation(RequestChecksumCalculation::WhenRequired)
             .response_checksum_validation(ResponseChecksumValidation::WhenRequired);
         if let Some(endpoint) = &cfg.endpoint_url {
@@ -96,9 +96,9 @@ impl Storage for S3Storage {
     async fn put(&self, bucket: &str, key: &str, data: Bytes, content_type: &str) -> Result<(), StorageError> {
         validate_bucket(bucket)?;
         validate_key(key)?;
-        // Le chiavi contengono un UUID fresco e non vengono mai sovrascritte: la cache lunga è sicura.
-        // Il bucket di audit è privato e non viene mai servito, quindi i metadati non danno effetti lì.
-        // Gli oggetti scritti prima di questa modifica mantengono i metadati precedenti.
+        // Keys contain a fresh UUID and are never overwritten: the long cache is safe.
+        // The audit bucket is private and never served, so the metadata has no effect there.
+        // Objects written before this change keep their previous metadata.
         self.client
             .put_object()
             .bucket(bucket)

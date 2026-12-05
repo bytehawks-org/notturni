@@ -8,8 +8,8 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { LOCALES, LOCALE_NAMES } from "@/i18n/config";
 
-/** Selettore compatto per header/profilo: cambia solo la lingua
- * dell'interfaccia, mai quella dei contenuti. */
+/** Compact picker for the header or profile. It changes only the interface language,
+ * never the content language. */
 export function UiLanguagePicker({ className = "" }: { className?: string }) {
   const locale = useLocale();
   const router = useRouter();
@@ -23,7 +23,7 @@ export function UiLanguagePicker({ className = "" }: { className?: string }) {
         const next = e.target.value;
         await setUiLocale(next);
         if (user) {
-          // B6: preferenza per account, così vale anche su altri dispositivi
+          // B6: per-account preference, so it also applies on other devices
           await authFetch((token) => api.users.updateMe(token, { ui_locale: next })).then(refreshUser).catch(() => undefined);
         }
         router.refresh();

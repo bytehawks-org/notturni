@@ -31,12 +31,10 @@ export function FilterChip({
   const className = `rounded-full px-2.5 py-1 text-xs whitespace-nowrap ${
     active ? "bg-foreground text-background" : "border border-border text-muted hover:text-foreground"
   }`;
-  // Senza `onClick` il filtro è mosso da un `<Link>` esterno che avvolge il
-  // chip (URL-based, es. `/?locale=...`): un `<button>` qui annidato dentro
-  // quell'`<a>` è HTML non valido e rende l'attivazione da tastiera/screen
-  // reader inaffidabile — un elemento non interattivo lascia il link fare
-  // il suo lavoro. Con `onClick` (filtro stateful lato client, nessun
-  // `<Link>` intorno) resta un vero `<button>`.
+  // Without `onClick`, an outer `<Link>` wraps the chip and drives the filter through the URL
+  // (for example `/?locale=...`). A `<button>` nested inside that `<a>` is invalid HTML, and it makes
+  // keyboard and screen reader activation unreliable. A non-interactive element lets the link do its job.
+  // With `onClick` (a client-side stateful filter, with no `<Link>` around it), it stays a real `<button>`.
   if (!onClick) {
     return <span className={className}>{children}</span>;
   }

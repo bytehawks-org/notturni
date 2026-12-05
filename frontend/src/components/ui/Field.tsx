@@ -38,10 +38,10 @@ export function FieldHelp({ id, children }: { id: string; children: ReactNode })
   );
 }
 
-// mb-4 preservato oltre a flex flex-col: gli usi esistenti di <FieldGroup>
-// nel resto dell'app si affidano a questo margine per lo spazio verticale
-// tra campi consecutivi (il kit lo delega a un contenitore con gap, non
-// ancora presente nelle pagine non ancora restilizzate).
+// mb-4 is kept in addition to flex flex-col. Existing uses of <FieldGroup>
+// elsewhere in the app rely on this margin for the vertical space between
+// consecutive fields. The kit normally delegates this to a container with a gap.
+// That container is not yet present in pages that are not restyled.
 export function FieldGroup({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <div className={`mb-4 flex flex-col ${className}`}>{children}</div>;
 }

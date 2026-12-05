@@ -1,9 +1,11 @@
-//! Newsletter: iscrizione con doppio consenso a un blog o al digest di piattaforma, disiscrizione
-//! e cancellazione senza login, notifica automatica dei nuovi post e campagne manuali.
+//! Newsletter: double opt-in subscription to a blog or to the platform digest, unsubscribe
+//! and erasure without login, automatic notification of new posts, and manual campaigns.
 //!
-//! Nessun segreto passa da outbox o bus: i link di conferma e di disiscrizione si derivano con la
-//! chiave del server (`tokens`) nel job che spedisce l'email. La posta di un blog esce dall'SMTP scelto da
+//! No secret passes through the outbox or the bus: the confirmation and unsubscribe links are derived with the
+//! server key (`tokens`) in the job that sends the email. The mail of a blog leaves through the SMTP chosen by
 //! [`mailer`].
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
@@ -18,7 +20,7 @@ pub mod smtp_settings;
 pub mod tokens;
 
 pub mod handlers {
-    //! Handler delle rotte `custom` di api.toml.
+    //! Handlers for the `custom` routes of api.toml.
     pub use crate::handlers_impl::*;
     pub use crate::smtp_settings::{
         delete_blog_smtp, delete_my_smtp, get_blog_smtp, get_my_smtp, put_blog_smtp, put_my_smtp, test_blog_smtp,
@@ -26,10 +28,10 @@ pub mod handlers {
     };
 }
 
-/// Validità del link di conferma.
+/// Validity of the confirmation link.
 pub const CONFIRM_TTL_HOURS: i64 = 48;
 
-/// Chiave della lista: `blog:<id>` oppure `platform` (digest).
+/// List key: `blog:<id>` or `platform` (digest).
 pub fn list_key(blog: Option<uuid::Uuid>) -> String {
     match blog {
         Some(id) => format!("blog:{id}"),

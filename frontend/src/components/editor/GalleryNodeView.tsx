@@ -69,7 +69,7 @@ export function GalleryNodeView({ node, updateAttributes, deleteNode, getPos, se
       <div className={`post-gallery post-gallery--${layout.modifier}`} aria-hidden="true">
         {items.slice(0, layout.visible).map((item, i) => (
           <div key={`${i}:${item.url}`} className="post-gallery__tile">
-            {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno, non ottimizzabile da next/image */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- external URL storage, cannot be optimized by next/image */}
             <img src={item.url} alt="" />
           </div>
         ))}
@@ -78,7 +78,7 @@ export function GalleryNodeView({ node, updateAttributes, deleteNode, getPos, se
       <ol className="mt-3 flex flex-col gap-2">
         {items.map((item, i) => (
           <li key={`${i}:${item.url}`} className="flex items-center gap-2">
-            {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno, non ottimizzabile da next/image */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- external URL storage, cannot be optimized by next/image */}
             <img src={item.url} alt="" className="h-11 w-11 shrink-0 rounded-md object-cover" />
             <input
               id={`${idBase}-alt-${i}`}

@@ -2,14 +2,14 @@ import { FillImage } from "@/components/FillImage";
 import { ExpandIcon } from "@/components/editor/icons";
 
 /**
- * Un'immagine di copertina (blog o post) pubblica, con lo stesso trucco CSS
- * label→checkbox delle immagini sensibili nel corpo del post (vedi
- * lib/markdown.ts::wrapSensitiveImages) e il relativo pulsante di
- * ingrandimento per la Lightbox (Rifinitura #1, components/Lightbox.tsx) —
- * mai un <div> al posto del <label> (il click non arriverebbe al checkbox).
- * Nessun JS qui: il click sul pulsante è intercettato dalla delega globale
- * di LightboxProvider via `.lightbox-expand-btn`/`data-lightbox-src`, quindi
- * questo resta un componente server-safe (usabile da Server Component).
+ * A public cover image (blog or post). It uses the same CSS label-to-checkbox
+ * trick as sensitive images in the post body (see
+ * lib/markdown.ts::wrapSensitiveImages), and the matching expand button for the
+ * Lightbox (Refinement #1, components/Lightbox.tsx). Never use a <div> in place
+ * of the <label>, because the click would not reach the checkbox.
+ * This component has no JS. LightboxProvider handles the button click through
+ * global delegation (`.lightbox-expand-btn`/`data-lightbox-src`). The component
+ * stays server-safe and usable from a Server Component.
  */
 export function SensitiveImage({
   src,
@@ -30,24 +30,24 @@ export function SensitiveImage({
   revealLabel: string;
   sensitiveLabel: string;
   expandLabel?: string;
-  /** Copertina nella prima schermata (LCP): caricamento immediato e priorità alta. */
+  /** Cover in the first screen (LCP): loads immediately with high priority. */
   priority?: boolean;
-  /** Larghezza di rendering per il browser, che sceglie la variante dal `srcset`. */
+  /** Rendering width for the browser. The browser picks the variant from the `srcset`. */
   sizes?: string;
-  /** Valore CSS `object-position` dell'immagine (es. punto focale della copertina). */
+  /** CSS `object-position` value of the image (for example, the focal point of the cover). */
   objectPosition?: string;
 }) {
-  // Stile solo quando serve, così le immagini senza posizione restano invariate.
+  // Set a style only when needed, so images without a position stay unchanged.
   const style = objectPosition ? { objectPosition } : undefined;
   if (!sensitive) {
     return (
       <div className={`relative ${className}`}>
         <FillImage
           src={src}
-          // Con `alt` vuoto l'immagine sarebbe presentazionale e il conflitto
-          // con `role="button"` violerebbe la regola axe `presentation-role-conflict`.
-          // Il fallback `expandLabel` dà un nome accessibile al controllo da
-          // tastiera, senza `aria-label` separato.
+          // With an empty `alt`, the image would be presentational. Combined with
+          // `role="button"`, that would break the axe rule `presentation-role-conflict`.
+          // The `expandLabel` fallback gives the keyboard control an accessible name,
+          // without a separate `aria-label`.
           alt={alt || expandLabel}
           data-lightbox="1"
           tabIndex={0}

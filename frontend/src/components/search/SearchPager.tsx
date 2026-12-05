@@ -7,7 +7,7 @@ interface SearchPagerProps {
   labels: { previous: string; next: string; page: string; nav: string };
 }
 
-/** Precedente / successiva con link reali: funziona senza JavaScript lato client. */
+/** Previous / next with real links: works without client-side JavaScript. */
 export function SearchPager({ page, hasNext, hrefFor, labels }: SearchPagerProps) {
   const linkClass =
     "flex min-h-11 items-center rounded-md px-2 text-primary no-underline hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";

@@ -11,10 +11,10 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("title"), robots: { index: false, follow: false } };
 }
 
-/** Conferma dell'iscrizione (link cliccato dall'email di doppio opt-in):
- * chiamata diretta all'API in fase di render server, nessuna interazione
- * richiesta — a differenza della disiscrizione (sempre un POST esplicito,
- * mai un side-effect legato al solo caricamento del link). */
+/** Subscription confirmation (link clicked in the double opt-in email).
+ * It calls the API directly during server render, with no user interaction
+ * needed. This differs from unsubscribe, which is always an explicit POST,
+ * never a side effect tied only to loading the link. */
 export default async function NewsletterConfirmPage({
   searchParams,
 }: {

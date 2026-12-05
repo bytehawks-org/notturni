@@ -1,6 +1,6 @@
 # Deploying with the Helm chart
 
-This guide describes how to install, configure, operate and troubleshoot Notturni with the Helm chart in [`helm/notturni/`](../helm/notturni/README.md). It is written against the chart as it is in the repository (chart `0.3.0`, `appVersion` `0.3.0`); every key, default and object name below comes from `values.yaml` and `templates/`.
+This guide describes how to install, configure, operate and troubleshoot Notturni with the Helm chart in [`helm/notturni/`](../helm/notturni/README.md). It is written against the chart as it is in the repository (chart `0.3.3`, `appVersion` `0.3.3`); every key, default and object name below comes from `values.yaml` and `templates/`.
 
 **Status.** The chart passes `helm lint` and `helm template` for the three value sets in `helm/notturni/ci/` and the tests in `bins/noct-api/tests/helm_chart.rs`, with Helm 3.19.0 in CI. It has **not yet been installed on a real cluster**: the smoke test (task T019) is pending. Statements about runtime behavior that rely on a live cluster are marked "not yet verified on a cluster".
 
@@ -98,14 +98,14 @@ kubectl -n notturni rollout status deploy/notturni-backend
 
 ### Installing from the OCI registry (no clone)
 
-The workflow `publish-chart.yml` publishes the chart to `oci://ghcr.io/bytehawks-org/charts/notturni` (Helm 3.8 or later). A push to `develop` publishes `<chart version>-develop` (moving tag) and `<chart version>-develop.<sha7>` (fixed), with `appVersion: develop`. With no `image.*.tag` in your values, the chart then uses the images tagged `develop` from `publish-images.yml`. A `vX.Y.Z` tag publishes version and appVersion `X.Y.Z`.
+The workflow `publish-chart.yml` publishes the chart to `oci://ghcr.io/bytehawks-org/charts/notturni` (Helm 3.8 or later). It runs from the develop pipeline (merge into `develop`) and the release pipeline (merge into `main`); see the CI section of the README. A `develop` run publishes chart version and appVersion `X.Y.Z-develop` (a tag overwritten by each run). A `main` run publishes `X.Y.Z` for both. Both values come from `[workspace.package] version` in `Cargo.toml`, and the publish fails if `Chart.yaml` differs. With no `image.*.tag` in your values, the chart uses the appVersion as image tag, so the matching `X.Y.Z-develop` or `X.Y.Z` images.
 
 ```bash
-helm install notturni oci://ghcr.io/bytehawks-org/charts/notturni --version 0.3.0-develop \
+helm install notturni oci://ghcr.io/bytehawks-org/charts/notturni --version 0.3.3-develop \
   -n notturni -f my-solo.yaml --set image.pullPolicy=Always
 ```
 
-The `develop` image tag is mutable. `image.pullPolicy=Always` makes a pod restart pull the current image. For a reproducible install, pin `--version 0.3.0-develop.<sha7>` and set `image.backend.tag` and `image.frontend.tag` to `sha-<sha7>`. A package created by a workflow starts private on GHCR: make it public once in the package settings, or run `helm registry login ghcr.io` with a `read:packages` token. Upgrades use `helm upgrade` with the same reference and `-f` file.
+The `develop` chart version and image tag are mutable. `image.pullPolicy=Always` makes a pod restart pull the current image. For a reproducible install, use a release version `X.Y.Z`, or pin the images to `image.backend.tag` and `image.frontend.tag` set to `sha-<short>` (the first 7 characters of the commit). A package created by a workflow starts private on GHCR: make it public once in the package settings, or run `helm registry login ghcr.io` with a `read:packages` token. Upgrades use `helm upgrade` with the same reference and `-f` file.
 
 ### First login and the admin account
 
@@ -158,7 +158,7 @@ The schema in `values.schema.json` rejects wrong types, an invalid `mode` or `st
 |---|---|---|
 | `image.pullPolicy` | `IfNotPresent` | Applied to every container. |
 | `image.imagePullSecrets` | `[]` | List of `{name: ...}` for a private registry. |
-| `image.backend`, `image.frontend`, `image.moderation` | `ghcr.io/bytehawks-org/notturni-{backend,frontend,moderation}`, tag empty | Empty `tag` means the chart `appVersion` (`0.3.0`). The worker and the `garage-bootstrap` init container use the backend image. |
+| `image.backend`, `image.frontend`, `image.moderation` | `ghcr.io/bytehawks-org/notturni-{backend,frontend,moderation}`, tag empty | Empty `tag` means the chart `appVersion` (`0.3.3`). The worker and the `garage-bootstrap` init container use the backend image. |
 | `image.postgres` | `docker.io/library/postgres:16-alpine` | |
 | `image.redis` | `docker.io/library/redis:7-alpine` | |
 | `image.nats` | `docker.io/library/nats:2-alpine` | |
@@ -358,7 +358,7 @@ Changing `storage.type` on a live release does not copy existing files from the 
 
 ## 7. Modules and the database-wins caveat
 
-`NOCT_MODULES` (from the `modules` list) applies only at the first start of an empty database. After that, the module state table in the database wins, and you change modules in the admin panel at `/admin/modules`. Editing `modules` and running `helm upgrade` on an installed release changes the ConfigMap but not the active set. The same holds for a solo install pointed at a database that previously ran as `platform`: `image_moderation` stays active until you turn it off in `/admin/modules` ([CONFIGURATION.md](CONFIGURATION.md#existing-database-moved-to-solo)).
+`NOCT_MODULES` (from the `modules` list) applies only at the first start of an empty database. After that, the module state table in the database wins, and you change modules with `POST /api/v1/admin/modules/{name}/enable` or `.../disable` (Super Admin). Editing `modules` and running `helm upgrade` on an installed release changes the ConfigMap but not the active set. The same holds for a solo install pointed at a database that previously ran as `platform`: `image_moderation` stays active until you turn it off with `POST /api/v1/admin/modules/image_moderation/disable` ([CONFIGURATION.md](CONFIGURATION.md#existing-database-moved-to-solo)).
 
 `image_moderation` is handled by the chart: the template drops it from your list and appends it back only when `moderation.enabled=true` and the list is not empty. With an empty `modules` list the variable is omitted, and the backend default set applies, which includes `image_moderation`. `ci/platform-values.yaml` uses that on purpose.
 
@@ -621,7 +621,7 @@ The Super Admin wizard at `/admin/setup` asks for mode, storage, cache, SMTP, su
 | Wildcard certificate stays pending | Wildcard needs DNS-01; the Cloudflare token is missing | Add `NOCT_CLOUDFLARE_API_TOKEN` to the Secret and set `createIssuer`. |
 | Ingress has no effect on a non-Traefik controller | The `Middleware` and `IngressRoute` need the Traefik CRDs | Set `ingress.traefik.securityHeaders=false`, `ingress.className` to your class, and do not enable subdomains or Garage. |
 | After reinstall, the backend cannot log in to PostgreSQL | The old PVC kept the old password; the chart generated a new one | Reinstall with the old Secret (`secrets.existingSecret`) and `existingClaim`, or alter the role password in PostgreSQL. |
-| Changed `modules` but nothing changed | The database module table wins after the first start | Change modules in `/admin/modules` ([section 7](#7-modules-and-the-database-wins-caveat)). |
+| Changed `modules` but nothing changed | The database module table wins after the first start | Change modules with `POST /api/v1/admin/modules/{name}/enable` or `.../disable` ([section 7](#7-modules-and-the-database-wins-caveat)). |
 | No email arrives | No SMTP host and no relay: the chart sets no `NOCT_SMTP_*` | Set `smtp.host` or `smtp.relay.enabled`. In solo, use `noct-ctl user reset-password` to recover access. |
 | Secret changed but pods use the old value | Pods read the Secret at start only | `kubectl rollout restart` the affected Deployments. |
 | `kubectl exec ... noct-ctl user create` hangs | stdin is empty or not closed | Pipe the password with `printf`, and use `-i` without `-t`. |

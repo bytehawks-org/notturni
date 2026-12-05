@@ -1,6 +1,6 @@
 # API reference — endpoints by module
 
-List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module (242 routes in 27 modules).
+List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (311 routes in total: 305 from the `api.toml` manifests of 29 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
 This page complements [API.md](API.md), which describes payloads, domain rules and examples of the main flows. Here the goal is to
 know **which routes exist, with which verb, who can access them, and why they exist**. The complete machine-readable schema
 (request/response types) is served by `GET /api/v1/openapi.json` of the running backend.
@@ -34,7 +34,7 @@ not listed here, whatever its role, and `401` with an API token. Routes open to 
 `GET|PATCH /users/me`, avatar (`POST|DELETE /users/me/avatar`), social links (`POST|DELETE /users/me/social-links…`), email change
 (`/users/me/email/…`), MFA setup, confirm and disable (`/auth/mfa/…` except `verify`), `GET /users/me/export-data`,
 `DELETE /users/me`, reports (`POST /blogs/{slug}/report`, `POST /posts/{post_id}/report`, `POST /comments/{comment_id}/report`),
-and follow (`POST|DELETE /blogs/{slug}/follow`, `POST|DELETE /users/{username}/follow`, `GET /users/me/follow-stats`).
+and follow (`POST|DELETE /blogs/{slug}/follow`, `GET /blogs/{slug}/follow`, `POST|DELETE /users/{username}/follow`, `GET /users/me/follow-stats`, `PATCH /users/me/follow-lists`).
 
 ## Platform (server routes, not a module)
 
@@ -89,6 +89,7 @@ Platform administration: overview, users, blogs, posts, audit log and settings. 
 | PUT | `/admin/settings/backup-s3` | role: super admin | Saves from the web the backup destination, which receives all personal data (audited) | rate limit 20/5 m per user |
 | DELETE | `/admin/settings/backup-s3` | role: super admin | Reverts to the environment backup destination (audited) | 204, rate limit 20/5 m per user |
 | POST | `/admin/settings/backup-s3/test` | role: super admin | Writes and deletes a probe object in the backup destination (audited) | rate limit 10/1 h per user |
+| POST | `/admin/step-up` | role: super admin | Confirms the identity again (password, plus the MFA code when MFA is active) and returns a short-lived step-up token for sensitive operations | 200 or 202 `code_required`; see [API.md](API.md#step-up-authentication) |
 
 ## auth  (core)
 
@@ -124,8 +125,8 @@ Blogs, collaborators and invitations, lifecycle (pause, deletion with grace peri
 | POST | `/blogs/received-invitations/{invitation_id}/accept` | user | Accepts an invitation (creates the membership) |  |
 | POST | `/blogs/received-invitations/{invitation_id}/decline` | user | Declines an invitation |  |
 | GET | `/blogs/{slug}` | public | Blog details (404 if the visibility does not allow access) |  |
-| PATCH | `/blogs/{slug}` | user | Edits the blog (owner only) |  |
-| DELETE | `/blogs/{slug}` | user | Deletion with grace period (requires retyping the slug) |  |
+| PATCH | `/blogs/{slug}` | user | Edits the blog (owner only), including `default_locale` |  |
+| DELETE | `/blogs/{slug}` | user | Deletion with grace period (requires retyping the slug); `409` for the primary blog in `solo` |  |
 | POST | `/blogs/{slug}/restore` | user | Cancels the deletion within the grace period |  |
 | POST | `/blogs/{slug}/transfer` | user | Transfers ownership to a co-author |  |
 | GET | `/blogs/{slug}/members` | user | Blog collaborators (owner only) |  |
@@ -160,7 +161,7 @@ Blog images: upload for the editor with media library, blog cover and favicon, s
 
 ## platform  (core)
 
-Platform settings (single row): limits, reserved names, moderation threshold, footer. They are edited from `/admin/config` (core module `admin`).
+Platform settings (single row): limits, reserved names, moderation threshold, footer. They are edited with `PATCH /admin/config` (core module `admin`).
 
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
@@ -204,7 +205,7 @@ User profile: public and private personal details, avatar, social links, three-s
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
 | GET | `/users` | public | Public user directory (`q`, `locale`, `interest`, `sort` = new\|followers, `limit` max 100, `offset`) |  |
-| GET | `/users/me` | user | Private profile of the owner (with the email) |  |
+| GET | `/users/me` | user | Private profile of the owner (with the email and `follow_lists_private`) |  |
 | PATCH | `/users/me` | user | Updates the profile; absent fields stay unchanged, "" clears text fields. In solo, a non-empty `interests` list is rejected (400) | |
 | GET | `/users/{username}` | public | Public profile, by username or by verified personal domain |  |
 | POST | `/users/me/avatar` | user | Avatar (PNG, JPEG, WEBP; max 2 MiB; metadata removed unless `keep_metadata=true`) | rate limit 20/10 min per user; upload |
@@ -260,7 +261,7 @@ Post comments: registered users without moderation, anonymous users (captcha) wi
 
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
-| POST | `/posts/{post_id}/comments` | public | Comments on a post (registered users: published immediately; anonymous: captcha and moderation) | 201; rate limit 30/1 min per ip |
+| POST | `/posts/{post_id}/comments` | public | Comments on a post (registered users: published immediately; anonymous: captcha and moderation; `403` when the platform has turned anonymous comments off) | 201; rate limit 30/1 min per ip |
 | GET | `/users/{username}/comments` | public | The user's approved comments on public posts, only those signed with the username (`limit` max 50, `offset`) |  |
 | GET | `/posts/{post_id}/comments` | public | Approved comments on a post |  |
 | GET | `/posts/{post_id}/comments/pending` | user | Comments of a post awaiting moderation (owner, moderator, platform moderators) |  |
@@ -272,6 +273,7 @@ Post comments: registered users without moderation, anonymous users (captcha) wi
 | GET | `/blogs/{slug}/blocked` | user | Authors blocked by the blog |  |
 | DELETE | `/blogs/{slug}/blocked/{block_id}` | user | Unblocks an author | 204 |
 | GET | `/admin/comments` | role: super admin, administrator, moderator | Comments on all blogs (`status`, default pending; `reported=true` for reported ones; `q`) |  |
+| POST | `/admin/comments/{comment_id}/dismiss-report` | role: super admin, administrator, moderator | Clears the platform report of a comment (flag, note, date); the status does not change | Idempotent; audit `comment.report_dismissed` |
 
 ## custom_domains  (optional)
 
@@ -296,12 +298,14 @@ Discovery: portal feed, trends, global search, Space directory, following blogs 
 | GET | `/blogs` | public | Public Space directory (`kind` = blog\|wiki\|docs, `q`, `locale`, `sort` = active\|new\|followers, `limit` max 100, `offset`) |  |
 | POST | `/blogs/{slug}/follow` | user | Follows a blog (idempotent) | 204 |
 | DELETE | `/blogs/{slug}/follow` | user | Stops following a blog, even if it is no longer visible | 204 |
-| GET | `/blogs/{slug}/followers` | public | Usernames of the blog's followers |  |
+| GET | `/blogs/{slug}/followers` | public | Usernames of the blog's followers, without readers, users out of the directory and users with private lists; the owner sees all |  |
+| GET | `/blogs/{slug}/follow` | user | Whether the caller follows the blog: `{"following": bool}` (reads the caller's own row, not the public list) |  |
 | POST | `/users/{username}/follow` | user | Follows a user (idempotent) | 204 |
 | DELETE | `/users/{username}/follow` | user | Stops following a user | 204 |
-| GET | `/users/{username}/followers` | public | Who follows the user |  |
-| GET | `/users/{username}/following` | public | Who the user follows |  |
+| GET | `/users/{username}/followers` | public | Who follows the user, without readers, users out of the directory and users with private lists; `403` `follow_lists_private` if the user keeps the lists private (the user sees all) |  |
+| GET | `/users/{username}/following` | public | Who the user follows, with the same filter and `403` as `followers` |  |
 | GET | `/users/me/follow-stats` | user | How many people follow me in total: users and followers of my blogs |  |
+| PATCH | `/users/me/follow-lists` | user | Body `{"follow_lists_private": bool}`: hides my follower and following lists from other people (`403` `follow_lists_private` for them). Default `false` | 200 |
 | GET | `/blogs/{slug}/overview` | user | Overview (counts, reads over the last 30 days, storage): owner and members |  |
 | GET | `/blogs/{slug}/mentionable-users` | write on the Space | Suggestions for @mentions: owner, collaborators and followers (`q`, `limit` max 25) |  |
 | POST | `/posts/{post_id}/read` | public | Counts a read (aggregated per day, no reader data) | 204 |
@@ -359,7 +363,6 @@ Fragments: portions of text highlighted and saved by readers on a published post
 | POST | `/posts/{post_id}/fragments` | user | Saves a fragment | 201 |
 | GET | `/posts/{post_id}/fragments` | user | Fragments the user has already saved on this post |  |
 | GET | `/users/me/fragments` | user | The user's fragment collection, newest first |  |
-| PATCH | `/fragments/{fragment_id}` | user | Changes the visibility of a fragment |  |
 | DELETE | `/fragments/{fragment_id}` | user | Deletes a fragment | 204 |
 
 ## gdpr  (optional)
@@ -552,8 +555,10 @@ Wiki and documentation Spaces: page tree, internal links [[page]] with backlinks
 
 ## How this file is maintained
 
-The tables are generated from the `api.toml` files (`summary` field of each route). When you add or change a route, write a
-`summary` that explains **why the route exists**, not only what it does, and regenerate this document. Routes without a `summary`
-appear with the identifier only.
+No script generates this file: the tables are written by hand. Module routes come from the `[[route]]` entries of each
+`modules/*/api.toml`; core routes come from the `noct-*` crates. When you add or change a route, write a `summary` in `api.toml`
+that explains **why the route exists**, and update the matching row here. To check the list against the code, compare it with
+`cargo run --locked -q -p noct-ctl -- --modules <list> openapi`: the default run leaves out modules that are off by default
+(for example `federation`).
 
 The test module `sandbox` (used in tests) is not included.

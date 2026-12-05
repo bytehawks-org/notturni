@@ -1,7 +1,7 @@
 use crate::diff::Plan;
 use sha2::{Digest, Sha256};
 
-/// SHA-256 esadecimale del contenuto del file di migrazione.
+/// Hexadecimal SHA-256 of the content of the migration file.
 pub fn checksum(sql: &str) -> String {
     hex::encode(Sha256::digest(sql.as_bytes()))
 }
@@ -19,7 +19,7 @@ pub fn parse_file_name(file: &str) -> Option<(u32, String)> {
     Some((num.parse().ok().filter(|n| *n > 0)?, name.to_string()))
 }
 
-/// Contenuto di un file di migrazione generato da un [`Plan`].
+/// Content of a migration file generated from a [`Plan`].
 pub fn render_file(module: &str, version: u32, plan: &Plan) -> String {
     let mut out = format!("-- noct: generato da `noct-ctl migrate generate` — modulo={module} versione={version}\n");
     out.push_str("-- Rivedere prima del commit; non modificare dopo l'applicazione (il checksum è registrato).\n");

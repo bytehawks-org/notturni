@@ -1,4 +1,4 @@
-//! Dati personali del modulo: sezioni dell'esportazione e cancellazione (modulo `gdpr`).
+//! Personal data of the module: export and erasure sections (`gdpr` module).
 
 use async_trait::async_trait;
 use noct_core::{ApiError, AppState, JsonMap, PersonalData, StoredObject};
@@ -59,7 +59,7 @@ impl PersonalData for Provider {
         })))
     }
 
-    /// Le iscrizioni collegate all'account: chi vuole restare iscritto può farlo di nuovo, senza account.
+    /// The subscriptions linked to the account: whoever wants to stay subscribed can do so again, without an account.
     async fn erase(&self, conn: &mut PgConnection, _: &AppState, user: Uuid) -> Result<Vec<StoredObject>, ApiError> {
         sqlx::query("DELETE FROM newsletter_subscribers WHERE user_id = $1").bind(user).execute(&mut *conn).await?;
         // Only rows the user entered: their own SMTP row and the blog rows they configured.

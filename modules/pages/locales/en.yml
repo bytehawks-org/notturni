@@ -1,0 +1,12 @@
+pages:
+  locale_invalid: "The language code must be a 2-letter lowercase ISO 639-1 code (e.g. it, en, de)."
+  content_too_long: "The content exceeds the maximum allowed length."
+  title_invalid: "The title cannot be empty (max 255 characters)."
+  slug_invalid: "The page slug may contain only lowercase letters, digits and single hyphens, max 80 characters."
+  static_pages_flag_invalid: "`static_pages_enabled` must be a boolean."
+  locale_required: "The `locale` parameter is required."
+  auth_required: "Authentication required."
+  page_not_found: "Page not found."
+  static_pages_disabled: "Static pages are not enabled for this blog."
+  slug_taken: "This slug is already in use for this language."
+  translation_taken: "A translation already exists for this language."

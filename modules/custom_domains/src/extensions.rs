@@ -1,4 +1,4 @@
-//! Estensione del profilo privato: stato del dominio non ancora verificato.
+//! Extension of the private profile: status of a domain not yet verified.
 
 use crate::rules;
 use async_trait::async_trait;
@@ -26,7 +26,7 @@ impl EntityExtension for UserDomain {
         &["domain_pending_verification", "domain_status", "domain_verification_instructions"]
     }
 
-    /// Il profilo non è scritto da qui: i domini hanno le loro rotte.
+    /// The profile is not written here: domains have their own routes.
     async fn apply(&self, _: &mut PgConnection, _: &ExtCtx<'_>, _: &JsonMap) -> Result<(), ApiError> {
         Ok(())
     }

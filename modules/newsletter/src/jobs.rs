@@ -1,4 +1,4 @@
-//! Job del modulo (`[jobs.*]` in module.toml).
+//! Jobs of the module (`[jobs.*]` in module.toml).
 
 use crate::{
     content,
@@ -20,7 +20,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 const BATCH: i64 = 100;
-/// Lo stesso valore di `[jobs.send_campaign] max_deliver` in module.toml.
+/// The same value as `[jobs.send_campaign] max_deliver` in module.toml.
 const CAMPAIGN_MAX_DELIVER: u32 = 5;
 
 fn retry(e: impl ToString) -> HandlerError {
@@ -41,7 +41,7 @@ fn payload_uuid(msg: &Message, key: &str) -> Result<Uuid, HandlerError> {
 
 // ---- conferma -------------------------------------------------------------------------------------------------------
 
-/// Una riga SMTP inutilizzabile non migliora riprovando; il resto sì.
+/// An unusable SMTP row does not improve by retrying; the rest does.
 fn resolve_failure(e: ResolveError) -> HandlerError {
     match e {
         ResolveError::Broken { .. } => HandlerError::Permanent(e.to_string()),
@@ -49,8 +49,30 @@ fn resolve_failure(e: ResolveError) -> HandlerError {
     }
 }
 
-/// Spedisce il link di conferma. Il messaggio porta solo l'id dell'iscritto: il token si deriva qui.
-/// In `solo` usa l'SMTP del blog o del proprietario, in piattaforma sempre quello globale.
+/// Subject and body of the confirmation email in the space language (`it`; English for any other).
+fn confirmation_text(locale: &str, label: &str, link: &str) -> (String, String) {
+    let hours = crate::CONFIRM_TTL_HOURS;
+    if locale == "it" {
+        (
+            format!("Conferma la tua iscrizione alla newsletter di {label}"),
+            format!(
+                "Conferma la tua iscrizione alla newsletter di {label} cliccando questo link:\n\n{link}\n\n\
+                 Il link scade tra {hours} ore. Se non hai richiesto tu questa iscrizione, ignora pure questa email."
+            ),
+        )
+    } else {
+        (
+            format!("Confirm your subscription to the {label} newsletter"),
+            format!(
+                "Confirm your subscription to the {label} newsletter by clicking this link:\n\n{link}\n\n\
+                 The link expires in {hours} hours. If you did not request this subscription, ignore this email."
+            ),
+        )
+    }
+}
+
+/// Sends the confirmation link. The message carries only the subscriber id: the token is derived here.
+/// In `solo` it uses the blog or owner SMTP; in the platform it always uses the global one.
 pub async fn send_confirmation(st: AppState, msg: Message) -> Result<(), HandlerError> {
     let id = payload_uuid(&msg, "subscriber_id")?;
     let row: Option<(String, String, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
@@ -61,36 +83,32 @@ pub async fn send_confirmation(st: AppState, msg: Message) -> Result<(), Handler
     .fetch_optional(&st.db)
     .await
     .map_err(retry)?;
-    // già confermato, disiscritto, scaduto o cancellato: niente da spedire
+    // Already confirmed, unsubscribed, expired or deleted: nothing to send
     let Some((email, status, blog, Some(nonce))) = row else { return Ok(()) };
     if status != "pending" {
         return Ok(());
     }
-    let label: String = match blog {
-        Some(b) => sqlx::query_scalar("SELECT title FROM blogs WHERE id = $1")
+    let (label, locale): (String, String) = match blog {
+        Some(b) => sqlx::query_as("SELECT title, default_locale FROM blogs WHERE id = $1")
             .bind(b)
             .fetch_optional(&st.db)
             .await
             .map_err(retry)?
             .unwrap_or_default(),
-        None => "Notturni".to_string(),
+        None => ("Notturni".to_string(), "en".to_string()),
     };
     let link = format!(
         "https://{}/newsletter/confirm?token={}",
         fqdn(&st),
         tokens::confirm_token(st.config.jwt_secret.as_bytes(), id, nonce)
     );
-    let body = format!(
-        "Conferma la tua iscrizione alla newsletter di {label} cliccando questo link:\n\n{link}\n\n\
-         Il link scade tra {} ore. Se non hai richiesto tu questa iscrizione, ignora pure questa email.",
-        crate::CONFIRM_TTL_HOURS
-    );
+    let (subject, body) = confirmation_text(&locale, &label, &link);
     let mailer = resolve_mailer(&st, blog.filter(|_| st.is_solo())).await.map_err(resolve_failure)?;
     mailer
         .mailer
-        .send(&Email::text(email, format!("Conferma la tua iscrizione alla newsletter di {label}"), body))
+        .send(&Email::text(email, subject, body))
         .await
-        // il testo dell'errore può contenere indirizzi: passa solo la categoria
+        // The error text may contain addresses: only the category passes
         .map_err(|e| match e {
             MailError::NotConfigured => retry(e),
             e => retry(format!("invio fallito ({}): {}", mailer.level.as_str(), e.category())),
@@ -107,7 +125,7 @@ struct Content {
 
 enum Outcome {
     Send(Content),
-    /// Niente da inviare: il post non c'è più, il blog non è raggiungibile…
+    /// Nothing to send: the post no longer exists, the blog is not reachable…
     Skip(&'static str, &'static str),
 }
 
@@ -157,9 +175,9 @@ async fn finish(db: &sqlx::PgPool, id: Uuid, status: &str) -> Result<(), sqlx::E
     .map(|_| ())
 }
 
-/// Spedisce una campagna agli iscritti confermati della lista. Idempotente: chi ha già ricevuto la
-/// campagna (`newsletter_deliveries`) non la riceve di nuovo se l'invio viene ripreso; un lock
-/// advisory impedisce a due worker di lavorare sulla stessa campagna.
+/// Sends a campaign to the confirmed subscribers of the list. Idempotent: whoever has already received the
+/// campaign (`newsletter_deliveries`) does not receive it again if the send resumes; a lock
+/// advisory prevents two workers from working on the same campaign.
 pub async fn send_campaign(st: AppState, msg: Message) -> Result<(), HandlerError> {
     let id = payload_uuid(&msg, "campaign_id")?;
     let mut lock = st.db.acquire().await.map_err(retry)?;
@@ -173,7 +191,7 @@ pub async fn send_campaign(st: AppState, msg: Message) -> Result<(), HandlerErro
         return Err(retry("campagna già in invio da un altro worker"));
     }
     let result = process(&st, id, msg.delivered).await;
-    // se la connessione cade il lock si rilascia da solo
+    // If the connection drops, the lock is released by itself
     let _ = sqlx::query("SELECT pg_advisory_unlock(hashtextextended($1, 0))").bind(&key).execute(&mut *lock).await;
     result
 }
@@ -188,7 +206,7 @@ async fn process(st: &AppState, id: Uuid, delivered: u32) -> Result<(), HandlerE
     .fetch_optional(&st.db)
     .await
     .map_err(retry)?;
-    // annullata, già inviata, non più in invio o scomparsa (redelivery): niente da fare
+    // Cancelled, already sent, no longer sending or gone (redelivery): nothing to do
     let Some((kind, status, blog, post, subject, body)) = head else { return Ok(()) };
     if status != "sending" {
         return Ok(());
@@ -223,7 +241,7 @@ async fn process(st: &AppState, id: Uuid, delivered: u32) -> Result<(), HandlerE
     let mailer = match resolve_mailer(st, blog).await {
         Ok(m) => m,
         Err(e) => {
-            // dopo l'ultima consegna la campagna non deve restare "in invio"
+            // After the last delivery the campaign must not stay "sending"
             let last = matches!(e, ResolveError::Unresolvable { .. }) && delivered >= CAMPAIGN_MAX_DELIVER;
             if last || matches!(e, ResolveError::Broken { .. }) {
                 tracing::error!(campaign = %id, error = %e, "campagna non inviata");
@@ -255,8 +273,8 @@ async fn process(st: &AppState, id: Uuid, delivered: u32) -> Result<(), HandlerE
     Ok(())
 }
 
-/// Invia a tutti i destinatari non ancora raggiunti; restituisce quanti invii sono falliti.
-#[allow(clippy::too_many_arguments)] // funzione interna con un solo chiamante
+/// Sends to all recipients not yet reached; returns how many sends failed.
+#[allow(clippy::too_many_arguments)] // internal function with a single caller
 async fn deliver(
     st: &AppState,
     mailer: &Resolved,
@@ -270,7 +288,7 @@ async fn deliver(
     let secret = st.config.jwt_secret.as_bytes();
     let (mut last, mut failed) = (Uuid::nil(), 0);
     loop {
-        // a ogni blocco si rileggono gli iscritti: chi si disiscrive durante l'invio non riceve il resto
+        // The subscribers are read again for each block: whoever unsubscribes during the send does not receive the rest
         let batch: Vec<(Uuid, String, Option<DateTime<Utc>>)> = sqlx::query_as(
             "SELECT s.id, s.email, s.confirmed_at FROM newsletter_subscribers s
              WHERE s.list_key = $1 AND s.status = 'confirmed' AND s.id > $2
@@ -303,7 +321,7 @@ async fn deliver(
             let text = format!("{}{}", content.text, content::text_footer(label, confirmed_at, &link));
             let email = Email::alternative(email, content.subject.clone(), text, html)
                 .with_from_name(settings.sender_name.clone().unwrap_or_else(|| label.to_string()));
-            // l'interruttore può spegnersi a campagna in corso: nessun altro messaggio parte in chiaro
+            // The switch can turn off while the campaign runs: no other message is sent in plaintext
             if mailer.plaintext && !plaintext_still_allowed(st).await.map_err(retry)? {
                 tracing::error!(campaign = %campaign, "SMTP in chiaro non più consentito: campagna interrotta");
                 finish(&st.db, campaign, "failed").await.map_err(retry)?;
@@ -311,7 +329,7 @@ async fn deliver(
             }
             match mailer.mailer.send(&email).await {
                 Ok(()) => {
-                    // se il worker si ferma qui, alla ripresa questo iscritto non riceve una seconda copia
+                    // If the worker stops here, on resume this subscriber does not receive a second copy
                     sqlx::query("INSERT INTO newsletter_deliveries (campaign_id, subscriber_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
                         .bind(campaign)
                         .bind(subscriber)
@@ -320,7 +338,7 @@ async fn deliver(
                         .map_err(retry)?;
                 }
                 Err(MailError::NotConfigured) => {
-                    // un problema dell'intera installazione, non del singolo destinatario: si ferma e si vede
+                    // A problem with the whole installation, not with a single recipient: it stops and is visible
                     tracing::error!(campaign = %campaign, "SMTP non configurato: campagna non inviata");
                     finish(&st.db, campaign, "failed").await.map_err(retry)?;
                     return Err(HandlerError::Permanent("SMTP non configurato".into()));
@@ -336,7 +354,7 @@ async fn deliver(
 
 // ---- campagne pianificate -------------------------------------------------------------------------------------------
 
-/// Mette in invio le campagne pianificate arrivate a scadenza. Restituisce quante sono partite.
+/// Starts sending the scheduled campaigns that are due. Returns how many started.
 pub async fn dispatch_due_campaigns(conn: &mut PgConnection) -> Result<usize, HandlerError> {
     let due: Vec<Uuid> = sqlx::query_scalar(
         "UPDATE newsletter_campaigns SET status = 'sending', updated_at = now()
@@ -351,7 +369,7 @@ pub async fn dispatch_due_campaigns(conn: &mut PgConnection) -> Result<usize, Ha
     Ok(due.len())
 }
 
-/// Job periodico: l'accodamento a intervalli regolari è del pianificatore della Fase 7.
+/// Periodic job: the enqueueing at regular intervals is done by the Phase 7 scheduler.
 pub async fn dispatch_due(st: AppState, _msg: Message) -> Result<(), HandlerError> {
     let mut tx = st.db.begin().await.map_err(retry)?;
     let n = dispatch_due_campaigns(&mut tx).await?;
@@ -365,6 +383,17 @@ pub async fn dispatch_due(st: AppState, _msg: Message) -> Result<(), HandlerErro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_confirmation_text_follows_the_space_language() {
+        let (subject, body) = confirmation_text("it", "Diario", "https://x/c");
+        assert!(subject.starts_with("Conferma la tua iscrizione") && body.contains("https://x/c"), "{subject}");
+        for locale in ["en", "de", ""] {
+            let (subject, body) = confirmation_text(locale, "Diario", "https://x/c");
+            assert_eq!(subject, "Confirm your subscription to the Diario newsletter");
+            assert!(body.contains("https://x/c") && body.contains("expires"), "{body}");
+        }
+    }
 
     #[test]
     fn the_campaign_delivery_limit_matches_the_manifest() {

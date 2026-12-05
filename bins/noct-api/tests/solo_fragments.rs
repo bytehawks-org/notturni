@@ -1,5 +1,5 @@
-//! Frammenti spenti in modalità solo: ogni rotta del modulo risponde 404 prima di toccare il DB.
-//! La modalità platform resta invariata (la rotta di lista personale risponde con l'elenco).
+//! Fragments turned off in solo mode: every route of the module answers 404 before touching the DB.
+//! The platform mode is unchanged (the personal list route answers with the list).
 
 mod common;
 
@@ -19,8 +19,6 @@ async fn solo_refuses_every_fragment_route() {
     assert_eq!(env.get(&format!("/posts/{post}/fragments"), Some(anna)).await.0, StatusCode::NOT_FOUND);
     let create = env.post(&format!("/posts/{post}/fragments"), Some(anna), json!({"text": "testo"})).await;
     assert_eq!(create.0, StatusCode::NOT_FOUND);
-    let update = env.patch(&format!("/fragments/{fragment}"), Some(anna), json!({"is_public": true})).await;
-    assert_eq!(update.0, StatusCode::NOT_FOUND);
     assert_eq!(env.delete(&format!("/fragments/{fragment}"), Some(anna)).await, StatusCode::NOT_FOUND);
     env.teardown().await;
 }

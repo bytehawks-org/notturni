@@ -33,7 +33,7 @@ vi.mock("@/lib/api", () => ({
 
 const hrefs = () => h.nav.map((i) => i.href);
 
-// Attende che la modalità di deploy sia risolta (il menu cambia dopo la fetch).
+// Waits until the deploy mode is resolved (the menu changes after the fetch).
 async function settle(marker: string | null) {
   await waitFor(() => expect(marker === null ? hrefs() : hrefs()).toBeDefined());
   if (marker !== null) await waitFor(() => expect(hrefs()).toContain(marker));

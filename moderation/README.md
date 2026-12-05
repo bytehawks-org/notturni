@@ -37,8 +37,8 @@ Health check: `GET /health`.
 
 `label` and `score` are the model label and confidence (possible labels:
 `normal`, `nsfw`). `is_sensitive` is `true` only when `label == "nsfw"` and
-`score` exceeds the configured threshold (`THRESHOLD` in `app/main.py`,
-default 0.7). The threshold is not yet calibrated on a real sample. It is
+`score` is at or above the threshold (`THRESHOLD` in `app/main.py`,
+default 0.7; `POST /classify` also accepts an optional `threshold` form field in (0, 1], which the backend sends). The threshold is not yet calibrated on a real sample. It is
 only a cautious starting value.
 
 ## Local development

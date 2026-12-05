@@ -16,10 +16,9 @@ interface PageParams {
   pageSlug: string;
 }
 
-/** Pagina statica pubblica di un blog (CLAUDE.md #1, feature opt-in). Niente
- * data/tag/categoria a differenza del post pubblico
- * ([blogSlug]/[postSlug]/page.tsx) — le pagine statiche non sono
- * cronologiche. */
+/** Public static page of a blog (CLAUDE.md #1, opt-in feature). Unlike the public post
+ * ([blogSlug]/[postSlug]/page.tsx), it has no date, tags or category. Static pages
+ * are not chronological. */
 export async function generateMetadata({
   params,
   searchParams,

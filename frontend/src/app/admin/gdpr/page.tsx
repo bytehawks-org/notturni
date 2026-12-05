@@ -18,8 +18,8 @@ import type { GdprRequest, GdprRequestStatus, GdprRequestType } from "@/lib/type
 
 const FILTERS: ("all" | GdprRequestStatus)[] = ["all", "open", "approved", "completed", "rejected"];
 
-/** Coda richieste GDPR (mockup 5f): scadenza legale, export automatico,
- * cancellazioni con seconda approvazione. */
+/** GDPR request queue (mockup 5f): legal deadline, automatic export,
+ * deletions with a second approval. */
 export default function GdprRequestsPage() {
   const { user, authFetch } = useAuth();
   const t = useTranslations("Gdpr");
@@ -34,7 +34,7 @@ export default function GdprRequestsPage() {
   const [note, setNote] = useState("");
   const [rejecting, setRejecting] = useState<GdprRequest | null>(null);
   const [busy, setBusy] = useState(false);
-  // istante di riferimento per le scadenze, calcolato una volta al montaggio
+  // Reference instant for the deadlines, computed once on mount
   const [now] = useState(() => Date.now());
 
   const errorMessage = useCallback((err: unknown) => (err instanceof ApiClientError ? err.message : tc("unexpectedError")), [tc]);

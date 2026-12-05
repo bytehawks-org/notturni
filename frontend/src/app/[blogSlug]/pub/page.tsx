@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
   return { title: await spaceTitleOf({ page: t("publications"), ...(blog ? { title: blog.title, subtitle: blog.subtitle } : {}) }) };
 }
 
-/** /{blog}/pub — elenco delle pubblicazioni con capitoli pubblicati (B9). */
+/** /{blog}/pub: list of publications with published chapters (B9). */
 export default async function PublicationsPage({ params }: { params: Promise<PageParams> }) {
   const { blogSlug } = await params;
   const [blog, config, publications, t, links] = await Promise.all([

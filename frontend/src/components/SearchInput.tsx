@@ -6,9 +6,8 @@ import { Input } from "@/components/ui/Field";
 
 const DEBOUNCE_MS = 300;
 
-/** Campo di ricerca condiviso dalle sezioni di amministrazione del dashboard
- * (Pagine/Utenti/Blog): notifica onChange con un debounce, per non rifare
- * una richiesta ad ogni carattere digitato. */
+/** Search field shared by the dashboard admin sections (Pages, Users, Blogs). It calls onChange
+ * with a debounce, so it does not send a request for every typed character. */
 export function SearchInput({
   value,
   onChange,

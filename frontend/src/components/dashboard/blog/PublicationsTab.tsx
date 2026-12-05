@@ -22,9 +22,9 @@ import type { Chapter, Publication, PublicationDetail } from "@/lib/types";
 
 import { errorMessage } from "./shared";
 
-/** Gestione pubblicazioni (mockup 3g): elenco, creazione/modifica, indice dei
- * capitoli riordinabile (drag & drop e frecce), eliminazione. I post entrano
- * in una pubblicazione dal rail dell'editor (`PublicationSelect`). */
+/** Publications management (mockup 3g). It has a list, create and edit, a reorderable
+ * chapter index (drag and drop, or arrows), and delete. Posts join a publication
+ * from the editor rail (`PublicationSelect`). */
 export function PublicationsTab({ blogSlug, canWrite }: { blogSlug: string; canWrite: boolean }) {
   const primarySlug = usePrimaryBlogSlug();
   const { accessToken, authFetch } = useAuth();

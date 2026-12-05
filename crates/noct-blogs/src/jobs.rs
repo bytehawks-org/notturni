@@ -1,4 +1,4 @@
-//! Consumer dei job del modulo (`[jobs.*]` di module.toml).
+//! Consumers of the module jobs (`[jobs.*]` of module.toml).
 
 use crate::BLOG_DELETE_GRACE_DAYS;
 use noct_audit::{AuditActor, Entry};
@@ -13,9 +13,9 @@ fn retry(e: impl ToString) -> HandlerError {
     HandlerError::Retry(e.to_string())
 }
 
-/// Elimina definitivamente i blog con `deleted_at` oltre il periodo di tolleranza: le righe vanno via
-/// a cascata nella stessa transazione, gli oggetti su storage (media, copie dei post) dopo il commit,
-/// senza far fallire il giro se uno storage è temporaneamente giù.
+/// Permanently deletes the blogs with `deleted_at` past the grace period: the rows go away
+/// by cascade in the same transaction, the objects in storage (media, post copies) after the commit,
+/// without failing the run if a storage is temporarily down.
 pub async fn purge_deleted(st: AppState, _msg: Message) -> Result<(), HandlerError> {
     let purged = purge_due(&st).await.map_err(retry)?;
     if purged > 0 {
@@ -32,7 +32,7 @@ pub async fn purge_due(st: &AppState) -> Result<usize, sqlx::Error> {
     .fetch_all(&st.db)
     .await?;
     for (id, slug) in &due {
-        // chi ha caricato file nel blog: il proprietario e chiunque sia (stato) membro
+        // who uploaded files to the blog: the owner and anyone who is (or was) a member
         let uploaders: Vec<Uuid> = sqlx::query_scalar(
             "SELECT owner_id FROM blogs WHERE id = $1 UNION SELECT user_id FROM blog_memberships WHERE blog_id = $1",
         )

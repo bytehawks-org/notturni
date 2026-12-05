@@ -1,5 +1,5 @@
-//! Amministrazione di piattaforma: panoramica, utenti, blog, post, audit, impostazioni e le rotte
-//! di amministrazione dei moduli (segnalazioni, commenti).
+//! Platform administration: overview, users, blogs, posts, audit, settings and the routes
+//! of the module administration (reports, comments).
 
 mod common;
 
@@ -55,12 +55,12 @@ async fn admin_routes_follow_the_platform_role() {
         assert_eq!(e.get(path, Some(c.moderator)).await.0, StatusCode::FORBIDDEN, "{path}");
         assert_eq!(e.get(path, Some(c.admin)).await.0, StatusCode::OK, "{path}");
     }
-    // panoramica e commenti trasversali: anche il moderatore
+    // overview and cross-cutting comments: the moderator too
     for path in ["/admin/overview", "/admin/comments"] {
         assert_eq!(e.get(path, Some(c.moderator)).await.0, StatusCode::OK, "{path}");
         assert_eq!(e.get(path, Some(c.anna)).await.0, StatusCode::FORBIDDEN, "{path}");
     }
-    // le impostazioni solo al Super Admin
+    // settings only for the Super Admin
     assert_eq!(e.get("/admin/config", Some(c.admin)).await.0, StatusCode::FORBIDDEN);
     assert_eq!(e.get("/admin/config", Some(c.root)).await.0, StatusCode::OK);
     c.env.teardown().await;
@@ -72,7 +72,7 @@ async fn overview_counts_content_queues_and_services() {
     let e = &c.env;
     e.blog("diario", c.anna, "public").await;
     let post = published(e, c.anna, "diario", "uno").await;
-    // un commento anonimo in attesa non c'è senza captcha: lo inserisco direttamente
+    // a pending anonymous comment is not there without captcha: I insert it directly
     sqlx::query("INSERT INTO comments (post_id, author_display_name, content, status) VALUES ($1::uuid, 'x', 'ciao', 'pending')")
         .bind(&post)
         .execute(&e.pool)
@@ -105,7 +105,7 @@ async fn overview_without_optional_modules_has_zero_queues() {
     assert_eq!(s, StatusCode::OK, "{o}");
     assert_eq!(o["queue_pending_comments"], 0);
     assert_eq!(o["queue_open_reports"], 0);
-    // le impostazioni dei moduli spenti non compaiono
+    // the settings of the disabled modules do not appear
     let (_, cfg) = env.get("/admin/config", Some(root)).await;
     for key in ["interests", "sso_providers", "anonymous_comments_allowed", "verification_gold_identifiers"] {
         assert!(cfg.get(key).is_none() || key == "verification_gold_identifiers", "{key}: {cfg}");
@@ -134,7 +134,7 @@ async fn users_list_filters_and_counts() {
     assert_eq!(found[0]["blogs_count"], 2);
     assert!(found[0]["last_seen_at"].is_string());
     assert!(found[0].get("hashed_password").is_none());
-    // `%` è letterale
+    // `%` is literal
     let (_, none) = e.get("/admin/users?q=%25", Some(c.admin)).await;
     assert!(none.as_array().unwrap().is_empty());
     c.env.teardown().await;
@@ -145,13 +145,13 @@ async fn role_and_activation_changes_need_a_note_and_respect_privileges() {
     let c = cast().await;
     let e = &c.env;
     let url = |id: Uuid| format!("/admin/users/{id}");
-    // senza nota
+    // without a note
     let (s, j) = e.patch(&url(c.anna), Some(c.admin), json!({"platform_role": "moderatore"})).await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "{j}");
-    // ruolo non valido
+    // invalid role
     let (s, _) = e.patch(&url(c.anna), Some(c.admin), json!({"platform_role": "dio", "note": "prova"})).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
-    // un Amministratore promuove a moderatore ma non ad amministratore
+    // an Administrator promotes to moderator but not to administrator
     let (s, j) = e
         .patch(&url(c.anna), Some(c.admin), json!({"platform_role": "moderatore", "note": "aiuta con i commenti"}))
         .await;
@@ -161,22 +161,22 @@ async fn role_and_activation_changes_need_a_note_and_respect_privileges() {
         .patch(&url(c.anna), Some(c.admin), json!({"platform_role": "amministratore", "note": "non consentito"}))
         .await;
     assert_eq!(s, StatusCode::FORBIDDEN);
-    // né toglie un ruolo di amministrazione
+    // nor removes an administration role
     let (s, _) =
         e.patch(&url(c.root), Some(c.admin), json!({"platform_role": "utente", "note": "non consentito"})).await;
     assert_eq!(s, StatusCode::FORBIDDEN);
-    // il Super Admin sì
+    // the Super Admin can
     let (s, j) =
         e.patch(&url(c.anna), Some(c.root), json!({"platform_role": "amministratore", "note": "fiducia"})).await;
     assert_eq!(s, StatusCode::OK, "{j}");
-    // una patch senza cambiamenti non chiede la nota
+    // a patch without changes does not ask for a note
     let (s, _) = e.patch(&url(c.anna), Some(c.root), json!({"platform_role": "amministratore"})).await;
     assert_eq!(s, StatusCode::OK);
     let log = actions(e, "user.role_change").await;
     assert_eq!(log.len(), 2);
     assert_eq!(log[0]["from"], "utente");
     assert_eq!(log[0]["note"], "aiuta con i commenti");
-    // l'ultimo Super Admin non si retrocede
+    // the last Super Admin cannot be demoted
     let (s, j) = e.patch(&url(c.root), Some(c.root), json!({"platform_role": "utente", "note": "mi dimetto"})).await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "{j}");
     c.env.teardown().await;
@@ -207,7 +207,7 @@ async fn deactivating_revokes_sessions_and_cannot_target_yourself_or_a_peer() {
         .await
         .unwrap();
     assert_eq!(live, 0);
-    // il token già emesso non vale più
+    // the token already issued is no longer valid
     assert_eq!(e.get("/users/me", Some(c.anna)).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(actions(e, "user.deactivated").await.len(), 1);
     let (s, _) = e.patch(&url(c.anna), Some(c.admin), json!({"is_active": true, "note": "chiarito"})).await;
@@ -231,7 +231,7 @@ async fn forced_password_reset_issues_a_code_and_is_audited() {
             .await
             .unwrap();
     assert_eq!(codes, 1);
-    // un secondo reset invalida il primo
+    // a second reset invalidates the first
     e.post(&url(c.anna), Some(c.admin), json!({})).await;
     let codes: i64 =
         sqlx::query_scalar("SELECT count(*) FROM password_reset_codes WHERE user_id = $1 AND consumed_at IS NULL")
@@ -242,7 +242,7 @@ async fn forced_password_reset_issues_a_code_and_is_audited() {
     assert_eq!(codes, 1);
     assert_eq!(actions(e, "user.password_reset_triggered").await.len(), 2);
     assert_eq!(e.post(&url(Uuid::new_v4()), Some(c.admin), json!({})).await.0, StatusCode::NOT_FOUND);
-    // un Amministratore non reimposta la password di un altro amministratore
+    // an Administrator does not reset the password of another administrator
     assert_eq!(e.post(&url(c.root), Some(c.admin), json!({})).await.0, StatusCode::FORBIDDEN);
     assert_eq!(e.post(&url(c.admin), Some(c.root), json!({})).await.0, StatusCode::ACCEPTED);
     sqlx::query("UPDATE users SET is_active = FALSE WHERE id = $1").bind(c.anna).execute(&e.pool).await.unwrap();
@@ -286,11 +286,11 @@ async fn blogs_are_listed_filtered_and_suspended_with_a_note() {
     assert_eq!(susp.as_array().unwrap().len(), 1);
     let (_, active) = e.get("/admin/blogs?state=active", Some(c.admin)).await;
     assert_eq!(active.as_array().unwrap().len(), 1);
-    // il dettaglio resta leggibile (spiega lo stato), i contenuti no
+    // the detail stays readable (it explains the state), the contents do not
     assert_eq!(e.get("/blogs/rumoroso/posts/uno", None).await.0, StatusCode::NOT_FOUND);
     let log = actions(e, "blog.suspended").await;
     assert_eq!(log[0]["note"], "contenuti ripetitivi");
-    // stesso stato = niente nota, niente audit
+    // same state = no note, no audit
     let (s, _) = e.patch(&url, Some(c.admin), json!({"is_suspended": true})).await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(actions(e, "blog.suspended").await.len(), 1);
@@ -412,7 +412,7 @@ async fn config_core_fields_are_validated_and_audited_with_old_values() {
         let (s, j) = e.patch("/admin/config", Some(c.root), body).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{why}: {j}");
     }
-    // un tipo sbagliato è rifiutato dalla deserializzazione del corpo
+    // a wrong type is rejected by the body deserialization
     let (s, _) = e.patch("/admin/config", Some(c.root), json!({"max_blogs_per_user": "tanti"})).await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(actions(e, "platform.config_updated").await.is_empty());
@@ -439,7 +439,7 @@ async fn config_core_fields_are_validated_and_audited_with_old_values() {
     assert_eq!(log[0]["changes"]["registration_mode"], json!({"from": "open", "to": "invite"}));
     assert_eq!(log[0]["changes"]["max_blogs_per_user"], json!({"from": 5, "to": 3}));
 
-    // 0 azzera il limite di spazio, "" azzera il footer; lo stesso valore non produce audit
+    // 0 resets the space limit, "" resets the footer; the same value produces no audit
     let (_, j) =
         e.patch("/admin/config", Some(c.root), json!({"max_blog_storage_mb": 0, "footer_column1_markdown": ""})).await;
     assert!(j["max_blog_storage_mb"].is_null());
@@ -447,7 +447,7 @@ async fn config_core_fields_are_validated_and_audited_with_old_values() {
     e.patch("/admin/config", Some(c.root), json!({"registration_mode": "invite"})).await;
     assert_eq!(actions(e, "platform.config_updated").await.len(), 2);
 
-    // la modalità di registrazione cambia davvero il comportamento
+    // the registration mode really changes the behaviour
     let (s, j) = e
         .post(
             "/auth/register",
@@ -470,7 +470,7 @@ async fn config_includes_the_settings_of_active_modules() {
     assert_eq!(cfg["interests"].as_array().unwrap().len(), 16);
     assert_eq!(cfg["verification_blue_domains"], json!([]));
 
-    // interessi: validazione, normalizzazione e pulizia delle scelte già salvate
+    // interests: validation, normalization and cleanup of the choices already saved
     for bad in [
         json!([{"key": "Con Spazi", "translations": {"it": "x"}}]),
         json!([{"key": "a", "translations": {"it": "x"}}, {"key": "a", "translations": {"it": "y"}}]),
@@ -510,7 +510,7 @@ async fn config_includes_the_settings_of_active_modules() {
     let (_, j) = e.patch("/admin/config", Some(c.root), json!({"anonymous_comments_allowed": false})).await;
     assert_eq!(j["anonymous_comments_allowed"], false);
 
-    // sigilli di verifica
+    // verification seals
     let (s, _) = e.patch("/admin/config", Some(c.root), json!({"verification_blue_domains": ["non un dominio"]})).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     let (_, j) = e
@@ -538,9 +538,9 @@ async fn admins_without_mfa_are_locked_out_when_the_platform_requires_it() {
     let (s, j) = e.get("/admin/users", Some(c.admin)).await;
     assert_eq!(s, StatusCode::FORBIDDEN, "{j}");
     assert!(detail(&j).contains("due fattori"));
-    // anche il Super Admin senza MFA: si rientra dal database (o si attiva l'MFA prima)
+    // also the Super Admin without MFA: you get back in from the database (or enable MFA first)
     assert_eq!(e.get("/admin/config", Some(c.root)).await.0, StatusCode::FORBIDDEN);
-    // il moderatore non è un amministratore: non è toccato
+    // the moderator is not an administrator: not touched
     assert_eq!(e.get("/admin/comments", Some(c.moderator)).await.0, StatusCode::OK);
     sqlx::query("UPDATE users SET mfa_enabled = TRUE WHERE id = $1").bind(c.admin).execute(&e.pool).await.unwrap();
     assert_eq!(e.get("/admin/users", Some(c.admin)).await.0, StatusCode::OK);
@@ -584,7 +584,7 @@ async fn blog_reports_panel_and_actions_close_open_reports() {
     let (s, _) = e.post(&act, Some(c.admin), json!({"action": "boh", "note": "prova"})).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 
-    // nasconde solo i post segnalati
+    // hides only the reported posts
     let (s, j) =
         e.post(&act, Some(c.admin), json!({"action": "hide_reported_posts", "note": "contenuto ingannevole"})).await;
     assert_eq!(s, StatusCode::OK, "{j}");
@@ -609,7 +609,7 @@ async fn blog_reports_panel_and_actions_close_open_reports() {
     assert_eq!(st, vec!["dismissed"]);
     assert_eq!(actions(e, "blog.reports_dismissed").await.len(), 1);
 
-    // disattiva il proprietario: sessioni revocate, blog sospeso; un amministratore non tocca un amministratore
+    // disables the owner: sessions revoked, blog suspended; an administrator does not touch an administrator
     sqlx::query("INSERT INTO user_sessions (user_id, refresh_token_hash, expires_at) VALUES ($1, 'h', now() + interval '1 day')").bind(c.anna).execute(&e.pool).await.unwrap();
     let (s, j) =
         e.post(&act, Some(c.admin), json!({"action": "deactivate_owner", "note": "account usato per spam"})).await;

@@ -1,7 +1,7 @@
-// Calcolo di alba/tramonto per coordinate/data, interamente locale (nessuna
-// chiamata a servizi esterni: la posizione dell'utente non lascia mai il
-// browser). Formula astronomica standard (base NOAA/SunCalc, di dominio
-// pubblico) — verificata numericamente contro orari reali di Roma.
+// Sunrise and sunset calculation for coordinates and date, fully local (no
+// call to external services: the user's position never leaves the
+// browser). Standard astronomical formula (based on NOAA/SunCalc, public domain).
+// Checked numerically against real times for Rome.
 
 const RAD = Math.PI / 180;
 const DAY_MS = 1000 * 60 * 60 * 24;
@@ -54,7 +54,7 @@ export function getSunTimes(date: Date, latitude: number, longitude: number): Su
   return { sunrise: fromJulian(jRise), sunset: fromJulian(jSet) };
 }
 
-/** true se, alle coordinate date, in questo momento è giorno (tra alba e tramonto). */
+/** `true` if it is daytime now at the given coordinates (between sunrise and sunset). */
 export function isDaytime(now: Date, latitude: number, longitude: number): boolean {
   const { sunrise, sunset } = getSunTimes(now, latitude, longitude);
   return now >= sunrise && now < sunset;

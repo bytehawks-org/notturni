@@ -9,17 +9,17 @@ use noct_mail::{Mailer, MemoryMailer, NotConfiguredMailer, SmtpConfig, SmtpMaile
 use noct_storage::{LocalStorage, S3Config, S3Storage, Storage};
 use std::{path::PathBuf, sync::Arc};
 
-/// I servizi di infrastruttura, scelti dalla configurazione. I moduli li vedono
-/// solo attraverso i trait: cambiare backend non tocca il loro codice.
+/// The infrastructure services, chosen by the configuration. Modules see them
+/// only through the traits: changing a backend does not touch their code.
 #[derive(Clone)]
 pub struct Services {
     pub storage: Arc<dyn Storage>,
     pub cache: Arc<dyn Cache>,
     pub bus: Arc<dyn Bus>,
     pub mailer: Arc<dyn Mailer>,
-    /// Invalidazione della cache del frontend (fail open).
+    /// Frontend cache invalidation (fail open).
     pub revalidate: Revalidator,
-    /// Classificazione automatica delle immagini (fail open).
+    /// Automatic image classification (fail open).
     pub moderation: Moderation,
 }
 
@@ -29,7 +29,7 @@ impl Services {
         Self::connect_with_storage(cfg, storage).await
     }
 
-    /// Lo storage di `cfg`, pronto all'uso (bucket presenti).
+    /// The storage of `cfg`, ready to use (buckets present).
     pub async fn build_storage(cfg: &StorageConfig) -> Result<Arc<dyn Storage>, String> {
         let storage: Arc<dyn Storage> = match cfg.backend {
             StorageBackend::Local => Arc::new(LocalStorage::new(&cfg.local_base_path, &cfg.local_public_url)),
@@ -41,7 +41,7 @@ impl Services {
         Ok(storage)
     }
 
-    /// Il mailer per `smtp`; non apre connessioni. `None` dà un mailer che rifiuta ogni invio.
+    /// The mailer for `smtp`; it does not open connections. `None` gives a mailer that rejects every send.
     pub fn build_mailer(smtp: Option<&SmtpConfig>) -> Result<Arc<dyn Mailer>, String> {
         Ok(match smtp {
             Some(smtp) => Arc::new(SmtpMailer::new(smtp).map_err(|e| format!("SMTP: {e}"))?),
@@ -49,7 +49,7 @@ impl Services {
         })
     }
 
-    /// Come [`connect`](Self::connect), con uno storage già costruito da [`build_storage`](Self::build_storage).
+    /// Like [`connect`](Self::connect), with a storage already built by [`build_storage`](Self::build_storage).
     pub async fn connect_with_storage(cfg: &Config, storage: Arc<dyn Storage>) -> Result<Services, String> {
         let cache: Arc<dyn Cache> = match &cfg.redis_url {
             Some(url) => Arc::new(RedisCache::connect(url).await.map_err(|e| format!("Redis: {e}"))?),
@@ -78,7 +78,7 @@ impl Services {
         })
     }
 
-    /// Tutto in memoria o su una directory locale, con un mailer ispezionabile: per i test.
+    /// Everything in memory or on a local directory, with an inspectable mailer: for tests.
     pub fn in_memory(storage_dir: impl Into<PathBuf>) -> (Services, Arc<MemoryMailer>) {
         let mailer = Arc::new(MemoryMailer::default());
         let services = Services {
@@ -92,7 +92,7 @@ impl Services {
         (services, mailer)
     }
 
-    /// Stato di ogni servizio, per `/health/ready`: (nome, backend, esito).
+    /// Status of each service, for `/health/ready`: (name, backend, result).
     pub async fn check(&self) -> Vec<(&'static str, &'static str, Result<(), String>)> {
         vec![
             ("storage", self.storage.backend(), self.storage.health().await.map_err(|e| e.to_string())),
@@ -102,8 +102,8 @@ impl Services {
     }
 }
 
-/// `true` se le due configurazioni descrivono lo stesso storage. La destrutturazione è esaustiva: un
-/// campo nuovo non compila finché non lo si confronta qui.
+/// `true` if the two configurations describe the same storage. The destructuring is exhaustive: a
+/// new field does not compile until it is compared here.
 pub fn same_storage(a: &StorageConfig, b: &StorageConfig) -> bool {
     fn parts(c: &StorageConfig) -> impl PartialEq + '_ {
         let StorageConfig {
@@ -125,7 +125,7 @@ pub fn same_storage(a: &StorageConfig, b: &StorageConfig) -> bool {
     parts(a) == parts(b)
 }
 
-/// Come [`same_storage`], per l'SMTP.
+/// Like [`same_storage`], for SMTP.
 pub fn same_smtp(a: Option<&SmtpConfig>, b: Option<&SmtpConfig>) -> bool {
     fn parts(c: &SmtpConfig) -> impl PartialEq + '_ {
         let SmtpConfig { host, port, user, password, security, connect_addr, from } = c;

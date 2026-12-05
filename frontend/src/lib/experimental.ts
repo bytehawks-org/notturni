@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 
 import { api } from "./api";
 
-/** Funzioni sperimentali attive sull'istanza (`GET /config`). Finché la risposta non arriva, o se
- * fallisce, l'elenco è vuoto: l'interfaccia offre solo ciò che è sempre disponibile. */
+/** Experimental features enabled on the instance (`GET /config`). Until the response arrives, or if it
+ * fails, the list is empty: the UI offers only what is always available. */
 export function useExperimentalFeatures(): string[] {
   const [features, setFeatures] = useState<string[]>([]);
   useEffect(() => {

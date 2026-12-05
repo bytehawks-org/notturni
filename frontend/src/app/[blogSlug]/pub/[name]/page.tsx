@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
   };
 }
 
-/** /{blog}/pub/{name} — indice della pubblicazione (mockup 2d). */
+/** /{blog}/pub/{name}: index of the publication (mockup 2d). */
 export default async function PublicationPage({ params }: { params: Promise<PageParams> }) {
   const { blogSlug, name } = await params;
   const [blog, config, pub, t, links] = await Promise.all([

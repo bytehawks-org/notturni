@@ -17,45 +17,45 @@ use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
 use tower_http::services::ServeDir;
 
-/// Lettura dell'ambiente, riusata a ogni ricostruzione dopo l'attivazione di un modulo.
+/// Reads the environment. Reused on every rebuild after a module is activated.
 pub type EnvFn = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
-/// Ogni quanto un processo controlla se lo stato desiderato dei moduli è cambiato (oltre al risveglio
-/// immediato dell'API che ha ricevuto la richiesta).
+/// How often a process checks whether the desired module state has changed (besides the
+/// immediate wake-up of the API that received the request).
 pub const MODULES_POLL: std::time::Duration = std::time::Duration::from_secs(5);
-/// Dopo un cambio non applicabile (es. migrazione fallita) si riprova più di rado.
+/// After a change that cannot be applied (for example a failed migration), the retry is less frequent.
 const RELOAD_RETRY: std::time::Duration = std::time::Duration::from_secs(30);
-/// Tempo massimo per preparare lo storage salvato dal web: un endpoint muto non deve fermare il processo.
+/// Maximum time to prepare the storage saved from the web: a silent endpoint must not block the process.
 const STORAGE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// Tutto ciò che serve a un processo (API o worker) per partire: moduli validati
-/// e attivi, database migrato, servizi di infrastruttura connessi.
+/// Everything a process (API or worker) needs to start: validated and active modules,
+/// migrated database, connected infrastructure services.
 pub struct Runtime {
     pub registry: Arc<Registry>,
     pub enabled: Vec<usize>,
     pub state: AppState,
     env: EnvFn,
-    /// La configurazione del solo ambiente: base di ogni sovrapposizione delle impostazioni web.
-    /// Quella effettiva è `state.config`.
+    /// The environment-only configuration: the base of every web settings overlay.
+    /// The effective one is `state.config`.
     env_config: Config,
-    /// La sezione SMTP salvata non è utilizzabile e il processo gira senza invio di posta.
+    /// The saved SMTP section is not usable, so the process runs without sending email.
     smtp_unusable: bool,
-    /// Versione di `noct_module_state` applicata da questo processo.
+    /// Version of `noct_module_state` applied by this process.
     version: i64,
-    /// Versione non applicabile e momento prima del quale non la si riprova.
+    /// Version that cannot be applied, and the time before which it is not retried.
     retry: Option<(i64, std::time::Instant)>,
 }
 
-/// Ambiente più impostazioni salvate dal web.
+/// Environment plus the settings saved from the web.
 struct Overlay {
-    /// La configurazione effettiva. Con una sezione SMTP inutilizzabile `smtp` è `None` (mai il valore
-    /// dell'ambiente); con una sezione storage inutilizzabile non va usata (vedi `storage_error`).
+    /// The effective configuration. With an unusable SMTP section, `smtp` is `None` (never the
+    /// environment value); with an unusable storage section it must not be used (see `storage_error`).
     config: Config,
-    /// Lo storage viene dal web.
+    /// The storage comes from the web.
     web_storage: bool,
     smtp_error: Option<String>,
     storage_error: Option<String>,
-    /// Le sezioni lette, per sovrapporle alla configurazione dei moduli (`settings::apply_modules`).
+    /// The sections read, to overlay them on the module configuration (`settings::apply_modules`).
     stored: Stored,
 }
 
@@ -63,7 +63,7 @@ async fn overlay(pool: &sqlx::PgPool, env_config: &Config) -> Result<Overlay> {
     let mut conn = pool.acquire().await.context("impostazioni salvate")?;
     let stored = match settings::load_all(&mut conn, env_config).await {
         Ok(stored) => stored,
-        // tabella non ancora creata (`NOCT_AUTO_MIGRATE=false`): nessuna impostazione salvata
+        // table not created yet (`NOCT_AUTO_MIGRATE=false`): no saved setting
         Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("42P01") => Stored::default(),
         Err(e) => return Err(e).context("lettura delle impostazioni salvate"),
     };
@@ -78,7 +78,7 @@ async fn overlay(pool: &sqlx::PgPool, env_config: &Config) -> Result<Overlay> {
         match section {
             Section::Smtp => smtp_error = Some(message),
             Section::Storage => storage_error = Some(message),
-            // `apply` e `apply_modules` lasciano la funzione disattivata
+            // `apply` and `apply_modules` leave the function disabled
             Section::Turnstile | Section::Sso(_) | Section::BackupS3 => {
                 tracing::error!(error = %message, "funzione disattivata");
             }
@@ -99,8 +99,8 @@ async fn overlay(pool: &sqlx::PgPool, env_config: &Config) -> Result<Overlay> {
     Ok(Overlay { config, web_storage: stored.storage.is_some(), smtp_error, storage_error, stored })
 }
 
-/// Prepara lo storage di `config`. Per quello salvato dal web c'è un limite di tempo, e l'errore indica
-/// come tornare all'ambiente senza contenere le credenziali (finisce in `last_error`).
+/// Prepares the storage of `config`. The storage saved from the web has a time limit, and the error explains
+/// how to go back to the environment without exposing credentials (it ends in `last_error`).
 async fn storage_service(config: &Config, web: bool) -> Result<Arc<dyn noct_core::storage::Storage>> {
     let build = Services::build_storage(&config.storage);
     if !web {
@@ -111,7 +111,7 @@ async fn storage_service(config: &Config, web: bool) -> Result<Arc<dyn noct_core
         Ok(Err(e)) => e,
         Err(_) => "tempo scaduto".to_string(),
     };
-    // il testo del server può citare le credenziali: nei log senza, altrove per niente
+    // the server text can quote credentials: log it without them, and never store them elsewhere
     let s3 = &config.storage.s3;
     let detail = [&s3.secret_access_key, &s3.access_key_id]
         .into_iter()
@@ -125,8 +125,8 @@ async fn storage_service(config: &Config, web: bool) -> Result<Arc<dyn noct_core
     ))
 }
 
-/// Moduli da attivare secondo lo stato desiderato: i core più gli opzionali con `enabled`. Alla prima
-/// installazione la tabella si semina da `NOCT_MODULES` (o dai default dei manifest).
+/// Modules to activate for the desired state: the core modules plus the optional ones with `enabled`. On the first
+/// installation the table is seeded from `NOCT_MODULES` (or from the manifest defaults).
 async fn desired_modules(
     registry: &Registry,
     pool: &sqlx::PgPool,
@@ -145,7 +145,7 @@ async fn desired_modules(
     let version: i64 = sqlx::query_scalar("SELECT version FROM noct_module_state WHERE id = 1").fetch_one(pool).await?;
     let names: Vec<String> = sqlx::query_scalar("SELECT name FROM noct_modules WHERE enabled").fetch_all(pool).await?;
     let known: std::collections::BTreeSet<String> = registry.catalog().into_iter().map(|m| m.name).collect();
-    // un modulo che non è più compilato nel binario viene ignorato (e segnalato), non blocca l'avvio
+    // a module that is no longer compiled into the binary is ignored (and reported), it does not block start-up
     let (names, unknown): (Vec<_>, Vec<_>) = names.into_iter().partition(|n| known.contains(n));
     if !unknown.is_empty() {
         tracing::warn!(modules = ?unknown, "moduli attivi nel database ma non compilati in questo binario: ignorati");
@@ -158,7 +158,7 @@ pub async fn bootstrap(env: EnvFn) -> Result<Runtime> {
     let config = Config::from_env(&|k| env(k)).map_err(anyhow::Error::msg)?;
     let registry =
         Arc::new(Registry::new(noct_bundle::all()).map_err(|e| anyhow::anyhow!("manifest non validi:\n{e}"))?);
-    // validazione anticipata della richiesta dell'operatore (nomi sconosciuti, dipendenze)
+    // early validation of the operator request (unknown names, dependencies)
     if config.modules.is_some() {
         registry
             .resolve_enabled(config.modules.as_deref())
@@ -171,14 +171,14 @@ pub async fn bootstrap(env: EnvFn) -> Result<Runtime> {
         .await
         .context("connessione a Postgres")?;
     let auto_migrate = env("NOCT_AUTO_MIGRATE").as_deref() != Some("false");
-    // prima il core (contiene la tabella dello stato dei moduli), poi quanto è voluto
+    // first the core (it contains the module state table), then the requested modules
     let core = registry.resolve_enabled(Some(&[])).map_err(|e| anyhow::anyhow!("{e}"))?;
     if auto_migrate {
         registry.migrate(&pool, &core).await.context("migrazioni del core")?;
     }
     let (enabled, version) = desired_modules(&registry, &pool, config.modules.as_deref()).await?;
     if auto_migrate {
-        // le migrazioni dei moduli attivi si applicano all'avvio (advisory lock: sicuro con più repliche)
+        // the migrations of the active modules run at start-up (advisory lock: safe with several replicas)
         for m in registry.migrate(&pool, &enabled).await.context("migrazioni")? {
             tracing::info!(module = %m.module, version = m.version, name = %m.name, "migrazione applicata");
         }
@@ -186,10 +186,10 @@ pub async fn bootstrap(env: EnvFn) -> Result<Runtime> {
     let module_cfg = registry
         .module_configs(&enabled, &|k| env(k))
         .map_err(|e| anyhow::anyhow!("configurazione dei moduli non valida:\n{e}"))?;
-    // le impostazioni salvate dal web si leggono dopo le migrazioni e prima di connettere i servizi
+    // the settings saved from the web are read after the migrations and before the services are connected
     let env_config = config;
     let Overlay { config, web_storage, smtp_error, storage_error, stored } = overlay(&pool, &env_config).await?;
-    // mai un ripiego silenzioso sullo storage dell'ambiente: gli oggetti finirebbero altrove
+    // never a silent fallback to the environment storage: the objects would end up somewhere else
     if let Some(e) = storage_error {
         anyhow::bail!(e);
     }
@@ -217,19 +217,19 @@ pub async fn bootstrap(env: EnvFn) -> Result<Runtime> {
         )
         .map_err(anyhow::Error::msg)
         .context("collegamento dei moduli")?;
-    // hook di avvio dei moduli (validazione della configurazione, provisioning del Super Admin...)
+    // start-up hooks of the modules (configuration validation, Super Admin provisioning...)
     registry.run_startup(&enabled, &state).await.map_err(anyhow::Error::msg)?;
     let smtp_unusable = smtp_error.is_some();
     Ok(Runtime { registry, enabled, state, env, env_config, smtp_unusable, version, retry: None })
 }
 
 impl Runtime {
-    /// Se l'amministratore ha cambiato i moduli attivi o le impostazioni salvate, applica il nuovo
-    /// stato: migra lo schema, ricostruisce i soli servizi cambiati (storage, mailer) e restituisce il
-    /// nuovo `AppState` perché il chiamante scambi router e consumer. Cache e bus restano gli stessi.
-    /// `None` se non è cambiato niente o il cambio non è applicabile: in quel caso resta lo stato
-    /// precedente, l'errore finisce in `noct_module_state.last_error` e nei log, e la stessa versione
-    /// si riprova dopo un po' (una versione nuova subito).
+    /// If the administrator changed the active modules or the saved settings, applies the new
+    /// state: migrates the schema, rebuilds only the services that changed (storage, mailer) and returns the
+    /// new `AppState`, so the caller can swap the router and the consumers. The cache and the bus stay the same.
+    /// `None` if nothing changed or the change cannot be applied: in that case the previous state stays, the error
+    /// goes to `noct_module_state.last_error` and to the logs, and the same version is retried after a while
+    /// (a new version immediately).
     pub async fn reload_if_changed(&mut self) -> Result<Option<AppState>> {
         let db = self.state.db.clone();
         let version: i64 =
@@ -247,7 +247,7 @@ impl Runtime {
             }
             Err(e) => {
                 tracing::error!(error = %format!("{e:#}"), "nuova configurazione non applicata");
-                // l'errore di una versione superata non copre l'esito di quella nuova
+                // the error of a superseded version does not cover the outcome of the new one
                 let _ = sqlx::query("UPDATE noct_module_state SET last_error = $1 WHERE id = 1 AND version = $2")
                     .bind(format!("{e:#}"))
                     .bind(version)
@@ -259,8 +259,8 @@ impl Runtime {
         }
     }
 
-    /// Costruisce tutto il nuovo stato prima di toccare `self`: un errore lascia il processo com'era.
-    /// `None` se moduli e impostazioni effettive sono quelli già in uso.
+    /// Builds the whole new state before touching `self`: an error leaves the process as it was.
+    /// `None` if the modules and the effective settings are the ones already in use.
     async fn apply(&mut self, db: &sqlx::PgPool) -> Result<Option<AppState>> {
         let names: Vec<String> =
             sqlx::query_scalar("SELECT name FROM noct_modules WHERE enabled").fetch_all(db).await?;
@@ -273,7 +273,7 @@ impl Runtime {
             anyhow::bail!(e);
         }
         if let Some(e) = &next.smtp_error {
-            // già senza posta dall'avvio: l'errore noto non blocca gli altri cambi
+            // already without email since start-up: the known error does not block the other changes
             if !self.smtp_unusable {
                 anyhow::bail!(e.clone());
             }
@@ -284,7 +284,7 @@ impl Runtime {
         let smtp_changed = !same_smtp(self.state.config.smtp.as_ref(), next.config.smtp.as_ref());
 
         let site_key_changed = self.state.config.turnstile_site_key != next.config.turnstile_site_key;
-        // l'ambiente dei moduli si rilegge solo quando cambia l'elenco dei moduli attivi
+        // the module environment is reread only when the list of active modules changes
         let env_module_config = if modules_changed {
             let env = self.env.clone();
             Arc::new(
@@ -316,7 +316,7 @@ impl Runtime {
             state.config = Arc::new(next.config);
             if modules_changed {
                 state = self.registry.wire(&enabled, state).map_err(anyhow::Error::msg)?;
-                // gli hook di avvio dei soli moduli nuovi
+                // the start-up hooks of the new modules only
                 let added: Vec<usize> = enabled.iter().copied().filter(|i| !self.enabled.contains(i)).collect();
                 self.registry.run_startup(&added, &state).await.map_err(anyhow::Error::msg)?;
                 tracing::info!(modules = ?self.registry.names(&enabled), "moduli attivi aggiornati");
@@ -342,8 +342,8 @@ impl Runtime {
     }
 }
 
-/// Router sostituibile a caldo: le richieste in corso terminano sul router vecchio, le nuove vanno
-/// sul nuovo, senza fermare il listener.
+/// Hot-swappable router: the requests in progress end on the old router, the new ones go
+/// to the new one, without stopping the listener.
 #[derive(Clone)]
 pub struct LiveRouter {
     current: Arc<std::sync::RwLock<Router>>,
@@ -358,7 +358,7 @@ impl LiveRouter {
         *self.current.write().unwrap_or_else(|e| e.into_inner()) = router;
     }
 
-    /// Il router da montare nel server: delega al router corrente a ogni richiesta.
+    /// The router to mount in the server: delegates to the current router on every request.
     pub fn service(&self) -> Router {
         let live = self.clone();
         Router::new().fallback_service(tower::service_fn(move |req: Request| {
@@ -368,9 +368,9 @@ impl LiveRouter {
     }
 }
 
-/// Router completo: rotte di piattaforma (`/health`, `/health/ready`, `/openapi.json`)
-/// più quelle dei moduli attivi, tutte sotto `/api/v1`; con lo storage locale anche
-/// `/storage/<bucket>` per i soli bucket pubblici.
+/// Full router: platform routes (`/health`, `/health/ready`, `/openapi.json`)
+/// plus those of the active modules, all under `/api/v1`; with the local storage also
+/// `/storage/<bucket>` for the public buckets only.
 pub fn app(registry: &Registry, enabled: &[usize], state: AppState) -> Router {
     let openapi = Arc::new(registry.openapi(enabled));
     let platform = Router::new()
@@ -382,7 +382,7 @@ pub fn app(registry: &Registry, enabled: &[usize], state: AppState) -> Router {
     let mut app = Router::new().nest("/api/v1", platform.merge(registry.router(enabled)));
     let storage = &state.config.storage;
     if storage.backend == StorageBackend::Local {
-        // il bucket di audit resta privato: non viene mai servito
+        // the audit bucket stays private: it is never served
         for bucket in [&storage.bucket_avatars, &storage.bucket_content] {
             app = app.nest_service(&format!("/storage/{bucket}"), ServeDir::new(storage.local_base_path.join(bucket)));
         }
@@ -397,8 +397,10 @@ pub fn app(registry: &Registry, enabled: &[usize], state: AppState) -> Router {
         .layer(middleware::from_fn(peer_ip))
         .layer(cors)
         .layer(middleware::from_fn(metrics_layer::track))
+        // outermost: the request language and `Vary: Accept-Language` cover every response
+        .layer(middleware::from_fn(noct_core::i18n::middleware))
         .with_state(state);
-    // `/api/v1/spaces...` è l'alias di `/api/v1/blogs...`: la riscrittura avviene prima del routing
+    // `/api/v1/spaces...` is an alias of `/api/v1/blogs...`: the rewrite happens before routing
     Router::new().fallback_service(tower::service_fn(move |mut req: Request| {
         rewrite_spaces_alias(&mut req);
         let router = inner.clone();
@@ -406,8 +408,8 @@ pub fn app(registry: &Registry, enabled: &[usize], state: AppState) -> Router {
     }))
 }
 
-/// Riscrive il prefisso `/api/v1/spaces` in `/api/v1/blogs` (path esatto o seguito da `/`),
-/// conservando la query.
+/// Rewrites the `/api/v1/spaces` prefix to `/api/v1/blogs` (exact path or followed by `/`),
+/// keeping the query.
 fn rewrite_spaces_alias(req: &mut Request) {
     const FROM: &str = "/api/v1/spaces";
     const TO: &str = "/api/v1/blogs";
@@ -429,9 +431,9 @@ fn rewrite_spaces_alias(req: &mut Request) {
     }
 }
 
-/// CORS per il frontend nel browser: origini esatte più l'eventuale regex dei sottodomini, con
-/// credenziali (il cookie di sessione viaggia con le richieste). Metodi e header si specchiano dalla
-/// richiesta di preflight: con le credenziali il `*` non è ammesso.
+/// CORS for the frontend in the browser: exact origins plus the optional subdomain regex, with
+/// credentials (the session cookie travels with the requests). Methods and headers are mirrored from the
+/// preflight request: with credentials, `*` is not allowed.
 fn cors_layer(cfg: &Config) -> tower_http::cors::CorsLayer {
     use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
     let exact = cfg.cors_origins.clone();
@@ -473,8 +475,8 @@ async fn response_hardening(req: Request, next: Next) -> Response {
     res
 }
 
-/// Scrive l'IP del peer TCP in un header interno, scartando sempre quello eventualmente
-/// inviato dal client: è la base del rate limit e dell'audit quando non c'è un proxy fidato.
+/// Writes the IP of the TCP peer into an internal header, always discarding the one possibly
+/// sent by the client: it is the basis of the rate limit and of the audit when there is no trusted proxy.
 async fn peer_ip(mut req: Request, next: Next) -> Response {
     req.headers_mut().remove(noct_core::PEER_IP_HEADER);
     let peer = req.extensions().get::<ConnectInfo<std::net::SocketAddr>>().map(|c| c.0.ip().to_string());
@@ -484,14 +486,14 @@ async fn peer_ip(mut req: Request, next: Next) -> Response {
     next.run(req).await
 }
 
-/// Liveness: il processo risponde e il database è raggiungibile.
+/// Liveness: the process responds and the database is reachable.
 async fn health(State(st): State<AppState>) -> Result<Json<Value>, ApiError> {
     sqlx::query("SELECT 1").execute(&st.db).await?;
     Ok(Json(json!({ "status": "ok" })))
 }
 
-/// Readiness: tutti i servizi da cui dipende il traffico. 503 se uno è giù; i
-/// dettagli dell'errore vanno nei log, non nella risposta pubblica.
+/// Readiness: all the services the traffic depends on. 503 if one is down; the
+/// error details go to the logs, not to the public response.
 async fn ready(State(st): State<AppState>) -> (StatusCode, Json<Value>) {
     let mut services = serde_json::Map::new();
     let mut all_ok = true;
@@ -517,9 +519,9 @@ async fn ready(State(st): State<AppState>) -> (StatusCode, Json<Value>) {
     (status, Json(json!({ "status": if all_ok { "ok" } else { "degraded" }, "services": services })))
 }
 
-/// Ciclo di vita di un processo dopo l'avvio: tiene allineati router e consumer allo stato desiderato
-/// dei moduli e delle impostazioni finché `shutdown` non scatta, poi ferma i consumer. Lo usano l'API (con un router da
-/// scambiare) e il worker (senza).
+/// Lifecycle of a process after start-up: keeps the routers and the consumers aligned with the desired state
+/// of the modules and settings until `shutdown` fires, then stops the consumers. The API (with a router to
+/// swap) and the worker (without one) use it.
 pub async fn supervise(
     mut rt: Runtime,
     router: Option<LiveRouter>,
@@ -573,7 +575,7 @@ pub async fn supervise(
     Ok(())
 }
 
-/// Si risolve su SIGINT o SIGTERM (Kubernetes ferma i pod con SIGTERM).
+/// Resolves on SIGINT or SIGTERM (Kubernetes stops the pods with SIGTERM).
 pub async fn shutdown_signal() {
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;

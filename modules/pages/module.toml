@@ -1,10 +1,10 @@
 [module]
 name = "pages"
-version = "0.3.0"
+version = "0.3.3"
 kind = "optional"
 default_enabled = true
 requires = ["users", "blogs", "audit"]
-description = "Pagine statiche: del sito (solo amministratori) e dei blog che le attivano (campo static_pages_enabled del blog)"
+description = "Static pages: of the site (administrators only) and of the blogs that enable them (blog field static_pages_enabled)"
 
 [lifecycle]
 admin_sections = true

@@ -100,3 +100,29 @@ describe("dashboard create-space form", () => {
     expect(screen.queryByText(`${siteUrl()}/ab`)).not.toBeInTheDocument();
   });
 });
+
+describe("dashboard create-space payload", () => {
+  beforeEach(() => {
+    flags.isSolo = true;
+    api.blogs.listMine.mockResolvedValue([]);
+    api.blogs.memberOf.mockResolvedValue([]);
+    api.blogs.receivedInvitations.mockResolvedValue([]);
+    api.blogs.create.mockReset();
+    api.blogs.create.mockResolvedValue({ slug: "ab", title: "Ab" });
+    api.posts.list.mockResolvedValue([]);
+    api.comments.listForBlog.mockResolvedValue([]);
+    api.users.followStats.mockResolvedValue({ total_followers: 0 });
+    api.config.get.mockResolvedValue({ experimental_features: [] });
+  });
+
+  it("sends default_locale set to the current UI locale", async () => {
+    renderWithIntl(<DashboardHomePage />);
+    const slug = await openCreateForm();
+    fireEvent.change(slug, { target: { value: "ab" } });
+    fireEvent.change(screen.getByLabelText(/^Title|^Titolo/), { target: { value: "Ab" } });
+    fireEvent.submit(slug.closest("form") as HTMLFormElement);
+
+    await waitFor(() => expect(api.blogs.create).toHaveBeenCalledTimes(1));
+    expect(api.blogs.create.mock.calls[0][1]).toMatchObject({ slug: "ab", default_locale: "en" });
+  });
+});

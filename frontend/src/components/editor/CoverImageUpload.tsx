@@ -15,28 +15,26 @@ interface CoverImageUploadProps {
   isSensitive: boolean;
   categories: SensitivityCategory[];
   onChange: (url: string | null, isSensitive: boolean, categories: SensitivityCategory[]) => void;
-  /** Esegue l'upload vero e proprio (endpoint diverso per la cover di un
-   * post — `POST /blogs/{slug}/media` — e quella di un blog — `POST
-   * /blogs/{slug}/cover-image`, vedi BlogCoverImageUpload): il componente
-   * resta agnostico su dove va a finire il file. */
+  /** Performs the actual upload. The endpoint differs for a post cover
+   * (`POST /blogs/{slug}/media`) and for a blog cover (`POST
+   * /blogs/{slug}/cover-image`, see BlogCoverImageUpload). The component
+   * does not care where the file ends up. */
   onUpload: (file: File) => Promise<{ url: string; is_sensitive: boolean }>;
-  /** Testo alternativo della cover (accessibilità). Assente: il campo non
-   * viene mostrato (usato solo dove il chiamante lo gestisce, oggi sempre). */
+  /** Alt text of the cover (accessibility). If absent, the field is not shown.
+   * Only callers that handle it use it, which is currently all of them. */
   altText?: string;
   onAltTextChange?: (altText: string) => void;
-  /** Se presenti insieme, mostra anche l'opzione "scegli dalla libreria"
-   * (ImagePickerModal: libreria del blog + di tutti i propri blog) accanto
-   * al caricamento diretto. Assenti nei contesti che non hanno ancora un
-   * blog a cui associare l'upload (nessun caso oggi, ma il componente resta
-   * utilizzabile anche senza). */
+  /** When both `blogSlug` and `authFetch` are set, an extra option appears next to
+   * direct upload: "choose from library" (ImagePickerModal: the blog library plus
+   * the libraries of all the user's blogs). Contexts without a blog to attach the
+   * upload to leave them out. No caller does that today, but the component still works without them. */
   blogSlug?: string;
   authFetch?: <T>(fn: (token: string) => Promise<T>) => Promise<T>;
 }
 
-/** Area di caricamento di una cover 16:9, stile fika.bar: click per
- * scegliere il file. Usata sia per la cover del post (editor) sia per la
- * cover del blog (SettingsTab), che caricano su endpoint diversi — vedi
- * `onUpload`. */
+/** Upload area for a 16:9 cover, in the fika.bar style. Click to choose the file.
+ * It serves both the post cover (editor) and the blog cover (SettingsTab). They upload
+ * to different endpoints. See `onUpload`. */
 export function CoverImageUpload({
   value,
   isSensitive,
@@ -76,7 +74,7 @@ export function CoverImageUpload({
     return (
       <div>
         <div className="group relative aspect-[16/9] w-full overflow-hidden rounded-lg border border-border">
-          {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno, non ottimizzabile da next/image senza configurare i domini */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- external URL storage, cannot be optimized by next/image without configuring domains */}
           <img
             src={value}
             alt={altText || t("coverAlt")}
@@ -131,11 +129,11 @@ export function CoverImageUpload({
               key={value}
               placeholder={t("altTextPlaceholder")}
               maxLength={300}
-              // onBlur, non onChange: per SettingsTab.tsx ogni chiamata salva
-              // subito sul backend (niente stato locale intermedio lì) — un
-              // salvataggio per tasto premuto sarebbe eccessivo. `key={value}`
-              // rimonta il campo (scartando l'edit in corso) quando cambia
-              // l'immagine, così non mostra mai l'alt text della cover precedente.
+              // Uses onBlur, not onChange. In SettingsTab.tsx each call saves to the
+              // backend at once, with no intermediate local state there. Saving on every
+              // key press would be excessive. `key={value}` remounts the field (and drops
+              // the edit in progress) when the image changes. This way it never shows
+              // the alt text of the previous cover.
               onBlur={(e) => {
                 if (e.target.value !== (altText ?? "")) onAltTextChange(e.target.value);
               }}

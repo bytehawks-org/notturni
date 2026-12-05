@@ -17,8 +17,8 @@ import type { AdminUser, PlatformRole } from "@/lib/types";
 
 const ROLES: PlatformRole[] = ["utente", "moderatore", "amministratore", "super_admin"];
 
-/** Tabella utenti (mockup 1g): ricerca, ruolo, blog, MFA, ultimo accesso,
- * stato, export CSV (generato nel browser dall'elenco caricato). */
+/** User table (mockup 1g): search, role, blog, MFA, last access,
+ * status, CSV export (generated in the browser from the loaded list). */
 export default function DashboardUsersPage() {
   const { user: me, authFetch } = useAuth();
   const t = useTranslations("AdminUsers");

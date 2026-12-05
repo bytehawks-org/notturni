@@ -25,8 +25,8 @@ const STATUS_TONE: Record<NewsletterCampaignStatus, "neutral" | "ok" | "warn" | 
   failed: "danger",
 };
 
-/** Digest di piattaforma (mockup admin, `blog_id=None`): stessi endpoint del
- * blog ma sotto `/admin/newsletter`, riservati ad Amministratore/Super Admin. */
+/** Platform digest (admin mockup, `blog_id=None`). Same endpoints as the
+ * blog, but under `/admin/newsletter`, reserved to Administrator/Super Admin. */
 export default function AdminNewsletterPage() {
   const { authFetch } = useAuth();
   const t = useTranslations("AdminNewsletter");

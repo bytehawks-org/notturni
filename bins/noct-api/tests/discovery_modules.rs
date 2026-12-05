@@ -1,5 +1,5 @@
-//! Scoperta: feed, tendenze, ricerca, directory dei blog, follow, panoramica, letture, menzioni,
-//! viste «tutti i miei blog» e interessi.
+//! Discovery: feed, trends, search, blog directory, follow, overview, reads, mentions,
+//! «all my blogs» views and interests.
 
 mod common;
 
@@ -115,7 +115,7 @@ async fn following_feed_needs_login_and_does_not_unmask_aliases() {
     published(&env, anna, "diario", "annuncio", json!({})).await;
     published(&env, bruno, "altro", "bruno-1", json!({})).await;
     published(&env, carla, "alias", "carla-1", json!({})).await;
-    // un post di carla firmato con un alias del blog
+    // a post by carla signed with an alias of the blog
     sqlx::query("UPDATE posts SET author_display_name = 'Nome Segreto' WHERE slug = 'carla-1'")
         .execute(&env.pool)
         .await
@@ -154,7 +154,7 @@ async fn global_search_treats_wildcards_literally_and_hides_unlisted_blogs() {
     env.teardown().await;
 }
 
-/// GET da un IP dichiarato via `x-forwarded-for` (un solo proxy fidato di default).
+/// GET from an IP declared via `x-forwarded-for` (only one trusted proxy by default).
 async fn get_from(env: &Env, path: &str, ip: &str) -> StatusCode {
     let req = Request::builder()
         .method(Method::GET)
@@ -168,7 +168,7 @@ async fn get_from(env: &Env, path: &str, ip: &str) -> StatusCode {
 #[tokio::test]
 async fn global_search_caps_query_length_and_rate_limits_per_ip() {
     let (env, _anna) = world().await;
-    // 200 caratteri ammessi, 201 rifiutati; "è" pesa 2 byte: il conteggio è in caratteri
+    // 200 characters allowed, 201 refused; "è" weighs 2 bytes: the count is in characters
     assert_eq!(get_from(&env, &format!("/search/posts?q={}", "a".repeat(200)), "198.51.100.1").await, StatusCode::OK);
     assert_eq!(
         get_from(&env, &format!("/search/posts?q={}", "a".repeat(201)), "198.51.100.1").await,
@@ -183,7 +183,7 @@ async fn global_search_caps_query_length_and_rate_limits_per_ip() {
         StatusCode::UNPROCESSABLE_ENTITY
     );
 
-    // 120 richieste al minuto per IP: la 121esima è 429, un altro IP non è toccato
+    // 120 requests per minute per IP: the 121st is 429, another IP is not affected
     for i in 0..120 {
         assert_eq!(get_from(&env, "/search/posts?q=mare", "198.51.100.9").await, StatusCode::OK, "richiesta {i}");
     }
@@ -235,7 +235,7 @@ async fn blog_directory_lists_indexable_public_blogs_with_counts() {
     assert_eq!(order(&env, "?q=VETTE").await, ["monti"], "cerca anche nel sottotitolo");
     assert_eq!(order(&env, "?locale=en").await, ["monti"]);
     assert_eq!(order(&env, "?limit=1&offset=1").await, ["monti"]);
-    // l'elenco condiviso `POST /blogs` continua a funzionare sullo stesso percorso
+    // the shared list `POST /blogs` keeps working on the same path
     assert_eq!(env.post("/blogs", Some(anna), json!({"slug": "nuovo", "title": "N"})).await.0, StatusCode::CREATED);
     env.teardown().await;
 }
@@ -270,11 +270,12 @@ async fn follows_are_idempotent_and_stats_add_up() {
     assert_eq!(env.get("/users/me/follow-stats", None).await.0, StatusCode::UNAUTHORIZED);
     let (_, stats) = env.get("/users/me/follow-stats", Some(anna)).await;
     assert_eq!(stats["user_followers"], 1);
-    assert_eq!(stats["total_followers"], 3, "{stats}");
+    // bruno follows both the user and a blog: one person; carla is the second
+    assert_eq!(stats["total_followers"], 2, "{stats}");
     let alias = stats["blogs"].as_array().unwrap().iter().find(|b| b["blog_slug"] == "alias").unwrap();
     assert_eq!((alias["alias"].as_str(), alias["followers"].clone()), (Some("Penna"), json!(1)));
 
-    // un blog che diventa privato non è più visibile, ma chi lo seguiva può comunque smettere
+    // a blog that becomes private is no longer visible, but those who followed it can still stop
     sqlx::query("UPDATE blogs SET visibility = 'private' WHERE slug = 'diario'").execute(&env.pool).await.unwrap();
     assert_eq!(env.post("/blogs/diario/follow", Some(carla), json!({})).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.delete("/blogs/diario/follow", Some(bruno)).await, StatusCode::NO_CONTENT);
@@ -320,7 +321,7 @@ async fn reads_are_counted_once_per_visitor_and_feed_the_overview() {
         .unwrap();
     assert_eq!(reads, 1);
 
-    // commenti e frammenti per i conteggi
+    // comments and fragments for the counts
     let bruno_comment = env.post(&format!("/posts/{}/comments", id(&p)), Some(bruno), json!({"content": "ciao"})).await;
     assert_eq!(bruno_comment.0, StatusCode::CREATED);
     sqlx::query("INSERT INTO comments (post_id, author_display_name, content, status) SELECT id, 'x', 'y', 'pending' FROM posts WHERE slug = 'uno'")
@@ -358,7 +359,7 @@ async fn reads_are_counted_once_per_visitor_and_feed_the_overview() {
     assert!(days[0]["day"].as_str().unwrap().len() == 10);
     assert!(o["last_published_at"].is_string());
 
-    // blog privato: nessuna lettura contata
+    // private blog: no read counted
     sqlx::query("UPDATE blogs SET visibility = 'private'").execute(&env.pool).await.unwrap();
     assert_eq!(env.post(&read, None, json!({})).await.0, StatusCode::NOT_FOUND);
     env.teardown().await;
@@ -413,7 +414,7 @@ async fn mentionable_users_are_members_followers_and_owner() {
     env.teardown().await;
 }
 
-// ---- viste su tutti i miei blog e interessi ---------------------------------------------------------------------------
+// ---- views of all my blogs and interests ---------------------------------------------------------------------------
 
 #[tokio::test]
 async fn author_views_span_owned_and_joined_blogs_but_not_deleted_ones() {
@@ -488,12 +489,121 @@ async fn interests_are_public_and_seeded_with_the_curated_list() {
     assert_eq!(list[0]["translations"]["en"], "Poetry");
     env.teardown().await;
 
-    // seme dall'ambiente; un valore malformato ricade sull'elenco predefinito
+    // seed from the environment; a malformed value falls back to the default list
     let seed = r#"[{"key": "Poesia", "translations": {"it": "Poesia"}}]"#;
     let env = setup(&["interests"], &[("NOCT_DEFAULT_INTERESTS", seed)]).await;
     assert_eq!(env.get("/interests", None).await.1, json!([{"key": "poesia", "translations": {"it": "Poesia"}}]));
     env.teardown().await;
     let env = setup(&["interests"], &[("NOCT_DEFAULT_INTERESTS", "{non json")]).await;
     assert_eq!(env.get("/interests", None).await.1.as_array().unwrap().len(), 16);
+    env.teardown().await;
+}
+
+#[tokio::test]
+async fn public_follow_lists_hide_readers_and_unlisted_users() {
+    let (env, anna) = world().await;
+    let bruno = env.user("bruno", "utente").await;
+    let rita = env.user("rita", "utente").await;
+    let ugo = env.user("ugo", "utente").await;
+    env.blog("diario", anna, "public").await;
+    sqlx::query("UPDATE users SET is_reader = true WHERE username = 'rita'").execute(&env.pool).await.unwrap();
+    sqlx::query("UPDATE users SET directory_listed = false WHERE username = 'ugo'").execute(&env.pool).await.unwrap();
+    for who in [bruno, rita, ugo] {
+        assert_eq!(env.post("/users/anna/follow", Some(who), json!({})).await.0, StatusCode::NO_CONTENT);
+        assert_eq!(env.post("/blogs/diario/follow", Some(who), json!({})).await.0, StatusCode::NO_CONTENT);
+    }
+    // anna follows everybody: the "following" list is filtered the same way
+    for name in ["bruno", "rita", "ugo"] {
+        assert_eq!(env.post(&format!("/users/{name}/follow"), Some(anna), json!({})).await.0, StatusCode::NO_CONTENT);
+    }
+
+    let only_bruno = json!([{"username": "bruno"}]);
+    let all = json!([{"username": "bruno"}, {"username": "rita"}, {"username": "ugo"}]);
+    for viewer in [None, Some(bruno)] {
+        assert_eq!(env.get("/users/anna/followers", viewer).await.1, only_bruno);
+        assert_eq!(env.get("/users/anna/following", viewer).await.1, only_bruno);
+    }
+    assert_eq!(env.get("/blogs/diario/followers", None).await.1, only_bruno);
+    // the owner sees everybody
+    assert_eq!(env.get("/users/anna/followers", Some(anna)).await.1, all);
+    assert_eq!(env.get("/users/anna/following", Some(anna)).await.1, all);
+    assert_eq!(env.get("/blogs/diario/followers", Some(anna)).await.1, all);
+    // counts are unchanged
+    assert_eq!(env.get("/users/me/follow-stats", Some(anna)).await.1["user_followers"], 3);
+    env.teardown().await;
+}
+
+#[tokio::test]
+async fn private_follow_lists_setting() {
+    let (env, anna) = world().await;
+    let bruno = env.user("bruno", "utente").await;
+    let carla = env.user("carla", "utente").await;
+    env.blog("diario", carla, "public").await;
+    for (who, target) in [(bruno, "anna"), (anna, "carla"), (bruno, "carla")] {
+        assert_eq!(env.post(&format!("/users/{target}/follow"), Some(who), json!({})).await.0, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(env.post("/blogs/diario/follow", Some(anna), json!({})).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(env.post("/blogs/diario/follow", Some(bruno), json!({})).await.0, StatusCode::NO_CONTENT);
+
+    assert_eq!(env.get("/users/me", Some(anna)).await.1["follow_lists_private"], false);
+    assert_eq!(
+        env.patch("/users/me/follow-lists", None, json!({"follow_lists_private": true})).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (s, b) = env.patch("/users/me/follow-lists", Some(anna), json!({"follow_lists_private": true})).await;
+    assert_eq!((s, b["follow_lists_private"].clone()), (StatusCode::OK, json!(true)), "{b}");
+    assert_eq!(env.get("/users/me", Some(anna)).await.1["follow_lists_private"], true);
+
+    for viewer in [None, Some(bruno)] {
+        for list in ["followers", "following"] {
+            let (s, b) = env.get(&format!("/users/anna/{list}"), viewer).await;
+            assert_eq!((s, b["code"].as_str()), (StatusCode::FORBIDDEN, Some("follow_lists_private")), "{b}");
+        }
+    }
+    // the owner still sees their lists
+    assert_eq!(env.get("/users/anna/followers", Some(anna)).await.1, json!([{"username": "bruno"}]));
+    assert_eq!(env.get("/users/anna/following", Some(anna)).await.1, json!([{"username": "carla"}]));
+    // anna is hidden from the lists of others, and from blog follower lists
+    assert_eq!(env.get("/users/carla/followers", None).await.1, json!([{"username": "bruno"}]));
+    assert_eq!(env.get("/blogs/diario/followers", None).await.1, json!([{"username": "bruno"}]));
+    assert_eq!(env.get("/users/carla/followers", Some(carla)).await.1.as_array().unwrap().len(), 2);
+
+    // back to public
+    env.patch("/users/me/follow-lists", Some(anna), json!({"follow_lists_private": false})).await;
+    assert_eq!(env.get("/users/anna/followers", None).await.0, StatusCode::OK);
+
+    env.teardown().await;
+}
+
+#[tokio::test]
+async fn follow_lists_setting_is_exported() {
+    let env = setup(&["discovery", "gdpr"], &[]).await;
+    let anna = env.user("anna", "utente").await;
+    env.patch("/users/me/follow-lists", Some(anna), json!({"follow_lists_private": true})).await;
+    let (s, data) = env.get("/users/me/export-data", Some(anna)).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(data["follows"]["follow_lists_private"], true, "{data}");
+    env.teardown().await;
+}
+
+/// The viewer's own follow state must not depend on the public follower list: an unlisted follower
+/// is absent from `GET /blogs/{slug}/followers` but still gets `following: true`.
+#[tokio::test]
+async fn blog_follow_status_is_read_from_the_viewers_own_row() {
+    let (env, anna) = world().await;
+    let bruno = env.user("bruno", "utente").await;
+    let carla = env.user("carla", "utente").await;
+    env.blog("diario", anna, "public").await;
+    sqlx::query("UPDATE users SET directory_listed = false WHERE username = 'bruno'").execute(&env.pool).await.unwrap();
+
+    assert_eq!(env.get("/blogs/diario/follow", None).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(env.post("/blogs/diario/follow", Some(bruno), json!({})).await.0, StatusCode::NO_CONTENT);
+
+    assert_eq!(env.get("/blogs/diario/followers", None).await.1, json!([]), "bruno è nascosto");
+    assert_eq!(env.get("/blogs/diario/follow", Some(bruno)).await, (StatusCode::OK, json!({"following": true})));
+    assert_eq!(env.get("/blogs/diario/follow", Some(carla)).await, (StatusCode::OK, json!({"following": false})));
+
+    assert_eq!(env.delete("/blogs/diario/follow", Some(bruno)).await, StatusCode::NO_CONTENT);
+    assert_eq!(env.get("/blogs/diario/follow", Some(bruno)).await, (StatusCode::OK, json!({"following": false})));
     env.teardown().await;
 }

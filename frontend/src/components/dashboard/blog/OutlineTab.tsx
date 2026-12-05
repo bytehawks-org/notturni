@@ -25,8 +25,8 @@ function displayStatus(n: OutlineNode): DisplayPostStatus {
   return "draft";
 }
 
-/** Indice di uno Spazio wiki/docs: l'albero delle pagine con frecce per riordinare, indentare e
- * de-indentare. Le modifiche restano locali finché non si salva (un solo `PUT`, atomico). */
+/** Outline of a wiki/docs Space: the page tree, with arrows to reorder, indent and outdent.
+ * Changes stay local until you save. A single `PUT` saves them atomically. */
 export function OutlineTab({ blogSlug, canWrite }: { blogSlug: string; canWrite: boolean }) {
   const { accessToken, authFetch } = useAuth();
   const t = useTranslations("OutlineTab");

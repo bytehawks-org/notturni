@@ -1,4 +1,4 @@
-//! Contributo del modulo all'esportazione completa di un blog.
+//! Contribution of the module to the full export of a blog.
 
 use async_trait::async_trait;
 use noct_core::{AdminSection, ApiError, AppState};
@@ -21,7 +21,7 @@ impl AdminSection for Export {
         "pages"
     }
 
-    /// Una pagina per file Markdown con front matter, come i post.
+    /// One page per Markdown file with front matter, like posts.
     async fn blog_export(&self, st: &AppState, blog_id: Uuid) -> Result<Vec<(String, Vec<u8>)>, ApiError> {
         let rows: Vec<(String, String, String, String, bool)> = sqlx::query_as(
             "SELECT title, slug, locale, content, is_published FROM blog_pages WHERE blog_id = $1 ORDER BY created_at, id",
