@@ -419,6 +419,13 @@ const CITATION_SELECT: &str =
 
 pub async fn get_blog_bibliography(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let blog = blog_of(&ctx)?;
+    let on: Option<bool> = sqlx::query_scalar("SELECT public_bibliography_enabled FROM blogs WHERE id = $1")
+        .bind(blog.id)
+        .fetch_optional(&ctx.state.db)
+        .await?;
+    if !on.unwrap_or(false) {
+        return Err(ApiError::not_found(noct_core::tr!("notes.blog_not_found")));
+    }
     let rows: Vec<CitationRow> = sqlx::query_as(&format!(
         "{CITATION_SELECT} WHERE p.blog_id = $1 AND {VISIBLE_SQL} ORDER BY p.published_at DESC NULLS LAST, p.id, pn.idx"
     ))

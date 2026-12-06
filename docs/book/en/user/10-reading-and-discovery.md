@@ -357,7 +357,7 @@ The connection map is a graph of the content you publish. It has these kinds of 
 - **Tag**,
 - **Category**.
 
-It has links between the nodes, and links between posts that cite each other. The map title is **Connection map**.
+It has links between the nodes, and links between posts that cite each other. A post that uses an image with tags is also linked to each of those tags. These links belong to the **Tags** layer. The map title is **Connection map**.
 
 Open the map from the dashboard at `/dashboard/mappa`. Use the controls:
 

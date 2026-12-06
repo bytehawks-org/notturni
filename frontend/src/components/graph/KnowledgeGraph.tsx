@@ -31,7 +31,7 @@ export const NODE_COLOR: Record<GraphNode["type"], string> = {
   category: "var(--color-warn)",
 };
 const BASE_RADIUS: Record<GraphNode["type"], number> = { blog: 11, post: 4, tag: 5, category: 6 };
-const LINK_DISTANCE: Record<GraphEdge["type"], number> = { in: 36, tag: 64, category: 64, link: 90 };
+const LINK_DISTANCE: Record<GraphEdge["type"], number> = { in: 36, tag: 64, image_tag: 64, category: 64, link: 90 };
 /** `source` and `target` of an edge: a string before d3 resolves the references, a node after. */
 const endId = (end: string | number | SimNode): string => (typeof end === "object" ? end.id : String(end));
 
@@ -276,7 +276,7 @@ export function KnowledgeGraph({
                 }}
                 stroke="var(--color-border)"
                 strokeWidth={l.edge.type === "link" ? 1.6 : 1}
-                strokeDasharray={l.edge.via === "wiki" ? "4 3" : undefined}
+                strokeDasharray={l.edge.via === "wiki" || l.edge.type === "image_tag" ? "4 3" : undefined}
                 opacity={focusSet && !(focusSet.has(endId(l.source)) && focusSet.has(endId(l.target))) ? 0.08 : l.edge.type === "link" ? 0.9 : 0.55}
                 style={l.edge.type === "link" ? { stroke: "var(--color-primary)" } : undefined}
               />

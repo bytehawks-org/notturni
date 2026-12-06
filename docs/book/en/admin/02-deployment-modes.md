@@ -117,6 +117,8 @@ only ones that differ.
 | Fragments (reader highlights) | On (`fragments` module) | Off. |
 | Site texts editing | `PUT /api/v1/admin/site-texts/{locale}` works | Returns `403`; the admin page is hidden. Footer texts stay editable in `/admin/impostazioni`. |
 | Verification seals and role labels | Shown in the interface | Hidden in the interface. The API still returns `verification_tier` and roles. Permissions do not change. |
+| Profile **Verification** section and space **Custom domain** card | Shown | Hidden in the interface. The `custom_domains` API is unchanged and still answers. Hiding is not access control. |
+| Public Bibliography, Media and Link pages of a space | Shown, unless the owner turns them off | Same. The owner's switches (`public_bibliography_enabled`, `public_media_enabled`, `public_links_enabled`) apply in both modes. |
 | Infrastructure panel | Read-only block in `/admin/impostazioni` | Same block. The interface never changes infrastructure. |
 | Setup wizard | Not shown | `/admin/setup` for the Super Admin: prints a `.env` snippet and a Helm `values.yaml` for the chosen setup. It applies nothing. |
 | Collaborator accounts | Created by normal registration | Created by the Super Admin (`/admin/utenti/nuovo`, or `noct-ctl user create`). |

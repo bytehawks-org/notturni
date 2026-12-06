@@ -362,6 +362,15 @@ pub async fn update_blog(ctx: RouteCtx, body: BlogUpdate) -> Result<Value, ApiEr
     if let Some(v) = body.public_map_enabled {
         qb.push(", public_map_enabled = ").push_bind(v);
     }
+    if let Some(v) = body.public_bibliography_enabled {
+        qb.push(", public_bibliography_enabled = ").push_bind(v);
+    }
+    if let Some(v) = body.public_media_enabled {
+        qb.push(", public_media_enabled = ").push_bind(v);
+    }
+    if let Some(v) = body.public_links_enabled {
+        qb.push(", public_links_enabled = ").push_bind(v);
+    }
     if let Some(v) = extra_locales {
         qb.push(", extra_locales = ").push_bind(v);
     }

@@ -425,6 +425,30 @@
           "renamed_from": null
         },
         {
+          "name": "public_bibliography_enabled",
+          "type": "boolean",
+          "null": false,
+          "default": "true",
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "public_media_enabled",
+          "type": "boolean",
+          "null": false,
+          "default": "true",
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "public_links_enabled",
+          "type": "boolean",
+          "null": false,
+          "default": "true",
+          "references": null,
+          "renamed_from": null
+        },
+        {
           "name": "search_indexing_enabled",
           "type": "boolean",
           "null": false,

@@ -145,3 +145,21 @@ describe("ProfilePage follow lists setting", () => {
   });
 });
 
+
+describe("ProfilePage verification section", () => {
+  it("hides the verification section and its nav link in solo", async () => {
+    flags.isSolo = true;
+    const { container } = renderWithIntl(<ProfilePage />);
+    await waitFor(() => expect(api.users.me).toHaveBeenCalled());
+    expect(container.querySelector("#verifica")).toBeNull();
+    expect(container.querySelector('a[href="#verifica"]')).toBeNull();
+  });
+
+  it("shows the verification section and its nav link in platform", async () => {
+    flags.isSolo = false;
+    const { container } = renderWithIntl(<ProfilePage />);
+    await waitFor(() => expect(api.users.me).toHaveBeenCalled());
+    expect(container.querySelector("#verifica")).not.toBeNull();
+    expect(container.querySelector('a[href="#verifica"]')).not.toBeNull();
+  });
+});

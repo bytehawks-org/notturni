@@ -226,6 +226,8 @@ disattiva l'SMTP personalizzato.
 
 La sezione **Verifica** mostra lo stato della tua verifica.
 
+> **Modalità solo.** Su un'istanza solo la sezione **Verifica** e il suo link nel menu del profilo sono nascosti, e con loro i sigilli. L'API continua a funzionare.
+
 ### 3.11.1 Sigillo di verifica
 
 Un sigillo è un distintivo accanto al tuo nome. Ha quattro livelli:

@@ -7,7 +7,7 @@ import { type ManagerBlog, MediaManager, type MediaMetadata } from "@/components
 import type { ManagerMedia } from "@/components/media/media-view";
 import { ApiClientError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import type { MembershipBlog, MyMediaFile } from "@/lib/types";
+import type { Blog, MembershipBlog, MyMediaFile } from "@/lib/types";
 
 /** Media of all the user's blogs in one manager. Actions run on each file's own blog, and only
  * where the user writes (owner, author or co-author). The server enforces the same rule. */
@@ -17,13 +17,19 @@ export default function MyMediaPage() {
   const tc = useTranslations("Common");
   const [items, setItems] = useState<ManagerMedia[] | null>(null);
   const [memberships, setMemberships] = useState<MembershipBlog[]>([]);
+  const [owned, setOwned] = useState<Blog[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    Promise.all([authFetch((token) => api.users.myMedia(token)), authFetch((token) => api.blogs.memberOf(token))])
-      .then(([media, memberOf]: [MyMediaFile[], MembershipBlog[]]) => {
+    Promise.all([
+      authFetch((token) => api.users.myMedia(token)),
+      authFetch((token) => api.blogs.memberOf(token)),
+      authFetch((token) => api.blogs.listMine(token)),
+    ])
+      .then(([media, memberOf, mine]: [MyMediaFile[], MembershipBlog[], Blog[]]) => {
         setError(null);
         setMemberships(memberOf);
+        setOwned(mine);
         setItems(media);
       })
       .catch((err) => setError(err instanceof ApiClientError ? err.message : tc("unexpectedError")));
@@ -31,9 +37,11 @@ export default function MyMediaPage() {
 
   useEffect(load, [load]);
 
-  // Writable blogs: the blogs the user owns, plus those where the role is author or co-author.
+  // Writable blogs: the blogs the user owns (owners have no membership row), plus those where the role
+  // is author or co-author.
   const blogs = useMemo<ManagerBlog[]>(() => {
     const bySlug = new Map<string, ManagerBlog>();
+    for (const b of owned) bySlug.set(b.slug, { slug: b.slug, title: b.title, writable: true });
     for (const m of memberships) {
       const writable = m.blog.owner_id === user?.id || m.role === "autore" || m.role === "co_autore";
       bySlug.set(m.blog.slug, { slug: m.blog.slug, title: m.blog.title, writable });
@@ -42,7 +50,7 @@ export default function MyMediaPage() {
       if (!bySlug.has(m.blog_slug)) bySlug.set(m.blog_slug, { slug: m.blog_slug, title: m.blog_title ?? m.blog_slug, writable: false });
     }
     return [...bySlug.values()];
-  }, [memberships, items, user?.id]);
+  }, [owned, memberships, items, user?.id]);
 
   return (
     <div className="mx-auto max-w-6xl">

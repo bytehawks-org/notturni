@@ -11,8 +11,8 @@ import { ExpandIcon } from "@/components/editor/icons";
 import { LightboxMetadata } from "@/components/Lightbox";
 import { PublicIndexHeader } from "@/components/blog/PublicIndexHeader";
 import { BlogHeader } from "@/components/shell/BlogHeader";
-import { PublicEmptyState, PublicFilterGroup, PublicFilterLink, PublicToolbar } from "@/components/blog/PublicIndexParts";
-import { ArchivePager, ArchiveSearchForm, archiveControlLabels } from "@/components/blog/ArchiveControls";
+import { PublicEmptyState, PublicFilterDisclosure, PublicFilterGroup, PublicFilterLink, PublicToolbar } from "@/components/blog/PublicIndexParts";
+import { ArchivePager, ArchiveSearchForm, archiveActiveFilterCount, archiveControlLabels } from "@/components/blog/ArchiveControls";
 import { isMediaSensitive, type SensitivityCategory } from "@/lib/content-media";
 import { currentBlogLinks } from "@/lib/blog-links";
 import { ARCHIVE_IMAGE_PAGE_SIZE, archiveHref, filterArchive, listArchiveYears, paginateArchive, parseArchiveQuery, type ArchiveParams } from "@/lib/archive";
@@ -66,6 +66,8 @@ function MediaFigure({
   // With the `image_moderation` module off, only the categories flag it.
   const sensitive = isMediaSensitive(entry);
   const first = entry.citations[0];
+  // Shown on every card, also when the footer link is not rendered.
+  const usedAt = first?.used_at ?? entry.citations.find((c) => c.used_at)?.used_at ?? null;
   // The library title leads; the alt text replaces a missing title.
   const heading = entry.title || entry.alt_text;
   return (
@@ -109,6 +111,7 @@ function MediaFigure({
           </span>
         )}
         {entry.caption && <span className="line-clamp-3 whitespace-pre-line break-words text-muted">{entry.caption}</span>}
+        {usedAt && <time dateTime={usedAt} className="text-muted">{formatDate(usedAt, locale, { day: "numeric", month: "short", year: "numeric" })}</time>}
         {first && (
           <span className="mt-auto flex min-w-0 flex-wrap items-center gap-x-1.5 border-t border-border text-muted">
             <Link
@@ -118,7 +121,6 @@ function MediaFigure({
               {first.post_title}
               {first.locale !== defaultLocale ? ` (${first.locale})` : ""}
             </Link>
-            {first.used_at && <span>· {formatDate(first.used_at, locale, { day: "numeric", month: "short", year: "numeric" })}</span>}
             {entry.citations.length > 1 && <span>+{entry.citations.length - 1}</span>}
           </span>
         )}
@@ -151,11 +153,13 @@ export default async function BlogMediaBibliographyPage({
     currentBlogLinks(blogSlug),
   ]);
   if (!blog) notFound();
+  // Hidden by the owner in the "Funzionalità" settings: the page does not exist.
+  if (!blog.public_media_enabled) notFound();
   const hasPublications = (await getPublicPublications(blogSlug).catch(() => [])).length > 0;
   if (blogIsOffline(blog)) {
     return (
       <BlogPageShell config={config}>
-        <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasPublications={hasPublications} current="media" />
+        <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="media" />
         <BlogStateNotice blog={blog} />
       </BlogPageShell>
     );
@@ -200,18 +204,20 @@ export default async function BlogMediaBibliographyPage({
   return (
     <BlogPageShell config={config}>
       <LightboxMetadata items={metadata} />
-      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasPublications={hasPublications} current="media" actions={<BlogHeaderActions slug={blogSlug} />} />
+      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="media" actions={<BlogHeaderActions slug={blogSlug} />} />
       <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
         <PublicIndexHeader title={t("title")} description={t("subtitle", { count: entries.length })} />
-        <ArchiveSearchForm
-          action={basePath}
-          query={query}
-          years={years}
-          locale={locale}
-          hidden={{ view }}
-          resetHref={archiveHref(basePath, sp, { q: "", year: "", month: "", page: "" })}
-          labels={formLabels}
-        />
+        <PublicFilterDisclosure label={formLabels.legend} activeCount={archiveActiveFilterCount(query)} open={filterActive}>
+          <ArchiveSearchForm
+            action={basePath}
+            query={query}
+            years={years}
+            locale={locale}
+            hidden={{ view }}
+            resetHref={archiveHref(basePath, sp, { q: "", year: "", month: "", page: "" })}
+            labels={formLabels}
+          />
+        </PublicFilterDisclosure>
         <PublicToolbar>
           <PublicFilterGroup label={t("viewLabel")}>
             <PublicFilterLink href={archiveHref(basePath, sp, { view: "", page: "" })} active={view !== "post"}>

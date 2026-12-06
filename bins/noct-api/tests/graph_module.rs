@@ -289,3 +289,29 @@ async fn the_public_space_map_does_not_exist_when_the_module_is_off() {
     assert_eq!(env.get("/blogs/diario/graph", None).await.0, StatusCode::NOT_FOUND);
     env.teardown().await;
 }
+
+#[tokio::test]
+async fn image_tags_link_the_posts_that_use_the_image() {
+    let env = setup(&["graph", "taxonomy", "media"], &[]).await;
+    let anna = env.user("anna", "utente").await;
+    let blog = env.blog("diario", anna, "public").await;
+    let key = format!("u/{}/media/{}.png", anna, Uuid::new_v4());
+    let url = format!("https://cdn.example.com/{key}");
+    sqlx::query("INSERT INTO media_files (blog_id, object_key, url, tags) VALUES ($1, $2, $3, '{foto,rust}')")
+        .bind(blog)
+        .bind(&key)
+        .bind(&url)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    post(&env, anna, "diario", "con", &format!("![x]({url}) #rust"), true, json!({})).await;
+    post(&env, anna, "diario", "senza", "Nessuna immagine", true, json!({})).await;
+    post(&env, anna, "diario", "bozza", &format!("![x]({url})"), false, json!({})).await;
+
+    let (s, graph) = env.get("/graph", Some(anna)).await;
+    assert_eq!(s, StatusCode::OK, "{graph}");
+    assert_eq!(labels(&graph, "tag"), ["#foto", "#rust"]);
+    let image: Vec<_> = graph["edges"].as_array().unwrap().iter().filter(|e| e["type"] == "image_tag").collect();
+    assert_eq!(image.len(), 1, "only #foto: the post already has #rust; the draft is out: {image:?}");
+    assert_eq!(image[0]["target"], "tag:foto");
+}

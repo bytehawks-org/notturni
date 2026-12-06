@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SegmentedControl, Toggle } from "@/components/ui/Controls";
 import { FieldGroup, FieldHelp, Input, Label, TextArea } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
+import { useSiteFlags } from "@/components/SiteConfigProvider";
 import { CoverImageUpload } from "@/components/editor/CoverImageUpload";
 import { FaviconUpload } from "@/components/dashboard/blog/FaviconUpload";
 import { FederationSharing } from "@/components/dashboard/blog/FederationSharing";
@@ -56,6 +57,7 @@ const COMMENT_MODES: CommentsMode[] = ["members", "everyone", "closed"];
  * has transfer to a co-author, pause, ZIP export, deletion with a 30-day grace period, and restore. */
 export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit: boolean; onUpdated: (blog: Blog) => void }) {
   const { user, authFetch } = useAuth();
+  const { isSolo } = useSiteFlags();
   const primarySlug = usePrimaryBlogSlug();
   const t = useTranslations("Settings");
   const tc = useTranslations("Common");
@@ -74,6 +76,9 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
   const [mentionsEnabled, setMentionsEnabled] = useState(blog.mentions_enabled);
   const [staticPagesEnabled, setStaticPagesEnabled] = useState(blog.static_pages_enabled);
   const [publicMapEnabled, setPublicMapEnabled] = useState(blog.public_map_enabled);
+  const [publicBibliographyEnabled, setPublicBibliographyEnabled] = useState(blog.public_bibliography_enabled);
+  const [publicMediaEnabled, setPublicMediaEnabled] = useState(blog.public_media_enabled);
+  const [publicLinksEnabled, setPublicLinksEnabled] = useState(blog.public_links_enabled);
   const [searchIndexingEnabled, setSearchIndexingEnabled] = useState(blog.search_indexing_enabled);
   const [aiCrawlingEnabled, setAiCrawlingEnabled] = useState(blog.ai_crawling_enabled);
   const [defaultAuthorName, setDefaultAuthorName] = useState(blog.default_author_display_name ?? "");
@@ -190,6 +195,9 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
           mentions_enabled: mentionsEnabled,
           static_pages_enabled: staticPagesEnabled,
           public_map_enabled: publicMapEnabled,
+          public_bibliography_enabled: publicBibliographyEnabled,
+          public_media_enabled: publicMediaEnabled,
+          public_links_enabled: publicLinksEnabled,
           search_indexing_enabled: searchIndexingEnabled,
           ai_crawling_enabled: aiCrawlingEnabled,
           default_author_display_name: defaultAuthorName,
@@ -236,7 +244,7 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
   return (
     <div className="grid gap-8 lg:grid-cols-[170px_minmax(0,1fr)]">
       <nav className="hidden flex-col gap-0.5 text-sm text-muted lg:sticky lg:top-6 lg:flex lg:h-fit">
-        {SECTIONS.filter((id) => id !== "display" || blog.kind !== "blog").map((id) => (
+        {SECTIONS.filter((id) => (id !== "display" || blog.kind !== "blog") && !(id === "domain" && isSolo)).map((id) => (
           <a key={id} href={`#settings-${id}`} className={`rounded-md px-2.5 py-1.5 no-underline hover:text-foreground ${id === "danger" ? "text-danger" : ""}`}>
             {t(`sections.${id}`)}
           </a>
@@ -545,6 +553,12 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
             <span className="-mt-2 text-[13px] text-muted">{t("features.pagesSub")}</span>
             <Toggle checked={publicMapEnabled} onChange={(v) => canEdit && setPublicMapEnabled(v)} label={t("features.publicMap")} />
             <span className="-mt-2 text-[13px] text-muted">{t("features.publicMapSub")}</span>
+            <Toggle checked={publicBibliographyEnabled} onChange={(v) => canEdit && setPublicBibliographyEnabled(v)} label={t("features.bibliography")} />
+            <span className="-mt-2 text-[13px] text-muted">{t("features.bibliographySub")}</span>
+            <Toggle checked={publicMediaEnabled} onChange={(v) => canEdit && setPublicMediaEnabled(v)} label={t("features.media")} />
+            <span className="-mt-2 text-[13px] text-muted">{t("features.mediaSub")}</span>
+            <Toggle checked={publicLinksEnabled} onChange={(v) => canEdit && setPublicLinksEnabled(v)} label={t("features.links")} />
+            <span className="-mt-2 text-[13px] text-muted">{t("features.linksSub")}</span>
           </div>
           <div className="flex flex-col gap-2">
             <SectionLabel>{t("commentsPolicy")}</SectionLabel>
@@ -565,14 +579,17 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
           </div>
         </section>
 
-        <section id="settings-domain" className="flex scroll-mt-6 flex-col gap-3 opacity-70">
-          <CardTitle>{t("sections.domain")}</CardTitle>
-          <FieldGroup className="mb-0 max-w-md">
-            <Label htmlFor="blog-domain">{t("customDomain")}</Label>
-            <Input id="blog-domain" disabled value={blog.custom_domain ?? ""} placeholder={`${blog.slug}.example.eu`} />
-          </FieldGroup>
-          <span className="text-[13px] text-muted">{t("domainNote", { host: isPrimaryBlog(blog.slug, primarySlug) ? (subdomainsEnabled() ? siteHost() : siteUrl()) : blogAddress(blog.slug) })}</span>
-        </section>
+        {/* Custom domain is platform-only: the box is hidden in solo (API unchanged). */}
+        {!isSolo && (
+          <section id="settings-domain" className="flex scroll-mt-6 flex-col gap-3 opacity-70">
+            <CardTitle>{t("sections.domain")}</CardTitle>
+            <FieldGroup className="mb-0 max-w-md">
+              <Label htmlFor="blog-domain">{t("customDomain")}</Label>
+              <Input id="blog-domain" disabled value={blog.custom_domain ?? ""} placeholder={`${blog.slug}.example.eu`} />
+            </FieldGroup>
+            <span className="text-[13px] text-muted">{t("domainNote", { host: isPrimaryBlog(blog.slug, primarySlug) ? (subdomainsEnabled() ? siteHost() : siteUrl()) : blogAddress(blog.slug) })}</span>
+          </section>
+        )}
 
         {canEdit && (
           <div className="sticky bottom-4 flex justify-end lg:static">

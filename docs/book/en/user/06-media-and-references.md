@@ -106,6 +106,9 @@ The library has three ways to narrow the list. They work together.
 | Search | **Search** (placeholder *Title, alt text or file name*) | Searches the title, the alt text and the file name. |
 | Sort | **Sort** | **Newest first** (default), **Oldest first**, **Largest first** or **Smallest first**. |
 | Space | **Blog** (only on `/dashboard/media`) | **All blogs** or one of your spaces. |
+| Period | **Year** and **Month** | Filters by the date of first use: the date of the first published post that uses the image. An image that no published post uses is filtered by its upload date. |
+
+The card shows the date as *Used `<date>`* when the image is in use, and as *Uploaded `<date>`* otherwise.
 
 **Filters** (chips above the grid, label **Filter media**):
 
@@ -159,6 +162,7 @@ The details panel also shows these facts:
 | --- | --- | --- |
 | Usage | **Used in** | The items that use the image, with their kind and link. Kinds include **Post**, **Post cover**, **Revision**, **Blog cover**, **Page**, **Publication**, **Note**, **Comment**, **Newsletter**, **Legal document**, **Site text**, **Avatar** and **Profile**. |
 | Blog | **Blog** | The space that owns the file. |
+| First used | **First used** | The date of the first published post that uses the image. Shown only when the image is in use. |
 | Uploaded | **Uploaded** | The date of the upload. |
 | Size | **Size** | The size of the stored file. |
 | Auto-moderation | **Auto-moderation** | **flagged** or **clean**. |
@@ -385,6 +389,10 @@ Readers browse the public lists of a space at these addresses:
 | Links | `/<space slug>/link` | Links of the published posts (see [6.12.1](#6121-the-links-of-a-space)). |
 
 Only published posts feed these pages. A post in draft or in review adds nothing to them.
+
+The owner can turn each page off in the **Features** card of the space (see [4.12](04-blogs.md#412-features-and-comments-policy)). A page that is off answers *not found*.
+
+On the bibliography, link and media pages, the search and filters are in a **Search and filters** section. The section opens by itself when a filter is active. The **View** switch of the media page stays outside the section.
 
 ### 6.14.1 Public media page
 

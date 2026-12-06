@@ -37,6 +37,9 @@ default_author_display_name = { type = "string", max = 255, optional = true }
 is_paused = "bool?"
 # mappa dei collegamenti dello Spazio leggibile da chi può vedere lo Spazio (modulo graph)
 public_map_enabled = "bool?"
+public_bibliography_enabled = "bool?"
+public_media_enabled = "bool?"
+public_links_enabled = "bool?"
 extra_locales = "string[]?"
 
 [type.BlogOut]
@@ -56,6 +59,9 @@ ai_crawling_enabled = "bool"
 is_paused = "bool"
 is_suspended = "bool"
 public_map_enabled = "bool"
+public_bibliography_enabled = "bool"
+public_media_enabled = "bool"
+public_links_enabled = "bool"
 # blog primario dell'istanza in modalità solo: non cancellabile né trasferibile
 is_primary = "bool"
 deleted_at = { type = "timestamp", nullable = true }

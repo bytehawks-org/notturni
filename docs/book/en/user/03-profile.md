@@ -228,6 +228,8 @@ when the administrator turns off custom SMTP.
 
 The section **Verification** shows your verification status.
 
+> **Solo mode.** On a solo instance the section **Verification** and its link in the profile menu are hidden, and so are the seals. The API still works.
+
 ### 3.11.1 Verification seal
 
 A seal is a badge next to your name. It has four tiers:

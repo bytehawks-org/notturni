@@ -547,9 +547,12 @@ export default function ProfilePage() {
           <a href="#email" className="rounded-md px-2.5 py-1.5 hover:text-foreground">
             {t("nav.email")}
           </a>
-          <a href="#verifica" className="rounded-md px-2.5 py-1.5 hover:text-foreground">
-            {t("nav.verification")}
-          </a>
+          {/* Verification is platform-only: no anchor in solo. */}
+          {!isSolo && (
+            <a href="#verifica" className="rounded-md px-2.5 py-1.5 hover:text-foreground">
+              {t("nav.verification")}
+            </a>
+          )}
           <a href="#sicurezza" className="rounded-md px-2.5 py-1.5 hover:text-foreground">
             {t("nav.security")}
           </a>
@@ -906,6 +909,8 @@ export default function ProfilePage() {
             <PersonalSmtpCard />
           </section>
 
+          {/* Verification is platform-only: the whole section is hidden in solo (API unchanged). */}
+          {!isSolo && (
           <section id="verifica" className="flex scroll-mt-6 flex-col gap-6">
             <h2 className="font-serif text-lg text-foreground">{t("nav.verification")}</h2>
 
@@ -1008,6 +1013,7 @@ export default function ProfilePage() {
               </div>
             </div>
           </section>
+          )}
 
           <section id="sicurezza" className="flex scroll-mt-6 flex-col gap-4">
             <h2 className="font-serif text-lg text-foreground">{t("nav.security")}</h2>

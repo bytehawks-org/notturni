@@ -28,6 +28,7 @@ import {
   groupIdsByBlog,
   isLocked,
   markdownOf,
+  mediaDate,
   sameTags,
   selectableIds,
   usageLabelKey,
@@ -123,11 +124,11 @@ export function MediaManager(props: MediaManagerProps) {
     }),
     {
       text: (m) => [m.title, m.alt_text, m.caption, fileNameOf(m.url), ...(m.tags ?? []), ...(m.inherited_tags ?? [])],
-      dates: (m) => [m.created_at],
+      dates: (m) => [mediaDate(m)],
     },
     view,
   );
-  const years = listArchiveYears(all, (m) => [m.created_at]);
+  const years = listArchiveYears(all, (m) => [mediaDate(m)]);
   const pageData = paginateArchive(matched, view.page, ARCHIVE_IMAGE_PAGE_SIZE);
   const visible = pageData.items;
   const selected = all.find((m) => m.id === selectedId) ?? null;
@@ -432,6 +433,9 @@ export function MediaManager(props: MediaManagerProps) {
                     )}
                     <span className="truncate font-medium">{m.alt_text || <span className="text-danger">{t("missingAlt")}</span>}</span>
                     <span className="truncate text-muted">
+                      {t(m.first_used_at ? "usedOn" : "uploadedOn", { date: formatDate(mediaDate(m), locale, { day: "numeric", month: "short", year: "numeric" }) })}
+                    </span>
+                    <span className="truncate text-muted">
                       {m.used_in[0] ? usageText(m.used_in[0]) : t("notUsed")}
                       {m.size_bytes > 0 && ` · ${formatBytes(m.size_bytes)}`}
                     </span>
@@ -646,6 +650,12 @@ function DetailPanel({
           {formatDate(media.created_at, locale, { day: "numeric", month: "short", year: "numeric" })}
           {media.uploader_username && ` · @${media.uploader_username}`}
         </dd>
+        {media.first_used_at && (
+          <>
+            <dt className="text-muted">{t("firstUsedLabel")}</dt>
+            <dd>{formatDate(media.first_used_at, locale, { day: "numeric", month: "short", year: "numeric" })}</dd>
+          </>
+        )}
         <dt className="text-muted">{t("sizeLabel")}</dt>
         <dd>
           {media.size_bytes > 0 ? formatBytes(media.size_bytes) : "—"}

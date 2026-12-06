@@ -84,7 +84,7 @@ L'indirizzo di uno spazio dipende da come è configurata l'istanza:
 - Altrimenti l'indirizzo è `<indirizzo del sito>/<slug>`.
 
 La scheda **Dominio personalizzato** nella scheda **Impostazioni** ha un campo disabilitato e la nota *Disabilitato
-finché non arriva il routing dei sottodomini.* Non puoi ancora collegare un dominio tuo a uno spazio dalla dashboard.
+finché non arriva il routing dei sottodomini.* Non puoi ancora collegare un dominio tuo a uno spazio dalla dashboard. Su un'istanza solo la card è nascosta.
 
 ## 4.3 Tipo di spazio
 
@@ -332,13 +332,18 @@ principale del sito non può essere eliminato.* al posto dell'azione di eliminaz
 
 ## 4.12 Funzionalità e politica dei commenti
 
-La card **Funzionalità** nella scheda **Impostazioni** attiva o disattiva tre funzioni per lo spazio:
+La card **Funzionalità** nella scheda **Impostazioni** attiva o disattiva queste funzioni per lo spazio:
 
 | Funzione | Etichetta | Effetto |
 | --- | --- | --- |
 | Menzioni | **@menzioni** | Completamento automatico e link ai profili nei post. |
 | Pagine statiche | **Pagine statiche** | Pagine sotto `/pagina/<slug>`, per esempio una pagina *Chi siamo*. Vedi il [capitolo 7](07-pages-publications-wiki.md). |
 | Mappa pubblica | **Mappa pubblica** | I lettori vedono la mappa dei collegamenti su `/mappa`. |
+| Bibliografia | **Bibliografia** | I lettori vedono l'elenco delle note su `/bibliografia`. |
+| Media | **Media** | I lettori vedono le immagini dei post pubblicati su `/media`. |
+| Link | **Link** | I lettori vedono i link dei post pubblicati su `/link`. |
+
+Quando disattivi **Bibliografia**, **Media** o **Link**, la voce di menu scompare e la pagina risponde *non trovata* ai lettori. Anche gli endpoint pubblici rispondono `404`.
 
 La **politica dei commenti** nella stessa scheda ha tre opzioni:
 

@@ -227,6 +227,48 @@ async fn library_lists_updates_and_protects_used_images() {
 }
 
 #[tokio::test]
+async fn first_used_at_is_the_earliest_published_post_date() {
+    let w = world().await;
+    let env = &w.env;
+    let (id_unused, _) = uploaded(env, "diario", w.anna).await;
+    let (id_draft, url_draft) = uploaded(env, "diario", w.anna).await;
+    let (id_pub, url_pub) = uploaded(env, "diario", w.anna).await;
+    for (slug, url, status, at) in [
+        ("d", &url_draft, "draft", None),
+        ("p1", &url_pub, "published", Some("2026-03-05T10:00:00Z")),
+        ("p2", &url_pub, "published", Some("2026-02-01T10:00:00Z")),
+    ] {
+        let (s, post) = env
+            .post(
+                "/blogs/diario/posts",
+                Some(w.anna),
+                json!({"slug": slug, "title": slug, "content": format!("![x]({url})")}),
+            )
+            .await;
+        assert_eq!(s, StatusCode::CREATED, "{post}");
+        sqlx::query("UPDATE posts SET status = $2::post_status, published_at = $3::timestamptz WHERE id = $1")
+            .bind(Uuid::parse_str(post["id"].as_str().unwrap()).unwrap())
+            .bind(status)
+            .bind(at)
+            .execute(&env.pool)
+            .await
+            .unwrap();
+    }
+    let (_, lib) = env.get("/blogs/diario/media", Some(w.anna)).await;
+    let first =
+        |id: &str| lib["items"].as_array().unwrap().iter().find(|i| i["id"] == id).unwrap()["first_used_at"].clone();
+    assert_eq!(first(&id_unused), Value::Null);
+    assert_eq!(first(&id_draft), Value::Null);
+    let got = first(&id_pub);
+    assert!(got.as_str().unwrap().starts_with("2026-02-01T10:00:00"), "{got}");
+    let (s, mine) = env.get("/users/me/media", Some(w.anna)).await;
+    assert_eq!(s, StatusCode::OK, "{mine}");
+    let pubd = mine.as_array().unwrap().iter().find(|i| i["id"] == id_pub.as_str()).unwrap();
+    assert!(pubd["first_used_at"].as_str().unwrap().starts_with("2026-02-01"), "{pubd}");
+    w.env.teardown().await;
+}
+
+#[tokio::test]
 async fn sync_imports_images_cited_in_posts() {
     let w = world().await;
     let env = &w.env;

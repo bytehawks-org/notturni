@@ -45,6 +45,12 @@ export function archiveControlLabels(t: (key: string, values?: Record<string, nu
   return { form, pager };
 }
 
+/** Number of active filters (search, year, month, plus `extra` page-specific chips such as a
+ * non-default kind or sort), shown on the collapsed filter summary. */
+export function archiveActiveFilterCount(query: ArchiveQuery, extra = 0): number {
+  return [query.q !== "", query.year !== null, query.month !== null].filter(Boolean).length + extra;
+}
+
 export interface ArchiveSearchFormProps {
   /** Path of the page, without query string. */
   action: string;
