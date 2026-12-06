@@ -105,3 +105,16 @@ describe("bibliografia page search and pagination", () => {
     expect(html).not.toContain("<ol");
   });
 });
+
+describe("bibliografia collapsible filters", () => {
+  it("renders the filter disclosure closed by default", async () => {
+    const html = await render([entry("Prima nota")]);
+    expect(html).toMatch(/<details(?![^>]*\sopen)[^>]*>/);
+    expect(html).toContain('name="q"');
+  });
+
+  it("opens the filter disclosure when a non-default kind is set", async () => {
+    const html = await render([entry("Prima nota")], { kind: "book" });
+    expect(html).toMatch(/<details[^>]*\sopen[^>]*>/);
+  });
+});

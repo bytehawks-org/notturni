@@ -1,5 +1,5 @@
 //! Modulo `git_sync`: configurazione (proprietario, validazione, protezione SSRF, token mai restituito)
-//! e un giro di sincronizzazione vero contro un repository bare locale (richiede `git` nel PATH).
+//! and a real sync run against a local bare repository (requires `git` in the PATH).
 
 mod common;
 
@@ -22,7 +22,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
-/// Un repository bare con `main` come branch predefinito e un primo commit; `seed = false` lo lascia vuoto.
+/// A bare repository with `main` as default branch and a first commit; `seed = false` leaves it empty.
 fn bare_repo(seed: bool) -> (std::path::PathBuf, String) {
     let dir = std::env::temp_dir().join(format!("noct-gs-remote-{}", Uuid::new_v4().simple()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -41,9 +41,9 @@ fn bare_repo(seed: bool) -> (std::path::PathBuf, String) {
     (dir, url)
 }
 
-/// Finti `ssh` e `ssh-keyscan` per provare l'intero giro senza un server SSH: lo scanner stampa una host key
-/// vera generata al volo; `ssh` registra argomenti, permessi e contenuto dei file ricevuti, poi esegue il
-/// comando remoto in locale (il "server" è un repository bare sul disco). Restituisce
+/// Fake `ssh` and `ssh-keyscan` to run the whole flow without an SSH server: the scanner prints a real
+/// host key generated on the fly; `ssh` records the arguments, permissions and content of the files received, then runs the
+/// remote command locally (the "server" is a bare repository on disk). Returns
 /// `(ssh, keyscan, log_ssh, log_scan, host_key_line)`.
 fn fake_ssh_tools() -> (std::path::PathBuf, std::path::PathBuf, std::path::PathBuf, std::path::PathBuf, String) {
     use std::os::unix::fs::PermissionsExt;
@@ -139,7 +139,7 @@ async fn configuration_is_owner_only_validated_and_never_leaks_the_token() {
     let (s, c) = env.get(url, Some(anna)).await;
     assert_eq!((s, c["configured"].clone()), (StatusCode::OK, json!(false)));
 
-    // protezione SSRF e URL non ammessi (qui `allow_private_hosts` è spento)
+    // SSRF protection and URLs not allowed (here `allow_private_hosts` is off)
     for bad in [
         "https://localhost/a/b.git",
         "https://127.0.0.1/a/b.git",
@@ -180,7 +180,7 @@ async fn configuration_is_owner_only_validated_and_never_leaks_the_token() {
     let stored: String = sqlx::query_scalar("SELECT secret FROM git_sync_configs").fetch_one(&env.pool).await.unwrap();
     assert!(stored.starts_with("enc:v1:") && !stored.contains("ghp_"), "il token è cifrato a riposo");
 
-    // il token resta se non viene reinviato; cambiare il branch azzera l'esito
+    // the token stays if it is not sent again; changing the branch resets the result
     let (s, c) =
         env.put(url, Some(anna), json!({"remote_url": "https://8.8.8.8/anna/testi.git", "branch": "altro"})).await;
     assert_eq!((s, c["branch"].clone(), c["has_secret"].clone()), (StatusCode::OK, json!("altro"), json!(true)), "{c}");
@@ -213,7 +213,7 @@ async fn a_sync_exports_the_tree_to_a_dedicated_branch_and_skips_unchanged_runs(
     assert_eq!(s, StatusCode::OK, "{c}");
     let id = config_id(&env, blog).await;
 
-    // la richiesta di avvio accoda un job (l'esecuzione è del worker)
+    // the start request enqueues a job (the execution belongs to the worker)
     let queued = || async {
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM noct_outbox WHERE subject = 'git_sync.run'")
             .fetch_one(&env.pool)
@@ -232,7 +232,7 @@ async fn a_sync_exports_the_tree_to_a_dedicated_branch_and_skips_unchanged_runs(
     );
     let commit = c["last_commit"].as_str().unwrap().to_string();
 
-    // il branch contiene l'albero (senza la bozza) e il marcatore; il branch predefinito non è stato toccato
+    // the branch contains the tree (without the draft) and the marker; the default branch was not touched
     let files = git(&remote, &["ls-tree", "-r", "--name-only", "backup"]);
     assert_eq!(files.lines().collect::<Vec<_>>(), [".notturni.json", "it/intro/index.md", "it/intro/install.md"]);
     assert_eq!(git(&remote, &["rev-parse", "backup"]).trim(), commit);
@@ -242,15 +242,15 @@ async fn a_sync_exports_the_tree_to_a_dedicated_branch_and_skips_unchanged_runs(
     assert!(page.ends_with("---\n\ntesto di install\n"), "{page}");
     assert!(!page.contains("tok"), "il token non finisce nei file");
 
-    // niente di nuovo: nessun accesso alla rete, nessun nuovo commit
+    // nothing new: no network access, no new commit
     noct_git_sync::sync::run(&env.state, id, false).await.unwrap();
     let (_, c) = env.get(url, Some(anna)).await;
     assert_eq!((c["last_status"].clone(), c["last_commit"].clone()), (json!("unchanged"), json!(commit)));
-    // forzando, il repository è già allineato: ancora nessun commit
+    // forcing, the repository is already aligned: still no commit
     noct_git_sync::sync::run(&env.state, id, true).await.unwrap();
     assert_eq!(git(&remote, &["rev-list", "--count", "backup"]).trim(), "1");
 
-    // una modifica produce un secondo commit; una pagina eliminata sparisce dal branch
+    // a change produces a second commit; a deleted page disappears from the branch
     let (s, _) = env
         .patch(&format!("/posts/{}", intro["id"].as_str().unwrap()), Some(anna), json!({"content": "nuovo testo"}))
         .await;
@@ -259,7 +259,7 @@ async fn a_sync_exports_the_tree_to_a_dedicated_branch_and_skips_unchanged_runs(
     assert_eq!(git(&remote, &["rev-list", "--count", "backup"]).trim(), "2");
     assert!(git(&remote, &["show", "backup:it/intro/index.md"]).contains("nuovo testo"));
 
-    // le bozze entrano solo se richiesto
+    // drafts are included only when requested
     let (s, _) = env.put(url, Some(anna), json!({"remote_url": remote_url, "include_drafts": true})).await;
     assert_eq!(s, StatusCode::OK);
     noct_git_sync::sync::run(&env.state, id, false).await.unwrap();
@@ -309,7 +309,7 @@ async fn unsafe_targets_are_refused_and_recorded() {
     page(&env, anna, "diario", "primo", json!({}), true).await;
     let url = "/blogs/diario/git-sync";
 
-    // un repository vuoto non si usa: il suo branch predefinito non è determinabile
+    // an empty repository is not used: its default branch cannot be determined
     let (empty, empty_url) = bare_repo(false);
     env.put(url, Some(anna), json!({"remote_url": empty_url, "secret": "tok", "branch": "backup"})).await;
     let id = config_id(&env, blog).await;
@@ -320,7 +320,7 @@ async fn unsafe_targets_are_refused_and_recorded() {
 
     let (remote, remote_url) = bare_repo(true);
 
-    // il branch predefinito del repository non si tocca
+    // the default branch of the repository is not touched
     env.put(url, Some(anna), json!({"remote_url": remote_url, "branch": "main"})).await;
     noct_git_sync::sync::run(&env.state, id, false).await.unwrap();
     let (_, c) = env.get(url, Some(anna)).await;
@@ -328,7 +328,7 @@ async fn unsafe_targets_are_refused_and_recorded() {
     assert!(c["last_error"].as_str().unwrap().contains("predefinito"), "{c}");
     assert_eq!(git(&remote, &["rev-list", "--count", "main"]).trim(), "1", "nulla è stato scritto");
 
-    // un branch esistente non creato da Notturni non si sovrascrive
+    // an existing branch not created by Notturni is not overwritten
     let work = std::env::temp_dir().join(format!("noct-gs-work-{}", Uuid::new_v4().simple()));
     std::fs::create_dir_all(&work).unwrap();
     git(&work, &["init", "-q", "-b", "altrui"]);
@@ -373,7 +373,7 @@ async fn ssh_mode_generates_a_deploy_key_pins_the_host_key_and_pushes_over_ssh()
     let url = "/blogs/guida/git-sync";
     let scans = || std::fs::read_to_string(&scan_log).map(|t| t.lines().count()).unwrap_or(0);
 
-    // il token non c'entra con SSH; l'impronta attesa deve corrispondere a quella ricevuta
+    // the token has nothing to do with SSH; the expected fingerprint must match the one received
     let (s, b) =
         env.put(url, Some(anna), json!({"remote_url": ssh_url, "auth_method": "ssh", "secret": "ghp_x"})).await;
     assert_eq!((s, detail(&b).contains("genera la piattaforma")), (StatusCode::BAD_REQUEST, true), "{b}");
@@ -411,7 +411,7 @@ async fn ssh_mode_generates_a_deploy_key_pins_the_host_key_and_pushes_over_ssh()
     assert!(stored.starts_with("enc:v1:") && !stored.contains("OPENSSH"), "la chiave privata è cifrata a riposo");
     assert_eq!(scans(), base + 1);
 
-    // salvare di nuovo lo stesso host non rigenera la chiave né rilegge l'host; con l'impronta giusta è accettato
+    // saving the same host again does not regenerate the key nor reread the host; with the right fingerprint it is accepted
     let (s, c2) = env.put(url, Some(anna), json!({"remote_url": ssh_url, "include_drafts": false})).await;
     assert_eq!((s, c2["ssh_public_key"].as_str()), (StatusCode::OK, Some(public.as_str())), "{c2}");
     assert_eq!(scans(), base + 1, "host invariato: nessuna nuova scansione");
@@ -419,7 +419,7 @@ async fn ssh_mode_generates_a_deploy_key_pins_the_host_key_and_pushes_over_ssh()
     assert_eq!(s, StatusCode::OK);
     assert_eq!(scans(), base + 2, "un'impronta attesa forza la verifica");
 
-    // il giro: chiave 0600 decifrata solo per il processo, host key pinnata, push normale sul branch dedicato
+    // the run: 0600 key decrypted only for the process, host key pinned, normal push to the dedicated branch
     let id = config_id(&env, blog).await;
     noct_git_sync::sync::run(&env.state, id, false).await.unwrap();
     let (_, c) = env.get(url, Some(anna)).await;
@@ -449,7 +449,7 @@ async fn ssh_mode_generates_a_deploy_key_pins_the_host_key_and_pushes_over_ssh()
         "la chiave decifrata è stata rimossa: {key_path}"
     );
 
-    // rigenerare cambia la chiave e fa rinviare; tornare a HTTPS chiede un token e dimentica la chiave
+    // regenerating changes the key and makes it resend; going back to HTTPS asks for a token and forgets the key
     let (s, c) = env.put(url, Some(anna), json!({"remote_url": ssh_url, "regenerate_key": true})).await;
     assert_eq!(s, StatusCode::OK);
     assert_ne!(c["ssh_public_key"].as_str().unwrap(), public);
@@ -515,7 +515,7 @@ async fn known_host_fingerprints_are_seeded_admin_managed_and_enforced() {
     space(&env, anna, "guida", "blog").await;
     let known = "/admin/git-sync/known-hosts";
 
-    // solo il Super Admin; GitHub e GitLab.com arrivano dalla migrazione
+    // only the Super Admin; GitHub and GitLab.com come from the migration
     assert_eq!(env.get(known, Some(anna)).await.0, StatusCode::FORBIDDEN);
     assert_eq!(env.get(known, Some(admin)).await.0, StatusCode::FORBIDDEN);
     let (s, list) = env.get(known, Some(root)).await;
@@ -524,8 +524,8 @@ async fn known_host_fingerprints_are_seeded_admin_managed_and_enforced() {
     assert_eq!(hosts, ["github.com", "gitlab.com"]);
     assert_eq!(list[0]["fingerprints"].as_array().unwrap().len(), 3);
 
-    // un host noto: le chiavi rilevate si fissano solo se hanno un'impronta attesa. L'host finto presenta
-    // una chiave sconosciuta → rifiutata, nulla viene salvato
+    // a known host: the detected keys are pinned only if they have an expected fingerprint. The fake host presents
+    // an unknown key → refused, nothing is saved
     let ssh_url = "ssh://git@127.0.0.1/srv/repo.git";
     let url = "/blogs/guida/git-sync";
     let rogue = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -537,7 +537,7 @@ async fn known_host_fingerprints_are_seeded_admin_managed_and_enforced() {
     assert_eq!((s, detail(&b).contains("non corrispondono")), (StatusCode::BAD_REQUEST, true), "{b}");
     assert_eq!(env.get(url, Some(anna)).await.1["configured"], false);
 
-    // l'amministratore aggiorna l'elenco con l'impronta vera: ora la configurazione passa
+    // the administrator updates the list with the real fingerprint: now the configuration passes
     let real = ssh_fingerprint_of(&host_line);
     let (s, h) = put(vec![&real, rogue]).await;
     assert_eq!((s, h["fingerprints"].as_array().unwrap().len()), (StatusCode::OK, 2), "{h}");
@@ -545,7 +545,7 @@ async fn known_host_fingerprints_are_seeded_admin_managed_and_enforced() {
     assert_eq!(s, StatusCode::OK, "{c}");
     assert_eq!(c["ssh_host_fingerprints"], json!([real]), "si fissano solo le chiavi attese");
 
-    // validazione e rimozione, con audit
+    // validation and removal, with audit
     for bad in [
         json!({"host": "", "fingerprints": [real]}),
         json!({"host": "a b", "fingerprints": [real]}),
@@ -572,7 +572,7 @@ async fn known_host_fingerprints_are_seeded_admin_managed_and_enforced() {
     env.teardown().await;
 }
 
-/// Impronta `SHA256:…` di una riga `host tipo chiave`, calcolata da `ssh-keygen`.
+/// `SHA256:…` fingerprint of a `host key-type key` line, computed by `ssh-keygen`.
 fn ssh_fingerprint_of(line: &str) -> String {
     let file = std::env::temp_dir().join(format!("noct-gs-fp-{}", Uuid::new_v4().simple()));
     std::fs::write(&file, format!("{line}\n")).unwrap();

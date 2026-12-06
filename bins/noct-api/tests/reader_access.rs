@@ -341,9 +341,11 @@ fn the_reader_allowlist_is_exactly_the_pinned_routes() {
         "report_comment",
         "follow_blog",
         "unfollow_blog",
+        "blog_follow_status",
         "follow_user",
         "unfollow_user",
         "my_follow_stats",
+        "update_follow_lists",
         "add_social_link",
         "delete_social_link",
     ];

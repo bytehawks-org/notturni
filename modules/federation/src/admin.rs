@@ -18,39 +18,39 @@ use serde_json::json;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-fn path_id(ctx: &RouteCtx, what: &str) -> Result<Uuid, ApiError> {
-    ctx.path.get("id").and_then(|v| Uuid::parse_str(v).ok()).ok_or_else(|| ApiError::not_found(what.to_string()))
+fn path_id(ctx: &RouteCtx, what: impl Into<String>) -> Result<Uuid, ApiError> {
+    ctx.path.get("id").and_then(|v| Uuid::parse_str(v).ok()).ok_or_else(|| ApiError::not_found(what))
 }
 
 fn link_not_found() -> ApiError {
-    ApiError::not_found("Collegamento non trovato.")
+    ApiError::not_found(noct_core::tr!("federation.link_not_found"))
 }
 
-fn coded(status: u16, code: &'static str, detail: &str) -> ApiError {
+fn coded(status: u16, code: &'static str, detail: impl Into<String>) -> ApiError {
     ApiError::new(status, detail).with_code(code)
 }
 
 fn peer_error(e: PeerError) -> ApiError {
     match e {
         PeerError::InvalidName | PeerError::LocalInstance => {
-            coded(400, "peer_invalid", "Nome dell'istanza non valido.")
+            coded(400, "peer_invalid", noct_core::tr!("federation.peer_invalid_name"))
         }
-        PeerError::Blocked => coded(409, "peer_blocked", "L'istanza è bloccata."),
-        PeerError::Throttled => coded(429, "peer_throttled", "Troppe verifiche, riprova più tardi."),
-        _ => coded(502, "peer_unverified", "Non è stato possibile verificare l'istanza."),
+        PeerError::Blocked => coded(409, "peer_blocked", noct_core::tr!("federation.peer_blocked")),
+        PeerError::Throttled => coded(429, "peer_throttled", noct_core::tr!("federation.peer_throttled")),
+        _ => coded(502, "peer_unverified", noct_core::tr!("federation.peer_unverified")),
     }
 }
 
 fn limit_reached() -> ApiError {
-    coded(409, "link_limit", "Limite dei collegamenti raggiunto.")
+    coded(409, "link_limit", noct_core::tr!("federation.link_limit"))
 }
 
 fn kind_not_allowed() -> ApiError {
-    coded(403, "kind_not_allowed", "Questo tipo di collegamento non è consentito.")
+    coded(403, "kind_not_allowed", noct_core::tr!("federation.kind_not_allowed"))
 }
 
 fn mode(value: &str) -> Result<Mode, ApiError> {
-    Mode::parse(value).ok_or_else(|| ApiError::bad_request("`mode` deve essere `one_way` o `two_way`."))
+    Mode::parse(value).ok_or_else(|| ApiError::bad_request(noct_core::tr!("federation.mode_invalid")))
 }
 
 // ---- settings -------------------------------------------------------------------------------------------------------
@@ -95,7 +95,9 @@ pub async fn rotate_federation_key(ctx: RouteCtx) -> Result<AdminFederationKey, 
     require_step_up(&ctx).await?;
     let kid = keys::rotate(&ctx.state, &By::admin(&ctx).await?).await?;
     let all = key_list(&ctx.state).await?;
-    all.into_iter().find(|k| k.kid == kid).ok_or_else(|| ApiError::conflict("La rotazione è cambiata, riprova."))
+    all.into_iter()
+        .find(|k| k.kid == kid)
+        .ok_or_else(|| ApiError::conflict(noct_core::tr!("federation.rotation_changed")))
 }
 
 pub async fn activate_federation_key(ctx: RouteCtx) -> Result<Vec<AdminFederationKey>, ApiError> {
@@ -180,7 +182,7 @@ pub async fn create_federation_link(
     let by = By::admin(&ctx).await?;
     let mode = mode(&body.mode)?;
     let message = clean_message(body.message.as_deref())
-        .map_err(|()| ApiError::bad_request("Il messaggio supera i 500 caratteri."))?;
+        .map_err(|()| ApiError::bad_request(noct_core::tr!("federation.message_too_long")))?;
     let fqdn = peers::remote_name(st, &body.fqdn).map_err(peer_error)?;
     let local = store::local_kind(st);
     let peer = peers::resolve(st, &fqdn, None).await.map_err(peer_error)?;
@@ -195,7 +197,7 @@ pub async fn create_federation_link(
     }
     store::expire_pending(&mut tx).await?;
     if store::open_of_peer(&mut tx, &fqdn).await?.is_some() {
-        return Err(coded(409, "link_exists", "Esiste già un collegamento aperto con questa istanza."));
+        return Err(coded(409, "link_exists", noct_core::tr!("federation.link_exists")));
     }
     if !store::within_limits(st, &mut tx, peer.kind, id, true).await? {
         return Err(limit_reached());
@@ -229,7 +231,7 @@ pub async fn create_federation_link(
                 store::audit(&mut tx, &by, "federation.link_refused", Some(("federation_link", id)), payload).await?;
             }
             tx.commit().await?;
-            return Err(coded(409, "peer_refused", &format!("L'istanza ha rifiutato la richiesta: {code}.")));
+            return Err(coded(409, "peer_refused", noct_core::tr!("federation.peer_refused", code = code)));
         }
         Answer::Inactive | Answer::Unknown => {}
     }
@@ -243,7 +245,7 @@ pub async fn accept_federation_link(
     require_step_up(&ctx).await?;
     let st = &ctx.state;
     let by = By::admin(&ctx).await?;
-    let id = path_id(&ctx, "Collegamento non trovato.")?;
+    let id = path_id(&ctx, noct_core::tr!("federation.link_not_found"))?;
     let granted = mode(&body.mode)?;
     let mut tx = store::begin(&st.db).await?;
     store::expire_pending(&mut tx).await?;
@@ -260,7 +262,7 @@ pub async fn accept_federation_link(
             return Err(kind_not_allowed());
         }
         if current == PeerKind::Solo && !store::accept_solo_joins(&mut tx).await? {
-            return Err(coded(409, "solo_joins_closed", "Le adesioni delle istanze solo sono disattivate."));
+            return Err(coded(409, "solo_joins_closed", noct_core::tr!("federation.solo_joins_closed")));
         }
         if !store::within_limits(st, &mut tx, current, id, true).await? {
             return Err(limit_reached());
@@ -274,7 +276,7 @@ pub async fn accept_federation_link(
 /// Applies a local event; the result says if the peer must be told.
 async fn local_event(ctx: &RouteCtx, event: Event) -> Result<(Uuid, String, bool), ApiError> {
     let by = By::admin(ctx).await?;
-    let id = path_id(ctx, "Collegamento non trovato.")?;
+    let id = path_id(ctx, noct_core::tr!("federation.link_not_found"))?;
     let mut tx = store::begin(&ctx.state.db).await?;
     store::expire_pending(&mut tx).await?;
     let row = store::find(&mut tx, id).await?.ok_or_else(link_not_found)?;
@@ -299,7 +301,7 @@ pub async fn revoke_federation_link(ctx: RouteCtx) -> Result<AdminFederationLink
 pub async fn delete_federation_link(ctx: RouteCtx) -> Result<(), ApiError> {
     require_step_up(&ctx).await?;
     let by = By::admin(&ctx).await?;
-    let id = path_id(&ctx, "Collegamento non trovato.")?;
+    let id = path_id(&ctx, noct_core::tr!("federation.link_not_found"))?;
     let mut tx = store::begin(&ctx.state.db).await?;
     let row = store::find(&mut tx, id).await?.ok_or_else(link_not_found)?;
     let link = row.link()?;
@@ -386,7 +388,7 @@ pub async fn create_federation_block(
 pub async fn delete_federation_block(ctx: RouteCtx) -> Result<(), ApiError> {
     require_step_up(&ctx).await?;
     let by = By::admin(&ctx).await?;
-    let missing = || ApiError::not_found("Blocco non trovato.");
+    let missing = || ApiError::not_found(noct_core::tr!("federation.block_not_found"));
     let fqdn = ctx.path.get("fqdn").ok_or_else(missing)?.to_ascii_lowercase();
     let mut tx = store::begin(&ctx.state.db).await?;
     let done = sqlx::query(
@@ -418,8 +420,8 @@ pub async fn list_federation_notices(ctx: RouteCtx) -> Result<Vec<AdminFederatio
 async fn decide_notice(ctx: &RouteCtx, apply: bool) -> Result<AdminFederationNotice, ApiError> {
     let st = &ctx.state;
     let by = By::admin(ctx).await?;
-    let missing = || ApiError::not_found("Avviso non trovato.");
-    let id = path_id(ctx, "Avviso non trovato.")?;
+    let missing = || ApiError::not_found(noct_core::tr!("federation.notice_not_found"));
+    let id = path_id(ctx, noct_core::tr!("federation.notice_not_found"))?;
     let query = format!("{NOTICE} WHERE id = $1");
     let mut tx = store::begin(&st.db).await?;
     let notice: AdminFederationNotice =
@@ -443,7 +445,7 @@ async fn decide_notice(ctx: &RouteCtx, apply: bool) -> Result<AdminFederationNot
             block(&mut tx, &by, &fqdn).await?;
         }
     } else if notice.state != target {
-        return Err(coded(409, "notice_decided", "L'avviso è già stato deciso."));
+        return Err(coded(409, "notice_decided", noct_core::tr!("federation.notice_decided")));
     }
     let out = sqlx::query_as(&query).bind(id).fetch_one(&mut *tx).await?;
     tx.commit().await?;

@@ -12,10 +12,10 @@ import { useAuth } from "@/lib/auth-context";
 
 const FORM_ID = "new-page-form";
 
-/** Pagine statiche del blog (CLAUDE.md #1): niente tag, categorie o
- * pubblicazioni, editor senza il pulsante "Nota" — solo titolo/slug/lingua/
- * contenuto/pubblicata, stesso concetto delle pagine di piattaforma
- * (admin/pagine, riservata ad Amministratore/Super Admin). */
+/** Static pages of a blog (CLAUDE.md #1). No tags, categories or
+ * publications, and the editor has no "Nota" button. Only title/slug/language/
+ * content/published. Same concept as the platform pages
+ * (admin/pagine, reserved for Administrator/Super Admin). */
 export default function NewBlogPagePage() {
   const params = useParams<{ slug: string }>();
   const router = useRouter();

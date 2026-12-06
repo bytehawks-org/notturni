@@ -1,8 +1,8 @@
-//! Scelta del mailer per la posta di un blog: SMTP del blog, poi del proprietario, poi quello globale.
+//! Choice of the mailer for the mail of a blog: the blog SMTP, then the owner's, then the global one.
 //!
-//! Una riga presente ma inutilizzabile ferma il job: non si passa al livello successivo, che
-//! spedirebbe con un mittente diverso da quello configurato. Log ed errori portano solo il livello e
-//! una categoria fissa, mai indirizzi, credenziali o testo del server.
+//! A row that exists but is unusable stops the job: it does not fall back to the next level, which
+//! would send with a different sender than the configured one. Logs and errors carry only the level and
+//! a fixed category, never addresses, credentials or server text.
 
 use crate::{
     smtp_guard::{self, SmtpGuardError},
@@ -13,7 +13,7 @@ use noct_mail::{SmtpMailer, SmtpSecurity};
 use std::{fmt, sync::Arc};
 use uuid::Uuid;
 
-/// Da dove vengono le impostazioni scelte.
+/// Where the chosen settings come from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
     Blog,
@@ -31,24 +31,24 @@ impl Level {
     }
 }
 
-/// Il mailer di un job.
+/// The mailer of a job.
 pub struct Resolved {
     pub level: Level,
     pub mailer: Arc<dyn Mailer>,
-    /// SMTP di blog o proprietario senza cifratura: chi spedisce più messaggi ricontrolla il permesso
-    /// con [`plaintext_still_allowed`].
+    /// Blog or owner SMTP without encryption: whoever sends more messages checks the permission again
+    /// with [`plaintext_still_allowed`].
     pub plaintext: bool,
 }
 
 #[derive(Debug)]
 pub enum ResolveError {
     Database(sqlx::Error),
-    /// La riga scelta non si può usare finché non viene salvata di nuovo.
+    /// The chosen row cannot be used until it is saved again.
     Broken {
         level: Level,
         category: &'static str,
     },
-    /// Il nome del server non risolve: può essere un problema temporaneo.
+    /// The server name does not resolve: it may be a temporary problem.
     Unresolvable {
         level: Level,
     },
@@ -74,9 +74,9 @@ impl From<sqlx::Error> for ResolveError {
     }
 }
 
-/// Il mailer per la posta di `blog`; `None` (digest di piattaforma) usa sempre quello globale.
+/// The mailer for the mail of `blog`; `None` (platform digest) always uses the global one.
 ///
-/// Va chiamata una volta per job: l'indirizzo del server viene verificato qui e fissato nel mailer.
+/// Call it once per job: the server address is checked here and fixed in the mailer.
 pub async fn resolve_mailer(st: &AppState, blog: Option<Uuid>) -> Result<Resolved, ResolveError> {
     let chosen = match blog {
         Some(blog) => tenant_settings(st, blog).await?,
@@ -93,15 +93,15 @@ pub async fn resolve_mailer(st: &AppState, blog: Option<Uuid>) -> Result<Resolve
     Ok(resolved)
 }
 
-/// `true` finché la piattaforma consente sia un SMTP proprio sia la connessione in chiaro.
+/// `true` while the platform allows both an own SMTP and a plaintext connection.
 pub async fn plaintext_still_allowed(st: &AppState) -> Result<bool, sqlx::Error> {
     let mut conn = st.db.acquire().await?;
     Ok(smtp_settings::custom_smtp_allowed(st, &mut conn).await? && smtp_settings::plaintext_allowed(&mut conn).await?)
 }
 
-/// La prima riga presente fra blog e proprietario, se la piattaforma consente un SMTP proprio.
+/// The first row present between blog and owner, if the platform allows an own SMTP.
 async fn tenant_settings(st: &AppState, blog: Uuid) -> Result<Option<(Level, Lookup)>, sqlx::Error> {
-    // la connessione torna al pool prima di risolvere il nome del server
+    // The connection returns to the pool before the server name is resolved
     let mut conn = st.db.acquire().await?;
     if !smtp_settings::custom_smtp_allowed(st, &mut conn).await? {
         return Ok(None);
@@ -117,7 +117,7 @@ async fn tenant_settings(st: &AppState, blog: Uuid) -> Result<Option<(Level, Loo
     Ok((!matches!(row, Lookup::Absent)).then_some((Level::Owner, row)))
 }
 
-/// Il mailer della riga e se spedisce in chiaro.
+/// The mailer of the row and whether it sends in plaintext.
 async fn build(st: &AppState, level: Level, row: Lookup) -> Result<(SmtpMailer, bool), ResolveError> {
     let broken = |category| ResolveError::Broken { level, category };
     let Lookup::Saved(saved) = row else { return Err(broken("invalid_data")) };
@@ -126,7 +126,7 @@ async fn build(st: &AppState, level: Level, row: Lookup) -> Result<(SmtpMailer, 
         return Err(broken("secrets_unreadable"));
     }
     let allow_private = smtp_guard::allow_private(st);
-    // si rilegge a ogni job: spento l'interruttore, una riga `none` salvata non spedisce più
+    // Read again on each job: with the switch off, a saved `none` row no longer sends
     let allow_plaintext = smtp_settings::plaintext_allowed(&mut *st.db.acquire().await?).await?;
     let ip =
         smtp_guard::resolve_destination(&config.host, config.port, config.security, allow_private, allow_plaintext)
@@ -136,7 +136,7 @@ async fn build(st: &AppState, level: Level, row: Lookup) -> Result<(SmtpMailer, 
                 _ => broken("destination_refused"),
             })?;
     config.connect_addr = Some(ip);
-    // l'errore di costruzione può ripetere il mittente: non si propaga
+    // The build error may repeat the sender: it is not propagated
     let mailer = if allow_plaintext { SmtpMailer::new_allowing_plaintext(&config) } else { SmtpMailer::new(&config) };
     let plaintext = config.security == SmtpSecurity::None;
     mailer.map(|m| (m, plaintext)).map_err(|_| broken("invalid_settings"))

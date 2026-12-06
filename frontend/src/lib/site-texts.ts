@@ -1,14 +1,14 @@
-/** Testi dell'interfaccia riscrivibili dagli amministratori (`/admin/testi`). I valori predefiniti restano nei
- * file di traduzione; un override sostituisce solo la stringa con quella chiave (percorso con i punti, es.
- * `Home.pillars.noAi.title`). Le regole sono le stesse del backend (`noct_platform::rules`): testo semplice,
- * senza graffe né angolari, perché i messaggi passano da un renderer ICU che altrimenti si spezzerebbe. */
+/** UI texts that administrators can rewrite (`/admin/testi`). The default values stay in the
+ * translation files. An override replaces only the string with that key (dotted path, for example
+ * `Home.pillars.noAi.title`). The rules are the same as in the backend (`noct_platform::rules`): plain text,
+ * without curly or angle brackets, because messages go through an ICU renderer that would otherwise break. */
 
 export interface TextGroup {
   id: "home" | "newsletter";
   namespace: string;
 }
 
-/** Gruppi ammessi: devono coincidere con `EDITABLE_PREFIXES` del backend. */
+/** Allowed groups. They must match `EDITABLE_PREFIXES` in the backend. */
 export const TEXT_GROUPS: TextGroup[] = [
   { id: "home", namespace: "Home" },
   { id: "newsletter", namespace: "NewsletterSignup" },
@@ -16,13 +16,13 @@ export const TEXT_GROUPS: TextGroup[] = [
 
 export const MAX_TEXT_LENGTH = 2000;
 
-/** Tag ammessi per chiave (come `RICH_TAGS` del backend): il componente fornisce il renderer del tag. */
+/** Tags allowed per key (as `RICH_TAGS` in the backend). The component provides the renderer for the tag. */
 export const RICH_TAGS: Record<string, string[]> = { "NewsletterSignup.consent": ["privacy"] };
 
 type Messages = { [key: string]: Messages | string };
 
-/** `true` se `value` è un testo accettabile per `key`: una riga, senza graffe né angolari, salvo i tag di
- * `RICH_TAGS` ben formati (aperti e chiusi una sola volta, in ordine). */
+/** `true` if `value` is an acceptable text for `key`: one line, no curly or angle brackets, except the
+ * well-formed `RICH_TAGS` tags (opened and closed exactly once, in order). */
 export function isPlainText(value: string, key = ""): boolean {
   if (value.length > MAX_TEXT_LENGTH || value.includes("'<") || value.includes("'>")) return false;
   let rest = value;
@@ -38,8 +38,8 @@ export function isPlainText(value: string, key = ""): boolean {
   return !/[{}<>\u0000-\u001f\u007f]/.test(rest);
 }
 
-/** Le stringhe modificabili di un gruppo: foglie testuali senza segnaposto (un testo con `{count}` non si può
- * riscrivere senza rompere il messaggio), con il loro percorso completo. */
+/** The editable strings of a group: text leaves without placeholders (a text with `{count}` cannot be
+ * rewritten without breaking the message), with their full path. */
 export function editableEntries(messages: Messages, namespace: string): { key: string; defaultText: string }[] {
   const out: { key: string; defaultText: string }[] = [];
   const walk = (node: Messages | string, path: string) => {
@@ -54,8 +54,8 @@ export function editableEntries(messages: Messages, namespace: string): { key: s
   return out;
 }
 
-/** Copia di `messages` con gli override applicati. Si ignorano chiavi inesistenti, non testuali o non ammesse:
- * un override malformato non deve mai rompere una pagina. */
+/** Copy of `messages` with the overrides applied. Keys that do not exist, are not text, or are not allowed are ignored.
+ * A malformed override must never break a page. */
 export function applySiteTexts<T extends object>(messages: T, overrides: Record<string, unknown>): T {
   const prefixes = TEXT_GROUPS.map((g) => `${g.namespace}.`);
   const out = structuredClone(messages) as Messages;

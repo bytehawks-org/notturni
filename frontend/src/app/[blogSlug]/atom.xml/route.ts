@@ -10,7 +10,7 @@ interface RouteParams {
   blogSlug: string;
 }
 
-/** Atom 1.0 del blog — stessi dati di `feed.xml` (RSS 2.0) per questo blog. */
+/** Atom 1.0 feed of the blog. It uses the same data as `feed.xml` (RSS 2.0) for this blog. */
 export async function GET(_request: Request, { params }: { params: Promise<RouteParams> }) {
   const { blogSlug } = await params;
   const [blog, posts] = await Promise.all([

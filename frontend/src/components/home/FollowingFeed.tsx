@@ -11,8 +11,8 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type { Post } from "@/lib/types";
 
-/** Tab "Seguiti" della home (mockup 1c): post dei blog e degli utenti seguiti,
- * `GET /feed/posts?following=true`. Richiede sessione: da anonimi invita ad accedere. */
+/** "Following" tab of the home page (mockup 1c). It shows posts from followed blogs and users,
+ * via `GET /feed/posts?following=true`. It requires a session. Anonymous users are invited to sign in. */
 export function FollowingFeed() {
   const { user, loading, authFetch } = useAuth();
   const t = useTranslations("HomePage");

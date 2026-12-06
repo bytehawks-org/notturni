@@ -11,15 +11,15 @@ use serde::{Serialize, de::DeserializeOwned};
 use std::collections::HashMap;
 use uuid::Uuid;
 
-/// Policy di accesso di una rotta (vedi `auth` in api.toml).
+/// Access policy of a route (see `auth` in api.toml).
 #[derive(Debug, Clone, Copy)]
 pub enum Policy {
     Public,
-    /// Sessione utente (JWT).
+    /// User session (JWT).
     User,
-    /// API token (core o utente).
+    /// API token (core or user).
     Token,
-    /// Sessione utente oppure API token.
+    /// User session or API token.
     UserOrToken,
     BlogWrite,
     PlatformRole(&'static [&'static str]),
@@ -38,7 +38,7 @@ pub struct RateSpec {
     pub window_secs: u64,
 }
 
-/// Metadati statici di una rotta, emessi dal codegen.
+/// Static metadata of a route, emitted by the codegen.
 #[derive(Debug, Clone, Copy)]
 pub struct RouteSpec {
     pub module: &'static str,
@@ -49,15 +49,15 @@ pub struct RouteSpec {
     pub reader: bool,
 }
 
-/// Contesto passato agli handler `custom` dopo autenticazione, autorizzazione
-/// e rate limit già applicati.
+/// Context passed to the `custom` handlers after authentication, authorization
+/// and rate limit have been applied.
 pub struct RouteCtx {
     pub state: AppState,
-    /// Utente con sessione valida (JWT).
+    /// User with a valid session (JWT).
     pub actor: Option<Actor>,
-    /// API token valido.
+    /// Valid API token.
     pub token: Option<TokenPrincipal>,
-    /// Presente se la rotta dichiara `scope = { blog = ... }`.
+    /// Present if the route declares `scope = { blog = ... }`.
     pub blog: Option<BlogRef>,
     /// Request method.
     pub method: Method,
@@ -68,9 +68,9 @@ pub struct RouteCtx {
     pub path: HashMap<String, String>,
     pub query: HashMap<String, String>,
     pub headers: HeaderMap,
-    /// Corpo grezzo della richiesta: presente per le rotte con `request` (già
-    /// interpretato in `body`, qui serve a leggere i campi delle estensioni) e per
-    /// quelle con `upload`; vuoto altrimenti.
+    /// Raw request body: present for the routes with `request` (already
+    /// parsed into `body`; here it reads the extension fields) and for
+    /// those with `upload`; empty otherwise.
     pub body: Bytes,
     pub meta: RequestMeta,
     pub module: &'static str,
@@ -103,8 +103,8 @@ impl RouteCtx {
     }
 }
 
-/// Il corpo JSON come oggetto (vuoto se il corpo manca o non è un oggetto): serve a leggere i
-/// campi delle estensioni, che il DTO tipizzato della rotta non conosce.
+/// The JSON body as an object (empty if the body is missing or is not an object): it reads the
+/// extension fields, which the typed DTO of the route does not know.
 pub fn body_map(body: &Bytes) -> crate::JsonMap {
     match serde_json::from_slice(body) {
         Ok(serde_json::Value::Object(m)) => m,
@@ -117,13 +117,13 @@ pub fn path_map(raw: &RawPathParams) -> HashMap<String, String> {
 }
 
 pub fn parse_json<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, ApiError> {
-    // un corpo assente equivale a `{}`: i campi obbligatori mancanti falliscono comunque la validazione
+    // A missing body equals `{}`: missing required fields still fail validation
     let bytes: &[u8] = if bytes.iter().all(u8::is_ascii_whitespace) { b"{}" } else { bytes };
-    serde_json::from_slice(bytes).map_err(|e| ApiError::unprocessable(format!("Corpo della richiesta non valido: {e}")))
+    serde_json::from_slice(bytes).map_err(|e| ApiError::unprocessable(crate::tr!("core.invalid_body", error = e)))
 }
 
 pub fn parse_uuid(raw: &str) -> Result<Uuid, ApiError> {
-    Uuid::parse_str(raw).map_err(|_| ApiError::unprocessable("Identificativo non valido."))
+    Uuid::parse_str(raw).map_err(|_| ApiError::unprocessable(crate::tr!("core.invalid_id")))
 }
 
 pub fn json_response<T: Serialize>(status: u16, value: &T) -> Response {
@@ -134,7 +134,7 @@ pub fn no_content() -> Response {
     StatusCode::NO_CONTENT.into_response()
 }
 
-/// Risposta senza corpo con lo status indicato (es. 202 Accepted).
+/// Response without a body, with the given status (for example 202 Accepted).
 pub fn empty_response(status: u16) -> Response {
     StatusCode::from_u16(status).unwrap_or(StatusCode::NO_CONTENT).into_response()
 }

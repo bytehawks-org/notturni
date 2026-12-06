@@ -1,10 +1,10 @@
 [module]
 name = "wiki"
-version = "0.3.0"
+version = "0.3.5"
 kind = "optional"
 default_enabled = true
 requires = ["users", "blogs", "posts", "audit"]
-description = "Spazi wiki e documentazione: albero delle pagine, link interni [[pagina]] con backlink, cronologia delle revisioni con diff"
+description = "Wiki and documentation spaces: page tree, internal links [[page]] with backlinks, revision history with diff"
 
 [lifecycle]
 extensions = true

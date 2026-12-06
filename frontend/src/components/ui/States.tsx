@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 
 import { Button } from "./Button";
 
-/** Stato vuoto (mockup 3d): glifo, titolo, corpo, azione opzionale. */
+/** Empty state (mockup 3d): glyph, title, body, optional action. */
 export function EmptyState({
   glyph = "❝",
   title,
@@ -61,7 +61,7 @@ export function ErrorState({
   );
 }
 
-/** Righe scheletro che rispecchiano una riga di tabella: titolo + meta + pillola. Niente spinner (mockup 3d). */
+/** Skeleton rows that mirror a table row: title, meta and pill. No spinner (mockup 3d). */
 export function SkeletonRows({ rows = 4 }: { rows?: number }) {
   const widths = ["78%", "62%", "85%", "54%", "70%"];
   return (
@@ -79,7 +79,7 @@ export function SkeletonRows({ rows = 4 }: { rows?: number }) {
   );
 }
 
-/** Griglia di card scheletro (elenchi di blog, media). */
+/** Skeleton grid of cards (lists of blogs and media). */
 export function SkeletonCards({ count = 4 }: { count?: number }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2" aria-busy="true">

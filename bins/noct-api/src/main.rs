@@ -12,7 +12,7 @@ async fn main() -> Result<()> {
     let _telemetry_guard = noct_telemetry::init_tracing(&telemetry, "noct-api");
 
     let rt = noct_api::bootstrap(Arc::new(|k| std::env::var(k).ok())).await?;
-    // con NATS i consumer girano nei processi `noct-worker`; altrimenti qui, nel processo API
+    // with NATS the consumers run in the `noct-worker` processes; otherwise they run here, in the API process
     let inline_workers = rt.state.config.worker_inline;
     let bind = rt.state.config.bind_addr.clone();
     let live = LiveRouter::new(noct_api::app(&rt.registry, &rt.enabled, rt.state.clone()));

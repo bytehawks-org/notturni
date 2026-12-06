@@ -1,15 +1,23 @@
 [module]
 name = "comments"
-version = "0.3.0"
+version = "0.3.5"
 kind = "optional"
 default_enabled = true
 requires = ["users", "blogs", "posts", "audit"]
-description = "Commenti ai post: registrati senza moderazione (i lettori fino al primo approvato), anonimi (captcha) moderati, risposte, segnalazione, autori bloccati; modalità per blog e per post"
+description = "Post comments: registered users without moderation (readers until their first approved comment), anonymous users (captcha) moderated, replies, reporting, blocked authors; mode per blog and per post"
 
 [config]
-# Chiave segreta Cloudflare Turnstile: senza, i commenti aperti a tutti non si possono attivare.
+# Cloudflare Turnstile secret key: without it, comments open to everyone cannot be enabled.
 turnstile_secret_key = { type = "string", env = "NOCT_TURNSTILE_SECRET_KEY", default = "" }
 turnstile_verify_url = { type = "string", env = "NOCT_TURNSTILE_VERIFY_URL", default = "https://challenges.cloudflare.com/turnstile/v0/siteverify" }
+
+# Converts the emails of anonymous comments written before the keyed hash into `author_email_hash` and
+# removes them; idempotent, batched, safe between replicas (see `jobs::run_backfill`).
+[jobs.backfill_email_hash]
+subject = "comments.email_hash.backfill"
+schedule = "1h"
+max_deliver = 3
+backoff = ["30s", "2m"]
 
 [lifecycle]
 admin_sections = true

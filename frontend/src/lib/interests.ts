@@ -1,8 +1,8 @@
 import type { Interest } from "./types";
 
-/** Etichetta di un interesse nella lingua corrente (blocco "interessi
- * utente"): fallback en, poi la prima traduzione disponibile, poi la
- * chiave canonica stessa se l'interesse non è (più) tra quelli configurati. */
+/** Label of an interest in the current language (block "user interests"):
+ * falls back to en, then to the first available translation, then to the
+ * canonical key itself if the interest is no longer in the configured list. */
 export function interestLabel(interest: Interest | undefined, key: string, locale: string): string {
   if (!interest) return key;
   return interest.translations[locale] ?? interest.translations.en ?? Object.values(interest.translations)[0] ?? key;

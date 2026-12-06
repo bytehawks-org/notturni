@@ -11,8 +11,8 @@ interface ThemeContextValue {
   mode: ThemeMode;
   resolved: ResolvedTheme;
   setMode: (mode: ThemeMode) => void;
-  /** true se la modalità "auto" sta usando alba/tramonto reali (geolocalizzazione
-   * concessa) invece del fallback sulle preferenze di sistema. */
+  /** `true` if the "auto" mode is using real sunrise/sunset times (geolocation
+   * granted) instead of the fallback to the system preferences. */
   autoUsesLocation: boolean;
 }
 
@@ -33,8 +33,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const askPermissionRef = useRef(false);
 
-  // idratazione da localStorage: non disponibile lato server, va per forza
-  // letta qui e non con uno stato iniziale "lazy"
+  // Hydration from localStorage: not available on the server, so it must be
+  // read here and not with a "lazy" initial state
   useEffect(() => {
     const stored = window.localStorage.getItem(STORAGE_KEY) as ThemeMode | null;
     if (stored === "light" || stored === "dark" || stored === "auto") {
@@ -52,8 +52,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const resolveFromLocation = useCallback(() => {
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        // la posizione resta solo in memoria per questo calcolo: non viene
-        // mai salvata né inviata al backend
+        // The position stays only in memory for this calculation. It is
+        // never saved or sent to the backend
         const { latitude, longitude } = position.coords;
         setAutoUsesLocation(true);
         setResolved(isDaytime(new Date(), latitude, longitude) ? "light" : "dark");
@@ -63,12 +63,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     );
   }, [followSystemTheme]);
 
-  /** "Automatico". Il permesso di posizione si chiede solo dopo un gesto
-   * esplicito (`askPermission`, il click sul selettore): a ogni caricamento
-   * di pagina un prompt sarebbe invadente per chi legge e sospetto per i
-   * browser (Lighthouse "geolocation-on-start"). Senza gesto la posizione si
-   * usa solo se il permesso è già stato concesso, altrimenti si segue il
-   * tema del sistema. */
+  /** "Automatico" (automatic). The location permission is requested only after an
+   * explicit gesture (`askPermission`, the click on the selector). On every page
+   * load, a prompt would be intrusive for the reader and suspicious for
+   * browsers (Lighthouse "geolocation-on-start"). Without a gesture, the location
+   * is used only if the permission was already granted. Otherwise the
+   * system theme is followed. */
   const applyAuto = useCallback(
     (askPermission = false) => {
       if (!navigator.geolocation) {
@@ -101,7 +101,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    // il click su "Automatico" è il gesto che autorizza la richiesta di posizione
+    // The click on "Automatico" is the gesture that authorizes the location request
     applyAuto(askPermissionRef.current);
     askPermissionRef.current = false;
     const interval = window.setInterval(() => applyAuto(), RECHECK_INTERVAL_MS);
@@ -122,7 +122,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const setMode = useCallback(
     (next: ThemeMode) => {
       if (next === "auto" && mode === "auto") {
-        // già in automatico: l'effetto non riparte, il gesto va usato qui
+        // Already in automatic mode: the effect does not restart, so the gesture must be used here
         applyAuto(true);
       } else {
         askPermissionRef.current = next === "auto";

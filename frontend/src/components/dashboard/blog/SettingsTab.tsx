@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SegmentedControl, Toggle } from "@/components/ui/Controls";
 import { FieldGroup, FieldHelp, Input, Label, TextArea } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
+import { useSiteFlags } from "@/components/SiteConfigProvider";
 import { CoverImageUpload } from "@/components/editor/CoverImageUpload";
 import { FaviconUpload } from "@/components/dashboard/blog/FaviconUpload";
 import { FederationSharing } from "@/components/dashboard/blog/FederationSharing";
@@ -29,7 +30,7 @@ import { usePrimaryBlogSlug } from "@/lib/primary-blog-client";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatDate } from "@/lib/format";
-import { languageName } from "@/lib/languages";
+import { COMMON_LANGUAGES, languageName } from "@/lib/languages";
 import { blogAddress, isPrimaryBlog, siteHost, siteUrl, subdomainsEnabled } from "@/lib/site";
 import { useExperimentalFeatures } from "@/lib/experimental";
 import { effectiveDisplayMode } from "@/lib/space-mode";
@@ -51,12 +52,12 @@ const VISIBILITIES: BlogVisibility[] = ["public", "members", "private"];
 const DISPLAY_MODES: SpaceDisplayMode[] = ["wiki", "docs"];
 const COMMENT_MODES: CommentsMode[] = ["members", "everyone", "closed"];
 
-/** Tab Impostazioni (mockup 5c): identità, visibilità, lingue, funzionalità,
- * dominio (disattivato finché non arriva il routing per sottodominio) e
- * zona pericolosa — trasferimento a un coautore, pausa, export ZIP,
- * cancellazione con 30 giorni di tolleranza e ripristino. */
+/** Settings tab (mockup 5c). It covers identity, visibility, languages, features,
+ * domain (disabled until subdomain routing is available) and the danger zone. The danger zone
+ * has transfer to a co-author, pause, ZIP export, deletion with a 30-day grace period, and restore. */
 export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit: boolean; onUpdated: (blog: Blog) => void }) {
   const { user, authFetch } = useAuth();
+  const { isSolo } = useSiteFlags();
   const primarySlug = usePrimaryBlogSlug();
   const t = useTranslations("Settings");
   const tc = useTranslations("Common");
@@ -75,10 +76,14 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
   const [mentionsEnabled, setMentionsEnabled] = useState(blog.mentions_enabled);
   const [staticPagesEnabled, setStaticPagesEnabled] = useState(blog.static_pages_enabled);
   const [publicMapEnabled, setPublicMapEnabled] = useState(blog.public_map_enabled);
+  const [publicBibliographyEnabled, setPublicBibliographyEnabled] = useState(blog.public_bibliography_enabled);
+  const [publicMediaEnabled, setPublicMediaEnabled] = useState(blog.public_media_enabled);
+  const [publicLinksEnabled, setPublicLinksEnabled] = useState(blog.public_links_enabled);
   const [searchIndexingEnabled, setSearchIndexingEnabled] = useState(blog.search_indexing_enabled);
   const [aiCrawlingEnabled, setAiCrawlingEnabled] = useState(blog.ai_crawling_enabled);
   const [defaultAuthorName, setDefaultAuthorName] = useState(blog.default_author_display_name ?? "");
   const [extraLocales, setExtraLocales] = useState<string[]>(blog.extra_locales ?? []);
+  const [defaultLocale, setDefaultLocale] = useState(blog.default_locale);
   const [profileLanguages, setProfileLanguages] = useState<string[]>([]);
   const [coverFormat, setCoverFormat] = useState<CoverImageFormat>(normalizeCoverFormat(blog.cover_image_format));
   const [coverFocusY, setCoverFocusY] = useState(normalizeCoverFocusY(blog.cover_image_focus_y));
@@ -155,7 +160,7 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
     [notify, onUpdated]
   );
 
-  /** Invia solo le chiavi passate (formato e/o focus): il resto della copertina non cambia. */
+  /** Sends only the keys passed in (format and/or focus). The rest of the cover does not change. */
   function saveCoverLayout(layout: { format?: CoverImageFormat; focus_y?: number }) {
     setError(null);
     authFetch((tk) => api.blogs.updateCoverImageLayout(tk, blog.slug, layout))
@@ -169,7 +174,7 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
     saveCoverLayout({ format });
   }
 
-  /** Il focus si salva al rilascio del cursore o dei tasti, non a ogni passo dello slider. */
+  /** The focus point is saved when the pointer or keys are released, not at every slider step. */
   function commitCoverFocus() {
     if (!canEdit || coverFocusY === normalizeCoverFocusY(blog.cover_image_focus_y)) return;
     saveCoverLayout({ focus_y: coverFocusY });
@@ -190,10 +195,14 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
           mentions_enabled: mentionsEnabled,
           static_pages_enabled: staticPagesEnabled,
           public_map_enabled: publicMapEnabled,
+          public_bibliography_enabled: publicBibliographyEnabled,
+          public_media_enabled: publicMediaEnabled,
+          public_links_enabled: publicLinksEnabled,
           search_indexing_enabled: searchIndexingEnabled,
           ai_crawling_enabled: aiCrawlingEnabled,
           default_author_display_name: defaultAuthorName,
           extra_locales: extraLocales,
+          default_locale: defaultLocale,
         })
       );
       onUpdated(updated);
@@ -227,13 +236,15 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
   }
 
   const coauthors = members.filter((m) => m.role === "co_autore");
-  const addableLanguages = profileLanguages.filter((l) => l !== blog.default_locale && !extraLocales.includes(l));
+  const addableLanguages = profileLanguages.filter((l) => l !== defaultLocale && !extraLocales.includes(l));
+  // Current primary language first, so a value outside COMMON_LANGUAGES still shows.
+  const primaryLanguageOptions = [defaultLocale, ...COMMON_LANGUAGES.filter((l) => l !== defaultLocale)];
   const fieldCls = "w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20 disabled:opacity-60";
 
   return (
     <div className="grid gap-8 lg:grid-cols-[170px_minmax(0,1fr)]">
       <nav className="hidden flex-col gap-0.5 text-sm text-muted lg:sticky lg:top-6 lg:flex lg:h-fit">
-        {SECTIONS.filter((id) => id !== "display" || blog.kind !== "blog").map((id) => (
+        {SECTIONS.filter((id) => (id !== "display" || blog.kind !== "blog") && !(id === "domain" && isSolo)).map((id) => (
           <a key={id} href={`#settings-${id}`} className={`rounded-md px-2.5 py-1.5 no-underline hover:text-foreground ${id === "danger" ? "text-danger" : ""}`}>
             {t(`sections.${id}`)}
           </a>
@@ -481,8 +492,30 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
 
         <section id="settings-languages" className="flex scroll-mt-6 flex-col gap-4">
           <CardTitle>{t("sections.languages")}</CardTitle>
+          {canEdit && (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="blog-primary-language">{t("primaryLanguage")}</Label>
+              <select
+                id="blog-primary-language"
+                value={defaultLocale}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  // The new primary language cannot also be a secondary one.
+                  setDefaultLocale(next);
+                  setExtraLocales((prev) => prev.filter((c) => c !== next));
+                }}
+                className={fieldCls}
+              >
+                {primaryLanguageOptions.map((code) => (
+                  <option key={code} value={code}>
+                    {languageName(code, locale)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-primary/10 px-3 py-1 text-[13px] text-primary">{t("primary", { lang: languageName(blog.default_locale, locale) })}</span>
+            <span className="rounded-full bg-primary/10 px-3 py-1 text-[13px] text-primary">{t("primary", { lang: languageName(defaultLocale, locale) })}</span>
             {extraLocales.map((code) => (
               <span key={code} className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-[13px]">
                 {languageName(code, locale)}
@@ -520,6 +553,12 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
             <span className="-mt-2 text-[13px] text-muted">{t("features.pagesSub")}</span>
             <Toggle checked={publicMapEnabled} onChange={(v) => canEdit && setPublicMapEnabled(v)} label={t("features.publicMap")} />
             <span className="-mt-2 text-[13px] text-muted">{t("features.publicMapSub")}</span>
+            <Toggle checked={publicBibliographyEnabled} onChange={(v) => canEdit && setPublicBibliographyEnabled(v)} label={t("features.bibliography")} />
+            <span className="-mt-2 text-[13px] text-muted">{t("features.bibliographySub")}</span>
+            <Toggle checked={publicMediaEnabled} onChange={(v) => canEdit && setPublicMediaEnabled(v)} label={t("features.media")} />
+            <span className="-mt-2 text-[13px] text-muted">{t("features.mediaSub")}</span>
+            <Toggle checked={publicLinksEnabled} onChange={(v) => canEdit && setPublicLinksEnabled(v)} label={t("features.links")} />
+            <span className="-mt-2 text-[13px] text-muted">{t("features.linksSub")}</span>
           </div>
           <div className="flex flex-col gap-2">
             <SectionLabel>{t("commentsPolicy")}</SectionLabel>
@@ -540,14 +579,17 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
           </div>
         </section>
 
-        <section id="settings-domain" className="flex scroll-mt-6 flex-col gap-3 opacity-70">
-          <CardTitle>{t("sections.domain")}</CardTitle>
-          <FieldGroup className="mb-0 max-w-md">
-            <Label htmlFor="blog-domain">{t("customDomain")}</Label>
-            <Input id="blog-domain" disabled value={blog.custom_domain ?? ""} placeholder={`${blog.slug}.example.eu`} />
-          </FieldGroup>
-          <span className="text-[13px] text-muted">{t("domainNote", { host: isPrimaryBlog(blog.slug, primarySlug) ? (subdomainsEnabled() ? siteHost() : siteUrl()) : blogAddress(blog.slug) })}</span>
-        </section>
+        {/* Custom domain is platform-only: the box is hidden in solo (API unchanged). */}
+        {!isSolo && (
+          <section id="settings-domain" className="flex scroll-mt-6 flex-col gap-3 opacity-70">
+            <CardTitle>{t("sections.domain")}</CardTitle>
+            <FieldGroup className="mb-0 max-w-md">
+              <Label htmlFor="blog-domain">{t("customDomain")}</Label>
+              <Input id="blog-domain" disabled value={blog.custom_domain ?? ""} placeholder={`${blog.slug}.example.eu`} />
+            </FieldGroup>
+            <span className="text-[13px] text-muted">{t("domainNote", { host: isPrimaryBlog(blog.slug, primarySlug) ? (subdomainsEnabled() ? siteHost() : siteUrl()) : blogAddress(blog.slug) })}</span>
+          </section>
+        )}
 
         {canEdit && (
           <div className="sticky bottom-4 flex justify-end lg:static">
@@ -619,7 +661,9 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
                 </Button>
               </DangerRow>
               <DangerRow title={t("danger.delete")} sub={t("danger.deleteSub")}>
-                {blog.deleted_at ? (
+                {blog.is_primary && !blog.deleted_at ? (
+                  <span className="max-w-xs text-right text-[13px] text-muted">{t("danger.primaryDeleteNote")}</span>
+                ) : blog.deleted_at ? (
                   <Button size="sm" variant="secondary" disabled={busy === "restore"} onClick={() => run("restore", () => authFetch((tk) => api.blogs.restore(tk, blog.slug)), t("restoredToast"))}>
                     {t("danger.restoreAction")}
                   </Button>

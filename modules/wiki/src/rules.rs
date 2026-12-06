@@ -1,15 +1,15 @@
-//! Regole pure del modulo: link interni, differenze tra revisioni, validazione dell'albero.
+//! Pure rules of the module: internal links, differences between revisions, tree validation.
 
 use regex::Regex;
 use std::{collections::HashMap, sync::LazyLock};
 use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
 
-/// Profondità massima dell'albero (le radici sono a 0).
+/// Maximum depth of the tree (the roots are at 0).
 pub const MAX_DEPTH: usize = 8;
-/// Revisioni conservate per post: le più vecchie oltre il limite vengono scartate.
+/// Revisions kept per post: the oldest beyond the limit are discarded.
 pub const MAX_REVISIONS: i32 = 200;
-/// Link interni estratti da un solo contenuto.
+/// Internal links extracted from a single content.
 pub const MAX_WIKILINKS: usize = 200;
 /// Maximum number of cells in the revision diff matrix, including its boundary row and column.
 const MAX_DIFF_CELLS: usize = 4_000_000;
@@ -23,8 +23,8 @@ fn intern_line<'a>(line_ids: &mut HashMap<&'a str, u32>, line: &'a str) -> u32 {
     *line_ids.entry(line).or_insert(next_id)
 }
 
-// `[[target]]` o `[[target|testo]]`. L'editor WYSIWYG può salvare le parentesi con il backslash
-// (`\[\[x\]\]`): sono accettate entrambe le forme.
+// `[[target]]` or `[[target|text]]`. The WYSIWYG editor may save the brackets with a backslash
+// (`\[\[x\]\]`): both forms are accepted.
 static WIKILINK: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?:\\?\[){2}([^\[\]\n|]{1,200}?)(?:\|([^\[\]\n]{0,200}?))?(?:\\?\]){2}").expect("regex valida")
 });
@@ -38,8 +38,8 @@ pub struct WikiLink {
     pub label: Option<String>,
 }
 
-/// Normalizza il bersaglio di un link come uno slug: minuscolo, senza accenti, solo `[a-z0-9]`
-/// separati da un trattino. Vuoto se non resta nulla.
+/// Normalizes the target of a link as a slug: lower case, without accents, only `[a-z0-9]`
+/// separated by a hyphen. Empty if nothing remains.
 pub fn slugify(raw: &str) -> String {
     let mut out = String::new();
     for c in raw.replace('\\', "").nfkd().filter(|c| !('\u{300}'..='\u{36f}').contains(c)) {
@@ -52,8 +52,8 @@ pub fn slugify(raw: &str) -> String {
     out.trim_end_matches('-').chars().take(255).collect()
 }
 
-/// I link interni del Markdown, in ordine, ignorando blocchi e frammenti di codice. Al massimo
-/// [`MAX_WIKILINKS`]; i bersagli che non producono uno slug sono scartati.
+/// The internal links of the Markdown, in order, ignoring code blocks and fragments. At most
+/// [`MAX_WIKILINKS`]; targets that do not produce a slug are discarded.
 pub fn extract_wikilinks(markdown: &str) -> Vec<WikiLink> {
     let no_fences = FENCE.replace_all(markdown, "");
     let text = INLINE_CODE.replace_all(&no_fences, "");
@@ -87,9 +87,9 @@ fn push_line(hunks: &mut Vec<Hunk>, op: &'static str, line: &str) {
     }
 }
 
-/// Differenze per righe tra `a` e `b` (sottosequenza comune più lunga, dopo aver tolto prefisso e
-/// suffisso uguali). Oltre [`MAX_DIFF_CELLS`] il calcolo fine non si fa: il blocco centrale
-/// risulta tutto cancellato e tutto inserito.
+/// Line diff between `a` and `b` (longest common subsequence, after removing the common prefix and
+/// suffix). Beyond [`MAX_DIFF_CELLS`] the fine computation is not done: the middle block
+/// is shown as all deleted and all inserted.
 pub fn line_diff(a: &str, b: &str) -> Vec<Hunk> {
     let a: Vec<&str> = a.split('\n').collect();
     let b: Vec<&str> = b.split('\n').collect();
@@ -144,22 +144,22 @@ pub fn line_diff(a: &str, b: &str) -> Vec<Hunk> {
     hunks
 }
 
-/// Controlla che nella mappa `post → padre` nessun elenco di `ids` finisca in un ciclo, superi
-/// [`MAX_DEPTH`] o punti a un padre che non appartiene allo Spazio.
+/// Checks that in the `post → parent` map no list of `ids` ends in a cycle, exceeds
+/// [`MAX_DEPTH`] or points to a parent that does not belong to the Space.
 pub fn check_parents(parents: &HashMap<Uuid, Option<Uuid>>, ids: &[Uuid]) -> Result<(), String> {
     for start in ids {
         let mut current = *start;
         let mut depth = 0;
         while let Some(parent) = parents.get(&current).copied().flatten() {
             if !parents.contains_key(&parent) {
-                return Err("La pagina padre non appartiene a questo spazio.".into());
+                return Err(noct_core::tr!("wiki.parent_other_space"));
             }
             if parent == *start {
-                return Err("Una pagina non può stare sotto sé stessa o sotto una sua sottopagina.".into());
+                return Err(noct_core::tr!("wiki.parent_cycle"));
             }
             depth += 1;
             if depth > MAX_DEPTH {
-                return Err(format!("L'albero può avere al massimo {MAX_DEPTH} livelli di sottopagine."));
+                return Err(noct_core::tr!("wiki.depth_exceeded", max = MAX_DEPTH));
             }
             current = parent;
         }

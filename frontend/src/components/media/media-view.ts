@@ -1,7 +1,7 @@
 import { type SensitivityCategory, isMediaSensitive } from "@/lib/content-media";
 import type { MediaUsage, MediaUsageKind } from "@/lib/types";
 
-/** A media file as the manager shows it: the blog-scoped and the user-wide lists both map to this. */
+/** A media file as the manager shows it. The blog-scoped and the user-wide lists both map to this. */
 export interface ManagerMedia {
   id: string;
   url: string;
@@ -14,6 +14,8 @@ export interface ManagerMedia {
   is_sensitive: boolean;
   uploader_username: string | null;
   created_at: string;
+  /** Earliest published_at of the published posts that use the file; null or absent when none. */
+  first_used_at?: string | null;
   used_in: MediaUsage[];
   /** Own tags of the file (at most MAX_MEDIA_TAGS). */
   tags?: string[];
@@ -125,4 +127,9 @@ export function groupIdsByBlog(items: readonly ManagerMedia[], ids: ReadonlySet<
     groups.set(m.blog_slug, [...(groups.get(m.blog_slug) ?? []), m.id]);
   }
   return groups;
+}
+
+/** Date that places a file in time: its first usage in a published post, else its upload date. */
+export function mediaDate(media: Pick<ManagerMedia, "created_at" | "first_used_at">): string {
+  return media.first_used_at ?? media.created_at;
 }

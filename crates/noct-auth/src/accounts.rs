@@ -56,7 +56,7 @@ pub async fn create_user(
 
     let mut tx = db.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock($1)").bind(USERS_LOCK).execute(&mut *tx).await?;
-    let taken = "Username o email già in uso.";
+    let taken = noct_core::tr!("auth.username_or_email_taken");
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO users (username, email, hashed_password, platform_role) VALUES ($1, $2, $3, $4::platform_role) RETURNING id",
     )
@@ -66,7 +66,7 @@ pub async fn create_user(
     .bind(CREATED_ROLE)
     .fetch_one(&mut *tx)
     .await
-    .map_err(|e| map_db_error(e, &[("uq_users_username", 409, taken), ("uq_users_email", 409, taken)]))?;
+    .map_err(|e| map_db_error(e, &[("uq_users_username", 409, taken.as_str()), ("uq_users_email", 409, taken.as_str())]))?;
     noct_audit::record(
         &mut tx,
         Entry {
@@ -97,7 +97,7 @@ pub async fn reset_password(
 ) -> Result<Uuid, ApiError> {
     let email = normalize_email(email);
     validate_password_policy(&new_password).map_err(ApiError::bad_request)?;
-    let generic = || ApiError::not_found("Nessun utente attivo con questa email.");
+    let generic = || ApiError::not_found(noct_core::tr!("auth.no_active_user_for_email"));
 
     let row: Option<(Uuid, bool, bool)> =
         sqlx::query_as("SELECT id, is_active, hashed_password IS NOT NULL FROM users WHERE email = $1")
@@ -106,9 +106,7 @@ pub async fn reset_password(
             .await?;
     let Some((id, true, has_password)) = row else { return Err(generic()) };
     if !has_password {
-        return Err(ApiError::bad_request(
-            "L'account non ha una password locale (accesso solo tramite SSO): nulla da reimpostare.",
-        ));
+        return Err(ApiError::bad_request(noct_core::tr!("auth.account_without_local_password")));
     }
     let hash = hash_password(new_password).await?;
 

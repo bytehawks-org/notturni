@@ -1,4 +1,4 @@
-//! Regole di dominio dei commenti: modalità effettiva e hash delle email.
+//! Domain rules of comments: effective mode and email hashes.
 
 use chrono::{DateTime, Duration, Utc};
 use sha2::{Digest, Sha256};
@@ -6,8 +6,8 @@ use sha2::{Digest, Sha256};
 pub const MODES: &[&str] = &["everyone", "members", "closed"];
 pub const DEFAULT_MODE: &str = "members";
 
-/// Modalità effettiva: l'override del post, altrimenti quella del blog; un post diventa `closed`
-/// quando sono passati `auto_close_days` dalla pubblicazione.
+/// Effective mode: the post override, otherwise the blog mode; a post becomes `closed`
+/// when `auto_close_days` have passed since publication.
 pub fn effective_mode(
     post_override: Option<&str>,
     blog_mode: Option<&str>,
@@ -25,12 +25,31 @@ pub fn effective_mode(
     mode.to_string()
 }
 
-/// Hash sha256 dell'email normalizzata: identifica un anonimo bloccato senza conservare l'email.
+/// Purpose label of the email HMAC key (see `noct_security::secrets::derive_purpose_key`).
+const EMAIL_KEY_PURPOSE: &[u8] = b"comments.email-hash.v1";
+
+/// The HMAC key of anonymous author emails, derived from `NOCT_SECRETS_KEY`, or from the JWT secret when
+/// `NOCT_SECRETS_KEY` is not set. Rotating the secret in use makes the stored hashes of anonymous authors stop
+/// matching: those blocks are lost, blocks of registered users are unaffected.
+pub fn email_key(secrets_key: Option<&str>, jwt_secret: &str) -> [u8; 32] {
+    noct_security::secrets::derive_purpose_key(secrets_key, jwt_secret, EMAIL_KEY_PURPOSE)
+}
+
+/// Keyed hash (HMAC-SHA256, 64 hex chars) of the trimmed, lowercased email: identifies an anonymous author
+/// for blocking without storing the email, and cannot be reversed with a dictionary without the key.
+pub fn email_hmac(key: &[u8; 32], email: &str) -> String {
+    use hmac::{Hmac, KeyInit, Mac};
+    let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("HMAC accepts any key length");
+    mac.update(email.trim().to_lowercase().as_bytes());
+    hex::encode(mac.finalize().into_bytes())
+}
+
+/// Legacy unkeyed SHA-256 hash of the normalized email: identifies a blocked anonymous user without storing the email.
 pub fn email_hash(email: &str) -> String {
     hex::encode(Sha256::digest(email.trim().to_lowercase().as_bytes()))
 }
 
-/// Controllo volutamente semplice: una sola chiocciola, dominio con un punto, nessuno spazio.
+/// Deliberately simple check: one at sign, a domain with a dot, no spaces.
 pub fn valid_email(email: &str) -> bool {
     let e = email.trim();
     let Some((local, domain)) = e.split_once('@') else { return false };
@@ -66,6 +85,17 @@ mod tests {
         assert_eq!(email_hash(" Anna@Example.com "), email_hash("anna@example.com"));
         assert_ne!(email_hash("a@example.com"), email_hash("b@example.com"));
         assert_eq!(email_hash("a@b.it").len(), 64);
+    }
+
+    #[test]
+    fn the_email_hmac_is_keyed_normalized_and_stable() {
+        let key = email_key(None, "un-segreto-jwt-di-prova-abbastanza-lungo");
+        let h = email_hmac(&key, " Anna@Example.com ");
+        assert_eq!(h, email_hmac(&key, "anna@example.com"));
+        assert_eq!(h.len(), 64);
+        assert!(h.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_ne!(h, email_hash("anna@example.com"), "not the plain SHA-256");
+        assert_ne!(h, email_hmac(&email_key(None, "un-altro-segreto-jwt-di-prova-lungo"), "anna@example.com"));
         for ok in ["a@example.com", "a.b+c@sub.example.org"] {
             assert!(valid_email(ok), "{ok}");
         }

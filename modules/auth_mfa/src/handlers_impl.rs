@@ -1,4 +1,4 @@
-//! Handler `custom` del modulo.
+//! Custom handlers of the module.
 
 use crate::{
     CHALLENGE_TYPE, MfaCode, MfaDisable, MfaVerify, PURPOSE_MFA_EMAIL, TotpSetup,
@@ -19,29 +19,30 @@ use sqlx::PgConnection;
 use std::time::Duration;
 use uuid::Uuid;
 
-const MSG_BAD_CHALLENGE: &str = "Sfida MFA non valida o scaduta.";
-const MSG_BAD_CODE: &str = "Codice MFA non valido o scaduto.";
 const SUBJECT_LIMIT: u32 = 8;
 const WINDOW: Duration = Duration::from_secs(300);
 const ISSUER: &str = "Notturni";
 
-/// Chiavi dei segreti TOTP a riposo (vedi [`noct_core::Config::at_rest_keys`]): la prima cifra.
+/// Keys for TOTP secrets at rest (see [`noct_core::Config::at_rest_keys`]): the first one encrypts.
 fn secrets_keys(st: &AppState) -> Vec<[u8; 32]> {
     st.config.at_rest_keys(st.module_config_str("auth_mfa", "secrets_key"))
 }
 
-/// Il segreto TOTP in chiaro dal valore salvato (cifrato, o in chiaro se scritto prima della cifratura).
+/// Returns the plain TOTP secret from the stored value (encrypted, or plain if written before encryption).
 fn open_secret(st: &AppState, stored: &str) -> Result<String, ApiError> {
     secrets::open_any(&secrets_keys(st), stored)
         .map_err(|e| ApiError::internal(format!("segreto TOTP illeggibile: {e}")))
 }
 
 fn user_id(ctx: &RouteCtx) -> Result<Uuid, ApiError> {
-    ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized("Not authenticated"))
+    ctx.actor
+        .as_ref()
+        .map(|a| a.user_id)
+        .ok_or_else(|| ApiError::unauthorized(noct_core::tr!("auth_mfa.not_authenticated")))
 }
 
-/// Limite sui tentativi per account, oltre a quello per IP dichiarato sulla rotta: un codice a
-/// 6 cifre è indovinabile in un numero gestibile di tentativi senza un tetto.
+/// Attempt limit per account, in addition to the per-IP limit declared on the route: a 6-digit
+/// code can be guessed in a manageable number of attempts without a cap.
 async fn subject_limit(st: &AppState, user: Uuid) -> Result<(), ApiError> {
     st.limiter.check(&format!("mfa:subject:{user}"), SUBJECT_LIMIT, WINDOW).await.map_err(ApiError::too_many_requests)
 }
@@ -59,7 +60,7 @@ async fn audit(
         .map_err(ApiError::internal)
 }
 
-/// Verifica un codice via email contro l'ultimo non consumato; lo consuma se corretto.
+/// Checks an email code against the last unused one; consumes it if correct.
 async fn consume_email_code(conn: &mut PgConnection, st: &AppState, user: Uuid, code: &str) -> Result<bool, ApiError> {
     let row: Option<(Uuid,)> = sqlx::query_as(
         "SELECT id FROM mfa_email_codes WHERE user_id = $1 AND consumed_at IS NULL AND expires_at > now()
@@ -80,8 +81,8 @@ async fn consume_email_code(conn: &mut PgConnection, st: &AppState, user: Uuid, 
     Ok(done.rows_affected() == 1)
 }
 
-/// Verifica e consuma `code` per il metodo attivo. `stored_secret` è il segreto TOTP come salvato.
-/// Un codice TOTP vale una volta sola (`totp_last_step`, aggiornamento atomico).
+/// Checks and consumes `code` for the active method. `stored_secret` is the TOTP secret as stored.
+/// A TOTP code is valid only once (`totp_last_step`, atomic update).
 pub(crate) async fn consume_code(
     conn: &mut PgConnection,
     st: &AppState,
@@ -114,15 +115,15 @@ fn qr_data_uri(uri: &str) -> Result<String, ApiError> {
     Ok(format!("data:image/svg+xml;base64,{}", STANDARD.encode(svg)))
 }
 
-// ---- configurazione ---------------------------------------------------------------------------------------------
+// ---- configuration ---------------------------------------------------------------------------------------------
 
 fn is_super_admin(ctx: &RouteCtx) -> bool {
     ctx.actor.as_ref().is_some_and(|a| a.platform_role == "super_admin")
 }
 
-/// Un Super Admin con l'MFA attiva cambia il fattore solo con lo step-up. La prima configurazione e
-/// gli altri ruoli non lo richiedono. `FOR UPDATE`: nella transazione di conferma blocca la riga
-/// dell'utente, così un'attivazione concorrente non sfugge al controllo.
+/// A Super Admin with MFA enabled changes the factor only with step-up. The first setup and
+/// the other roles do not require it. `FOR UPDATE`: in the confirmation transaction it locks the
+/// user row, so a concurrent activation cannot bypass the check.
 async fn guard_factor_change(conn: &mut PgConnection, ctx: &RouteCtx, user: Uuid) -> Result<(), ApiError> {
     if !is_super_admin(ctx) {
         return Ok(());
@@ -144,7 +145,7 @@ pub async fn setup_totp(ctx: RouteCtx) -> Result<TotpSetup, ApiError> {
     let user = user_id(&ctx)?;
     guard_factor_change(&mut *ctx.state.db.acquire().await?, &ctx, user).await?;
     let secret = totp::generate_secret().map_err(ApiError::internal)?;
-    // il segreto resta "in attesa" finché non si conferma: rigenerarlo non rompe l'MFA già attiva
+    // The secret stays "pending" until confirmed: regenerating it does not break MFA already active
     sqlx::query(
         "INSERT INTO mfa_settings (user_id, pending_totp_secret) VALUES ($1, $2)
          ON CONFLICT (user_id) DO UPDATE SET pending_totp_secret = EXCLUDED.pending_totp_secret, updated_at = now()",
@@ -174,7 +175,7 @@ pub async fn confirm_totp(ctx: RouteCtx, body: MfaCode) -> Result<(), ApiError> 
     let step = pending
         .as_deref()
         .and_then(|s| totp::verify(s, &body.code, Utc::now().timestamp()))
-        .ok_or_else(|| ApiError::bad_request("Codice non valido."))?;
+        .ok_or_else(|| ApiError::bad_request(noct_core::tr!("auth_mfa.code_invalid")))?;
     sqlx::query(
         "UPDATE mfa_settings SET method = 'totp', totp_secret = pending_totp_secret, pending_totp_secret = NULL,
                 totp_last_step = $2, updated_at = now() WHERE user_id = $1",
@@ -205,7 +206,7 @@ pub async fn confirm_email(ctx: RouteCtx, body: MfaCode) -> Result<(), ApiError>
     let mut tx = st.db.begin().await?;
     guard_factor_change(&mut tx, &ctx, user).await?;
     if !consume_email_code(&mut tx, st, user, &body.code).await? {
-        return Err(ApiError::bad_request("Codice non valido o scaduto."));
+        return Err(ApiError::bad_request(noct_core::tr!("auth_mfa.code_invalid_or_expired")));
     }
     sqlx::query(
         "INSERT INTO mfa_settings (user_id, method) VALUES ($1, 'email')
@@ -221,15 +222,15 @@ pub async fn confirm_email(ctx: RouteCtx, body: MfaCode) -> Result<(), ApiError>
     Ok(())
 }
 
-/// Disattiva l'MFA. Con un access token rubato basterebbe una richiesta per togliere il secondo fattore:
-/// per questo serve un codice valido, in due tempi con un solo endpoint.
+/// Disables MFA. With a stolen access token, one request would be enough to remove the second factor:
+/// for this reason a valid code is required, in two steps on a single endpoint.
 ///
-/// * senza `code`: risponde `202 {"code_required": true, "method": ...}`; con il metodo email spedisce
-///   anche il codice;
-/// * con `code`: lo verifica (TOTP con protezione dal riuso, o codice email) e risponde `204`.
+/// * without `code`: responds `202 {"code_required": true, "method": ...}`; with the email method it
+///   also sends the code;
+/// * with `code`: verifies it (TOTP with replay protection, or email code) and responds `204`.
 ///
-/// `NOCT_MFA_DISABLE_REQUIRES_CODE=false` ripristina il comportamento della v1 (nessun codice), ma non
-/// per un Super Admin: per lui il codice serve sempre.
+/// `NOCT_MFA_DISABLE_REQUIRES_CODE=false` restores the v1 behavior (no code), but not
+/// for a Super Admin: for them the code is always required.
 pub async fn disable_mfa(ctx: RouteCtx, body: MfaDisable) -> Result<Response, ApiError> {
     let st = &ctx.state;
     let user = user_id(&ctx)?;
@@ -243,13 +244,13 @@ pub async fn disable_mfa(ctx: RouteCtx, body: MfaDisable) -> Result<Response, Ap
     let (method, secret) = row.unwrap_or((None, None));
     let mut tx = st.db.begin().await?;
     if super_admin && method.is_none() {
-        // MFA segnata come attiva ma senza un metodo verificabile: non c'è codice da controllare
+        // MFA marked as active but without a verifiable method: there is no code to check
         let enabled: bool = sqlx::query_scalar("SELECT mfa_enabled FROM users WHERE id = $1 FOR UPDATE")
             .bind(user)
             .fetch_one(&mut *tx)
             .await?;
         if enabled {
-            return Err(ApiError::forbidden("L'autenticazione a due fattori dell'account non è verificabile.")
+            return Err(ApiError::forbidden(noct_core::tr!("auth_mfa.step_up_factor_unavailable"))
                 .with_code("step_up_factor_unavailable"));
         }
     }
@@ -266,7 +267,7 @@ pub async fn disable_mfa(ctx: RouteCtx, body: MfaDisable) -> Result<Response, Ap
         let method = method.as_deref().unwrap_or_default();
         let ok = consume_code(&mut tx, st, user, method, secret.as_deref(), code).await?;
         if !ok {
-            return Err(ApiError::bad_request("Codice non valido o scaduto."));
+            return Err(ApiError::bad_request(noct_core::tr!("auth_mfa.code_invalid_or_expired")));
         }
     }
     sqlx::query("DELETE FROM mfa_settings WHERE user_id = $1").bind(user).execute(&mut *tx).await?;
@@ -280,12 +281,12 @@ pub async fn disable_mfa(ctx: RouteCtx, body: MfaDisable) -> Result<Response, Ap
     Ok(noct_core::no_content())
 }
 
-// ---- completamento del login --------------------------------------------------------------------------------------
+// ---- completing the login --------------------------------------------------------------------------------------
 
 pub async fn verify_mfa(ctx: RouteCtx, body: MfaVerify) -> Result<Response, ApiError> {
     let st = &ctx.state;
     let claims = jwt::decode(st.config.jwt_secret.as_bytes(), &body.challenge, CHALLENGE_TYPE, Utc::now().timestamp())
-        .map_err(|_| ApiError::unauthorized(MSG_BAD_CHALLENGE))?;
+        .map_err(|_| ApiError::unauthorized(noct_core::tr!("auth_mfa.challenge_invalid")))?;
     let user = claims.sub;
     subject_limit(st, user).await?;
 
@@ -294,9 +295,11 @@ pub async fn verify_mfa(ctx: RouteCtx, body: MfaVerify) -> Result<Response, ApiE
             .bind(user)
             .fetch_optional(&st.db)
             .await?;
-    let Some((username, email, true)) = account else { return Err(ApiError::unauthorized("Utente non valido.")) };
+    let Some((username, email, true)) = account else {
+        return Err(ApiError::unauthorized(noct_core::tr!("auth_mfa.user_invalid")));
+    };
 
-    // il metodo è quello attuale dell'utente: una sfida emessa prima di un cambio non vale
+    // The method is the current one of the user: a challenge issued before a change is not valid
     let (method, secret): (Option<String>, Option<String>) =
         sqlx::query_as("SELECT method::text, totp_secret FROM mfa_settings WHERE user_id = $1")
             .bind(user)
@@ -305,17 +308,17 @@ pub async fn verify_mfa(ctx: RouteCtx, body: MfaVerify) -> Result<Response, ApiE
             .unwrap_or((None, None));
     let claimed = claims.extra.get("method").and_then(Value::as_str);
     if method.as_deref() != claimed {
-        return Err(ApiError::unauthorized(MSG_BAD_CHALLENGE));
+        return Err(ApiError::unauthorized(noct_core::tr!("auth_mfa.challenge_invalid")));
     }
 
     let mut tx = st.db.begin().await?;
     let current = method.as_deref().unwrap_or_default();
     let ok = consume_code(&mut tx, st, user, current, secret.as_deref(), &body.code).await?;
     if !ok {
-        return Err(ApiError::unauthorized(MSG_BAD_CODE));
+        return Err(ApiError::unauthorized(noct_core::tr!("auth_mfa.code_bad")));
     }
 
-    // ciò che il login aspettava (es. il collegamento SSO) si completa solo ora
+    // What the login was waiting for (e.g. the SSO link) completes only now
     if let Some(link) = claims.extra.get("link") {
         st.login_gates.completed(st, user, link).await?;
     }

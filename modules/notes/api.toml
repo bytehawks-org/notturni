@@ -1,5 +1,5 @@
-# Compatibile con /api/v1/blogs/{slug}/notes, /blogs/{slug}/bibliography e /users/me/bibliography della v1.
-# Il campo `notes` di create/update/traduzione dei post (e `notes` delle risposte) è dell'estensione di `posts`.
+# Compatible with /api/v1/blogs/{slug}/notes, /blogs/{slug}/bibliography and /users/me/bibliography of v1.
+# The `notes` field of create/update/translation of posts (and the `notes` of responses) belongs to the `posts` extension.
 
 [type.BlogNoteCreate]
 content = "string"
@@ -13,7 +13,7 @@ isbn = "string?"
 doi = "string?"
 page = "string?"
 
-# Campi assenti = invariati; stringa vuota = svuota il campo.
+# Absent fields = unchanged; empty string = clears the field.
 [type.BlogNoteUpdate]
 content = "string?"
 kind = "string?"
@@ -26,7 +26,7 @@ isbn = "string?"
 doi = "string?"
 page = "string?"
 
-# il corpo reale è testo `application/x-bibtex`, non JSON
+# the real body is `application/x-bibtex` text, not JSON
 [type.BibtexExport]
 bibtex = "string"
 
@@ -34,7 +34,7 @@ bibtex = "string"
 into_id = "string"
 
 [type.NoteImport]
-bibtex = { type = "string", max = 200000, message = "Testo BibTeX troppo lungo (massimo 200000 caratteri)." }
+bibtex = { type = "string", max = 200000, message = "notes.bibtex_too_long" }
 
 # usata_in: [{post_id, post_slug, post_title, idx}]
 [type.BlogNoteOut]
@@ -54,7 +54,7 @@ updated_at = "timestamp"
 used_in = "json"
 possible_duplicates = "string[]"
 
-# citations: [{post_title, post_slug, permalink, locale, idx, used_at}] (+ blog_slug, blog_title nella vista personale)
+# citations: [{post_title, post_slug, permalink, locale, idx, used_at}] (+ blog_slug, blog_title in the personal view)
 # used_at is the published_at of the post (null if unpublished)
 [type.BibliographyEntry]
 content = "string"

@@ -7,8 +7,8 @@ import { useState } from "react";
 import { KnowledgeGraph } from "@/components/graph/KnowledgeGraph";
 import type { GraphData, GraphNode } from "@/lib/types";
 
-/** Mappa pubblica di uno Spazio: il grafo a forze con il riquadro del nodo selezionato. I dati arrivano dal
- * server (`getPublicBlogGraph`), quindi il componente non fa richieste proprie. */
+/** Public map of a Space: the force graph with the box of the selected node. The data comes from the
+ * server (`getPublicBlogGraph`), so the component makes no requests of its own. */
 export function PublicMapGraph({ graph }: { graph: GraphData }) {
   const t = useTranslations("PublicMapPage");
   const [selectedId, setSelectedId] = useState<string | null>(null);

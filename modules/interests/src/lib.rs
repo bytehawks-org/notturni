@@ -1,11 +1,13 @@
-//! Interessi di piattaforma. La scelta degli interessi da parte dell'utente appartiene al profilo.
+//! Platform interests. The user's choice of interests belongs to the profile.
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
 mod handlers_impl;
 
 pub mod handlers {
-    //! Handler delle rotte `custom` di api.toml.
+    //! Handlers for the `custom` routes of api.toml.
     pub use crate::handlers_impl::*;
 }
 

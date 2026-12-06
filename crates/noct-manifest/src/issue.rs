@@ -1,6 +1,6 @@
 use std::fmt;
 
-/// Un problema trovato in un manifest, con contesto sufficiente a ritrovarlo.
+/// A problem found in a manifest, with enough context to locate it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Issue {
     pub module: String,
@@ -14,7 +14,7 @@ impl fmt::Display for Issue {
     }
 }
 
-/// Raccolta di problemi: la validazione non si ferma al primo errore.
+/// Collection of problems: validation does not stop at the first error.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Issues(pub Vec<Issue>);
 

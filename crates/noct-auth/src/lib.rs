@@ -1,12 +1,14 @@
 //! Autenticazione: registrazione, sessioni, password, API token.
 //!
-//! * **Access token**: JWT HS256 di breve durata, nel corpo della risposta (il
-//!   frontend lo tiene in memoria).
-//! * **Refresh token**: opaco, solo l'hash è in DB, in un cookie `httpOnly` con
-//!   path ristretto; rotazione a ogni uso; richieste protette da CSRF double-submit.
-//! * **Password**: Argon2id; cambio o reset revocano ogni sessione e invalidano
-//!   gli access token già emessi (`users.credentials_changed_at`).
-//! * **OTP di reset**: derivato da HMAC, mai memorizzato né messo in coda.
+//! * **Access token**: short-lived HS256 JWT, in the response body (the
+//!   frontend keeps it in memory).
+//! * **Refresh token**: opaque, only the hash is in the DB, in an `httpOnly` cookie with a
+//!   restricted path; rotated on every use; requests protected by CSRF double-submit.
+//! * **Password**: Argon2id; a change or reset revokes every session and invalidates
+//!   the access tokens already issued (`users.credentials_changed_at`).
+//! * **Reset OTP**: derived from HMAC, never stored nor queued.
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
@@ -17,11 +19,11 @@ mod settings;
 mod util;
 
 pub mod handlers {
-    //! Handler delle rotte `custom` di api.toml.
+    //! Handler for the `custom` routes of api.toml.
     pub use crate::handlers_impl::*;
 }
 
-/// Emissione della sessione, per i moduli che completano un login (MFA, SSO).
+/// Session issuance, for the modules that complete a login (MFA, SSO).
 pub mod session {
     pub use crate::handlers_impl::{issue_session, session_response};
     pub use crate::util::{clear_refresh_cookie, cookie_value, set_session_cookies};

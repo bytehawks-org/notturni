@@ -1,8 +1,8 @@
 use crate::{ColType, Issues, Kind, Manifest, topological_order};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Controlli che coinvolgono più moduli: dipendenze, collisioni di nomi/rotte,
-/// FK tra moduli, regola "il core non dipende da moduli opzionali".
+/// Checks that involve several modules: dependencies, name/route collisions,
+/// FKs between modules, rule "the core does not depend on optional modules".
 pub fn validate_registry(manifests: &[&Manifest]) -> Result<(), Issues> {
     let mut issues = Issues::default();
     let mut by_name: BTreeMap<&str, &Manifest> = BTreeMap::new();
@@ -31,7 +31,7 @@ pub fn validate_registry(manifests: &[&Manifest]) -> Result<(), Issues> {
         issues.push("?", "module.toml", format!("ciclo di dipendenze tra moduli: {}", cycle.join(", ")));
     }
 
-    // chi pubblica eventi dalle rotte passa dall'outbox, dichiarata dal modulo core `events`
+    // Whoever publishes events from routes goes through the outbox, declared by the core module `events`
     for m in manifests {
         let emits = m.api.routes.iter().any(|r| r.emits.is_some());
         if emits && m.name() != "events" && !m.module.module.requires.iter().any(|r| r == "events") {
@@ -43,7 +43,7 @@ pub fn validate_registry(manifests: &[&Manifest]) -> Result<(), Issues> {
         }
     }
 
-    // proprietà globali: tabelle, enum, rotte, subject dei job, variabili d'ambiente
+    // Global properties: tables, enums, routes, job subjects, environment variables
     let mut tables: BTreeMap<&str, &str> = BTreeMap::new();
     let mut enums: BTreeMap<&str, &str> = BTreeMap::new();
     let mut routes: BTreeMap<(&'static str, String), &str> = BTreeMap::new();
@@ -97,7 +97,7 @@ pub fn validate_registry(manifests: &[&Manifest]) -> Result<(), Issues> {
         }
     }
 
-    // FK e tipi enum: solo verso tabelle/enum proprie o di un modulo in `requires`
+    // FKs and enum types: only towards tables/enums of its own or of a module in `requires`
     for m in manifests {
         let visible: BTreeSet<&str> =
             std::iter::once(m.name()).chain(m.module.module.requires.iter().map(String::as_str)).collect();

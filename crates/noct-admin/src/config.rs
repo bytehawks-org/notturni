@@ -1,4 +1,4 @@
-//! `GET|PATCH /admin/config`: le impostazioni del core più quelle che i moduli attivi dichiarano con
+//! `GET|PATCH /admin/config`: the core settings plus those that the active modules declare with
 //! `AdminSection`.
 
 use crate::handlers_impl::{actor_id, audit};
@@ -53,7 +53,7 @@ async fn render(ctx: &RouteCtx, r: &Row) -> Result<Value, ApiError> {
     let storage = &st.config.storage;
     let mut reserved: Vec<&str> = noct_blogs::rules::RESERVED_BLOG_SLUGS.to_vec();
     reserved.sort_unstable();
-    // solo: l'elenco extra non esiste; il valore eventualmente salvato resta in DB ma non viene mostrato
+    // solo mode: the extra list does not exist; a value saved there stays in the DB but is not shown
     let reserved_blog_names: &[String] = if st.is_solo() { &[] } else { &r.reserved_blog_names };
     let mut out = json!({
         "default_locale": r.default_locale, "registration_mode": r.registration_mode,
@@ -63,7 +63,7 @@ async fn render(ctx: &RouteCtx, r: &Row) -> Result<Value, ApiError> {
         "footer_column1_markdown": r.footer_column1_markdown, "footer_column2_markdown": r.footer_column2_markdown,
         "footer_column3_markdown": r.footer_column3_markdown, "footer_bottom_bar_markdown": r.footer_bottom_bar_markdown,
         "max_blog_storage_mb": r.max_blog_storage_mb, "updated_at": r.updated_at,
-        // sola lettura: riepilogo dell'ambiente (mai segreti)
+        // read only: summary of the environment (never secrets)
         "infrastructure": {
             "deployment_mode": st.module_config_str("auth", "deployment_mode").unwrap_or("platform"),
             "instance_fqdn": st.config.instance_fqdn,
@@ -96,20 +96,23 @@ pub async fn get_config(ctx: RouteCtx) -> Result<Value, ApiError> {
     render(&ctx, &row).await
 }
 
-// ---- lettura dei campi ----------------------------------------------------------------------------------------------
+// ---- reading the fields ----------------------------------------------------------------------------------------------
 
 fn text(body: &JsonMap, key: &str) -> Result<Option<String>, ApiError> {
     match body.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => Ok(Some(s.clone())),
-        Some(_) => Err(ApiError::bad_request(format!("`{key}` deve essere una stringa."))),
+        Some(_) => Err(ApiError::bad_request(noct_core::tr!("admin.key_must_be_string", key = key))),
     }
 }
 
 fn int(body: &JsonMap, key: &str) -> Result<Option<i64>, ApiError> {
     match body.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(v) => v.as_i64().map(Some).ok_or_else(|| ApiError::bad_request(format!("`{key}` deve essere un intero."))),
+        Some(v) => v
+            .as_i64()
+            .map(Some)
+            .ok_or_else(|| ApiError::bad_request(noct_core::tr!("admin.key_must_be_integer", key = key))),
     }
 }
 
@@ -117,7 +120,7 @@ fn boolean(body: &JsonMap, key: &str) -> Result<Option<bool>, ApiError> {
     match body.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Bool(b)) => Ok(Some(*b)),
-        Some(_) => Err(ApiError::bad_request(format!("`{key}` deve essere booleano."))),
+        Some(_) => Err(ApiError::bad_request(noct_core::tr!("admin.key_must_be_boolean", key = key))),
     }
 }
 
@@ -127,15 +130,17 @@ fn list(body: &JsonMap, key: &str) -> Result<Option<Vec<String>>, ApiError> {
         Some(Value::Array(items)) => items
             .iter()
             .map(|v| {
-                v.as_str().map(str::to_string).ok_or_else(|| ApiError::bad_request(format!("`{key}`: solo stringhe.")))
+                v.as_str()
+                    .map(str::to_string)
+                    .ok_or_else(|| ApiError::bad_request(noct_core::tr!("admin.key_strings_only", key = key)))
             })
             .collect::<Result<Vec<_>, _>>()
             .map(Some),
-        Some(_) => Err(ApiError::bad_request(format!("`{key}` deve essere un elenco."))),
+        Some(_) => Err(ApiError::bad_request(noct_core::tr!("admin.key_must_be_list", key = key))),
     }
 }
 
-/// `{campo: {from, to}}` per ciò che è davvero cambiato.
+/// `{field: {from, to}}` for what really changed.
 #[derive(Default)]
 struct Changes(JsonMap);
 
@@ -158,13 +163,13 @@ pub async fn update_config(ctx: RouteCtx, _body: crate::AdminConfigUpdate) -> Re
 
     if let Some(v) = text(&raw, "default_locale")? {
         if !LOCALES.contains(&v.as_str()) {
-            return Err(ApiError::bad_request("Lingua non supportata."));
+            return Err(ApiError::bad_request(noct_core::tr!("admin.language_unsupported")));
         }
         ch.set("default_locale", &mut row.default_locale, v);
     }
     if let Some(v) = text(&raw, "registration_mode")? {
         if !REGISTRATION_MODES.contains(&v.as_str()) {
-            return Err(ApiError::bad_request("Modalità di registrazione non valida."));
+            return Err(ApiError::bad_request(noct_core::tr!("admin.registration_mode_invalid")));
         }
         ch.set("registration_mode", &mut row.registration_mode, v);
     }
@@ -175,19 +180,15 @@ pub async fn update_config(ctx: RouteCtx, _body: crate::AdminConfigUpdate) -> Re
         if ctx.state.is_solo() {
             if v && !row.reader_signup_enabled {
                 if ctx.state.config.smtp.is_none() {
-                    return Err(ApiError::bad_request(
-                        "Configura l'SMTP prima di attivare la registrazione dei lettori.",
-                    ));
+                    return Err(ApiError::bad_request(noct_core::tr!("admin.reader_signup_needs_smtp")));
                 }
                 if ctx.state.captcha_secret().is_none() {
-                    return Err(ApiError::bad_request(
-                        "Configura il captcha (chiave segreta Turnstile) prima di attivare la registrazione dei lettori.",
-                    ));
+                    return Err(ApiError::bad_request(noct_core::tr!("admin.reader_signup_needs_captcha")));
                 }
             }
             ch.set("reader_signup_enabled", &mut row.reader_signup_enabled, v);
         } else if v {
-            return Err(ApiError::bad_request("La registrazione dei lettori è disponibile solo in modalità solo."));
+            return Err(ApiError::bad_request(noct_core::tr!("admin.reader_signup_solo_only")));
         }
     }
     if let Some(names) = list(&raw, "reserved_blog_names")? {
@@ -196,35 +197,40 @@ pub async fn update_config(ctx: RouteCtx, _body: crate::AdminConfigUpdate) -> Re
         cleaned.sort();
         cleaned.dedup();
         if ctx.state.is_solo() {
-            // solo: un elenco vuoto è tollerato (la UI può inviare la bozza), uno pieno è rifiutato
+            // solo mode: an empty list is tolerated (the UI may send the draft), a full one is refused
             if !cleaned.is_empty() {
-                return Err(ApiError::bad_request("I nomi riservati non sono disponibili in modalità solo."));
+                return Err(ApiError::bad_request(noct_core::tr!("admin.reserved_names_solo_only")));
             }
         } else {
             let bad: Vec<&str> = cleaned.iter().filter(|n| !SLUG_RE.is_match(n)).map(String::as_str).collect();
             if !bad.is_empty() {
-                return Err(ApiError::bad_request(format!("Nomi non validi: {}.", bad.join(", "))));
+                return Err(ApiError::bad_request(noct_core::tr!(
+                    "admin.reserved_names_invalid",
+                    names = bad.join(", ")
+                )));
             }
             ch.set("reserved_blog_names", &mut row.reserved_blog_names, cleaned);
         }
     }
     if let Some(v) = raw.get("moderation_threshold").filter(|v| !v.is_null()) {
-        let t = v.as_f64().ok_or_else(|| ApiError::bad_request("`moderation_threshold` deve essere un numero."))?;
+        let t = v.as_f64().ok_or_else(|| ApiError::bad_request(noct_core::tr!("admin.moderation_threshold_number")))?;
         if !(t > 0.0 && t <= 1.0) {
-            return Err(ApiError::bad_request("La soglia deve essere tra 0 e 1."));
+            return Err(ApiError::bad_request(noct_core::tr!("admin.moderation_threshold_range")));
         }
         ch.set("moderation_threshold", &mut row.moderation_threshold, t);
     }
     if let Some(v) = int(&raw, "max_blogs_per_user")? {
         if !(1..=100).contains(&v) {
-            return Err(ApiError::bad_request("Il massimo di blog per utente deve essere tra 1 e 100."));
+            return Err(ApiError::bad_request(noct_core::tr!("admin.max_blogs_range")));
         }
         ch.set("max_blogs_per_user", &mut row.max_blogs_per_user, v as i32);
     }
     if let Some(v) = int(&raw, "audit_retention_days")? {
         if !(i64::from(MIN_RETENTION_DAYS)..=i64::from(MAX_RETENTION_DAYS)).contains(&v) {
-            return Err(ApiError::bad_request(format!(
-                "La conservazione del registro di audit deve essere tra {MIN_RETENTION_DAYS} e {MAX_RETENTION_DAYS} giorni."
+            return Err(ApiError::bad_request(noct_core::tr!(
+                "admin.audit_retention_range",
+                min = MIN_RETENTION_DAYS,
+                max = MAX_RETENTION_DAYS
             )));
         }
         ch.set("audit_retention_days", &mut row.audit_retention_days, v as i32);
@@ -232,11 +238,12 @@ pub async fn update_config(ctx: RouteCtx, _body: crate::AdminConfigUpdate) -> Re
     for field in FOOTERS {
         if let Some(v) = text(&raw, field)? {
             if v.chars().count() > MAX_FOOTER_CHARS {
-                return Err(ApiError::bad_request(format!(
-                    "Il testo del footer supera i {MAX_FOOTER_CHARS} caratteri."
+                return Err(ApiError::bad_request(noct_core::tr!(
+                    "admin.footer_text_too_long",
+                    max = MAX_FOOTER_CHARS
                 )));
             }
-            // "" azzera (colonna vuota, non mostrata), assente non tocca
+            // "" clears it (empty column, not shown); absent does not change it
             let slot = match field {
                 "footer_column1_markdown" => &mut row.footer_column1_markdown,
                 "footer_column2_markdown" => &mut row.footer_column2_markdown,
@@ -247,20 +254,18 @@ pub async fn update_config(ctx: RouteCtx, _body: crate::AdminConfigUpdate) -> Re
         }
     }
     if let Some(v) = int(&raw, "max_blog_storage_mb")? {
-        // 0 = nessun limite
+        // 0 = no limit
         let new = match v {
             0 => None,
             1..=MAX_STORAGE_MB => Some(v as i32),
             _ => {
-                return Err(ApiError::bad_request(
-                    "Lo spazio massimo per blog deve essere tra 1 MB e 1.048.576 MB (1 TB), oppure 0 per nessun limite.",
-                ));
+                return Err(ApiError::bad_request(noct_core::tr!("admin.max_blog_storage_range")));
             }
         };
         ch.set("max_blog_storage_mb", &mut row.max_blog_storage_mb, new);
     }
 
-    // le impostazioni dei moduli attivi, nella stessa transazione
+    // the settings of the active modules, in the same transaction
     ch.0.extend(ctx.state.admin_sections.apply_settings(&mut tx, &ctx.state, &raw).await?);
 
     if !ch.0.is_empty() {
@@ -293,7 +298,7 @@ pub async fn update_config(ctx: RouteCtx, _body: crate::AdminConfigUpdate) -> Re
     let fresh = load(&mut tx, false).await?;
     tx.commit().await?;
     if ch.0.keys().any(|k| k.starts_with("footer_")) {
-        // mostrato su ogni pagina pubblica di piattaforma e di ogni blog: un solo tag condiviso
+        // shown on every public platform page and on every blog: a single shared tag
         ctx.state.services.revalidate.spawn(vec![revalidate::platform_footer()]);
     }
     render(&ctx, &fresh).await

@@ -1,5 +1,5 @@
-//! Testi dell'interfaccia modificabili dagli amministratori: lettura pubblica per lingua, scrittura in blocco
-//! solo per amministratori, gruppi ammessi, testo semplice, atomicità e audit.
+//! Interface texts editable by administrators: public reading per language, bulk writing
+//! for administrators only, allowed groups, plain text, atomicity and audit.
 
 mod common;
 
@@ -22,13 +22,13 @@ async fn admins_override_interface_texts_per_language_and_restore_the_defaults()
         env.put(&format!("/admin/site-texts/{locale}"), who, json!({ "texts": texts })).await
     }
 
-    // lettura pubblica: vuota finché nessuno modifica; la lingua è obbligatoria
+    // public reading: empty until someone edits; the language is required
     let (s, b) = env.get("/site-texts?locale=it", None).await;
     assert_eq!((s, b["texts"].clone(), b["locale"].clone()), (StatusCode::OK, json!({}), json!("it")));
     assert_eq!(env.get("/site-texts", None).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(env.get("/site-texts?locale=ita", None).await.0, StatusCode::BAD_REQUEST);
 
-    // scrittura: solo amministratori
+    // writing: administrators only
     let edit = json!({"Home.eyebrow": "  Software libero · multilingua  ", "NewsletterSignup.title": "Le novità"});
     assert_eq!(put(&env, None, "it", edit.clone()).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(put(&env, Some(anna), "it", edit.clone()).await.0, StatusCode::FORBIDDEN);
@@ -36,7 +36,7 @@ async fn admins_override_interface_texts_per_language_and_restore_the_defaults()
     assert_eq!(s, StatusCode::OK, "{b}");
     assert_eq!(b["texts"]["Home.eyebrow"], "Software libero · multilingua", "spazi tolti");
 
-    // per lingua: l'inglese non cambia, e la lettura pubblica riflette la scrittura
+    // per language: English does not change, and the public reading reflects the write
     let (_, it) = env.get("/site-texts?locale=it", None).await;
     assert_eq!(it["texts"]["NewsletterSignup.title"], "Le novità");
     let (_, en) = env.get("/site-texts?locale=en", None).await;
@@ -48,11 +48,11 @@ async fn admins_override_interface_texts_per_language_and_restore_the_defaults()
         "Software libero · multilingua"
     );
 
-    // null o testo vuoto ripristinano il predefinito (la riga sparisce)
+    // null or empty text restores the default (the row disappears)
     let (s, b) = put(&env, Some(admin), "it", json!({"Home.eyebrow": null, "NewsletterSignup.title": "  "})).await;
     assert_eq!((s, b["texts"].clone()), (StatusCode::OK, json!({})), "{b}");
 
-    // chiavi fuori dai gruppi ammessi, markup, graffe, vuoto, lingua non supportata: nulla viene applicato
+    // keys outside the allowed groups, markup, braces, empty, unsupported language: nothing is applied
     for bad in [
         json!({"Nav.overview": "x"}),
         json!({"Admin.title": "x"}),

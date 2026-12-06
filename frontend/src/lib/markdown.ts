@@ -11,24 +11,24 @@ import { ensureLanguagesLoaded, highlightCode } from "./shiki-highlighter";
 import { responsiveImage } from "./responsive-image";
 import type { PostNote } from "./types";
 
-// Stessa risoluzione di server-api.ts::BACKEND_INTERNAL_URL — endpoint
-// interno alla rete di compose, diverso dall'URL pubblico che risolve solo
-// il browser (vedi CLAUDE.md).
+// Same resolution as server-api.ts::BACKEND_INTERNAL_URL — an endpoint
+// internal to the compose network, different from the public URL that resolves only in
+// the browser (see CLAUDE.md).
 const BACKEND_INTERNAL_URL =
   process.env.NOCT_BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
-// La fetch dell'anteprima di un link è verso un sito esterno arbitrario: un
-// timeout esplicito evita che un host lento tenga bloccato tutto il rendering
-// della pagina del post. Allo scadere, la card degrada (solo hostname/URL).
+// The link preview fetch goes to an arbitrary external site: an
+// explicit timeout stops a slow host from blocking the rendering
+// of the post page. On timeout, the card degrades (hostname/URL only).
 const LINK_PREVIEW_TIMEOUT_MS = 2000;
 
-// Il backend salva Markdown grezzo, non fidato (può arrivare anche da
-// chiamate dirette all'API, non solo dall'editor WYSIWYG) — vedi API.md:
-// "conversione a HTML (con sanificazione) è responsabilità del frontend al
-// momento della lettura". `html: false` impedisce già a markdown-it di
-// lasciar passare tag HTML scritti a mano nel sorgente; DOMPurify è comunque
-// una seconda barriera sull'HTML che markdown-it stesso genera (es. src di
-// immagini/link), difesa in profondità più che ridondanza.
+// The backend stores raw, untrusted Markdown (it can also come from
+// direct API calls, not only from the WYSIWYG editor) — see API.md:
+// "conversion to HTML (with sanitization) is the frontend's responsibility at
+// read time". `html: false` already stops markdown-it from passing through
+// HTML tags written by hand in the source; DOMPurify is still
+// a second barrier on the HTML that markdown-it itself generates (e.g. src of
+// images/links), defense in depth more than redundancy.
 const renderer = new MarkdownIt({ html: false, linkify: true, breaks: false })
   .use(underlineMarkdownPlugin)
   .use(textAlignMarkdownPlugin)
@@ -39,11 +39,11 @@ interface GalleryEnv {
   galleryLabel?: string;
 }
 
-// Blocco ```gallery: una riga immagine per tile (vedi lib/gallery.ts). Emette
-// <img> normali (title "sensitive" incluso): il wrapper di blur viene poi
-// applicato solo ai tile davvero sensibili da `wrapSensitiveImages`, nella
-// pipeline. Tutto il testo/URL è escapato qui e l'HTML passa comunque da
-// DOMPurify. Gli altri fence restano invariati.
+// ```gallery block: one image line per tile (see lib/gallery.ts). It emits
+// plain <img> (title "sensitive" included): the blur wrapper is then
+// applied only to the truly sensitive tiles by `wrapSensitiveImages`, in the
+// pipeline. All text and URLs are escaped here, and the HTML still goes through
+// DOMPurify. The other fences stay unchanged.
 const defaultFenceRule = renderer.renderer.rules.fence!;
 renderer.renderer.rules.fence = (tokens, idx, options, env, slf) => {
   const token = tokens[idx];
@@ -72,23 +72,23 @@ renderer.renderer.rules.fence = (tokens, idx, options, env, slf) => {
   return `<div class="post-gallery post-gallery--${layout.modifier}" data-gallery="${id}" role="group" aria-label="${label}">${tiles.join("")}</div>\n`;
 };
 
-/** Un'immagine segnalata sensibile dalla moderazione automatica (vedi
- * API.md) viene inserita dall'editor come `![alt](url "sensitive")`: il
- * title "sensitive" è la convenzione con cui il Markdown porta con sé
- * l'informazione, senza bisogno di una tabella dedicata. Qui la trasformiamo
- * in un blocco sfocato, cliccabile per rivelarla — un puro trucco CSS
- * (checkbox nascosto + selettore ~), niente JavaScript lato client.
+/** An image flagged as sensitive by automatic moderation (see
+ * API.md) is inserted by the editor as `![alt](url "sensitive")`: the
+ * title "sensitive" is the convention that carries the
+ * information inside the Markdown, without a dedicated table. Here we transform it
+ * into a blurred block, clickable to reveal it — a pure CSS trick
+ * (hidden checkbox + ~ selector), no client-side JavaScript.
  *
- * Aggiunge anche il pulsante di ingrandimento (Rifinitura #1,
- * components/Lightbox.tsx): compare solo dopo la rivelazione (stesso trucco
- * CSS, `.sensitive-image-toggle:checked ~ .lightbox-expand-btn`), mai sullo
- * stesso click che rivela l'immagine — la Lightbox stessa (client-side)
- * intercetta il click su questo pulsante via delega globale, non serve
- * altro JS qui. Le immagini *non* sensibili sono invece cliccabili subito,
- * marcate `data-lightbox` in `renderPipeline`.
+ * It also adds the enlarge button (refinement #1,
+ * components/Lightbox.tsx): it appears only after the reveal (same CSS trick,
+ * `.sensitive-image-toggle:checked ~ .lightbox-expand-btn`), never on the
+ * same click that reveals the image — the Lightbox itself (client-side)
+ * catches the click on this button through global delegation, no other
+ * JS is needed here. Non-sensitive images are instead clickable at once,
+ * marked `data-lightbox` in `renderPipeline`.
  *
- * Muta `document` in place: fa parte della pipeline di `renderMarkdown`, che
- * fa un solo parse DOM per tutte le trasformazioni. */
+ * Mutates `document` in place: it is part of the `renderMarkdown` pipeline, which
+ * makes a single DOM parse for all transformations. */
 function wrapSensitiveImages(document: Document, expandImageLabel: string): void {
   document.querySelectorAll('img[title^="sensitive"]').forEach((img) => {
     const wrapper = document.createElement("label");
@@ -121,21 +121,21 @@ interface LinkPreviewData {
 
 const stripUrl = (u: string): string => u.trim().replace(/\/+$/, "");
 
-/** Toglie `el` se è un paragrafo il cui unico contenuto è l'URL `href` (link o testo semplice). */
+/** Removes `el` if it is a paragraph whose only content is the `href` URL (link or plain text). */
 function removePlainLinkParagraph(el: Element | null, href: string): void {
   if (el?.tagName !== "P") return;
   if (stripUrl(el.textContent ?? "") === stripUrl(href)) el.remove();
 }
 
-/** Un link salvato come card dall'editor (CLAUDE.md #1) viene inserito come
- * `[url](url "card")`: il title "card" è la stessa convenzione di
- * "sensitive" sulle immagini. Qui recuperiamo l'anteprima (sempre dal vivo,
- * mai una copia salvata: vedi frontend/src/components/editor/LinkPreviewCard.tsx)
- * e sostituiamo il link semplice con la card. Se il fetch fallisce (sito
- * irraggiungibile, timeout) la card degrada a solo hostname/URL, mai un
- * errore di rendering della pagina.
+/** A link saved as a card by the editor (CLAUDE.md #1) is inserted as
+ * `[url](url "card")`: the title "card" follows the same convention as
+ * "sensitive" on images. Here we fetch the preview (always live,
+ * never a stored copy: see frontend/src/components/editor/LinkPreviewCard.tsx)
+ * and we replace the plain link with the card. If the fetch fails (site
+ * unreachable, timeout) the card degrades to hostname/URL only, never a
+ * page rendering error.
  *
- * Muta `document` in place (vedi `wrapSensitiveImages`). */
+ * Mutates `document` in place (see `wrapSensitiveImages`). */
 async function resolveLinkCards(document: Document): Promise<void> {
   const cardLinks = Array.from(document.querySelectorAll('a[title="card"]'));
   if (cardLinks.length === 0) return;
@@ -147,25 +147,25 @@ async function resolveLinkCards(document: Document): Promise<void> {
 
       let preview: LinkPreviewData | null = null;
       try {
-        // Il backend ha una propria cache (Redis + tabella dedicata,
-        // condivisa/deduplicata per URL — app/domain/link_preview.py): non
-        // serve più `no-store` qui, la stessa finestra a tempo delle altre
-        // fetch pubbliche basta, e la pagina del post con una card di link
-        // può tornare cacheabile invece di restare sempre dinamica.
+        // The backend has its own cache (Redis + a dedicated table,
+        // shared/deduplicated per URL — app/domain/link_preview.py): no longer
+        // needs `no-store` here; the same time window as the other
+        // public fetches is enough, and the post page with a link card
+        // can become cacheable again instead of staying always dynamic.
         const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/link-preview?url=${encodeURIComponent(href)}`, {
           next: { revalidate: REVALIDATE_SECONDS },
           signal: AbortSignal.timeout(LINK_PREVIEW_TIMEOUT_MS),
         });
         if (res.ok) preview = (await res.json()) as LinkPreviewData;
       } catch {
-        // rete non disponibile o timeout: la card degrada a link semplice sotto.
+        // network unavailable or timeout: the card degrades to a plain link below.
       }
 
       let hostname = href;
       try {
         hostname = new URL(href).hostname;
       } catch {
-        // href relativo/non valido: mostriamo il testo così com'è.
+        // relative/invalid href: we show the text as it is.
       }
 
       const card = document.createElement("a");
@@ -198,24 +198,24 @@ async function resolveLinkCards(document: Document): Promise<void> {
         body.append(description);
       }
       card.append(body);
-      // Con anteprima riuscita il link di testo incollato subito prima è ridondante: il paragrafo
-      // che contiene solo quell'URL viene tolto (nell'editor resta, è il testo dell'autore).
+      // With a successful preview, the text link pasted just before is redundant: the paragraph
+      // that contains only that URL is removed (it stays in the editor, it is the author's text).
       if (preview?.title) removePlainLinkParagraph(a.parentElement?.previousElementSibling ?? null, href);
       a.replaceWith(card);
     })
   );
 }
 
-// Stessa sintassi di app/domain/mentions.py (backend): `@` non preceduto da
-// carattere di parola/`@`, seguito da uno username valido (minuscole/cifre con
-// `-`/`_` interni). Il gruppo 1 è l'eventuale carattere che precede la `@`.
+// Same syntax as app/domain/mentions.py (backend): an `@` not preceded by a
+// word character or `@`, followed by a valid username (lowercase/digits with
+// internal `-`/`_`). Group 1 is the optional character that precedes the `@`.
 const MENTION_RE = /(^|[^\w@])@([a-z0-9]+(?:[-_][a-z0-9]+)*)/g;
 
-/** trasforma le @menzioni nel testo in link
- * al profilo pubblico dell'utente citato. Opera solo sui nodi di testo,
- * saltando quelli già dentro un link, `code` o `pre`.
+/** Turns the @mentions in the text into links
+ * to the public profile of the mentioned user. It works only on text nodes,
+ * skipping those already inside a link, `code` or `pre`.
  *
- * Muta `document` in place (vedi `wrapSensitiveImages`). */
+ * Mutates `document` in place (see `wrapSensitiveImages`). */
 function linkifyMentions(document: Document): void {
   const view = document.defaultView;
   if (!view) return;
@@ -261,11 +261,11 @@ function linkifyMentions(document: Document): void {
   }
 }
 
-// Link interni degli Spazi wiki/docs: `[[pagina]]` o `[[pagina|testo]]`. Stesso criterio del modulo
-// `wiki` del backend (modules/wiki/src/rules.rs): il bersaglio si normalizza come uno slug.
+// Internal links of the wiki/docs spaces: `[[page]]` or `[[page|text]]`. Same rule as the
+// `wiki` module of the backend (modules/wiki/src/rules.rs): the target is normalized like a slug.
 const WIKILINK_RE = /\[\[([^[\]\n|]{1,200}?)(?:\|([^[\]\n]{0,200}?))?\]\]/g;
 
-/** Slug di un bersaglio `[[...]]`: minuscolo, senza accenti, solo `[a-z0-9]` separati da `-`. */
+/** Slug of a `[[...]]` target: lowercase, without accents, only `[a-z0-9]` separated by `-`. */
 export function wikiSlug(raw: string): string {
   return raw
     .normalize("NFKD")
@@ -276,8 +276,8 @@ export function wikiSlug(raw: string): string {
     .slice(0, 255);
 }
 
-/** Trasforma i `[[link]]` in collegamenti alle pagine dello Spazio. Come `linkifyMentions` agisce
- * solo sui nodi di testo fuori da link e codice. Muta `document` in place. */
+/** Turns the `[[link]]` into links to the pages of the space. Like
+ * `linkifyMentions`, it works only on text nodes outside links and code. Mutates `document` in place. */
 function linkifyWikiLinks(document: Document, hrefFor: (slug: string) => string): void {
   const view = document.defaultView;
   if (!view) return;
@@ -320,15 +320,15 @@ function linkifyWikiLinks(document: Document, hrefFor: (slug: string) => string)
   }
 }
 
-// Come `extract_hashtags` del backend (crates/noct-posts/src/rules.rs): `#` non preceduto da un
-// carattere di parola, poi un tag di al massimo 30 caratteri. Il gruppo 1 è il carattere che precede.
+// Like `extract_hashtags` of the backend (crates/noct-posts/src/rules.rs): a `#` not preceded by a
+// word character, then a tag of at most 30 characters. Group 1 is the preceding character.
 const HASHTAG_RE = /(^|[^\p{L}\p{N}_&])#([A-Za-z0-9][A-Za-z0-9_-]{0,29})/gu;
 const VALID_TAG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** Trasforma in link alla pagina `/tag/{tag}` gli #hashtag del testo che sono davvero tag del post
- * (`tags`: il backend ne tiene al massimo 5, gli altri non sono tag). Salta link, `code` e `pre`.
+/** Turns into links to the `/tag/{tag}` page the #hashtags in the text that are really tags of the post
+ * (`tags`: the backend keeps at most 5, the others are not tags). Skips links, `code` and `pre`.
  *
- * Muta `document` in place (vedi `wrapSensitiveImages`). */
+ * Mutates `document` in place (see `wrapSensitiveImages`). */
 function linkifyHashtags(document: Document, tags: string[]): void {
   const view = document.defaultView;
   if (!view || tags.length === 0) return;
@@ -369,17 +369,17 @@ function linkifyHashtags(document: Document, tags: string[]): void {
   }
 }
 
-/** Rende il Markdown *inline* di una singola nota (nessun wrapper di blocco),
- * sanificato. Usato per l'elenco a piè di pagina e per la bibliografia. */
+/** Renders the *inline* Markdown of a single note (no block wrapper),
+ * sanitized. Used for the footnote list and the bibliography. */
 export function renderNoteInline(markdown: string): string {
   return DOMPurify.sanitize(renderer.renderInline(markdown.trim()));
 }
 
-/** Rende un blocco di Markdown libero (immagini, link, paragrafi) senza la
- * pipeline completa di `renderMarkdown`: niente parse JSDOM aggiuntivo, niente
- * card di anteprima dei link (fetch di rete verso siti esterni) né avvolgimento
- * delle immagini sensibili — non ha senso per un footer mostrato su ogni
- * pagina della piattaforma e di ogni blog. Solo render + sanificazione. */
+/** Renders a free Markdown block (images, links, paragraphs) without the
+ * full `renderMarkdown` pipeline: no extra JSDOM parse, no
+ * link preview cards (network fetches to external sites) nor wrapping of
+ * sensitive images — it makes no sense for a footer shown on every
+ * platform and every blog page. Only render and sanitization. */
 export function renderSimpleMarkdown(markdown: string): string {
   return DOMPurify.sanitize(renderer.render(markdown.trim()));
 }
@@ -388,16 +388,16 @@ function plainText(html: string): string {
   return DOMPurify.sanitize(html, { ALLOWED_TAGS: [] }).replace(/\s+/g, " ").trim();
 }
 
-// Marcatore di nota nel corpo: il link `[n](#nota-n)` prodotto dall'editor
-// (sopravvive al round-trip del serializzatore), oppure la forma testuale
-// `[^n]` di chi scrive via API.
+// Note marker in the body: the link `[n](#nota-n)` produced by the editor
+// (it survives the serializer round-trip), or the text form
+// `[^n]` used by whoever writes via the API.
 const BARE_NOTE_REF_RE = /\[\^(\d{1,3})\]/g;
 
-/** Riga di citazione coi campi bibliografici opzionali di una nota (modal
- * "Nota" nell'editor), sotto il testo libero — `null` se la nota non ne ha
- * nessuno. Costruita con nodi DOM (mai concatenazione di HTML grezzo): a
- * differenza di `note.content`, questi campi non passano da
- * `renderNoteInline`/DOMPurify, sono testo semplice inserito come
+/** Citation line with the optional bibliographic fields of a note (modal
+ * "Note" in the editor), below the free text — `null` if the note has
+ * none. Built with DOM nodes (never concatenation of raw HTML). Unlike
+ * `note.content`, these fields do not go through
+ * `renderNoteInline`/DOMPurify: they are plain text inserted as
  * `textContent`. */
 function buildNoteCitationElement(
   document: Document,
@@ -443,12 +443,12 @@ function buildNoteCitationElement(
     p.append(a);
   }
 
-  // Un link generico (a differenza del DOI, non implica di per sé un dominio
-  // fisso) solo se diverso dalla pagina doi.org già mostrata sopra. Lo schema
-  // è già validato alla scrittura (app/domain/notes.py::_clean_url), ma qui
-  // finisce direttamente in un href dopo l'ultimo DOMPurify della pipeline
-  // (vedi commento sopra la funzione): un secondo controllo difende anche
-  // righe salvate prima di quella validazione.
+  // A generic link (unlike the DOI, it does not by itself imply a fixed domain)
+  // only if it differs from the doi.org page already shown above. The scheme
+  // is already validated on write (app/domain/notes.py::_clean_url), but here
+  // it ends directly in an href after the last DOMPurify of the pipeline
+  // (see the comment above the function): a second check also protects
+  // rows saved before that validation.
   if (note.url && /^https?:\/\//i.test(note.url) && !(note.doi && note.url.includes(`doi.org/${note.doi}`))) {
     if (parts.length > 0 || p.childNodes.length > 0) p.append(" · ");
     const a = document.createElement("a");
@@ -462,11 +462,11 @@ function buildNoteCitationElement(
   return p;
 }
 
-/** trasforma i marcatori di nota nel testo in riferimenti in
- * apice (con il testo della nota come tooltip) e accoda l'elenco numerato a
- * piè di pagina. La sorgente è l'elenco strutturato `notes`, non il corpo.
+/** Turns the note markers in the text into superscript references
+ * (with the note text as tooltip) and appends the numbered list at the
+ * footer. The source is the structured `notes` list, not the body.
  *
- * Muta `document` in place (vedi `wrapSensitiveImages`). */
+ * Mutates `document` in place (see `wrapSensitiveImages`). */
 function renderFootnotes(document: Document, notes: PostNote[], labels: FootnoteLabels): void {
   if (notes.length === 0) return;
   const view = document.defaultView;
@@ -493,14 +493,14 @@ function renderFootnotes(document: Document, notes: PostNote[], labels: Footnote
     return sup;
   };
 
-  // 1) link-marcatori [n](#nota-n)
+  // 1) link markers [n](#nota-n)
   document.querySelectorAll("a[href]").forEach((a) => {
     const href = a.getAttribute("href") ?? "";
     const m = /^#nota-(\d{1,3})$/.exec(href);
     if (m) a.replaceWith(makeRef(Number(m[1])));
   });
 
-  // 2) marcatori testuali [^n] (fuori da code/pre/link)
+  // 2) text markers [^n] (outside code/pre/link)
   const skip = new Set(["A", "CODE", "PRE"]);
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const textNodes: Text[] = [];
@@ -529,7 +529,7 @@ function renderFootnotes(document: Document, notes: PostNote[], labels: Footnote
     node.replaceWith(frag);
   }
 
-  // 3) elenco a piè di pagina
+  // 3) footer list
   const section = document.createElement("section");
   section.className = "footnotes";
   const heading = document.createElement("h2");
@@ -570,10 +570,10 @@ const slugifyHeading = (text: string): string =>
     .replace(/^-+|-+$/g, "")
     .slice(0, 60) || "sezione";
 
-/** Mockup 1a ("In this post"): assegna un id stabile a h1/h2/h3 del *corpo*
- * del post (distinti dal titolo del post, un elemento separato nell'header
- * della pagina, non nel Markdown renderizzato qui) e ne restituisce l'elenco
- * per l'indice laterale. Muta `document` in place. */
+/** Mockup 1a ("In this post"): assigns a stable id to the h1/h2/h3 of the post *body*
+ * (separate from the post title, an element in the page header,
+ * not in the Markdown rendered here) and returns the list
+ * for the side index. Mutates `document` in place. */
 function anchorHeadings(document: Document): PostHeading[] {
   const seen = new Map<string, number>();
   const headings: PostHeading[] = [];
@@ -593,29 +593,29 @@ function anchorHeadings(document: Document): PostHeading[] {
 }
 
 export interface RenderOptions {
-  /** Se true, le @menzioni diventano link al profilo (il
-   * proprietario del blog può disattivarle). Default: true. */
+  /** If true, the @mentions become links to the profile (the
+   * blog owner can disable them). Default: true. */
   mentions?: boolean;
-  /** Spazi wiki/docs: se presente, i `[[pagina]]` diventano link; `hrefFor` costruisce l'href dallo slug. */
+  /** Wiki/docs spaces: if present, the `[[page]]` become links; `hrefFor` builds the href from the slug. */
   wikiLinks?: { hrefFor: (slug: string) => string };
-  /** Tag effettivi del post: gli #hashtag del testo che vi compaiono diventano link a `/tag/{tag}`. */
+  /** Effective tags of the post: the #hashtags in the text that appear there become links to `/tag/{tag}`. */
   tags?: string[];
-  /** Note a piè di pagina del post. Se presenti, i marcatori
-   * nel testo diventano riferimenti in apice e viene accodato l'elenco. */
+  /** Footnotes of the post. If present, the markers
+   * in the text become superscript references and the list is appended. */
   notes?: PostNote[];
-  /** Etichette dell'elenco note nella lingua dell'interfaccia (next-intl). */
+  /** Labels of the notes list in the interface language (next-intl). */
   footnoteLabels?: FootnoteLabels;
-  /** Etichetta del pulsante di ingrandimento sulle immagini segnalate come
-   * sensibili (Common.expandImage, next-intl) — questa pipeline gira
-   * server-side senza contesto di richiesta/lingua proprio, va passata da
-   * chi chiama. Default in italiano per i chiamanti che non la passano
-   * ancora (pagine statiche, `excerpt`). */
+  /** Label of the enlarge button on images flagged as
+   * sensitive (Common.expandImage, next-intl) — this pipeline runs
+   * server-side without its own request/language context, so the caller must pass it.
+   * Default in Italian for callers that do not pass it yet
+   * (static pages, `excerpt`). */
   expandImageLabel?: string;
-  /** Etichette del tasto "copia" sui blocchi di codice (blocco
-   * "evidenziazione sintassi"), stesso motivo/default di `expandImageLabel`. */
+  /** Labels of the "copy" button on code blocks (syntax highlighting block),
+   * same reason/default as `expandImageLabel`. */
   copyCodeLabel?: string;
   copiedCodeLabel?: string;
-  /** aria-label dei gruppi `gallery` (default "Gallery"). */
+  /** aria-label of the `gallery` groups (default "Gallery"). */
   galleryLabel?: string;
 }
 
@@ -624,13 +624,13 @@ export interface RenderedPost {
   headings: PostHeading[];
 }
 
-/** Tasto "copia" su ogni blocco di codice (blocco "evidenziazione
- * sintassi"), a prescindere dal linguaggio/dall'evidenziazione essere
- * riuscita: il testo da copiare è preso da `textContent` (già decodificato
- * dalle entity HTML da JSDOM), mai dal sorgente Markdown grezzo — così
- * copia esattamente ciò che Shiki ha effettivamente reso, spazi inclusi.
- * Il click-to-clipboard è gestito client-side da CodeCopyProvider (delega
- * globale, stesso principio di LightboxProvider): qui solo il markup. */
+/** "Copy" button on every code block (syntax highlighting block),
+ * regardless of whether the language/highlighting succeeded. The text to copy is taken from
+ * `textContent` (already decoded from the HTML entities by JSDOM),
+ * never from the raw Markdown source — so it copies exactly what Shiki rendered,
+ * spaces included.
+ * The click-to-clipboard is handled client-side by CodeCopyProvider (global delegation,
+ * same principle as LightboxProvider): only the markup here. */
 function injectCopyButtons(document: Document, copyLabel: string, copiedLabel: string): void {
   document.querySelectorAll("pre").forEach((pre) => {
     const code = pre.querySelector("code");
@@ -647,8 +647,8 @@ function injectCopyButtons(document: Document, copyLabel: string, copiedLabel: s
   });
 }
 
-/** Come `renderMarkdown`, ma restituisce anche l'indice dei titoli (con id
- * ancorabili) per la colonna "In questo post" della pagina pubblica. */
+/** Like `renderMarkdown`, but also returns the index of the headings (with
+ * anchorable ids) for the "In this post" column of the public page. */
 export async function renderPost(markdown: string, options: RenderOptions = {}): Promise<RenderedPost> {
   return renderPipeline(markdown, options, true);
 }
@@ -658,35 +658,35 @@ export async function renderMarkdown(markdown: string, options: RenderOptions = 
 }
 
 async function renderPipeline(markdown: string, options: RenderOptions, withHeadings: boolean): Promise<RenderedPost> {
-  // Deve restare sincrono a sincrono con renderer.render() sotto, senza
-  // nessun await in mezzo: markdown-it non supporta un highlight()
-  // asincrono, quindi i linguaggi citati nel documento vanno già caricati
-  // sull'highlighter condiviso *prima* di impostare l'opzione (vedi
-  // lib/shiki-highlighter.ts per il perché è comunque sicuro in
-  // concorrenza — l'highlighter condiviso cresce soltanto, non perde mai
-  // un linguaggio già caricato da un'altra richiesta).
+  // It must stay synchronous with renderer.render() below, with no
+  // await in between: markdown-it does not support an async highlight().
+  // So the languages cited in the document must already be loaded
+  // into the shared highlighter *before* setting the option (see
+  // lib/shiki-highlighter.ts for why it is still safe under
+  // concurrency — the shared highlighter only grows, it never loses a
+  // language already loaded by another request).
   const highlighter = await ensureLanguagesLoaded(markdown);
   renderer.set({ highlight: (code: string, lang: string) => highlightCode(highlighter, code, lang) });
   const rawHtml = renderer.render(markdown, { galleryLabel: options.galleryLabel });
   const cleanHtml = DOMPurify.sanitize(rawHtml);
 
-  // Un solo parse DOM per l'intera pipeline: prima ogni passo faceva
-  // `new JSDOM(...)` e ri-serializzava (4 parse per render, ripetuti a ogni
-  // pagina). Ora le trasformazioni mutano lo stesso `document` in place.
+  // One DOM parse for the whole pipeline: before, each step did
+  // `new JSDOM(...)` and re-serialized (4 parses per render, repeated on every
+  // page). Now the transformations mutate the same `document` in place.
   const dom = new JSDOM(`<body>${cleanHtml}</body>`);
   const { document } = dom.window;
 
   const expandImageLabel = options.expandImageLabel ?? "Ingrandisci";
   wrapSensitiveImages(document, expandImageLabel);
-  // Immagini di contenuto non segnalate come sensibili: cliccabili subito
-  // per la Lightbox (Rifinitura #1) — quelle sensibili restano escluse (sono
-  // comunque ancora <img> dentro il wrapper appena creato sopra, non
-  // rimosse dal documento): hanno il proprio pulsante dedicato, aggiunto da
-  // wrapSensitiveImages, mai la stessa immagine cliccabile direttamente
-  // (altrimenti il primo click aprirebbe subito la lightbox invece di
-  // limitarsi a rivelarla).
-  // Tile sensibili di una gallery: il pulsante di ingrandimento porta lo
-  // stesso gruppo/indice dell'immagine, così la Lightbox può includerli.
+  // Content images not flagged as sensitive: clickable at once
+  // for the Lightbox (refinement #1) — the sensitive ones are excluded (they are
+  // still <img> inside the wrapper just created above,
+  // not removed from the document): they have their own dedicated button, added by
+  // wrapSensitiveImages, never the same image clickable directly
+  // (otherwise the first click would open the lightbox at once instead of
+  // only revealing it).
+  // Sensitive tiles of a gallery: the enlarge button carries the
+  // same group/index as the image, so the Lightbox can include them.
   document.querySelectorAll(".post-gallery .sensitive-image-wrapper").forEach((w) => {
     const img = w.querySelector("img");
     const btn = w.querySelector(".lightbox-expand-btn");
@@ -700,25 +700,25 @@ async function renderPipeline(markdown: string, options: RenderOptions, withHead
   document.querySelectorAll("img").forEach((img) => {
     if (!img.closest(".sensitive-image-wrapper")) {
       img.setAttribute("data-lightbox", "1");
-      // L'unico handler è un listener globale di click/keydown
-      // (LightboxProvider): senza tabIndex/role l'immagine resta
-      // raggiungibile solo col mouse/touch, non da tastiera.
+      // The only handler is a global click/keydown listener
+      // (LightboxProvider): without tabIndex/role the image stays
+      // reachable only by mouse/touch, not by keyboard.
       img.setAttribute("tabindex", "0");
       img.setAttribute("role", "button");
-      // Un'immagine Markdown con alt vuoto (`![](url)`) diventerebbe un
-      // controllo da tastiera senza nome accessibile — l'`alt` da solo non
-      // basta più una volta che diventa un "button" (bug segnalato dalla
-      // review Copilot).
+      // A Markdown image with empty alt (`![](url)`) would become a
+      // keyboard control with no accessible name — the `alt` alone is no longer
+      // enough once it becomes a "button" (bug reported by the
+      // Copilot review).
       if (!img.getAttribute("alt")) {
         img.setAttribute("aria-label", expandImageLabel);
       }
     }
-    // HTML grezzo (dangerouslySetInnerHTML, non componenti React): niente
-    // next/image qui, ma il caricamento lazy nativo del browser resta
-    // comunque disponibile senza JS aggiuntivo.
+    // Raw HTML (dangerouslySetInnerHTML, not React components): no
+    // next/image here, but the native lazy loading of the browser is still
+    // available without extra JS.
     img.setAttribute("loading", "lazy");
     img.setAttribute("decoding", "async");
-    // varianti WebP generate all'upload + dimensioni intrinseche (niente salti di layout)
+    // WebP variants generated at upload + intrinsic sizes (no layout shifts)
     const responsive = responsiveImage(img.getAttribute("src") ?? "");
     if (responsive) {
       img.setAttribute("width", String(responsive.width));
@@ -740,9 +740,9 @@ async function renderPipeline(markdown: string, options: RenderOptions, withHead
   return { html: document.body.innerHTML, headings };
 }
 
-/** Estratto in solo testo per anteprime (card del feed, meta description):
- * rende a HTML, sanifica, poi butta via anche i tag rimasti. I marcatori di
- * nota (`[n](#nota-n)` e `[^n]`) vengono tolti per non sporcare l'anteprima. */
+/** Plain-text extract for previews (feed cards, meta description):
+ * renders to HTML, sanitizes, then also discards the remaining tags. The note markers of
+ * note (`[n](#nota-n)` and `[^n]`) are removed so as not to dirty the preview. */
 export function excerpt(markdown: string, maxLength = 160): string {
   const stripped = markdown
     .replace(/\[(\d{1,3})\]\(#nota-\d{1,3}\)/g, "")

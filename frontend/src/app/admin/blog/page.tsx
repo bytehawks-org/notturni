@@ -118,9 +118,9 @@ function CreateSpaceForm({ onCreated }: { onCreated: () => void }) {
   );
 }
 
-/** Tutti i blog + pannello segnalazioni (mockup 5e): tabella con contatori
- * e filtri, pannello laterale con segnalazioni aperte, azione a scelta e
- * nota obbligatoria per il registro. */
+/** All blogs plus the reports panel (mockup 5e): table with counters
+ * and filters, side panel with open reports, a chosen action and
+ * a mandatory note for the log. */
 export default function DashboardAllBlogsPage() {
   const { authFetch } = useAuth();
   const primarySlug = usePrimaryBlogSlug();

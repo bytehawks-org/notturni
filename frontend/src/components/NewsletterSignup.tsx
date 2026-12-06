@@ -8,12 +8,10 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
 import { ApiClientError, api } from "@/lib/api";
 
-/** Modulo di iscrizione alla newsletter (doppio opt-in,
- * modules/newsletter): `variant="blog"` per il digest di un
- * singolo blog (richiede `blogSlug`), `variant="platform"` per il digest di
- * piattaforma. La risposta è sempre la stessa conferma generica — anche se
- * l'indirizzo è già iscritto — per non far trapelare quello stato
- * all'utente (anti-enumerazione, coerente col backend). */
+/** Newsletter signup form (double opt-in, modules/newsletter). `variant="blog"` is the digest of a
+ * single blog (it requires `blogSlug`). `variant="platform"` is the platform digest. The response is
+ * always the same generic confirmation, even if the address is already subscribed. This avoids leaking
+ * that state to the user (anti-enumeration, consistent with the backend). */
 export function NewsletterSignup({
   blogSlug = null,
   variant = "platform",

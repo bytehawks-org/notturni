@@ -10,9 +10,9 @@ interface RouteParams {
   blogSlug: string;
 }
 
-/** RSS 2.0 del blog (richiesta esplicita) — stessi post pubblicati mostrati
- * sulla sua home pubblica (`GET /blogs/{slug}/posts`). `404` se il blog non
- * esiste o non è pubblicamente visibile, stessa regola della sua home. */
+/** RSS 2.0 feed of the blog (explicit request). It contains the same published posts shown on its
+ * public home (`GET /blogs/{slug}/posts`). Returns `404` if the blog does not exist or is not publicly
+ * visible, the same rule as its home. */
 export async function GET(_request: Request, { params }: { params: Promise<RouteParams> }) {
   const { blogSlug } = await params;
   const [blog, posts] = await Promise.all([

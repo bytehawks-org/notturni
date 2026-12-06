@@ -39,8 +39,8 @@ export interface PageParams {
   postSlug: string;
 }
 
-/** Metadata di un post. `root`: post del blog primario servito su `/post/{slug}` (solo), dove il template del
- * segmento dello Spazio non c'è: titolo assoluto e favicon dello Spazio messi qui. */
+/** Metadata of a post. `root`: a post of the primary blog served at `/post/{slug}` only. The Space segment
+ * template does not exist there, so the absolute title and the Space favicon are set here. */
 export async function generatePostMetadata(
   { params }: { params: Promise<PageParams> },
   parent: ResolvingMetadata,
@@ -62,11 +62,11 @@ export async function generatePostMetadata(
     ...(root ? { icons: spaceIcons(blog?.favicon_url) } : {}),
     description,
     alternates: { canonical: post.permalink },
-    // Opt-out per crawler (app/domain/seo.py::effective_search_indexing) —
-    // il blocco dei crawler IA/LLM specifici passa invece da robots.txt
-    // (frontend/src/app/robots.ts), non da questo meta tag.
+    // Per-crawler opt-out (app/domain/seo.py::effective_search_indexing).
+    // Blocking specific AI/LLM crawlers goes through robots.txt
+    // (frontend/src/app/robots.ts), not through this meta tag.
     robots: post.effective_search_indexing_enabled ? undefined : { index: false, follow: false },
-    // senza una copertina propria (o se è sensibile) vale l'immagine di condivisione del portale
+    // Without an own cover (or if the cover is sensitive), the portal share image applies
     openGraph: await withSiteOpenGraph(parent, {
       title: post.title,
       description,
@@ -79,9 +79,9 @@ export async function generatePostMetadata(
   };
 }
 
-/** Pagina pubblica del post (mockup 1a desktop / 1b mobile): griglia
- * `1fr 680px 1fr` da xl con indice a sinistra e note/categoria/lingue a
- * destra; colonna singola sotto, con il menu frammenti come bottom-sheet. */
+/** Public post page (mockup 1a desktop / 1b mobile). From xl, the grid is
+ * `1fr 680px 1fr`, with the index on the left and notes, category and languages on the
+ * right. Below xl, it is a single column, and the fragment menu is a bottom sheet. */
 export async function PublicPostView({ params }: { params: Promise<PageParams> }) {
   const { blogSlug, postSlug } = await params;
   const primarySlug = await getPrimaryBlogSlug();
@@ -111,7 +111,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
   const translations = (await getPublicPostTranslations(post.id).catch(() => [])).filter(
     (tr) => tr.status === "published"
   );
-  // B9: capitolo di una pubblicazione → barra di avanzamento e prev/next
+  // B9: chapter of a publication. Shows a progress bar and prev/next links.
   const [publication, publications] = await Promise.all([
     post.publication ? getPublicPublication(blogSlug, post.publication.name).catch(() => null) : Promise.resolve(null),
     getPublicPublications(blogSlug).catch(() => []),
@@ -136,10 +136,10 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
   const publishedDate = post.published_at ? formatDate(post.published_at, locale) : null;
   const citation = `${post.author_display_name}, “${post.title}”, ${blogTitle}${publishedDate ? `, ${publishedDate}.` : "."}`;
 
-  // Dati strutturati Schema.org: `dateModified`
-  // non è tracciato separatamente da `created_at`/`published_at` nel modello
-  // (nessun campo "ultima modifica" sul post), quindi resta assente invece
-  // di riportare un valore non affidabile.
+  // Schema.org structured data: `dateModified` is omitted.
+  // The model does not track it separately from `created_at`/`published_at`
+  // (the post has no "last modified" field). The field stays absent
+  // instead of reporting an unreliable value.
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "BlogPosting",
@@ -156,7 +156,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
 
   const rail = (
     <div className="flex flex-col gap-6 text-[13px]">
-      {/* L'elenco completo delle note è già a piè di corpo (renderFootnotes): qui solo il rimando */}
+      {/* The full notes list is already at the foot of the body (renderFootnotes). This is only the link. */}
       {(post.notes?.length ?? 0) > 0 && (
         <Link href={`${basePath}/bibliografia`} className="text-primary no-underline hover:underline">
           {tPost("blogBibliography")}
@@ -204,8 +204,8 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
     </div>
   );
 
-  // Spazi wiki e docs: sidebar con l'indice, breadcrumb e, in modalità docs, indice a destra e
-  // pagina precedente/successiva (layout dedicati al posto dell'articolo da blog)
+  // Wiki and docs Spaces: a sidebar with the index and breadcrumbs. In docs mode, also an index
+  // on the right and previous/next page links. These layouts replace the blog article layout.
   if (blog && isWikiSpace) {
     const mode = effectiveDisplayMode(blog);
     const tSpace = await getTranslations("SpacePage");
@@ -220,7 +220,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
       <BlogPageShell config={config}>
         <JsonLd data={jsonLd} />
         <LightboxMetadata items={post.image_metadata} />
-        <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blogTitle} hasMap={blog?.public_map_enabled} current="posts" hasPublications={publications.length > 0} actions={<BlogHeaderActions slug={blogSlug} />} />
+        <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blogTitle} hasMap={blog?.public_map_enabled} hasBibliography={blog?.public_bibliography_enabled} hasMedia={blog?.public_media_enabled} hasLinks={blog?.public_links_enabled} current="posts" hasPublications={publications.length > 0} actions={<BlogHeaderActions slug={blogSlug} />} />
         <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 py-8 lg:px-10 lg:py-12">
           <div
             className={`grid gap-8 lg:gap-12 ${
@@ -313,7 +313,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
     <BlogPageShell config={config}>
       <JsonLd data={jsonLd} />
       <LightboxMetadata items={post.image_metadata} />
-      <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blogTitle} hasMap={blog?.public_map_enabled} current={chapter ? "publications" : "posts"} hasPublications={publications.length > 0} actions={<BlogHeaderActions slug={blogSlug} />} />
+      <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blogTitle} hasMap={blog?.public_map_enabled} hasBibliography={blog?.public_bibliography_enabled} hasMedia={blog?.public_media_enabled} hasLinks={blog?.public_links_enabled} current={chapter ? "publications" : "posts"} hasPublications={publications.length > 0} actions={<BlogHeaderActions slug={blogSlug} />} />
       {chapter && <ChapterProgress current={chapter.current} total={chapter.total} />}
       <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
         <div

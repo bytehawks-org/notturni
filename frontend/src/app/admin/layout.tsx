@@ -60,7 +60,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
-  // Sezioni: vedi DashboardShell (il titolo di gruppo compare solo se c'è una voce visibile).
+  // Sections: see DashboardShell (the group title appears only if there is a visible item).
   const items: NavItem[] = [
     ...(isAdmin ? [{ href: "/admin/pagine", label: t("pages"), icon: "▤", mobile: true, section: t("sectionContent") } as NavItem] : []),
     ...(isAdmin ? [{ href: "/admin/blog", label: t("allBlogs"), icon: "✎", mobile: true, section: t("sectionContent") } as NavItem] : []),
@@ -96,8 +96,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       : []),
   ];
 
-  // La dashboard personale va in cima alla sidebar (blogLink), non nel footer:
-  // il footer resta per tema e logout. La top bar mobile mantiene il suo link.
+  // The personal dashboard goes at the top of the sidebar (blogLink), not in the footer.
+  // The footer keeps only theme and logout. The mobile top bar keeps its link.
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-center justify-between border-b border-border px-5 py-3 text-sm lg:hidden">

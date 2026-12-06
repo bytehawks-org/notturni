@@ -1,10 +1,10 @@
 [module]
 name = "publications"
-version = "0.3.0"
+version = "0.3.5"
 kind = "optional"
 default_enabled = true
 requires = ["blogs", "posts"]
-description = "Pubblicazioni: raccolte di post come capitoli, indice pubblico e ordine esplicito (campi publication_id/publication/chapter_order di post)"
+description = "Publications: collections of posts as chapters, public index and explicit order (publication_id/publication/chapter_order post fields)"
 
 [lifecycle]
 extensions = true

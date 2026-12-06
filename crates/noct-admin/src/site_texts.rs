@@ -1,5 +1,5 @@
-//! Testi dell'interfaccia riscrivibili dagli amministratori (home, modulo newsletter): la tabella e le regole
-//! stanno nel crate `platform`, che espone anche la lettura pubblica (`GET /site-texts`).
+//! UI texts that administrators can rewrite (home, newsletter module): the table and the rules
+//! live in the `platform` crate, which also exposes the public read (`GET /site-texts`).
 
 use crate::{
     config::LOCALES,
@@ -10,14 +10,14 @@ use noct_platform::{rules, texts_of};
 use serde_json::{Value, json};
 
 pub async fn put_site_texts(ctx: RouteCtx, body: crate::AdminSiteTextsIn) -> Result<Value, ApiError> {
-    // in solo i testi sono fissi: le sovrascritture già salvate restano e continuano a essere servite
+    // in solo mode the texts are fixed: the overrides already saved stay and keep being served
     if ctx.state.is_solo() {
-        return Err(ApiError::forbidden("Site texts are fixed in solo mode."));
+        return Err(ApiError::forbidden(noct_core::tr!("admin.site_texts_fixed_solo")));
     }
     let admin = actor_id(&ctx)?;
     let locale = ctx.path.get("locale").map(|l| l.to_ascii_lowercase()).unwrap_or_default();
     if !LOCALES.contains(&locale.as_str()) {
-        return Err(ApiError::bad_request("Lingua non supportata."));
+        return Err(ApiError::bad_request(noct_core::tr!("admin.language_unsupported")));
     }
     let changes = rules::parse_changes(&body.texts).map_err(ApiError::bad_request)?;
 
@@ -52,7 +52,7 @@ pub async fn put_site_texts(ctx: RouteCtx, body: crate::AdminSiteTextsIn) -> Res
     audit(&mut tx, &ctx, "site_texts.updated", None, json!({"locale": locale, "set": set, "cleared": cleared})).await?;
     let out = texts_of(&mut tx, &locale).await?;
     tx.commit().await?;
-    // mostrati su ogni pagina pubblica: un solo tag condiviso
+    // shown on every public page: a single shared tag
     ctx.state.services.revalidate.spawn(vec![revalidate::site_texts()]);
     Ok(out)
 }

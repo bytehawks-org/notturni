@@ -1,7 +1,7 @@
 import type { Post } from "./types";
 
-/** Stato "visivo" di un post (mockup 1e/3g): `pending_review` → revisione,
- * `published` con data futura → pianificato. */
+/** "Visual" status of a post (mockup 1e/3g): `pending_review` → review,
+ * `published` with a future date → scheduled. */
 export type DisplayPostStatus = "draft" | "review" | "scheduled" | "published";
 
 export function displayPostStatus(post: Pick<Post, "status" | "published_at">): DisplayPostStatus {

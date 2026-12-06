@@ -1,5 +1,5 @@
-//! Strumenti OpenSSH per la modalità SSH: generazione della chiave di deploy, rilevamento e impronte della
-//! chiave dell'host. Tutto passa da binari esterni (`ssh-keygen`, `ssh-keyscan`) in un ambiente ripulito.
+//! OpenSSH tools for the SSH mode: deploy key generation, detection and fingerprints of the
+//! host key. Everything goes through external binaries (`ssh-keygen`, `ssh-keyscan`) in a cleaned environment.
 
 use crate::scratch::Scratch;
 use std::{process::Stdio, time::Duration};
@@ -20,27 +20,32 @@ async fn run_tool(bin: &str, args: &[&str]) -> Result<String, String> {
     }
     let out = tokio::time::timeout(TOOL_TIMEOUT, cmd.output())
         .await
-        .map_err(|_| format!("{bin}: tempo scaduto"))?
-        .map_err(|e| format!("impossibile eseguire {bin}: {e}"))?;
+        .map_err(|_| noct_core::tr!("git_sync.tool_timeout", tool = bin))?
+        .map_err(|e| noct_core::tr!("git_sync.tool_spawn_failed", tool = bin, error = e))?;
     if !out.status.success() {
-        return Err(format!("{bin} non riuscito: {}", String::from_utf8_lossy(&out.stderr).trim()));
+        return Err(noct_core::tr!(
+            "git_sync.tool_failed",
+            tool = bin,
+            stderr = String::from_utf8_lossy(&out.stderr).trim()
+        ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// Nuova coppia ed25519 senza passphrase (la privata viene poi cifrata a riposo). `comment` finisce nella
-/// chiave pubblica e aiuta a riconoscerla nel pannello del provider.
+/// New ed25519 pair without passphrase (the private key is encrypted at rest afterwards). `comment` ends up in the
+/// public key and helps to recognize it in the provider panel.
 pub async fn generate_keypair(comment: &str) -> Result<KeyPair, String> {
-    let scratch = Scratch::create().map_err(|e| format!("directory temporanea non creata: {e}"))?;
+    let scratch = Scratch::create().map_err(|e| noct_core::tr!("git_sync.scratch_dir_failed", error = e))?;
     let key = scratch.root().join("key");
     let key_str = key.to_string_lossy().into_owned();
     run_tool("ssh-keygen", &["-q", "-t", "ed25519", "-N", "", "-C", comment, "-f", &key_str]).await?;
-    let private = std::fs::read_to_string(&key).map_err(|e| format!("chiave non leggibile: {e}"))?;
-    let public = std::fs::read_to_string(format!("{key_str}.pub")).map_err(|e| format!("chiave non leggibile: {e}"))?;
+    let private = std::fs::read_to_string(&key).map_err(|e| noct_core::tr!("git_sync.key_unreadable", error = e))?;
+    let public = std::fs::read_to_string(format!("{key_str}.pub"))
+        .map_err(|e| noct_core::tr!("git_sync.key_unreadable", error = e))?;
     Ok(KeyPair { private, public: public.trim().to_string() })
 }
 
-/// Le righe `known_hosts` valide in un testo: tre campi, tipo di chiave riconosciuto, niente commenti.
+/// The valid `known_hosts` lines in a text: three fields, recognized key type, no comments.
 pub fn parse_known_hosts(text: &str) -> Vec<String> {
     text.lines()
         .map(str::trim)
@@ -53,24 +58,23 @@ pub fn parse_known_hosts(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Chiavi pubbliche dell'host, così come le presenta in questo momento (da fissare alla configurazione).
+/// Public host keys, as presented at this moment (to be pinned in the configuration).
 pub async fn scan_host(keyscan_bin: &str, host: &str, port: u16) -> Result<String, String> {
     let port_s = port.to_string();
     let out = run_tool(keyscan_bin, &["-T", "10", "-t", "ed25519,ecdsa,rsa", "-p", &port_s, "--", host]).await?;
     let lines = parse_known_hosts(&out);
     if lines.is_empty() {
-        return Err(format!(
-            "Nessuna chiave SSH ricevuta da {host}:{port}: l'host non è raggiungibile o non parla SSH."
-        ));
+        return Err(noct_core::tr!("git_sync.host_keys_none", host = host, port = port));
     }
     Ok(lines.join("\n") + "\n")
 }
 
-/// Impronte `SHA256:...` delle chiavi di un testo `known_hosts`, **una per riga** e nello stesso ordine
-/// (`ssh-keygen -l` ne stampa una per ogni riga valida; il numero deve coincidere).
+/// `SHA256:...` fingerprints of the keys of a `known_hosts` text, **one per line** and in the same order
+/// (`ssh-keygen -l` prints one per valid line; the count must match).
 pub async fn fingerprints(known_hosts: &str) -> Result<Vec<String>, String> {
-    let scratch = Scratch::create().map_err(|e| format!("directory temporanea non creata: {e}"))?;
-    let file = scratch.write_private("keys", known_hosts).map_err(|e| format!("scrittura non riuscita: {e}"))?;
+    let scratch = Scratch::create().map_err(|e| noct_core::tr!("git_sync.scratch_dir_failed", error = e))?;
+    let file =
+        scratch.write_private("keys", known_hosts).map_err(|e| noct_core::tr!("git_sync.write_failed", error = e))?;
     let out = run_tool("ssh-keygen", &["-l", "-E", "sha256", "-f", &file.to_string_lossy()]).await?;
     Ok(out
         .lines()

@@ -1,10 +1,10 @@
-//! SMTP proprio di un blog (solo il proprietario) e di un utente (solo lui), più l'interruttore di
-//! piattaforma. Nessuna risposta, riga di log o voce di audit contiene la password o testo del server
+//! Own SMTP of a blog (only the owner) and of a user (only them), plus the switch of the
+//! platform. No response, log line or audit entry contains the password or server text
 //! SMTP.
 //!
-//! La riga di un blog vale solo finché `configured_by_id` è il proprietario del blog: dopo un
-//! trasferimento il nuovo proprietario non ne vede né usa alcun valore (`stale`), può solo sostituirla
-//! o cancellarla.
+//! The row of a blog is valid only while `configured_by_id` is the owner of the blog: after a
+//! transfer the new owner does not see or use any value (`stale`); they can only replace it
+//! or delete it.
 
 use crate::{NewsletterSmtpIn, NewsletterSmtpTestIn, smtp_guard};
 use axum::{
@@ -26,14 +26,14 @@ const MAX_PASSWORD_CHARS: usize = 1024;
 const TEST_LIMIT: u32 = 3;
 const TEST_WINDOW: Duration = Duration::from_secs(3600);
 
-/// Di chi è una configurazione.
+/// Who owns a configuration.
 #[derive(Debug, Clone, Copy)]
 enum Scope {
     Blog(Uuid),
     User,
 }
 
-/// La richiesta già autorizzata: `me` è il proprietario del blog oppure l'utente stesso.
+/// The request already authorized: `me` is the owner of the blog or the user themselves.
 #[derive(Debug, Clone, Copy)]
 struct Target {
     me: Uuid,
@@ -41,7 +41,7 @@ struct Target {
 }
 
 impl Target {
-    /// Il proprietario del blog. La policy `blog_write` ammette anche autori e co-autori: qui no.
+    /// The owner of the blog. The `blog_write` policy also admits authors and co-authors: not here.
     fn blog(ctx: &RouteCtx) -> Result<Self, ApiError> {
         let me = actor(ctx)?;
         let blog = ctx.blog.as_ref().ok_or_else(|| ApiError::internal("scope `blog` assente"))?;
@@ -69,8 +69,8 @@ impl Target {
         }
     }
 
-    /// Blocca blog o utente fino alla fine della transazione e ricontrolla la proprietà: un
-    /// trasferimento concorrente non può far scrivere il vecchio proprietario.
+    /// Locks the blog or user until the end of the transaction and checks ownership again: a
+    /// concurrent transfer cannot let the old owner write.
     async fn lock(self, conn: &mut PgConnection) -> Result<(), ApiError> {
         let sql = match self.scope {
             Scope::Blog(_) => "SELECT owner_id FROM blogs WHERE id = $1 FOR NO KEY UPDATE",
@@ -82,16 +82,19 @@ impl Target {
 }
 
 fn actor(ctx: &RouteCtx) -> Result<Uuid, ApiError> {
-    ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))
+    ctx.actor
+        .as_ref()
+        .map(|a| a.user_id)
+        .ok_or_else(|| ApiError::unauthorized(noct_core::tr!("newsletter.auth_required")))
 }
 
 fn not_owner() -> ApiError {
-    ApiError::forbidden("Solo il proprietario del blog può gestire il suo SMTP.")
+    ApiError::forbidden(noct_core::tr!("newsletter.smtp_owner_only"))
 }
 
-// ---- interruttore di piattaforma ------------------------------------------------------------------------------------
+// ---- platform switch ------------------------------------------------------------------------------------
 
-/// Il valore salvato dell'interruttore (senza riga: spento).
+/// The saved value of the switch (no row: off).
 pub(crate) async fn stored_toggle(conn: &mut PgConnection) -> Result<bool, sqlx::Error> {
     let value: Option<bool> =
         sqlx::query_scalar("SELECT custom_smtp_allowed FROM newsletter_platform_settings WHERE id = 1")
@@ -100,14 +103,14 @@ pub(crate) async fn stored_toggle(conn: &mut PgConnection) -> Result<bool, sqlx:
     Ok(value.unwrap_or(false))
 }
 
-/// `true` se blog e utenti possono usare un SMTP proprio: in `solo` sempre, altrimenti secondo
-/// l'interruttore di piattaforma. Vale anche per l'invio, non solo per il salvataggio.
+/// `true` if blogs and users can use an own SMTP: in `solo` always, otherwise according to
+/// the platform switch. It applies to sending too, not only to saving.
 pub async fn custom_smtp_allowed(st: &AppState, conn: &mut PgConnection) -> Result<bool, sqlx::Error> {
     Ok(st.is_solo() || stored_toggle(conn).await?)
 }
 
-/// `true` se il super admin consente `security = none` nell'SMTP di blog e utenti (senza riga: no).
-/// Vale in ogni modalità, `solo` compresa, e per salvataggio, prova e invio.
+/// `true` if the super admin allows `security = none` in the SMTP of blogs and users (no row: no).
+/// It applies in every mode, `solo` included, and for saving, testing and sending.
 pub async fn plaintext_allowed(conn: &mut PgConnection) -> Result<bool, sqlx::Error> {
     let value: Option<bool> =
         sqlx::query_scalar("SELECT custom_smtp_plaintext_allowed FROM newsletter_platform_settings WHERE id = 1")
@@ -116,7 +119,7 @@ pub async fn plaintext_allowed(conn: &mut PgConnection) -> Result<bool, sqlx::Er
     Ok(value.unwrap_or(false))
 }
 
-/// Un interruttore del super admin.
+/// A super admin switch.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Toggle {
     CustomSmtp,
@@ -124,7 +127,7 @@ pub(crate) enum Toggle {
 }
 
 impl Toggle {
-    /// `(UPDATE, nome del campo, azione di audit)`.
+    /// `(UPDATE, field name, audit action)`.
     fn parts(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::CustomSmtp => (
@@ -143,7 +146,7 @@ impl Toggle {
     }
 }
 
-/// Cambia un interruttore; in audit solo se il valore cambia davvero.
+/// Changes a switch; audited only if the value really changes.
 pub(crate) async fn set_toggle(ctx: &RouteCtx, toggle: Toggle, allowed: bool) -> Result<(), ApiError> {
     let me = actor(ctx)?;
     let (sql, field, action) = toggle.parts();
@@ -164,28 +167,28 @@ async fn require_allowed(st: &AppState) -> Result<(), ApiError> {
     if custom_smtp_allowed(st, &mut conn).await? {
         Ok(())
     } else {
-        Err(ApiError::forbidden("La piattaforma non consente un SMTP proprio."))
+        Err(ApiError::forbidden(noct_core::tr!("newsletter.custom_smtp_not_allowed")))
     }
 }
 
-// ---- archivio -------------------------------------------------------------------------------------------------------
+// ---- storage -------------------------------------------------------------------------------------------------------
 
-/// Una configurazione salvata e utilizzabile.
+/// A saved and usable configuration.
 pub struct Saved {
-    /// `connect_addr` è `None`: chi spedisce lo ricava ogni volta da
+    /// `connect_addr` is `None`: the sender derives it each time from
     /// [`smtp_guard::resolve_destination`].
     pub config: SmtpConfig,
-    /// C'è una password salvata ma non si può leggere (`config.password` è `None`).
+    /// A saved password exists but cannot be read (`config.password` is `None`).
     pub password_unreadable: bool,
     pub updated_at: DateTime<Utc>,
 }
 
-/// La riga trovata per un blog o un utente.
+/// The row found for a blog or a user.
 enum Found {
     Missing,
-    /// Salvata da chi non è più il proprietario: nessun valore esce da qui.
+    /// Saved by someone who is no longer the owner: no value leaves here.
     Stale,
-    /// `data` non utilizzabile.
+    /// `data` not usable.
     Invalid,
     Usable(Box<Saved>),
 }
@@ -201,7 +204,7 @@ impl Found {
 
 #[derive(sqlx::FromRow)]
 struct Row {
-    /// Il proprietario attuale ha salvato la riga.
+    /// The current owner saved the row.
     current: bool,
     host: String,
     port: i32,
@@ -212,8 +215,8 @@ struct Row {
     updated_at: DateTime<Utc>,
 }
 
-/// I dati a cui è legata la password: ambito (`blog` o `user`), il suo identificativo e la destinazione
-/// come sta nelle colonne. Un `username` assente si omette.
+/// The data the password is bound to: scope (`blog` or `user`), its identifier and the destination
+/// as stored in the columns. A missing `username` is omitted.
 fn password_aad(
     scope: &str,
     id: Uuid,
@@ -232,7 +235,7 @@ fn password_aad(
     secrets::binding("noct:tenant-smtp", &[scope, &id.to_string()], &fields)
 }
 
-/// La password salvata; `Err` se non è legata a questi valori o nessuna chiave la apre.
+/// The saved password; `Err` if it is not bound to these values or no key opens it.
 fn open_password(st: &AppState, aad: &[u8], sealed: Option<&str>) -> Result<Option<String>, ()> {
     let Some(sealed) = sealed else { return Ok(None) };
     let keys = st.config.web_settings_open_keys().map_err(|_| ())?;
@@ -247,13 +250,13 @@ fn security_name(security: SmtpSecurity) -> &'static str {
     }
 }
 
-/// `scope` e `id` dicono di chi è la riga cercata.
+/// `scope` and `id` say whom the searched row belongs to.
 fn decode(st: &AppState, scope: &str, id: Uuid, row: Option<Row>) -> Found {
     let Some(row) = row else { return Found::Missing };
     if !row.current {
         return Found::Stale;
     }
-    // `none` si legge sempre: se è consentito lo decide chi salva, prova o spedisce
+    // `none` is always read: whether it is allowed is decided by whoever saves, tests or sends
     let security = match row.security.as_str() {
         "none" => SmtpSecurity::None,
         "starttls" => SmtpSecurity::StartTls,
@@ -278,7 +281,7 @@ fn decode(st: &AppState, scope: &str, id: Uuid, row: Option<Row>) -> Found {
     }))
 }
 
-/// Con `viewer` la riga è attuale solo se l'ha salvata lui ed è ancora il proprietario.
+/// With `viewer` the row is current only if they saved it and are still the owner.
 async fn blog_row(conn: &mut PgConnection, blog: Uuid, viewer: Option<Uuid>) -> Result<Option<Row>, sqlx::Error> {
     sqlx::query_as(
         "SELECT s.configured_by_id = b.owner_id AND ($2::uuid IS NULL OR b.owner_id = $2) AS current, s.host, s.port, s.security, s.username,
@@ -301,23 +304,23 @@ async fn user_row(conn: &mut PgConnection, user: Uuid) -> Result<Option<Row>, sq
     .await
 }
 
-/// L'SMTP del blog, solo se l'ha salvato il proprietario attuale. Non controlla l'interruttore di
-/// piattaforma (vedi [`custom_smtp_allowed`]).
+/// The blog SMTP, only if the current owner saved it. It does not check the switch of
+/// the platform (see [`custom_smtp_allowed`]).
 pub async fn blog_smtp(st: &AppState, conn: &mut PgConnection, blog: Uuid) -> Result<Option<Saved>, sqlx::Error> {
     Ok(decode(st, "blog", blog, blog_row(conn, blog, None).await?).usable())
 }
 
-/// L'SMTP dell'utente. Non controlla l'interruttore di piattaforma.
+/// The user SMTP. It does not check the platform switch.
 pub async fn user_smtp(st: &AppState, conn: &mut PgConnection, user: Uuid) -> Result<Option<Saved>, sqlx::Error> {
     Ok(decode(st, "user", user, user_row(conn, user).await?).usable())
 }
 
-/// La riga di un livello, per chi spedisce: una riga presente ma non utilizzabile non è una riga
-/// assente.
+/// The row of a level, for the sender: a row present but not usable is not a row
+/// absent.
 pub(crate) enum Lookup {
-    /// Nessuna riga, oppure quella di un vecchio proprietario: si passa al livello successivo.
+    /// No row, or the one of an old owner: the next level is used.
     Absent,
-    /// `data` non utilizzabile.
+    /// `data` not usable.
     Invalid,
     Saved(Box<Saved>),
 }
@@ -332,30 +335,30 @@ impl From<Found> for Lookup {
     }
 }
 
-/// Come [`blog_smtp`], distinguendo la riga non valida da quella assente.
+/// Like [`blog_smtp`], distinguishing an invalid row from an absent one.
 pub(crate) async fn lookup_blog(st: &AppState, conn: &mut PgConnection, blog: Uuid) -> Result<Lookup, sqlx::Error> {
     Ok(decode(st, "blog", blog, blog_row(conn, blog, None).await?).into())
 }
 
-/// Come [`user_smtp`], distinguendo la riga non valida da quella assente.
+/// Like [`user_smtp`], distinguishing an invalid row from an absent one.
 pub(crate) async fn lookup_user(st: &AppState, conn: &mut PgConnection, user: Uuid) -> Result<Lookup, sqlx::Error> {
     Ok(decode(st, "user", user, user_row(conn, user).await?).into())
 }
 
-/// La riga vista da `target`. Per un blog vale solo se `target.me` è chi l'ha salvata ed è ancora il
-/// proprietario.
+/// The row as seen by `target`. For a blog it is valid only if `target.me` is who saved it and is still the
+/// owner.
 async fn find(st: &AppState, conn: &mut PgConnection, target: Target) -> Result<Found, sqlx::Error> {
     let row = match target.scope {
-        // il proprietario può essere cambiato dopo l'autorizzazione della richiesta
+        // The owner may have changed after the request was authorized
         Scope::Blog(id) => blog_row(conn, id, Some(target.me)).await?,
         Scope::User => user_row(conn, target.me).await?,
     };
     Ok(decode(st, target.name(), target.key(), row))
 }
 
-// ---- risposte -------------------------------------------------------------------------------------------------------
+// ---- responses -------------------------------------------------------------------------------------------------------
 
-/// Le risposte di queste rotte non vanno in cache.
+/// The responses of these routes must not be cached.
 fn no_store(mut res: Response) -> Response {
     res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     res
@@ -395,9 +398,9 @@ async fn view(st: &AppState, target: Target) -> Result<Response, ApiError> {
     )))
 }
 
-// ---- validazione ----------------------------------------------------------------------------------------------------
+// ---- validation ----------------------------------------------------------------------------------------------------
 
-/// La password richiesta: stato triplo letto dal JSON grezzo.
+/// The requested password: three-state value read from the raw JSON.
 enum Password {
     Keep,
     Clear,
@@ -407,25 +410,25 @@ enum Password {
 fn required<'a>(body: &'a JsonMap, key: &str, max: usize) -> Result<&'a str, ApiError> {
     let value = body.get(key).and_then(Value::as_str).map(str::trim).unwrap_or_default();
     if value.is_empty() || value.chars().count() > max || value.chars().any(char::is_control) {
-        return Err(ApiError::bad_request(format!("`{key}` mancante o non valido.")));
+        return Err(ApiError::bad_request(noct_core::tr!("newsletter.field_missing_or_invalid", key = key)));
     }
     Ok(value)
 }
 
-/// Le impostazioni inviate, ancora senza password. Porta, destinazione e permesso di usare `none` li
-/// controlla [`smtp_guard`].
+/// The submitted settings, still without password. Port, destination and permission to use `none` are
+/// checked by [`smtp_guard`].
 fn parse(body: &JsonMap) -> Result<(SmtpConfig, Password), ApiError> {
     let host = required(body, "host", MAX_HOST_CHARS)?.to_string();
     let port = body
         .get("port")
         .and_then(Value::as_u64)
         .and_then(|p| u16::try_from(p).ok())
-        .ok_or_else(|| ApiError::bad_request("`port` non valida."))?;
+        .ok_or_else(|| ApiError::bad_request(noct_core::tr!("newsletter.port_invalid")))?;
     let security = match body.get("security").and_then(Value::as_str) {
         Some("none") => SmtpSecurity::None,
         Some("starttls") => SmtpSecurity::StartTls,
         Some("tls") => SmtpSecurity::Tls,
-        _ => return Err(ApiError::bad_request("`security` deve essere `starttls`, `tls` o `none`.")),
+        _ => return Err(ApiError::bad_request(noct_core::tr!("newsletter.security_invalid"))),
     };
     let user = match body.get("user") {
         None | Some(Value::Null) => None,
@@ -437,17 +440,17 @@ fn parse(body: &JsonMap) -> Result<(SmtpConfig, Password), ApiError> {
         None => Password::Keep,
         Some(Value::Null) => Password::Clear,
         Some(Value::String(s)) if !s.is_empty() && s.chars().count() <= MAX_PASSWORD_CHARS => Password::Set(s.clone()),
-        // il valore ricevuto non si ripete mai
-        Some(_) => return Err(ApiError::bad_request("`password` non valida: indica un testo non vuoto o `null`.")),
+        // The received value is never repeated
+        Some(_) => return Err(ApiError::bad_request(noct_core::tr!("newsletter.password_invalid"))),
     };
     if user.is_none() && matches!(password, Password::Set(_)) {
-        return Err(ApiError::bad_request("Una password richiede anche `user`."));
+        return Err(ApiError::bad_request(noct_core::tr!("newsletter.password_requires_user")));
     }
     Ok((SmtpConfig { host, port, user, password: None, security, connect_addr: None, from }, password))
 }
 
-/// La password effettiva. Quella salvata vale solo per lo stesso host, porta e utente, e non passa da
-/// un canale cifrato a `none`; `saved` è `None` per una riga di un altro proprietario.
+/// The effective password. The saved one is valid only for the same host, port and user, and does not pass through
+/// an encrypted channel with `none`; `saved` is `None` for a row of another owner.
 fn resolve_password(new: &SmtpConfig, password: Password, saved: Option<&Saved>) -> Result<Option<String>, ApiError> {
     match password {
         Password::Set(p) => return Ok(Some(p)),
@@ -460,28 +463,23 @@ fn resolve_password(new: &SmtpConfig, password: Password, saved: Option<&Saved>)
         && !downgrade(old)
     {
         if old.password_unreadable {
-            return Err(ApiError::bad_request(
-                "La password salvata non è leggibile: inseriscila di nuovo o annullala.",
-            ));
+            return Err(ApiError::bad_request(noct_core::tr!("newsletter.saved_password_unreadable")));
         }
         return Ok(old.config.password.clone());
     }
     if new.user.is_some() {
-        return Err(ApiError::bad_request(
-            "Inserisci di nuovo la password (o `null` per non usarla): host, porta o utente sono cambiati, \
-             oppure la connessione passa in chiaro.",
-        ));
+        return Err(ApiError::bad_request(noct_core::tr!("newsletter.password_reenter_required")));
     }
     Ok(None)
 }
 
-/// Il mailer di `config`; l'errore di costruzione non riporta i valori. `allow_plaintext` viene
-/// dall'interruttore del super admin.
+/// The mailer for `config`; the build error does not report the values. `allow_plaintext` comes
+/// from the super admin switch.
 fn build(config: &SmtpConfig, allow_plaintext: bool) -> Result<SmtpMailer, ApiError> {
     let mailer = if allow_plaintext { SmtpMailer::new_allowing_plaintext(config) } else { SmtpMailer::new(config) };
     mailer.map_err(|e| match e {
-        MailError::InvalidAddress(_) => ApiError::bad_request("`from` non è un indirizzo email valido."),
-        _ => ApiError::bad_request("Impostazioni SMTP non valide."),
+        MailError::InvalidAddress(_) => ApiError::bad_request(noct_core::tr!("newsletter.from_invalid")),
+        _ => ApiError::bad_request(noct_core::tr!("newsletter.smtp_settings_invalid")),
     })
 }
 
@@ -504,15 +502,18 @@ async fn audit(
         .map_err(ApiError::internal)
 }
 
-// ---- scrittura ------------------------------------------------------------------------------------------------------
+// ---- write ------------------------------------------------------------------------------------------------------
 
 async fn put(ctx: &RouteCtx, target: Target) -> Result<Response, ApiError> {
     let st = &ctx.state;
     require_allowed(st).await?;
     let (mut new, password) = parse(&body_map(&ctx.body))?;
-    let key = st.config.web_settings_key().map_err(|e| ApiError::conflict(format!("Impossibile salvare: {e}.")))?;
+    let key = st
+        .config
+        .web_settings_key()
+        .map_err(|e| ApiError::conflict(noct_core::tr!("newsletter.save_failed", error = e)))?;
     let plaintext = plaintext_allowed(&mut *st.db.acquire().await?).await?;
-    // a differenza dell'SMTP globale, una destinazione non verificabile non si salva
+    // Unlike the global SMTP, an unverifiable destination is not saved
     smtp_guard::resolve_destination(&new.host, new.port, new.security, smtp_guard::allow_private(st), plaintext)
         .await
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
@@ -540,9 +541,9 @@ async fn put(ctx: &RouteCtx, target: Target) -> Result<Response, ApiError> {
         Some(s) => s.password_unreadable || s.config.password != new.password,
         None => new.password.is_some(),
     };
-    // stessi valori: nessuna scrittura né audit
+    // Same values: no write and no audit
     if !fields.is_empty() || password_changed {
-        // ogni scrittura cifra di nuovo, legando la password ai valori salvati con essa
+        // Each write encrypts again, binding the password to the values saved with it
         let aad = password_aad(
             target.name(),
             target.key(),
@@ -609,7 +610,7 @@ async fn delete(ctx: &RouteCtx, target: Target) -> Result<Response, ApiError> {
     Ok(no_store(noct_core::no_content()))
 }
 
-// ---- prova di invio -------------------------------------------------------------------------------------------------
+// ---- send test -------------------------------------------------------------------------------------------------
 
 async fn test(ctx: &RouteCtx, target: Target) -> Result<Response, ApiError> {
     let st = &ctx.state;
@@ -617,7 +618,7 @@ async fn test(ctx: &RouteCtx, target: Target) -> Result<Response, ApiError> {
     let raw = body_map(&ctx.body);
     let mut conn = st.db.acquire().await?;
     let saved = find(st, &mut conn, target).await?;
-    // impostazioni inviate, oppure quelle salvate
+    // Submitted settings, or the saved ones
     let (source, mut config) = if raw.values().any(|v| !v.is_null()) || raw.contains_key("password") {
         let (mut new, password) = parse(&raw)?;
         new.password = resolve_password(&new, password, saved.usable().as_ref())?;
@@ -625,21 +626,21 @@ async fn test(ctx: &RouteCtx, target: Target) -> Result<Response, ApiError> {
     } else {
         match saved {
             Found::Usable(s) if !s.password_unreadable => ("saved", s.config),
-            Found::Missing | Found::Stale => return Err(ApiError::conflict("Nessun SMTP configurato.")),
+            Found::Missing | Found::Stale => {
+                return Err(ApiError::conflict(noct_core::tr!("newsletter.smtp_not_configured")));
+            }
             _ => {
-                return Err(ApiError::conflict(
-                    "Le impostazioni SMTP salvate non sono utilizzabili: salvale di nuovo.",
-                ));
+                return Err(ApiError::conflict(noct_core::tr!("newsletter.saved_smtp_unusable")));
             }
         }
     };
     let plaintext = plaintext_allowed(&mut conn).await?;
     build(&config, plaintext)?;
-    // il destinatario è sempre e solo l'indirizzo dell'account di chi chiede la prova
+    // The recipient is always and only the address of the account of whoever requests the test
     let to: String =
         sqlx::query_scalar("SELECT email FROM users WHERE id = $1").bind(target.me).fetch_one(&mut *conn).await?;
     drop(conn);
-    // un solo contatore per utente, tra blog e profilo
+    // A single counter per user, shared between blog and profile
     st.limiter
         .check(&format!("newsletter:smtp_test:user:{}", target.me), TEST_LIMIT, TEST_WINDOW)
         .await
@@ -659,7 +660,7 @@ async fn test(ctx: &RouteCtx, target: Target) -> Result<Response, ApiError> {
                 );
                 build(&config, plaintext)?.send(&email).await.map_err(|e| e.category().as_str())
             }
-            // un nome inesistente e uno interno danno la stessa risposta
+            // A non-existent name and an internal one give the same answer
             Err(smtp_guard::SmtpGuardError::Unresolvable | smtp_guard::SmtpGuardError::Blocked) => Err("dns"),
             Err(e) => return Err(ApiError::bad_request(e.to_string())),
         };
@@ -675,7 +676,7 @@ async fn test(ctx: &RouteCtx, target: Target) -> Result<Response, ApiError> {
     Ok(no_store(json_response(200, &json!({"ok": outcome.is_ok(), "error": outcome.err()}))))
 }
 
-// ---- handler --------------------------------------------------------------------------------------------------------
+// ---- handlers --------------------------------------------------------------------------------------------------------
 
 pub async fn get_blog_smtp(ctx: RouteCtx) -> Result<Response, ApiError> {
     view(&ctx.state, Target::blog(&ctx)?).await

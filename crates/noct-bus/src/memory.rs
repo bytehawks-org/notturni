@@ -136,8 +136,8 @@ impl Drop for InFlight<'_> {
     }
 }
 
-/// Bus in-process: stessa semantica (retry con backoff, dead letter, dedup per id)
-/// ma senza persistenza né più processi. Per test e installazioni `solo`.
+/// In-process bus: same semantics (retry with backoff, dead letter, dedup by id)
+/// but without persistence or several processes. For tests and `solo` installations.
 ///
 /// The queues belong to the bus, not to the consumer task, so a consumer restart loses nothing:
 ///
@@ -182,7 +182,7 @@ impl Bus for MemoryBus {
                     .values_mut()
                     .filter(|d| subject_matches(&d.subject, subject))
                     .for_each(|d| d.queue.push_back(Queued::now(msg.clone()))),
-                // una coda di lavoro: un solo consumer per messaggio
+                // a work queue: only one consumer per message
                 Kind::Job => inner.jobs.push_back(Queued::now(msg)),
             }
         }

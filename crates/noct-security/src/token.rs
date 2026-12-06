@@ -1,30 +1,30 @@
-//! Token opachi: generazione casuale e hash. Solo l'hash sha256 viene
-//! persistito; il valore in chiaro è mostrato una volta sola.
+//! Opaque tokens: random generation and hashing. Only the sha256 hash is
+//! persisted; the plaintext value is shown only once.
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use sha2::{Digest, Sha256};
 
 pub const API_TOKEN_PREFIX: &str = "noct_";
 pub const REFRESH_TOKEN_PREFIX: &str = "noct_sess_";
-/// Caratteri del token in chiaro conservati per riconoscerlo nelle liste.
+/// Plaintext token characters kept to recognize it in lists.
 pub const PREFIX_DISPLAY_LENGTH: usize = 16;
 
-/// SHA-256 esadecimale. Basta per valori già ad alta entropia (token generati
-/// qui); non va usato per password o codici a bassa entropia.
+/// Hexadecimal SHA-256. Sufficient for values that already have high entropy (tokens generated
+/// here); do not use it for passwords or low-entropy codes.
 pub fn sha256_hex(value: &str) -> String {
     hex::encode(Sha256::digest(value.as_bytes()))
 }
 
-/// `num_bytes` byte dal generatore del sistema operativo, in base64 url-safe.
-/// Il generatore del sistema non fallisce in pratica; se succedesse, meglio un
-/// panico che un token prevedibile.
+/// `num_bytes` bytes from the operating system generator, in url-safe base64.
+/// The system generator does not fail in practice; if it did, a panic is better
+/// than a predictable token.
 pub fn random_secret(num_bytes: usize) -> String {
     let mut buf = vec![0u8; num_bytes];
     getrandom::fill(&mut buf).expect("generatore casuale del sistema operativo non disponibile");
     URL_SAFE_NO_PAD.encode(buf)
 }
 
-/// Un API token: `(valore in chiaro, prefisso identificativo, hash)`.
+/// An API token: `(plaintext value, identifying prefix, hash)`.
 pub fn generate_api_token() -> (String, String, String) {
     let plaintext = format!("{API_TOKEN_PREFIX}{}", random_secret(32));
     let prefix = plaintext[..PREFIX_DISPLAY_LENGTH].to_string();
@@ -32,15 +32,15 @@ pub fn generate_api_token() -> (String, String, String) {
     (plaintext, prefix, hash)
 }
 
-/// Un refresh token di sessione: `(valore in chiaro, hash)`.
+/// A session refresh token: `(plaintext value, hash)`.
 pub fn generate_refresh_token() -> (String, String) {
     let plaintext = format!("{REFRESH_TOKEN_PREFIX}{}", random_secret(32));
     let hash = sha256_hex(&plaintext);
     (plaintext, hash)
 }
 
-/// I token di sessione condividono il prefisso `noct_` con gli API token:
-/// un bearer `noct_sess_…` non è mai un API token.
+/// Session tokens share the `noct_` prefix with the API tokens:
+/// a `noct_sess_…` bearer is never an API token.
 pub fn is_api_token(bearer: &str) -> bool {
     bearer.starts_with(API_TOKEN_PREFIX) && !bearer.starts_with(REFRESH_TOKEN_PREFIX)
 }

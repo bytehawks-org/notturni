@@ -1,4 +1,4 @@
-//! Estensione di `blogs`: `static_pages_enabled` (default `false`) in ingresso e in uscita.
+//! Extension of `blogs`: `static_pages_enabled` (default `false`) on input and output.
 
 use async_trait::async_trait;
 use noct_core::{ApiError, Entity, EntityExtension, ExtCtx, JsonMap};
@@ -38,7 +38,7 @@ impl EntityExtension for BlogPages {
                 .execute(conn)
                 .await?;
             }
-            Some(_) => return Err(ApiError::bad_request("`static_pages_enabled` deve essere un booleano.")),
+            Some(_) => return Err(ApiError::bad_request(noct_core::tr!("pages.static_pages_flag_invalid"))),
         }
         Ok(())
     }

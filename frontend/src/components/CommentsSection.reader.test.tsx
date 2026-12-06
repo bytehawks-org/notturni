@@ -79,3 +79,37 @@ describe("CommentsSection reader links", () => {
     expect(screen.queryByRole("button", { name: "Report" })).not.toBeInTheDocument();
   });
 });
+
+describe("CommentsSection reply and anonymous posting", () => {
+  beforeEach(() => {
+    m.user = null;
+    m.signup = true;
+    m.create.mockReset();
+    m.list = [
+      { id: "c1", post_id: "p1", parent_id: null, author_id: "u-other", author_display_name: "Anna", author_avatar_url: null, status: "approved", content: "ciao", created_at: "2026-01-01T00:00:00Z" },
+    ];
+  });
+
+  it("members mode, signed out: no Reply button on the comments", async () => {
+    renderWithIntl(<CommentsSection postId="p1" mode="members" />);
+    await screen.findByText("ciao");
+    expect(screen.queryByRole("button", { name: "Reply" })).not.toBeInTheDocument();
+  });
+
+  it("everyone mode, signed out: Reply button is shown", async () => {
+    renderWithIntl(<CommentsSection postId="p1" mode="everyone" />);
+    await screen.findByText("ciao");
+    expect(screen.getByRole("button", { name: "Reply" })).toBeInTheDocument();
+  });
+
+  it("everyone mode, anonymous post: shows the pending notice", async () => {
+    m.create.mockResolvedValue({ id: "c2", status: "pending" });
+    const { fireEvent } = await import("@testing-library/react");
+    renderWithIntl(<CommentsSection postId="p1" mode="everyone" />);
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Guest" } });
+    fireEvent.change(screen.getByLabelText("Email (not published)"), { target: { value: "guest@example.com" } });
+    fireEvent.change(screen.getByPlaceholderText("Write a comment…"), { target: { value: "hi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText(/visible after moderation/)).toBeInTheDocument();
+  });
+});

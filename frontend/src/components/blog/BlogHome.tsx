@@ -27,8 +27,8 @@ export interface BlogHomeProps {
   category?: string;
 }
 
-/** Metadata della home del blog. Con `root` il canonical e i feed sono quelli di piattaforma (`/`, `/feed.xml`,
- * `/atom.xml`), così il blog primario ha un solo URL canonico. */
+/** Metadata for the blog home page. With `root`, the canonical URL and feeds are the platform ones (`/`, `/feed.xml`,
+ * `/atom.xml`). The primary blog then has a single canonical URL. */
 export async function blogHomeMetadata(
   { blogSlug, root = false }: { blogSlug: string; root?: boolean },
   parent: ResolvingMetadata,
@@ -61,9 +61,9 @@ export async function blogHomeMetadata(
 
 const hue = (s: string) => `oklch(0.55 0.06 ${[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % 360})`;
 
-/** Home pubblica del blog (mockup 3f): hero con iniziale/titolo/sottotitolo/
- * descrizione, chip delle categorie e feed dei post, palette custom via
- * BlogPageShell. Autori, pubblicazioni e newsletter arrivano con B1/B9. */
+/** Public blog home page (mockup 3f): hero with initial, title, subtitle and
+ * description, category chips, and the post feed. Custom palette comes from
+ * BlogPageShell. Authors, publications and newsletter arrive with B1/B9. */
 export async function BlogHome({ blogSlug, category }: BlogHomeProps) {
   let loaded;
   try {
@@ -90,19 +90,19 @@ export async function BlogHome({ blogSlug, category }: BlogHomeProps) {
   if (blogIsOffline(blog)) {
     return (
       <BlogPageShell config={config}>
-        <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasPublications={hasPublications} current="posts" />
+        <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="posts" />
         <BlogStateNotice blog={blog} />
       </BlogPageShell>
     );
   }
   if (effectiveDisplayMode(blog) !== "feed") {
-    // Spazi wiki e docs: la home è l'indice dello Spazio (sezioni di primo livello con le loro sottopagine)
+    // Wiki and docs Spaces: the home is the Space index (top-level sections with their subpages)
     const tSpace = await getTranslations("SpacePage");
     const outline = await getPublicOutline(blogSlug, blog.default_locale).catch(() => []);
     const roots = childrenOf(outline, null);
     return (
       <BlogPageShell config={config}>
-        <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasPublications={hasPublications} current="posts" actions={<BlogHeaderActions slug={blogSlug} />} />
+        <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="posts" actions={<BlogHeaderActions slug={blogSlug} />} />
         <main className="mx-auto w-full max-w-[1000px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
           <header className="flex flex-col gap-2">
             <h1 className="font-serif text-[34px] font-medium leading-[1.12] tracking-tight text-foreground md:text-[44px]">{blog.title}</h1>
@@ -143,7 +143,7 @@ export async function BlogHome({ blogSlug, category }: BlogHomeProps) {
 
   return (
     <BlogPageShell config={config}>
-      <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasPublications={hasPublications} current="posts" actions={<BlogHeaderActions slug={blogSlug} />} />
+      <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="posts" actions={<BlogHeaderActions slug={blogSlug} />} />
       <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
         {blog.cover_image_url && (
           <SensitiveImage

@@ -1,6 +1,6 @@
-//! Backup. Due cose distinte: la copia del Markdown di ogni post pubblicato (veloce, nello stesso
-//! storage, un fallback) e il backup infrastrutturale dell'intero database e di tutti i bucket verso
-//! uno storage S3 **esterno**, che in produzione deve poter essere un altro provider.
+//! Backups. Two distinct parts: the copy of the Markdown of each published post (fast, in the same
+//! storage, as a fallback) and the infrastructure backup of the whole database and of all buckets to
+//! an **external** S3 storage, which in production must be able to be another provider.
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 

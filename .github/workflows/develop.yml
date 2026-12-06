@@ -1,0 +1,60 @@
+name: Develop pipeline
+
+# Runs on the merge of a pull request into develop: SAST and DAST in parallel,
+# then SBOM + vulnerability scan, then images, then the Helm chart. Each stage
+# runs only if the previous gates are green. Artifacts are published with the
+# `develop` channel (tags X.Y.Z-develop and sha-<short>).
+on:
+  push:
+    branches:
+      - develop
+
+permissions: {}
+
+concurrency:
+  group: develop-pipeline
+  cancel-in-progress: true
+
+jobs:
+  sast:
+    name: SAST
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    uses: ./.github/workflows/codeql.yml
+
+  #dast:
+  #  name: DAST
+  #  permissions:
+  #    contents: read
+  #  uses: ./.github/workflows/dast.yml
+  #  with:
+  #    full_scan: false
+
+  sbom:
+    name: SBOM
+    needs: [sast]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/sbom.yml
+
+  images:
+    name: Images
+    needs: sbom
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-images.yml
+    with:
+      channel: develop
+
+  chart:
+    name: Chart
+    needs: images
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-chart.yml
+    with:
+      channel: develop

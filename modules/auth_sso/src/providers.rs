@@ -1,4 +1,4 @@
-//! Provider supportati: endpoint, scope e lettura del profilo. Nessuna rete qui, così è testabile.
+//! Supported providers: endpoints, scopes and profile parsing. No network here, so it is testable.
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::Value;
@@ -41,11 +41,11 @@ pub struct Endpoints {
     pub authorize: String,
     pub token: String,
     pub userinfo: String,
-    /// Solo GitHub: l'email si legge a parte e va verificata.
+    /// GitHub only: the email is read separately and must be verified.
     pub emails: Option<String>,
 }
 
-/// Endpoint reali del provider; con `base` non vuoto (solo prove) `<base>/<provider>/…`.
+/// Real provider endpoints; with a non-empty `base` (tests only) `<base>/<provider>/…`.
 pub fn endpoints(p: Provider, base: &str) -> Endpoints {
     if !base.is_empty() {
         let b = format!("{}/{}", base.trim_end_matches('/'), p.name());
@@ -90,13 +90,13 @@ pub fn endpoints(p: Provider, base: &str) -> Endpoints {
     }
 }
 
-/// Dati minimi dell'identità esterna.
+/// Minimal data of the external identity.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExternalProfile {
     pub provider_user_id: String,
     pub email: String,
-    /// Il provider garantisce che l'utente controlla questa email. Senza, l'identità non può
-    /// collegarsi a un account esistente: chiunque potrebbe dichiarare l'email di un altro.
+    /// The provider guarantees that the user controls this email. Without it, the identity cannot
+    /// link to an existing account: anyone could claim another person's email.
     pub email_verified: bool,
 }
 
@@ -108,7 +108,7 @@ fn truthy(v: Option<&Value>) -> bool {
     }
 }
 
-/// Profilo da un userinfo OIDC (Google, Microsoft, LinkedIn): `sub`, `email`, `email_verified`.
+/// Profile from an OIDC userinfo (Google, Microsoft, LinkedIn): `sub`, `email`, `email_verified`.
 pub fn from_oidc(v: &Value) -> Option<ExternalProfile> {
     let id = v.get("sub").and_then(Value::as_str).filter(|s| !s.is_empty())?;
     let email = v.get("email").and_then(Value::as_str).map(str::trim).filter(|e| !e.is_empty())?;
@@ -119,8 +119,8 @@ pub fn from_oidc(v: &Value) -> Option<ExternalProfile> {
     })
 }
 
-/// Profilo GitHub: l'id da `/user`, l'email dalla lista di `/user/emails` — solo quella
-/// primaria; è verificata se lo dice GitHub. L'email pubblica del profilo non si usa: è libera.
+/// GitHub profile: the id from `/user`, the email from the `/user/emails` list — only the
+/// primary one; it is verified if GitHub says so. The public profile email is not used: it is free-form.
 pub fn from_github(user: &Value, emails: &Value) -> Option<ExternalProfile> {
     let id = user.get("id").and_then(Value::as_i64)?;
     let primary = emails.as_array()?.iter().find(|e| truthy(e.get("primary")))?;
@@ -132,7 +132,7 @@ pub fn from_github(user: &Value, emails: &Value) -> Option<ExternalProfile> {
     })
 }
 
-/// `code_challenge` PKCE (S256).
+/// PKCE `code_challenge` (S256).
 pub fn pkce_challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
@@ -168,12 +168,12 @@ pub fn authorize_url(
     )
 }
 
-/// Username valido a partire dalla parte locale di un'email (l'unicità è di chi chiama).
+/// Valid username from the local part of an email (uniqueness is the caller's job).
 pub fn username_candidate(email: &str) -> String {
     let local = email.split('@').next().unwrap_or("");
     let cleaned: String =
         local.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-')).collect();
-    // separatori ripetuti → uno solo, mai a inizio o fine
+    // Repeated separators → one only, never at the start or end
     let mut collapsed = String::new();
     for c in cleaned.chars() {
         if matches!(c, '_' | '-') && collapsed.ends_with(['_', '-']) {
@@ -276,7 +276,7 @@ mod tests {
         assert_eq!(long.len(), 32);
         for email in ["anna@x.org", "x_y-z@x.org", "-@x.org", "12@x.org"] {
             noct_core::security::validate::validate_username(&username_candidate(email)).unwrap_or_else(|e| {
-                // "me"/"admin"... li gestisce chi chiama aggiungendo un suffisso
+                // "me"/"admin"... the caller handles them by adding a suffix
                 assert!(e.contains("riservato"), "{email}: {e}");
             });
         }

@@ -8,10 +8,9 @@ import { SegmentedControl } from "@/components/ui/Controls";
 import { displayPostStatus, type DisplayPostStatus } from "@/lib/post-status";
 import type { Post } from "@/lib/types";
 
-/** Mockup 1d: stato del post a tre vie (Bozza · Revisione · Pubblica) +
- * pianificazione. Transizioni disponibili dal backend: bozza → revisione
- * (`submit-for-review`), revisione → bozza (`return-to-draft`), qualsiasi →
- * pubblicato subito o a una data futura (`publish` con `published_at`). */
+/** Mockup 1d: three-way post status (Draft · Review · Publish) plus scheduling.
+ * Transitions the backend offers: draft to review (`submit-for-review`), review to draft
+ * (`return-to-draft`), and any status to published now or to a future date (`publish` with `published_at`). */
 export function PostStatusControl({
   post,
   onChangeStatus,
@@ -26,7 +25,7 @@ export function PostStatusControl({
   const status = displayPostStatus(post);
   const [scheduling, setScheduling] = useState(false);
   const [when, setWhen] = useState("");
-  // Limite inferiore del selettore (adesso + 5 min), calcolato una volta sola.
+  // Lower bound of the picker (now + 5 min), computed once.
   const [minWhen] = useState(() => new Date(Date.now() + 5 * 60 * 1000).toISOString().slice(0, 16));
   const [busy, setBusy] = useState(false);
 
@@ -45,12 +44,10 @@ export function PostStatusControl({
     { value: "published", label: status === "published" ? ts("published") : status === "scheduled" ? ts("scheduled") : t("publishNow") },
   ];
 
-  // Lo stato "scheduled" non ha una propria voce nel controllo (mostra
-  // "published" come selezionato, vedi `status === "scheduled" ? ...` sotto)
-  // — il confronto nell'onChange deve usare la stessa normalizzazione,
-  // altrimenti cliccare l'opzione già selezionata mentre il post è
-  // programmato non veniva riconosciuto come "nessun cambiamento" e
-  // pubblicava subito invece di non fare nulla.
+  // The "scheduled" status has no option of its own in the control. It shows "published"
+  // as selected (see `status === "scheduled" ? ...` below). The comparison in onChange must
+  // use the same normalization. Otherwise, clicking the selected option while the post is
+  // scheduled was not recognized as "no change". It published the post at once instead of doing nothing.
   const selected = status === "scheduled" ? "published" : status;
 
   return (

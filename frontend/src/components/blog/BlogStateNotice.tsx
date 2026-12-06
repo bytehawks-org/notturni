@@ -3,9 +3,9 @@ import Link from "next/link";
 
 import type { Blog } from "@/lib/types";
 
-/** Mockup 3d "Blog suspended" / 5c "paused page": avviso al posto dei
- * contenuti quando un blog pubblico è sospeso da un admin o messo in pausa
- * dal proprietario (`GET /blogs/{slug}` risponde con i flag). */
+/** Mockup 3d "Blog suspended" and 5c "paused page". It shows a notice in place of the
+ * content when an admin suspends a public blog, or when the owner pauses it.
+ * `GET /blogs/{slug}` returns the flags. */
 export async function BlogStateNotice({ blog }: { blog: Blog }) {
   const t = await getTranslations("BlogState");
   const suspended = blog.is_suspended;

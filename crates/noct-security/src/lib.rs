@@ -1,11 +1,12 @@
-//! Primitive di sicurezza senza I/O: hash delle password, token JWT, token
-//! opachi, codici OTP, cookie e validazione di username/password/email.
+//! Security primitives without I/O: password hashing, JWT tokens, opaque tokens,
+//! OTP codes, cookies and username/password/email validation.
 //!
-//! Tutto codice sicuro (`unsafe` è vietato a livello di workspace).
+//! All code is safe (`unsafe` is forbidden at workspace level).
 
 pub mod cookie;
 pub mod fedkey;
 pub mod httpsig;
+pub mod i18n;
 pub mod jwt;
 pub mod net;
 pub mod otp;
@@ -14,6 +15,8 @@ pub mod secrets;
 pub mod snapshot;
 pub mod token;
 pub mod validate;
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 /// Confronto a tempo costante di due stringhe (token, codici, CSRF).
 pub fn constant_time_eq(a: &str, b: &str) -> bool {

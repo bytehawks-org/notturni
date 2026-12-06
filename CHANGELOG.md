@@ -9,6 +9,106 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-06 (0.3.5)
+
+### Added
+- Per-space switches for the public **Bibliography** (`/bibliografia`), **Media** (`/media`) and **Links** (`/link`) pages. New boolean fields `public_bibliography_enabled`, `public_media_enabled` and `public_links_enabled`, default `true`, settable with `PATCH /api/v1/blogs/{slug}` (owner only) and returned in the blog JSON. With a switch off, its public endpoint answers `404`: `GET /blogs/{slug}/bibliography`, `GET /blogs/{slug}/media-bibliography` and `GET /blogs/{slug}/links-bibliography`. The **Features** card in Settings has the three switches. Migration `blogs` 0007 only adds the three columns. See [docs/API.md](docs/API.md#blog).
+- Link map: `image_tag` edges. A post that uses an image with own tags is linked to each of those tags. The tags are shared with the tag nodes. The edges follow the **Tags** layer and have no layer of their own.
+- Media: field `first_used_at` on the items of `GET /blogs/{slug}/media` and `GET /users/me/media`. It is the earliest `published_at` of a published post (content or cover) that uses the image, or `null`. The period filter and the card date of the dashboard media gallery use it, and fall back to the upload date.
+- Public Media, Bibliography and Link pages: the search and filter controls are in a collapsible section. It opens by itself when a filter is active. The view switch of the media page stays outside it.
+
+### Changed
+- Sitemaps and menus of a space list the public Bibliography, Media and Link pages only when their switch is on.
+- `solo`: the profile section **Verification** and its menu link are hidden. So is the **Custom domain** card in space settings. The API is unchanged, so the `custom_domains` endpoints still answer. Hiding the interface is not access control.
+
+### Fixed
+- Dashboard → Media: the owner of a space can edit the images of that space. Before, the save and edit controls were missing for an owner with no memberships.
+
+## 2026-12-05 (0.3.4)
+
+### Security
+- Frontend: Next.js and `eslint-config-next` upgraded from 16.3.3 to 16.4.6. Next.js 16.0.0 to 16.4.4 has critical advisories (among them GHSA-vcvr-r3jv-pc5j, RCE in `next/og` `ImageResponse`, and GHSA-2464-fhr4-w9xw, RCE in the image optimization API with SVG files). They failed the grype gate (`--fail-on critical`) on the frontend SBOM in the `develop` pipeline.
+- Frontend: `npm audit fix` updates `dompurify`, `sharp` and `undici` (high advisories) inside their declared ranges.
+- Moderation service: Pillow upgraded from 12.3.0 to 13.0.0 (critical advisories, among them GHSA-v9pv-5gc8-w2m6; no fix in the 12.x line).
+- Frontend image: the three build stages move from `node:22-slim` (Debian 12) to `node:22-trixie-slim` (Debian 13, as the backend image), which drops the critical `libc6` CVE-2026-5450. The runtime stage removes npm, npx and corepack: the server runs `node server.js` only, and the bundled npm carried a critical `cross-spawn` 7.0.6 advisory (GHSA-ghv9-86vm-4v8m).
+- Known: `markdown-it` 15.0.0 to 15.0.2 (high, quadratic-time DoS), pulled in by `tiptap-markdown` and `prosemirror-markdown`, stays open. The fix needs a version outside the declared range of those packages; the grype gate fails on critical only.
+
+### Changed
+- CI: the grype gates in `sbom.yml` (sources and images) use `only-fixed: true`. They fail on a Critical vulnerability that has a fix available. Critical findings with no fix are left out of the gate and of the SARIF report: today these are `libcurl3t64-gnutls` and `openssh-client` in Debian 13, needed by `git_sync` in the backend image.
+
+## 2026-12-05 (0.3.3)
+
+### Added
+- Localized API messages in Italian and English. The `detail` text of error and validation responses follows the `Accept-Language` header (`it` or `en`, q-values honored). Without a supported language the response is in Italian, as before. Every response carries `Vary: Accept-Language`. See [docs/API.md](docs/API.md#localized-api-messages).
+- Message catalogs `locales/{it,en}.yml` in the crates and modules that return messages, through the `rust-i18n` crate (MIT). `noct_core::tr!` selects the catalog of the request language. Manifest messages in `api.toml` (`message`, `not_found`, conflict `message`) may be catalog keys. How to add a message: [docs/BACKEND.md](docs/BACKEND.md#localized-messages).
+- Tests: `bins/noct-api/tests/i18n.rs` (language selection, `Vary`) and `bins/noct-api/tests/i18n_catalogs.rs` (key parity between `it` and `en`, `api.toml` keys and `tr!` keys exist in the catalogs).
+- The web interface sends `Accept-Language` with the interface language on API calls. The search request on the server side does too; the cached public pages do not.
+
+### Changed
+- The Italian text of the converted messages is unchanged. Status codes and error `code` values are unchanged.
+- The generic `Not authenticated` message of `noct-core` is now Italian (`Autenticazione richiesta.`) in the default language. In English it is still `Not authenticated`.
+- Some messages have the same English text in the `it` catalog, because they were English before: `Not authenticated` (`blogs`, `media`, `posts`, `auth_mfa`), `Not Found` (`auth`), and the federation, directory and link messages. These read the same in both languages.
+
+## 2026-12-05 (0.3.2)
+
+### Added
+- `GET /api/v1/blogs/{slug}/follow` (signed in, reader allowed): returns `{"following": bool}` for the caller. The web follow buttons read the state from this route, not from the public follower list.
+- `PATCH /api/v1/users/me/follow-lists` with body `{"follow_lists_private": bool}`. `GET /api/v1/users/me` returns the field `follow_lists_private` (default `false`).
+- Job `comments.backfill_email_hash` (`modules/comments`, every hour): converts the anonymous comment emails stored by earlier versions to a keyed hash and clears the emails. Batches of 500 rows, safe with several replicas, idempotent. The log holds counts only.
+- Profile switch **Keep my followers and following lists private** and the notice **This user keeps these lists private.** on public profiles.
+
+### Changed
+- Anonymous comment emails are no longer stored. A comment keeps `author_email_hash`, an HMAC-SHA256 of the trimmed, lowercased email, and the column `comments.author_email` is left empty. Blocks of anonymous authors use the same hash. Migration `comments` 3 only adds the column; the `author_email` column stays until a later release.
+- The HMAC key derives from `NOCT_SECRETS_KEY`, or from `NOCT_JWT_SECRET` when the dedicated key is not set. Rotating that secret makes the blocks of anonymous authors stop matching. Blocks of registered users are not affected. See [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+- Public follower and following lists (`GET /users/{username}/followers`, `GET /users/{username}/following`, `GET /blogs/{slug}/followers`) no longer show readers, users with `directory_listed` off, or users who set their lists private. The owner of the profile or of the blog still sees the full list.
+- A user who sets `follow_lists_private` gets `403` with `code = "follow_lists_private"` on the two user lists from anyone but themselves. The user is hidden from the lists of other people.
+- The personal data export includes `follows.follow_lists_private`.
+- Blog and user follow buttons in the web interface show the state from the viewer's own data. They are disabled until the state is known.
+
+### Removed
+- `PATCH /api/v1/fragments/{fragment_id}` (now `405`). Fragments have no visibility setting in the API: the request and response of fragments no longer carry `is_public`. The database column and the personal data export keep it.
+- The fragment visibility button and the **Save (public)** option in the web interface.
+
+## 2026-12-05 (0.3.1)
+
+### Added
+- CI/CD rework: feature-branch CI, a develop pipeline and a release pipeline with SAST, DAST and SBOM gates before images and chart are published, a guard for pull requests into `main` (only from `develop`), and channel-based tags (`X.Y.Z-develop` and `X.Y.Z`). Badges in `README.md`. See the CI section of the README. The workflows have not run on GitHub yet.
+- User Manual and Administrator Manual in `docs/book/`, in English (`en/`) and Italian (`it/`). Start at [docs/book/README.md](docs/book/README.md). Screenshots are placeholders for now.
+- The `README.md` and `docs/ABSTRACT.md` link to the manuals.
+- `POST /api/v1/admin/comments/{comment_id}/dismiss-report` clears the platform report of a comment (the status does not change). The Reported queue has a **Dismiss report** button.
+- `is_primary` in the blog JSON, and `default_locale` in `PATCH /api/v1/blogs/{slug}`. The **Settings** tab has a **Primary language** select.
+
+### Changed
+- Code comments in the Rust crates, bundled modules (`module.toml`, `api.toml` descriptions), and the frontend are in English. No behavior change.
+- `noct-ctl --help` and its subcommand help now show English text (clap doc comments).
+- `docs/API_REFERENCE.md` lists 309 routes (was 242) and the `POST /admin/step-up` route. It is hand-maintained; no generator exists in the repository.
+- Public profile (`GET /api/v1/users/{username}`) returns `first_name` and `last_name` only when `post_author_name_style` is `full_name`.
+- The newsletter confirmation email follows the space language: Italian for `it`, English otherwise.
+- With anonymous comments turned off for the platform, the API refuses anonymous comments on every space (`403`), also on spaces already set to `everyone`.
+- OpenAPI limits match the code: username 32 characters; password 1024 bytes on register, reader verification, password reset and password change.
+- `scripts/gen-env.sh` prints the Super Admin email, not the username.
+- Interface copy: the register page gives the 5-day username rule; the members comment policy text names the new reader accounts rule; signed-out visitors see no **Reply** button under **Registered readers only**; the infrastructure label `captcha` reads **Captcha**; the social link type reads **Website** in English; content warning categories follow the interface language.
+
+### Fixed
+- Docs: `docs/API.md` said that saving the backup destination needs no re-authentication. Saving and deleting it require a step-up token, and so does testing it when the request body has settings.
+- Docs: `GET /api/v1/pages/{slug}` replaces the wrong `GET /api/v1/p/{slug}` path for the public page route.
+- Docs: `/admin/modules` and `/admin/config` are not dashboard pages. The docs now name the API paths (`POST /api/v1/admin/modules/{name}/enable|disable`, `PATCH /api/v1/admin/config`) or the settings page `/admin/impostazioni`.
+- Docs: `docs/CONFIGURATION.md` covers `NOCT_APP_ENV` (frontend only), and the Kubernetes/Helm and test-only variables. `docs/INSTALL.md` says the owner signs in by email and lists the `s3-public` port.
+- Docs: `docs/BACKEND.md` module list and `noct-ctl` command list match the code.
+- A slug longer than 63 characters returns `400`. It used to reach the database and fail there.
+- In `solo`, the primary blog cannot be deleted: `DELETE /api/v1/blogs/{slug}` returns `409` and writes nothing.
+- `total_followers` counted a person who followed both the username and a space twice. Each person now counts once.
+- Anonymous comments were still accepted on `everyone` spaces after the platform switch was turned off.
+- Content warning category labels were in Italian in every interface language.
+
+### Known limits
+- Manual screenshots are placeholders (`<!-- SCREENSHOT: ... -->`).
+- The English user manual chapters 09, 10 and 12 were not re-read in full in the last review pass.
+- `PATCH /api/v1/blogs/{slug}` with a new `default_locale` does not rewrite `extra_locales`. The list is normalized again only when it is sent in the same request.
+- A dismissed report clears only the platform flag, note and date. Per-reporter rows in `comment_reports` are kept.
+- The newsletter confirmation for a subscription without a space (platform digest) is in English.
+- The create-space form has no language field. A new space takes the interface language.
+
 ## 2026-12-03 (0.3.0)
 
 ### Added

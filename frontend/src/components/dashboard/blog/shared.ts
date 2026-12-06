@@ -1,16 +1,16 @@
 import { ApiClientError } from "@/lib/api";
 import type { BlogRole } from "@/lib/types";
 
-/** Messaggio d'errore leggibile dai vari tab della scheda blog del dashboard.
- * `fallback` (già tradotto dal chiamante, es. `tc("unexpectedError")`) copre
- * gli errori senza un messaggio del backend (rete, ecc.); di default resta
- * il testo italiano storico per i chiamanti che non ne passano uno. */
+/** Readable error message for the tabs of the dashboard blog page.
+ * `fallback` (already translated by the caller, for example `tc("unexpectedError")`) covers
+ * errors that have no backend message (network errors, and so on). By default it stays
+ * the historical Italian text, for callers that pass no fallback. */
 export function errorMessage(err: unknown, fallback = "Errore imprevisto."): string {
   return err instanceof ApiClientError ? err.message : fallback;
 }
 
-/** `BlogRole` → chiave in `BlogAdmin.roles` (messages/{it,en}.json): le due
- * nomenclature divergono solo per `co_autore`/`co-author`. */
+/** Maps `BlogRole` to a key in `BlogAdmin.roles` (messages/{it,en}.json). The two
+ * naming schemes differ only for `co_autore`/`co-author`. */
 const ROLE_MESSAGE_KEYS: Record<BlogRole, string> = {
   autore: "author",
   co_autore: "co-author",

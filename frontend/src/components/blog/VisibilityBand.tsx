@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 
 import type { BlogVisibility } from "@/lib/types";
 
-/** banda verde / arancio / strisce rosso-nero sul bordo
- * destro della card (variabili `--vis-*` in globals.css). */
+/** Green, orange and red-black striped bands on the right edge of the card
+ * (variables `--vis-*` in globals.css). */
 const BAND: Record<BlogVisibility, string> = {
   public: "var(--vis-public)",
   members: "var(--vis-members)",
@@ -24,7 +24,7 @@ export function VisibilityLabel({ visibility }: { visibility: BlogVisibility }) 
   return <span className={`text-xs font-medium ${LABEL[visibility]}`}>{t(visibility)}</span>;
 }
 
-/** Card di un blog con la banda (mockup 1e/1f/5c), da usare dentro una griglia. */
+/** Blog card with the band (mockup 1e/1f/5c). Use it inside a grid. */
 export function BlogCard({
   name,
   slug,

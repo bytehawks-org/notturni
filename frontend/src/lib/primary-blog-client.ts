@@ -5,13 +5,13 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useSiteConfigValue } from "@/components/SiteConfigProvider";
 
-/** Richiesta condivisa di `GET /api/v1/config`: una sola chiamata per pagina, anche con molte card. */
+/** Shared request for `GET /api/v1/config`: one call per page, even with many cards. */
 let cached: Promise<string | null> | null = null;
 
-/** Slug del blog primario (solo). Il valore arriva dal `SiteConfigProvider` (letto sul server nel layout), quindi
- * è già presente al primo render, anche in SSR. Il fetch di `api.config.get()` resta solo come ripiego: senza
- * provider, oppure in solo quando il provider non ha lo slug. In platform non si fa nessuna richiesta. `null`
- * se non c'è un primario o la richiesta fallisce. Solo per i client component: sul server usare
+/** Slug of the primary blog (solo mode only). The value comes from `SiteConfigProvider` (read on the server in the layout), so it
+ * is already present on the first render, also in SSR. The `api.config.get()` fetch remains only as a fallback: without a
+ * provider, or in solo mode when the provider has no slug. In platform mode no request is made. `null`
+ * if there is no primary blog or the request fails. For client components only: on the server use
  * `getPrimaryBlogSlug()` (`@/lib/server-api`). */
 export function usePrimaryBlogSlug(): string | null {
   const config = useSiteConfigValue();

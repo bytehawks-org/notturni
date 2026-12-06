@@ -58,7 +58,7 @@ export default function FragmentsPage() {
       .catch((err) => setError(err instanceof ApiClientError ? err.message : tc("unexpectedError")));
   }, [authFetch, tc]);
 
-  // solo: nessuna chiamata, la pagina non esiste (vedi sotto)
+  // Solo mode: no call is made, the page does not exist (see below)
   useEffect(() => {
     if (!isSolo) load();
   }, [isSolo, load]);
@@ -72,24 +72,13 @@ export default function FragmentsPage() {
     }
   }
 
-  async function handleToggleVisibility(id: string, isPublic: boolean) {
-    try {
-      const updated = await authFetch((token) => api.fragments.setPublic(token, id, isPublic));
-      setFragments(
-        (prev) => prev?.map((f) => (f.id === id ? { ...f, is_public: updated.is_public } : f)) ?? null
-      );
-    } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : t("visibilityError"));
-    }
-  }
-
   async function handleCopy(fragment: FragmentCollectionEntry) {
     try {
       await navigator.clipboard.writeText(fragment.text);
       setCopiedId(fragment.id);
       setTimeout(() => setCopiedId((current) => (current === fragment.id ? null : current)), 1500);
     } catch {
-      // clipboard non disponibile (permessi/contesto non sicuro): nessun blocco, solo niente feedback
+      // Clipboard not available (permissions or insecure context). No blocking, only no feedback.
     }
   }
 
@@ -204,14 +193,6 @@ export default function FragmentsPage() {
                         </Link>
                         <button type="button" onClick={() => handleCopy(fragment)} className="text-muted hover:text-foreground">
                           {copiedId === fragment.id ? tc("copied") : tc("copy")}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleVisibility(fragment.id, !fragment.is_public)}
-                          className={fragment.is_public ? "text-primary hover:underline" : "text-muted hover:text-foreground"}
-                          title={t("toggleVisibility")}
-                        >
-                          {fragment.is_public ? tc("public") : tc("private")}
                         </button>
                         <button
                           type="button"

@@ -55,7 +55,7 @@ note = { type = "string", max = 5000, optional = true }
 # Creazione per conto di un utente: ammette nomi brevi o riservati (mai quelli di infrastruttura e le rotte del sito)
 [type.AdminBlogCreate]
 slug = { type = "string", max = 63 }
-title = { type = "string", max = 255, non_blank = true, message = "Il titolo del blog non può essere vuoto (max 255 caratteri)." }
+title = { type = "string", max = 255, non_blank = true, message = "admin.blog_title_invalid" }
 # email o username di un utente attivo
 owner = { type = "string", max = 320 }
 # blog | wiki | docs (assente = blog) e public | members | private (assente = public): li controlla l'handler,

@@ -1,23 +1,23 @@
-# Compatibile con /api/v1/pages (sito) e /api/v1/blogs/{slug}/pages (blog) della v1.
+# Compatible with /api/v1/pages (site) and /api/v1/blogs/{slug}/pages (blogs) of v1.
 
 [type.PageCreate]
-slug = { type = "string", max = 80, pattern = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Lo slug della pagina deve contenere solo lettere minuscole, cifre e trattini singoli, max 80 caratteri." }
-locale = { type = "string", pattern = "^[a-z]{2}$", message = "Il codice lingua deve essere ISO 639-1 di 2 lettere minuscole (es. it, en, de)." }
-title = { type = "string", max = 255, non_blank = true, message = "Il titolo non può essere vuoto (max 255 caratteri)." }
-content = { type = "string", max = 500000, message = "Il contenuto supera la lunghezza massima consentita." }
+slug = { type = "string", max = 80, pattern = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "pages.slug_invalid" }
+locale = { type = "string", pattern = "^[a-z]{2}$", message = "pages.locale_invalid" }
+title = { type = "string", max = 255, non_blank = true, message = "pages.title_invalid" }
+content = { type = "string", max = 500000, message = "pages.content_too_long" }
 is_published = "bool?"
 
 [type.PageTranslation]
-slug = { type = "string", max = 80, pattern = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Lo slug della pagina deve contenere solo lettere minuscole, cifre e trattini singoli, max 80 caratteri." }
-locale = { type = "string", pattern = "^[a-z]{2}$", message = "Il codice lingua deve essere ISO 639-1 di 2 lettere minuscole (es. it, en, de)." }
-title = { type = "string", max = 255, non_blank = true, message = "Il titolo non può essere vuoto (max 255 caratteri)." }
-content = { type = "string", max = 500000, message = "Il contenuto supera la lunghezza massima consentita." }
+slug = { type = "string", max = 80, pattern = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "pages.slug_invalid" }
+locale = { type = "string", pattern = "^[a-z]{2}$", message = "pages.locale_invalid" }
+title = { type = "string", max = 255, non_blank = true, message = "pages.title_invalid" }
+content = { type = "string", max = 500000, message = "pages.content_too_long" }
 is_published = "bool?"
 
 [type.PageUpdate]
-slug = { type = "string", max = 80, pattern = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Lo slug della pagina deve contenere solo lettere minuscole, cifre e trattini singoli, max 80 caratteri.", optional = true }
-title = { type = "string", max = 255, non_blank = true, message = "Il titolo non può essere vuoto (max 255 caratteri).", optional = true }
-content = { type = "string", max = 500000, message = "Il contenuto supera la lunghezza massima consentita.", optional = true }
+slug = { type = "string", max = 80, pattern = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "pages.slug_invalid", optional = true }
+title = { type = "string", max = 255, non_blank = true, message = "pages.title_invalid", optional = true }
+content = { type = "string", max = 500000, message = "pages.content_too_long", optional = true }
 is_published = "bool?"
 
 [type.PageOut]
@@ -30,7 +30,7 @@ title = "string"
 content = "string"
 is_published = "bool"
 created_at = "timestamp"
-# `/p/{slug}` per il sito, `/{blog}/pagina/{slug}` per i blog
+# `/p/{slug}` for the site, `/{blog}/pagina/{slug}` for the blogs
 permalink = "string"
 mentions_enabled = "bool"
 # single page only: {url: {title, caption, alt_text}} for the library images shown by the page
@@ -42,8 +42,8 @@ locale = "string"
 slug = "string"
 is_published = "bool"
 
-# ---- pagine dei blog ----
-# Lettura: `?locale=` obbligatorio; ai lettori solo le pubblicate, a chi scrive anche le bozze.
+# ---- blog pages ----
+# Read: `?locale=` required; readers get only published pages, whoever writes also gets drafts.
 
 [[route]]
 id = "list_blog_pages"
@@ -78,7 +78,7 @@ scope = { blog = "slug" }
 response = "PageOut"
 summary = "Pagina per slug e lingua"
 
-# La creazione di pagine e traduzioni richiede `static_pages_enabled`; modifica e rimozione restano sempre possibili.
+# Creating pages and translations requires `static_pages_enabled`; editing and removal always stay possible.
 
 [[route]]
 id = "create_blog_page"
@@ -140,7 +140,7 @@ scope = { blog = "slug" }
 status = 204
 summary = "Elimina una pagina"
 
-# ---- pagine del sito (gestione riservata agli amministratori) ----
+# ---- site pages (administrator-only management) ----
 
 [[route]]
 id = "list_platform_pages"

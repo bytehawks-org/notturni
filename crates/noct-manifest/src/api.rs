@@ -25,20 +25,20 @@ impl Method {
     }
 }
 
-/// Policy di accesso di una rotta.
+/// Access policy of a route.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Auth {
-    /// Anche anonimo; se la rotta è nel perimetro di un blog, vale la sua visibilità.
+    /// Also anonymous; if the route is inside the perimeter of a blog, its visibility applies.
     Public,
-    /// Qualsiasi utente autenticato con una sessione (JWT).
+    /// Any authenticated user with a session (JWT).
     User,
-    /// Solo un API token (core o utente), non una sessione.
+    /// Only an API token (core or user), not a session.
     Token,
-    /// Una sessione utente oppure un API token.
+    /// A user session or an API token.
     UserOrToken,
-    /// Proprietario del blog o membro con ruolo autore/co-autore (richiede `scope`).
+    /// Owner of the blog or member with author/co-author role (requires `scope`).
     BlogWrite,
-    /// Uno dei ruoli di piattaforma indicati.
+    /// One of the listed platform roles.
     PlatformRole(Vec<String>),
 }
 
@@ -89,7 +89,7 @@ pub enum RouteKind {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Scope {
-    /// Nome del parametro di path che contiene lo slug del blog.
+    /// Name of the path parameter that holds the blog slug.
     pub blog: String,
 }
 
@@ -155,18 +155,18 @@ pub struct Route {
     pub conflict: Vec<Conflict>,
     #[serde(default)]
     pub rate_limit: Option<RateLimit>,
-    /// Subject dell'evento pubblicato (via outbox, nella stessa transazione) quando
-    /// la rotta ha successo; deve comparire in `[events] publishes` del modulo.
+    /// Subject of the event published (via the outbox, in the same transaction) when
+    /// the route succeeds; it must appear in the `[events] publishes` of the module.
     #[serde(default)]
     pub emits: Option<String>,
     #[serde(default)]
     pub handler: Option<String>,
-    /// Solo `custom`: l'handler costruisce la risposta HTTP completa (header,
-    /// cookie, status). `response` resta la documentazione del corpo.
+    /// `custom` only: the handler builds the full HTTP response (headers,
+    /// cookies, status). `response` remains the documentation of the body.
     #[serde(default)]
     pub raw: bool,
-    /// Solo `custom`: il corpo non è JSON ma un upload binario (es. multipart) di al più
-    /// questi byte; l'handler lo legge da `ctx.body`. Alternativo a `request`.
+    /// `custom` only: the body is not JSON but a binary upload (e.g. multipart) of at most
+    /// these bytes; the handler reads it from `ctx.body`. Alternative to `request`.
     #[serde(default)]
     pub upload: Option<u64>,
     #[serde(default)]
@@ -174,12 +174,12 @@ pub struct Route {
 }
 
 impl Route {
-    /// Nomi dei parametri `{x}` del path.
+    /// Names of the `{x}` parameters of the path.
     pub fn path_params(&self) -> Vec<&str> {
         self.path.split('/').filter_map(|seg| seg.strip_prefix('{').and_then(|s| s.strip_suffix('}'))).collect()
     }
 
-    /// Status HTTP di successo (esplicito o di default per il tipo di rotta).
+    /// Successful HTTP status (explicit or the default for the route type).
     pub fn success_status(&self) -> u16 {
         self.status.unwrap_or(match self.kind {
             RouteKind::Create => 201,
@@ -188,13 +188,13 @@ impl Route {
         })
     }
 
-    /// Path con i parametri normalizzati, per rilevare collisioni tra rotte.
+    /// Path with normalized parameters, to detect collisions between routes.
     pub fn shape(&self) -> String {
         self.path.split('/').map(|seg| if seg.starts_with('{') { "{}" } else { seg }).collect::<Vec<_>>().join("/")
     }
 }
 
-/// `Nome` oppure `Nome[]`.
+/// `Name` or `Name[]`.
 pub fn type_ref(name: &str) -> (&str, bool) {
     match name.strip_suffix("[]") {
         Some(base) => (base, true),
@@ -207,7 +207,7 @@ pub enum FieldType {
     String,
     /// Numero a virgola mobile (`double precision`).
     Float,
-    /// Elenco di stringhe (`text[]` in db.toml); `min`/`max` contano gli elementi.
+    /// List of strings (`text[]` in db.toml); `min`/`max` count the elements.
     StringList,
     Uuid,
     Int,
@@ -254,7 +254,7 @@ pub struct Field {
     pub message: Option<String>,
 }
 
-/// Wrapper serializzabile (per OpenAPI/debug) attorno a [`FieldType`].
+/// Serializable wrapper (for OpenAPI/debug) around [`FieldType`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldTypeName(pub FieldType);
 
@@ -394,7 +394,7 @@ impl ApiFile {
         ApiFile { types, routes: raw.routes }
     }
 
-    /// Controlli interni al modulo (riferimenti a tipi, tabelle, colonne).
+    /// Internal checks of the module (references to types, tables, columns).
     pub(crate) fn validate(&self, module: &str, schema: &Schema, issues: &mut Issues) {
         let mut ids = std::collections::BTreeSet::new();
         let mut shapes = std::collections::BTreeSet::new();
@@ -615,7 +615,7 @@ impl ApiFile {
             issues.push(module, loc, "`delete` risponde sempre 204");
         }
 
-        // campi della risposta: colonne esistenti, tipo e nullabilità coerenti
+        // response fields: existing columns, consistent type and nullability
         if let Some(resp) = r.response.as_deref().map(|t| type_ref(t).0)
             && let Some(fields) = self.types.get(resp)
         {
@@ -639,7 +639,7 @@ impl ApiFile {
                 }
             }
         }
-        // campi della richiesta
+        // request fields
         if let Some(req) = r.request.as_deref().map(|t| type_ref(t).0)
             && let Some(fields) = self.types.get(req)
         {

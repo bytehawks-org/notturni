@@ -1,4 +1,4 @@
-//! Handler `custom` del modulo: `GET /graph` e `GET /blogs/{slug}/graph`.
+//! Custom handlers of the module: `GET /graph` and `GET /blogs/{slug}/graph`.
 
 use crate::rules::{BlogIn, Inputs, PostIn, build};
 use chrono::{DateTime, Utc};
@@ -11,7 +11,7 @@ const DEFAULT_LIMIT: i64 = 300;
 const MAX_LIMIT: i64 = 800;
 const ADMIN_ROLES: &[&str] = &["super_admin", "amministratore"];
 
-/// Come per gli elenchi pubblici: pubblico, non sospeso, non in pausa, non in cancellazione.
+/// As for public lists: public, not suspended, not paused, not being deleted.
 const LISTABLE: &str = "b.visibility = 'public' AND NOT b.is_suspended AND NOT b.is_paused AND b.deleted_at IS NULL";
 
 #[derive(FromRow)]
@@ -38,20 +38,20 @@ fn flag(ctx: &RouteCtx, name: &str) -> bool {
 }
 
 pub async fn get_graph(ctx: RouteCtx) -> Result<Value, ApiError> {
-    let actor = ctx.actor.clone().ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))?;
+    let actor = ctx.actor.clone().ok_or_else(|| ApiError::unauthorized(noct_core::tr!("graph.auth_required")))?;
     let st = &ctx.state;
     let scope = match ctx.query.get("scope").map(String::as_str) {
         None | Some("") | Some("mine") => "mine",
         Some("platform") => "platform",
-        Some(_) => return Err(ApiError::bad_request("`scope` ammette mine o platform.")),
+        Some(_) => return Err(ApiError::bad_request(noct_core::tr!("graph.scope_invalid"))),
     };
     if scope == "platform" && !ADMIN_ROLES.contains(&actor.platform_role.as_str()) {
-        return Err(ApiError::forbidden("La mappa dell'intera piattaforma è riservata agli amministratori."));
+        return Err(ApiError::forbidden(noct_core::tr!("graph.platform_admin_only")));
     }
     let kind = match ctx.query.get("kind").map(String::as_str) {
         None | Some("") => None,
         Some(k @ ("blog" | "wiki" | "docs")) => Some(k),
-        Some(_) => return Err(ApiError::bad_request("`kind` ammette blog, wiki o docs.")),
+        Some(_) => return Err(ApiError::bad_request(noct_core::tr!("graph.kind_invalid"))),
     };
     let blog_filter = ctx.query.get("blog").map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     let limit = limit_param(&ctx)?;
@@ -74,7 +74,7 @@ pub async fn get_graph(ctx: RouteCtx) -> Result<Value, ApiError> {
     .fetch_all(&st.db)
     .await?;
     if blogs.is_empty() && blog_filter.is_some() {
-        return Err(ApiError::not_found("Spazio non trovato."));
+        return Err(ApiError::not_found(noct_core::tr!("graph.space_not_found")));
     }
 
     render(st, scope, blogs, drafts_for, limit).await
@@ -91,14 +91,17 @@ pub async fn get_space_graph(ctx: RouteCtx) -> Result<Value, ApiError> {
             .bind(scoped.id)
             .fetch_optional(&st.db)
             .await?;
-    let blog = blog.ok_or_else(|| ApiError::not_found("Mappa non disponibile."))?;
+    let blog = blog.ok_or_else(|| ApiError::not_found(noct_core::tr!("graph.map_unavailable")))?;
     let limit = limit_param(&ctx)?;
     render(st, "space", vec![blog], None, limit).await
 }
 
 fn limit_param(ctx: &RouteCtx) -> Result<i64, ApiError> {
     match ctx.query.get("limit") {
-        Some(v) => Ok(v.parse::<i64>().map_err(|_| ApiError::bad_request("`limit` non valido."))?.clamp(1, MAX_LIMIT)),
+        Some(v) => Ok(v
+            .parse::<i64>()
+            .map_err(|_| ApiError::bad_request(noct_core::tr!("graph.limit_invalid")))?
+            .clamp(1, MAX_LIMIT)),
         None => Ok(DEFAULT_LIMIT),
     }
 }
@@ -148,7 +151,7 @@ async fn render(
         .bind(&post_ids)
         .fetch_all(&st.db)
         .await?;
-    // tabelle di moduli opzionali: presenti solo se il modulo è stato attivato
+    // Tables of optional modules: present only if the module was enabled
     let has = |name: &'static str| async move {
         sqlx::query_scalar::<_, bool>("SELECT to_regclass($1) IS NOT NULL").bind(name).fetch_one(&st.db).await
     };
@@ -172,6 +175,12 @@ async fn render(
         Vec::new()
     };
 
+    let image_tags: Vec<(Uuid, String)> = if has("media_files").await? {
+        noct_media::image_tags_by_post(&st.db, &blog_ids, &post_ids).await?
+    } else {
+        Vec::new()
+    };
+
     let primary_slug = Permalinks::load(st).await?.primary_slug().map(str::to_string);
     let inputs = Inputs {
         primary_slug,
@@ -189,6 +198,7 @@ async fn render(
             })
             .collect(),
         tags,
+        image_tags,
         categories,
         urls,
         wikilinks,

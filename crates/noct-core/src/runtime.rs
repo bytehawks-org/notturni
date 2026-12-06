@@ -5,10 +5,10 @@ use serde_json::{Value, json};
 use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 use tokio::{sync::watch, task::JoinHandle};
 
-/// Esito di un hook di avvio: un errore interrompe l'avvio del processo.
+/// Result of a startup hook: an error stops the start of the process.
 pub type StartupFuture = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
 pub type HandlerFuture = Pin<Box<dyn Future<Output = Result<(), HandlerError>> + Send>>;
-/// Firma degli handler di eventi e job scritti dai moduli.
+/// Signature of the event and job handlers written by the modules.
 pub type HandlerFn = fn(AppState, Message) -> HandlerFuture;
 
 struct StateHandler {
@@ -23,14 +23,14 @@ impl Handler for StateHandler {
     }
 }
 
-/// Un consumer dichiarato nel `module.toml` di un modulo, con il suo handler.
+/// A consumer declared in the `module.toml` of a module, with its handler.
 pub struct ConsumerDef {
     pub module: &'static str,
     pub spec: ConsumerSpec,
     pub handler: Arc<dyn Handler>,
 }
 
-/// Costruttore usato dal codice generato.
+/// Constructor used by the generated code.
 #[allow(clippy::too_many_arguments)]
 pub fn consumer(
     module: &'static str,
@@ -55,8 +55,8 @@ pub fn consumer(
     }
 }
 
-/// Busta comune dei messaggi pubblicati dalle rotte con `emits`: contesto
-/// (modulo, blog, autore) più il dato.
+/// Common envelope of the messages published by the routes with `emits`: context
+/// (module, blog, author) plus the data.
 pub fn event_envelope(module: &str, blog: Option<&BlogRef>, actor: Option<&Actor>, data: Value) -> Value {
     json!({
         "module": module,
@@ -66,14 +66,14 @@ pub fn event_envelope(module: &str, blog: Option<&BlogRef>, actor: Option<&Actor
     })
 }
 
-/// Ogni quanto il pianificatore controlla se un job periodico è a scadenza.
+/// How often the scheduler checks whether a periodic job is due.
 const SCHEDULER_TICK: Duration = Duration::from_secs(15);
 
 fn tx_clone(shutdown: &watch::Sender<bool>) -> watch::Receiver<bool> {
     shutdown.subscribe()
 }
 
-/// Relay dell'outbox e consumer dei moduli attivi, in esecuzione.
+/// Outbox relay and consumers of the active modules, while running.
 pub struct Background {
     shutdown: watch::Sender<bool>,
     tasks: Vec<JoinHandle<()>>,
@@ -85,7 +85,7 @@ impl Background {
         let (shutdown, rx) = watch::channel(false);
         let relay = Relay::new(state.db.clone(), state.services.bus.clone());
         let mut tasks = vec![tokio::spawn(relay.run(rx.clone()))];
-        // pulizia oraria dell'outbox: i messaggi pubblicati servono un giorno per il debug
+        // Hourly outbox cleanup: published messages are kept for one day for debugging
         let (pool, mut rx2) = (state.db.clone(), rx);
         tasks.push(tokio::spawn(async move {
             loop {
@@ -133,8 +133,8 @@ impl Background {
     }
 }
 
-/// Pubblica un evento tramite l'outbox, nella transazione `conn` della rotta
-/// (usato dal codice generato per `emits`). Il messaggio parte solo al commit.
+/// Publishes an event through the outbox, in the transaction `conn` of the route
+/// (used by the generated code for `emits`). The message is sent only on commit.
 pub async fn emit_event(
     conn: &mut sqlx::PgConnection,
     module: &str,

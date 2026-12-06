@@ -2,9 +2,9 @@
 # (esclusi MFA e SSO, che arrivano come moduli opzionali).
 
 [type.RegisterRequest]
-username = { type = "string", max = 64 }
+username = { type = "string", max = 32 }
 email = { type = "string", max = 255 }
-password = { type = "string", max = 2048 }
+password = { type = "string", max = 1024 }
 
 [type.LoginRequest]
 email = { type = "string", max = 255 }
@@ -34,7 +34,7 @@ email = { type = "string", max = 255 }
 [type.ResetPasswordRequest]
 email = { type = "string", max = 255 }
 code = { type = "string", max = 32 }
-new_password = { type = "string", max = 2048 }
+new_password = { type = "string", max = 1024 }
 
 # step 1: only the email; the code is mailed (the same code again if a request is pending)
 [type.ReaderSignupRequest]
@@ -46,18 +46,18 @@ captcha_token = { type = "string", max = 4096, optional = true }
 email = { type = "string", max = 255 }
 code = { type = "string", max = 32 }
 # step 2: the code and the account data
-username = { type = "string", max = 64 }
-password = { type = "string", max = 2048 }
+username = { type = "string", max = 32 }
+password = { type = "string", max = 1024 }
 
 [type.PasswordChangeRequest]
 current_password = { type = "string", max = 2048 }
-new_password = { type = "string", max = 2048 }
+new_password = { type = "string", max = 1024 }
 
 [type.StatusOut]
 status = "string"
 
 [type.TokenCreateRequest]
-name = { type = "string", max = 255, non_blank = true, message = "Il nome del token non può essere vuoto (max 255 caratteri)." }
+name = { type = "string", max = 255, non_blank = true, message = "auth.token_name_invalid" }
 
 [type.TokenCreated]
 id = "uuid"

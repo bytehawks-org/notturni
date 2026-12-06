@@ -1,16 +1,16 @@
-//! Generatore di codice a build-time per i moduli.
+//! Build-time code generator for the modules.
 //!
-//! Da `module.toml`, `api.toml`, `db.toml` (+ `schema.lock.json` e
-//! `migrations/*.sql`) emette in `$OUT_DIR/module_gen.rs`: DTO tipizzati con
-//! validazione, handler e router axum per le rotte CRUD, glue verso gli handler
-//! `custom` scritti a mano, e la funzione `module()` con tutti i sorgenti
-//! incorporati. Il modulo la include con:
+//! From `module.toml`, `api.toml`, `db.toml` (+ `schema.lock.json` and
+//! `migrations/*.sql`) it emits into `$OUT_DIR/module_gen.rs`: typed DTOs with
+//! validation, handlers and axum router for the CRUD routes, glue to the
+//! hand-written `custom` handlers, and the `module()` function with all the
+//! embedded sources. The module includes it with:
 //!
 //! ```ignore
 //! include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 //! ```
 //!
-//! Gli errori dei manifest interrompono la compilazione con un messaggio per riga.
+//! Manifest errors abort the compilation with one message per line.
 
 mod emit;
 mod types;
@@ -18,7 +18,7 @@ mod types;
 use noct_manifest::{Manifest, Sources};
 use std::{fs, path::Path};
 
-/// Da chiamare dal `build.rs` del modulo.
+/// To be called from the `build.rs` of the module.
 pub fn build() {
     let dir = std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
     let out = std::env::var("OUT_DIR").expect("OUT_DIR");
@@ -34,7 +34,7 @@ pub fn build() {
     }
 }
 
-/// Genera il sorgente Rust per la directory di un modulo.
+/// Generates the Rust source for the directory of a module.
 pub fn generate(dir: &Path) -> Result<String, String> {
     let read = |name: &str| -> Result<Option<String>, String> {
         match fs::read_to_string(dir.join(name)) {

@@ -1,5 +1,5 @@
-//! Handler `custom` del modulo: configurazione della sincronizzazione Git di uno Spazio. Solo il
-//! proprietario; il token si cifra a riposo e non viene mai restituito.
+//! Custom handlers of the module: configuration of the Git synchronization of a Space. Only the
+//! owner; the token is encrypted at rest and is never returned.
 
 use crate::{GitSyncIn, KnownHostIn, SUBJECT_RUN, rules, ssh, sync};
 use chrono::{DateTime, Utc};
@@ -18,14 +18,14 @@ const DEFAULT_BRANCH: &str = "notturni-backup";
 const DEFAULT_USERNAME: &str = "git";
 
 fn actor(ctx: &RouteCtx) -> Result<Actor, ApiError> {
-    ctx.actor.clone().ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))
+    ctx.actor.clone().ok_or_else(|| ApiError::unauthorized(noct_core::tr!("git_sync.not_authenticated")))
 }
 
-/// Lo Spazio dello scope, se `actor` ne è il proprietario.
+/// The Space of the scope, if `actor` is its owner.
 fn owned_space<'a>(ctx: &'a RouteCtx, actor: &Actor) -> Result<&'a BlogRef, ApiError> {
     let blog = ctx.blog.as_ref().ok_or_else(|| ApiError::internal("scope `blog` assente"))?;
     if blog.owner_id != actor.user_id {
-        return Err(ApiError::forbidden("Solo il proprietario può gestire la sincronizzazione Git."));
+        return Err(ApiError::forbidden(noct_core::tr!("git_sync.owner_only")));
     }
     Ok(blog)
 }
@@ -127,7 +127,7 @@ pub async fn put_git_sync(ctx: RouteCtx, body: GitSyncIn) -> Result<Value, ApiEr
     .map_err(ApiError::bad_request)?;
     sync::check_host(&url, sync::allow_private(st)).await.map_err(ApiError::bad_request)?;
 
-    // branch e utente assenti: restano quelli già impostati (o i predefiniti alla prima configurazione)
+    // Branch and user absent: the already set ones remain (or the defaults at the first configuration)
     let branch = body
         .branch
         .clone()
@@ -142,14 +142,14 @@ pub async fn put_git_sync(ctx: RouteCtx, body: GitSyncIn) -> Result<Value, ApiEr
         .or_else(|| existing.as_ref().filter(|_| !switched).map(|e| e.username.clone()))
         .unwrap_or_else(|| if ssh_mode { url.username().to_string() } else { DEFAULT_USERNAME.into() });
     if username.chars().any(|c| c.is_control() || c == ':') {
-        return Err(ApiError::bad_request("Nome utente non valido."));
+        return Err(ApiError::bad_request(noct_core::tr!("git_sync.username_invalid")));
     }
 
-    // credenziale: token (https) oppure chiave di deploy generata qui (ssh)
+    // Credential: token (https) or deploy key generated here (ssh)
     let key = sync::secrets_keys(st)[0];
     let (secret, public_key) = if ssh_mode {
         if body.secret.is_some() {
-            return Err(ApiError::bad_request("Con SSH la chiave la genera la piattaforma: non inviare `secret`."));
+            return Err(ApiError::bad_request(noct_core::tr!("git_sync.ssh_secret_forbidden")));
         }
         match existing.as_ref() {
             Some(e) if !switched && !body.regenerate_key.unwrap_or(false) && e.ssh_public_key.is_some() => {
@@ -163,17 +163,19 @@ pub async fn put_git_sync(ctx: RouteCtx, body: GitSyncIn) -> Result<Value, ApiEr
         }
     } else {
         match (body.secret.as_deref(), existing.as_ref().filter(|_| !switched)) {
-            (Some(s), _) if s.trim().is_empty() => return Err(ApiError::bad_request("Il token non può essere vuoto.")),
+            (Some(s), _) if s.trim().is_empty() => {
+                return Err(ApiError::bad_request(noct_core::tr!("git_sync.token_empty")));
+            }
             (Some(s), _) if s.trim() != s || s.chars().any(char::is_control) => {
-                return Err(ApiError::bad_request("Il token contiene spazi o caratteri non validi."));
+                return Err(ApiError::bad_request(noct_core::tr!("git_sync.token_invalid")));
             }
             (Some(s), _) => (secrets::seal(&key, s), None),
             (None, Some(e)) => (e.secret.clone(), None),
-            (None, None) => return Err(ApiError::bad_request("Il token è obbligatorio alla prima configurazione.")),
+            (None, None) => return Err(ApiError::bad_request(noct_core::tr!("git_sync.token_required"))),
         }
     };
 
-    // host key SSH: rilevata ora e fissata; cambia solo se cambia l'host o si chiede un'impronta diversa
+    // SSH host key: detected now and pinned; it changes only if the host changes or a different fingerprint is requested
     let (host_key, fingerprints) = if ssh_mode {
         let (host, port) = (url.host_str().unwrap_or_default().to_string(), url.port().unwrap_or(22));
         let keep = existing.as_ref().filter(|e| {
@@ -193,7 +195,7 @@ pub async fn put_git_sync(ctx: RouteCtx, body: GitSyncIn) -> Result<Value, ApiEr
                 if lines.len() != found.len() {
                     return Err(ApiError::internal("impronte delle host key incoerenti con le chiavi rilevate"));
                 }
-                // host noto alla piattaforma: si fissano solo le chiavi con un'impronta attesa
+                // Host known to the platform: only keys with an expected fingerprint are pinned
                 let trusted: Option<String> =
                     sqlx::query_scalar("SELECT fingerprints FROM git_sync_known_hosts WHERE host = $1 AND port = $2")
                         .bind(host.to_ascii_lowercase())
@@ -205,10 +207,10 @@ pub async fn put_git_sync(ctx: RouteCtx, body: GitSyncIn) -> Result<Value, ApiEr
                         let trusted: Vec<String> = list.lines().map(str::to_string).collect();
                         let (kept, kept_fp) = rules::keep_trusted(&lines, &found, &trusted);
                         if kept.is_empty() {
-                            return Err(ApiError::bad_request(format!(
-                                "Le chiavi presentate da {host} non corrispondono alle impronte note alla piattaforma (ricevute: {}). \
-                                 Se il provider ha cambiato le chiavi, un amministratore deve aggiornare l'elenco degli host noti.",
-                                found.join(", ")
+                            return Err(ApiError::bad_request(noct_core::tr!(
+                                "git_sync.host_keys_not_trusted",
+                                host = host,
+                                found = found.join(", ")
                             )));
                         }
                         (kept, kept_fp)
@@ -218,10 +220,10 @@ pub async fn put_git_sync(ctx: RouteCtx, body: GitSyncIn) -> Result<Value, ApiEr
                 if let Some(expected) =
                     body.host_fingerprint.as_deref().filter(|e| !found.iter().any(|f| f == e.trim()))
                 {
-                    return Err(ApiError::bad_request(format!(
-                        "L'impronta dell'host ({}) non corrisponde a quella attesa. Ricevute: {}.",
-                        expected.trim(),
-                        found.join(", ")
+                    return Err(ApiError::bad_request(noct_core::tr!(
+                        "git_sync.host_fingerprint_mismatch",
+                        expected = expected.trim(),
+                        found = found.join(", ")
                     )));
                 }
                 (Some(lines.join("\n") + "\n"), Some(found.join("\n")))
@@ -233,7 +235,7 @@ pub async fn put_git_sync(ctx: RouteCtx, body: GitSyncIn) -> Result<Value, ApiEr
 
     let include_drafts = body.include_drafts.unwrap_or_else(|| existing.as_ref().is_some_and(|e| e.include_drafts));
     let enabled = body.enabled.unwrap_or_else(|| existing.as_ref().is_none_or(|e| e.enabled));
-    // un repository, un accesso, un branch o l'inclusione delle bozze diversi richiedono un nuovo invio
+    // A different repository, access, branch or draft inclusion requires a new submission
     let changed = existing.as_ref().is_none_or(|e| {
         e.remote_url != url.as_str()
             || e.branch != branch
@@ -285,7 +287,7 @@ pub async fn delete_git_sync(ctx: RouteCtx) -> Result<(), ApiError> {
     let removed =
         sqlx::query("DELETE FROM git_sync_configs WHERE blog_id = $1").bind(blog.id).execute(&mut *tx).await?;
     if removed.rows_affected() == 0 {
-        return Err(ApiError::not_found("Nessuna sincronizzazione configurata."));
+        return Err(ApiError::not_found(noct_core::tr!("git_sync.not_configured")));
     }
     audit(&mut tx, &ctx, actor.user_id, "git_sync.removed", blog).await?;
     tx.commit().await?;
@@ -301,12 +303,12 @@ pub async fn run_git_sync(ctx: RouteCtx) -> Result<(), ApiError> {
             .bind(blog.id)
             .fetch_optional(&mut *tx)
             .await?;
-    let (id, enabled, status) = row.ok_or_else(|| ApiError::not_found("Nessuna sincronizzazione configurata."))?;
+    let (id, enabled, status) = row.ok_or_else(|| ApiError::not_found(noct_core::tr!("git_sync.not_configured")))?;
     if !enabled {
-        return Err(ApiError::bad_request("La sincronizzazione è disattivata."));
+        return Err(ApiError::bad_request(noct_core::tr!("git_sync.disabled")));
     }
     if status.as_deref() == Some("running") {
-        return Err(ApiError::conflict("Una sincronizzazione è già in corso."));
+        return Err(ApiError::conflict(noct_core::tr!("git_sync.already_running")));
     }
     outbox::enqueue(&mut tx, Kind::Job, SUBJECT_RUN, &json!({"config_id": id, "force": true}))
         .await
@@ -315,7 +317,7 @@ pub async fn run_git_sync(ctx: RouteCtx) -> Result<(), ApiError> {
     Ok(())
 }
 
-// ---- impronte note degli host SSH (Super Admin) ------------------------------------------------------------------
+// ---- known SSH host fingerprints (Super Admin) ------------------------------------------------------------------
 
 #[derive(FromRow)]
 struct KnownHostRow {
@@ -368,7 +370,7 @@ pub async fn put_known_host(ctx: RouteCtx, body: KnownHostIn) -> Result<Value, A
         }
     }
     if prints.is_empty() || prints.len() > 10 {
-        return Err(ApiError::bad_request("Servono da 1 a 10 impronte."));
+        return Err(ApiError::bad_request(noct_core::tr!("git_sync.fingerprints_count")));
     }
     let note = body.note.as_deref().map(str::trim).filter(|n| !n.is_empty()).map(str::to_string);
     let mut tx = ctx.state.db.begin().await?;
@@ -400,8 +402,11 @@ pub async fn put_known_host(ctx: RouteCtx, body: KnownHostIn) -> Result<Value, A
 pub async fn delete_known_host(ctx: RouteCtx) -> Result<(), ApiError> {
     let actor = actor(&ctx)?;
     let host = ctx.path.get("host").cloned().unwrap_or_default().to_ascii_lowercase();
-    let port: i32 =
-        ctx.path.get("port").and_then(|p| p.parse().ok()).ok_or_else(|| ApiError::bad_request("Porta non valida."))?;
+    let port: i32 = ctx
+        .path
+        .get("port")
+        .and_then(|p| p.parse().ok())
+        .ok_or_else(|| ApiError::bad_request(noct_core::tr!("git_sync.port_invalid")))?;
     let mut tx = ctx.state.db.begin().await?;
     let removed = sqlx::query("DELETE FROM git_sync_known_hosts WHERE host = $1 AND port = $2")
         .bind(&host)
@@ -409,7 +414,7 @@ pub async fn delete_known_host(ctx: RouteCtx) -> Result<(), ApiError> {
         .execute(&mut *tx)
         .await?;
     if removed.rows_affected() == 0 {
-        return Err(ApiError::not_found("Host non presente nell'elenco."));
+        return Err(ApiError::not_found(noct_core::tr!("git_sync.host_not_listed")));
     }
     audit_known(&mut tx, &ctx, actor.user_id, "git_sync.known_host_removed", json!({"host": host, "port": port}))
         .await?;

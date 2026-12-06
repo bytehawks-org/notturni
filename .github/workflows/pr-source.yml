@@ -1,0 +1,25 @@
+name: PR source guard
+
+# Pull requests into main are accepted only from develop. Make the job
+# `main-accepts-develop-only` a required check in the branch protection of main.
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  main-accepts-develop-only:
+    name: main-accepts-develop-only
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check the source branch
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [ "$HEAD_REF" != "develop" ]; then
+            echo "::error::Pull requests into main must come from develop (got '$HEAD_REF')"
+            exit 1
+          fi

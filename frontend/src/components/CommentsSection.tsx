@@ -207,14 +207,17 @@ function CommentItem({
   turnstileSiteKey: string | null;
   onPosted: (comment: Comment) => void;
 }) {
+  const { user } = useAuth();
   const t = useTranslations("CommentsSection");
   const tc = useTranslations("Common");
   const [replying, setReplying] = useState(false);
+  // Same rule as the comment form below: a `members` space needs a signed-in user to reply.
+  const canReply = mode !== "closed" && (mode === "everyone" || !!user);
 
   return (
     <div className="border-b border-border py-5 last:border-0">
       <CommentBody comment={comment} />
-      {mode !== "closed" && (
+      {canReply && (
         <button type="button" onClick={() => setReplying((v) => !v)} className="mt-2 text-[13px] text-primary hover:underline">
           {replying ? tc("cancel") : t("reply")}
         </button>
@@ -249,8 +252,8 @@ function CommentItem({
   );
 }
 
-/** Commenti del post (mockup 1a): titolo con conteggio, riga di policy,
- * form/inviti ad accedere, elenco con risposte a un livello. */
+/** Post comments (mockup 1a). It shows a title with the count, a policy line,
+ * the form or sign-in prompts, and the list with one level of replies. */
 export function CommentsSection({ postId, mode }: { postId: string; mode: CommentsMode }) {
   const { user } = useAuth();
   const nonce = useNonce();
@@ -296,10 +299,10 @@ export function CommentsSection({ postId, mode }: { postId: string; mode: Commen
   }, [comments]);
 
   function handlePosted(comment: Comment) {
-    // I commenti anonimi restano in moderazione (pending): non compaiono
-    // subito nella lista, che mostra solo gli approvati.
-    // A reader comment stays pending until the first approval: say so.
-    if (comment.status === "pending" && user?.is_reader) setPendingNotice(true);
+    // Anonymous comments stay in moderation (pending). They do not appear
+    // in the list at once, because the list shows only approved comments.
+    // A pending comment (reader or anonymous) waits for moderation: say so.
+    if (comment.status === "pending") setPendingNotice(true);
     if (comment.status === "approved") {
       setComments((prev) => [...(prev ?? []), comment]);
     }

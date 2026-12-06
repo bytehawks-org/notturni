@@ -1,4 +1,4 @@
-//! Dati personali del modulo: le sincronizzazioni impostate dall'utente (senza token) e la loro rimozione.
+//! Personal data of the module: the synchronizations set by the user (without token) and their removal.
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -52,8 +52,8 @@ impl PersonalData for Provider {
         Ok(json!({"git_sync": list}).as_object().cloned().unwrap_or_default())
     }
 
-    /// Via le configurazioni, e con loro il token salvato. Il repository remoto non è nostro da toccare:
-    /// i testi già inviati restano dove l'utente li ha mandati.
+    /// Removes the configurations, and with them the saved token. The remote repository is not ours to touch:
+    /// the texts already sent stay where the user sent them.
     async fn erase(&self, conn: &mut PgConnection, _: &AppState, user: Uuid) -> Result<Vec<StoredObject>, ApiError> {
         sqlx::query("DELETE FROM git_sync_configs WHERE owner_id = $1").bind(user).execute(conn).await?;
         Ok(Vec::new())

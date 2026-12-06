@@ -1,10 +1,10 @@
 [module]
 name = "gdpr"
-version = "0.3.0"
+version = "0.3.5"
 kind = "optional"
 default_enabled = true
 requires = ["users", "audit"]
-description = "Diritti GDPR: esportazione dei propri dati (art. 20), cancellazione dell'account per anonimizzazione (art. 17) e coda delle richieste con scadenza legale"
+description = "GDPR rights: export of own data (art. 20), account erasure by anonymization (art. 17) and request queue with legal deadline"
 
 # Deletes again the storage objects of erased accounts that the first attempt could not remove
 [jobs.retry_objects]

@@ -1,10 +1,10 @@
 [module]
 name = "reports"
-version = "0.3.0"
+version = "0.3.5"
 kind = "optional"
 default_enabled = true
 requires = ["users", "blogs", "posts", "audit"]
-description = "Segnalazioni di blog e post da parte dei lettori registrati, una per bersaglio, da chiudere dalle rotte di amministrazione"
+description = "Reports of blogs and posts by registered readers, one per target, to be closed from the administration routes"
 
 [lifecycle]
 admin_sections = true

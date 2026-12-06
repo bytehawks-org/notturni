@@ -1,5 +1,5 @@
-//! Backup infrastrutturale: `pg_dump` in formato custom più copia di tutti i bucket applicativi verso
-//! lo storage esterno configurato (`NOCT_BACKUP_S3_*`).
+//! Infrastructure backup: `pg_dump` in custom format plus a copy of all application buckets to
+//! the configured external storage (`NOCT_BACKUP_S3_*`).
 
 use chrono::Utc;
 use noct_core::AppState;
@@ -31,8 +31,8 @@ fn destination(st: &AppState) -> Option<Destination> {
     })
 }
 
-/// Parametri di connessione di `pg_dump` dall'URL del database; la password passa da `PGPASSWORD`,
-/// non dalla riga di comando.
+/// Connection parameters for `pg_dump` from the database URL; the password is passed via `PGPASSWORD`,
+/// not on the command line.
 struct PgTarget {
     host: String,
     port: u16,
@@ -91,15 +91,15 @@ async fn mirror_bucket(st: &AppState, dest: &S3Storage, dest_bucket: &str, bucke
     Ok(count)
 }
 
-/// Un giro di backup. `None` se la destinazione non è configurata.
+/// One backup run. `None` if the destination is not configured.
 pub async fn run_once(st: &AppState) -> Result<Option<Report>, String> {
     let Some(d) = destination(st) else {
         tracing::info!("NOCT_BACKUP_S3_BUCKET non configurato: backup infrastrutturale disattivato");
         return Ok(None);
     };
     let dest = S3Storage::new(&d.config).await;
-    // alcuni provider non concedono CreateBucket a credenziali con privilegi minimi: se il bucket
-    // esiste davvero l'errore salterà fuori più avanti, con un messaggio più chiaro
+    // Some providers do not grant CreateBucket to least-privilege credentials: if the bucket
+    // If the bucket really exists, the error appears later, with a clearer message
     if let Err(e) = dest.ensure_bucket(&d.bucket).await {
         tracing::warn!(error = %e, bucket = %d.bucket, "bucket di backup non verificato: proseguo");
     }

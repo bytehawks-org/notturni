@@ -1,4 +1,4 @@
-//! `GET /link-preview?url=`: cache calda (Redis) → tabella persistente → fetch dal vivo.
+//! `GET /link-preview?url=`: warm cache (Redis) → persistent table → live fetch.
 
 use crate::{LinkPreview, fetch};
 use chrono::{DateTime, Duration, Utc};
@@ -8,8 +8,8 @@ use sha2::{Digest, Sha256};
 use std::time::Duration as StdDuration;
 
 const HOT_TTL: StdDuration = StdDuration::from_secs(6 * 3600);
-/// Un'anteprima con dati reali resta valida una settimana; un fallimento molto meno, per non
-/// restare bloccati su un host momentaneamente giù né martellarlo a ogni richiesta.
+/// A preview with real data stays valid for one week; a failure much less, so as not to
+/// stay stuck on a host that is temporarily down, nor hammer it on every request.
 const STALE_AFTER_OK: Duration = Duration::days(7);
 const STALE_AFTER_EMPTY: Duration = Duration::hours(6);
 
@@ -30,17 +30,17 @@ pub async fn get_link_preview(ctx: RouteCtx) -> Result<LinkPreview, ApiError> {
         .get("url")
         .map(|s| s.trim())
         .filter(|s| !s.is_empty())
-        .ok_or_else(|| ApiError::unprocessable("Il parametro `url` è obbligatorio."))?;
+        .ok_or_else(|| ApiError::unprocessable(noct_core::tr!("link_preview.url_required")))?;
     let allow_private = ctx.config_bool("allow_private_hosts").unwrap_or(false);
     let url = fetch::parse_url(raw).map_err(ApiError::bad_request)?;
     if fetch::resolve_public(&url, allow_private).await.is_none() {
-        return Err(ApiError::bad_request("URL non raggiungibile per l'anteprima."));
+        return Err(ApiError::bad_request(noct_core::tr!("link_preview.url_unreachable")));
     }
 
     let st = &ctx.state;
     let hash = url_hash(raw);
     let cache_key = format!("link-preview:{hash}");
-    // la cache calda è un'ottimizzazione: se non risponde si prosegue senza
+    // The warm cache is an optimization: if it does not respond, continue without it
     let hot = st.services.cache.get(&cache_key).await.ok().flatten();
     if let Some(v) = hot.and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok()) {
         let field = |k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);

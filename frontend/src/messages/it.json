@@ -24,8 +24,6 @@
     "back": "‹ Indietro",
     "signOut": "Esci",
     "myDashboard": "← La mia dashboard",
-    "public": "Pubblico",
-    "private": "Privato",
     "notSet": "Non impostato",
     "open": "Apri",
     "edit": "Modifica",
@@ -141,7 +139,6 @@
     "signInToSave": "Accedi per salvare i frammenti",
     "saving": "Salvo…",
     "removing": "Rimuovo…",
-    "savePublic": "Salva pubblico",
     "savedToast": "Frammento salvato nel tuo scaffale",
     "saveError": "Impossibile salvare il frammento.",
     "removeError": "Impossibile rimuovere il frammento.",
@@ -356,7 +353,6 @@
     "blockAuthor": "Blocca autore",
     "report": "Segnala alla piattaforma",
     "policy": "Regole dei commenti",
-    "notify": "Avvisami via email",
     "autoClose": "Chiudi i commenti dopo 90 giorni",
     "state": {
       "pending": "In attesa",
@@ -417,7 +413,8 @@
       "exportAction": "Richiedi export",
       "resume": "Riapri lo spazio",
       "resumeAction": "Riapri",
-      "restoreAction": "Ripristina"
+      "restoreAction": "Ripristina",
+      "primaryDeleteNote": "Lo spazio principale del sito non può essere eliminato."
     },
     "save": "Salva modifiche",
     "confirmTitle": "Eliminare lo spazio “{title}”?",
@@ -447,8 +444,12 @@
       "mentionsSub": "Autocompletamento e link al profilo nei post",
       "fragments": "Frammenti",
       "fragmentsSub": "I lettori possono salvare brani (max 15% di un post)",
-      "bibliography": "Note e bibliografia",
-      "bibliographySub": "Pagine pubbliche /bibliografia, /media e /link",
+      "bibliography": "Bibliografia",
+      "bibliographySub": "Pagina pubblica /bibliografia",
+      "media": "Media",
+      "mediaSub": "Pagina pubblica /media",
+      "links": "Link",
+      "linksSub": "Pagina pubblica /link",
       "pages": "Pagine statiche",
       "pagesSub": "Chi siamo, contatti… sotto /pagina/{slug}",
       "publicMap": "Mappa pubblica",
@@ -492,7 +493,8 @@
     },
     "coverKeepOriginal": "Conserva originale",
     "coverKeepOriginalHelp": "Senza questa opzione i metadati (anche la posizione GPS) vengono rimossi e le immagini con lato lungo oltre 2500 px ridimensionate. Conservando l’originale il file resta com’è.",
-    "uploadLimit": "Massimo 25 MiB per immagine."
+    "uploadLimit": "Massimo 25 MiB per immagine.",
+    "primaryLanguage": "Lingua principale"
   },
   "Admin": {
     "openQueues": "Code aperte",
@@ -855,7 +857,8 @@
       "local_storage_public_url": "URL pubblico dello storage locale",
       "modules": "Moduli attivi",
       "bus": "Bus di messaggi",
-      "cache": "Cache"
+      "cache": "Cache",
+      "captcha": "Captcha"
     },
     "readerSignup": "Registrazione dei lettori",
     "readerSignupNeedsSmtp": "Serve un SMTP configurato per inviare i codici di conferma: impostalo nella sezione SMTP, poi attiva questa opzione.",
@@ -890,7 +893,7 @@
     "verify": "Verifica",
     "verifying": "Verifica…",
     "createAccount": "Crea un account",
-    "registerIntro": "Uno spazio tuo per scrivere, nella tua lingua. Lo username resta modificabile in ogni momento.",
+    "registerIntro": "Uno spazio tuo per scrivere, nella tua lingua. Puoi cambiare lo username al massimo una volta ogni 5 giorni.",
     "creating": "Creazione…",
     "haveAccount": "Hai già un account?",
     "signIn": "Accedi",
@@ -938,9 +941,7 @@
     "emptyBody": "Seleziona un brano mentre leggi e scegli “Salva frammento” (fino al 15% del testo). Resta privato e viene rievidenziato ogni volta che torni.",
     "browseFeed": "Esplora il feed",
     "openInPost": "Apri nel post",
-    "toggleVisibility": "Cambia visibilità",
-    "removeError": "Impossibile rimuovere il frammento.",
-    "visibilityError": "Impossibile cambiare la visibilità."
+    "removeError": "Impossibile rimuovere il frammento."
   },
   "Profile": {
     "title": "Profilo",
@@ -1043,6 +1044,8 @@
     "fediverseActivitypub": "ActivityPub",
     "directoryListed": "Elencato nella directory utenti",
     "directoryListedSub": "Se disattivato, il tuo profilo resta raggiungibile solo dal link diretto (@username), non nella ricerca/elenco pubblico di /users.",
+    "followListsPrivate": "Mantieni privati i miei elenchi di follower e seguiti",
+    "followListsPrivateSub": "Se attivo, gli altri non vedono chi ti segue né chi segui. I conteggi e il tuo profilo restano visibili. Ti nascondono anche negli elenchi dei follower dei blog.",
     "directoryListedSuperAdminSub": "L'account Super Admin è sempre escluso dalla directory pubblica, per sicurezza — non è un'opzione modificabile.",
     "interests": "{count, plural, one {# interesse} other {# interessi}} su {max}",
     "changePasswordTitle": "Cambia password",
@@ -1086,9 +1089,47 @@
     "sensitiveCover": "Contenuto sensibile — clicca per vedere",
     "expandImage": "Ingrandisci"
   },
+  "SocialPlatforms": {
+    "website": "Sito web"
+  },
+  "SensitiveImageNodeView": {
+    "sensitiveContent": "Contenuto sensibile — clicca per vedere",
+    "removeImage": "Rimuovi immagine",
+    "altText": "Testo alternativo",
+    "contentWarning": "Avviso sul contenuto",
+    "addWarning": "Aggiungi un avviso",
+    "cancel": "Annulla",
+    "save": "Salva"
+  },
+  "SensitivityCategories": {
+    "suggestive": "Suggestivo",
+    "nudity": "Nudità",
+    "explicit": "Esplicito",
+    "other": "Contenuto sensibile",
+    "groupAdult": "Contenuto per adulti",
+    "groupOther": "Altro"
+  },
+  "ContentWarningModal": {
+    "title": "Aggiungi un avviso sul contenuto",
+    "description": "Aggiungi eventuali etichette di avviso applicabili ai contenuti che stai pubblicando.",
+    "done": "Fatto"
+  },
+  "CategorySelect": {
+    "label": "Categoria",
+    "none": "Nessuna categoria"
+  },
+  "TagInput": {
+    "placeholder": "Aggiungi un tag…",
+    "removeTag": "Rimuovi tag {tag}",
+    "maxReached": "massimo {max}"
+  },
+  "LinkPreviewCard": {
+    "loading": "Caricamento anteprima…",
+    "removePreview": "Rimuovi anteprima"
+  },
   "CommentsSection": {
     "title": "Commenti",
-    "policyMembers": "Solo lettori iscritti. L'autore modera prima della pubblicazione.",
+    "policyMembers": "Solo lettori iscritti. I commenti dei nuovi account lettore restano in moderazione finché tre non sono approvati.",
     "policyEveryone": "Aperti a tutti. I commenti anonimi vengono moderati prima della pubblicazione.",
     "policyClosed": "I commenti sono chiusi per questo post.",
     "signIn": "Accedi",
@@ -1428,7 +1469,7 @@
     "saved": "Salvato."
   },
   "CommentsTab": {
-    "ownerOnly": "Solo il proprietario può moderare i commenti.",
+    "ownerOnly": "Solo il proprietario e i mediatori dello spazio possono moderare i commenti.",
     "pending": "In attesa",
     "on": "su",
     "approve": "Approva",
@@ -1554,6 +1595,7 @@
     "blue": "Verificato — blu"
   },
   "PublicProfile": {
+    "followersPrivate": "Questo utente mantiene privati questi elenchi.",
     "writesIn": "scrive in",
     "followers": "{count, plural, one {follower} other {follower}}",
     "memberSince": "su Notturni da {date}",
@@ -1704,7 +1746,8 @@
     "reported": "segnalato",
     "reportNote": "Nota dello spazio",
     "approve": "Approva",
-    "hide": "Nascondi"
+    "hide": "Nascondi",
+    "dismissReport": "Archivia segnalazione"
   },
   "NoteDialog": {
     "label": "Nota per il registro",
@@ -1938,6 +1981,9 @@
     "neverLeaves": "l'immagine non lascia mai il server",
     "usedIn": "Usata in",
     "uploadedLabel": "Caricata",
+    "firstUsedLabel": "Primo utilizzo",
+    "usedOn": "Usata {date}",
+    "uploadedOn": "Caricata {date}",
     "sizeLabel": "Dimensione",
     "blogLabel": "Blog",
     "saved": "Dettagli salvati",
@@ -2381,7 +2427,8 @@
       "blog": "Spazi",
       "tag": "Tag",
       "category": "Categorie",
-      "link": "Link tra post"
+      "link": "Link tra post",
+      "imageTag": "Tag immagine"
     },
     "space": "Spazio",
     "allSpaces": "Tutti gli spazi",

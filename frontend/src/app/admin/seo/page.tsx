@@ -27,7 +27,7 @@ function errorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiClientError ? err.message : fallback;
 }
 
-/** Immagine con anteprima, caricamento e rimozione: icona del portale e immagine per le condivisioni. */
+/** Image with preview, upload and removal: portal icon and sharing image. */
 function ImageSlot({
   title,
   hint,
@@ -61,7 +61,7 @@ function ImageSlot({
         <ul className="flex flex-wrap items-end gap-4">
           {previews.map((p) => (
             <li key={p.label} className="flex flex-col items-center gap-1">
-              {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno */}
+              {/* eslint-disable-next-line @next/next/no-img-element -- external storage URL */}
               <img src={p.url} alt={p.label} className={wide ? "h-24 rounded-md border border-border object-cover" : "rounded-md border border-border"} width={wide ? undefined : Math.min(Number.parseInt(p.label) || 48, 96)} />
               <span className="text-[11px] text-muted">{p.label}</span>
             </li>
@@ -96,8 +96,8 @@ function ImageSlot({
   );
 }
 
-/** Identità e SEO del portale: icona/favicon e immagine di condivisione, titolo e descrizione per lingua, verifica
- * dei motori di ricerca, meta tag aggiuntivi, blocco dell'indicizzazione e indirizzi delle sitemap. */
+/** Portal identity and SEO: icon/favicon and sharing image, title and description per language, search engine
+ * verification, extra meta tags, indexing block, and sitemap addresses. */
 export default function AdminSeoPage() {
   const { authFetch } = useAuth();
   const t = useTranslations("AdminSeo");
@@ -176,7 +176,7 @@ export default function AdminSeoPage() {
     setError(null);
     try {
       const out = await authFetch(fn);
-      // le sole immagini cambiano: i testi in modifica non si toccano
+      // Only the images change. The texts being edited are not touched.
       setData(out);
       notify(done);
     } catch (err) {

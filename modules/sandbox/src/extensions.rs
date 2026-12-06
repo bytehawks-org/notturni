@@ -1,7 +1,7 @@
-//! Estensioni di esempio: aggiungono un campo a blog (`sandbox_theme`) e a post
-//! (`sandbox_mood`), scritti nella stessa transazione del core e restituiti nelle risposte.
-//! Mostrano il contratto completo di `EntityExtension`: valori validati (un errore annulla
-//! l'intera richiesta), default nelle risposte, ereditarietà alla traduzione di un post.
+//! Example extensions: they add a field to blogs (`sandbox_theme`) and to posts
+//! (`sandbox_mood`), written in the same transaction as the core and returned in the responses.
+//! They show the full contract of `EntityExtension`: validated values (an error cancels
+//! the whole request), defaults in the responses, inheritance on post translation.
 
 use async_trait::async_trait;
 use noct_core::{ApiError, Entity, EntityExtension, ExtCtx, JsonMap, Op};
@@ -52,7 +52,7 @@ impl EntityExtension for PostMood {
                 .execute(conn)
                 .await?;
             }
-            // una traduzione senza valore proprio eredita quello dell'originale
+            // A translation without its own value inherits the one of the original
             (None, Op::Translate, Some(source)) => {
                 sqlx::query("INSERT INTO sandbox_post_marks (post_id, mood) SELECT $1, mood FROM sandbox_post_marks WHERE post_id = $2")
                     .bind(ctx.entity_id)
@@ -120,7 +120,7 @@ impl EntityExtension for BlogTheme {
         Ok(ids
             .iter()
             .map(|id| {
-                // default del modulo per i blog senza riga
+                // Module default for blogs without a row
                 let theme = by_id.remove(id).unwrap_or_else(|| "chiaro".to_string());
                 (*id, json!({ "sandbox_theme": theme }).as_object().cloned().unwrap_or_default())
             })

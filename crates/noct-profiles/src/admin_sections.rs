@@ -1,5 +1,5 @@
-//! Elenchi del sigillo di verifica (oro e argento per identificatore, blu per dominio email). Il
-//! livello si calcola alla lettura: cambiare un elenco ha effetto subito, senza ricalcoli.
+//! Lists of the verification seal (gold and silver by identifier, blue by email domain). The
+//! level is computed on reading: changing a list takes effect at once, without recalculation.
 
 use async_trait::async_trait;
 use noct_core::{AdminSection, ApiError, AppState, JsonMap};
@@ -23,14 +23,14 @@ struct VerificationAdmin;
 fn list(patch: &JsonMap, key: &str) -> Result<Option<Vec<String>>, ApiError> {
     let Some(v) = patch.get(key) else { return Ok(None) };
     let Value::Array(items) = v else {
-        return Err(ApiError::bad_request(format!("`{key}` deve essere un elenco.")));
+        return Err(ApiError::bad_request(noct_core::tr!("profiles.key_must_be_list", key = key)));
     };
     let mut out: Vec<String> = items
         .iter()
         .map(|i| {
             i.as_str()
                 .map(|s| s.trim().to_lowercase())
-                .ok_or_else(|| ApiError::bad_request(format!("`{key}`: solo stringhe.")))
+                .ok_or_else(|| ApiError::bad_request(noct_core::tr!("profiles.key_strings_only", key = key)))
         })
         .collect::<Result<_, _>>()?;
     out.retain(|s| !s.is_empty());
@@ -68,7 +68,10 @@ impl AdminSection for VerificationAdmin {
         if let Some(domains) = &blue {
             let bad: Vec<&str> = domains.iter().filter(|d| !DOMAIN_RE.is_match(d)).map(String::as_str).collect();
             if !bad.is_empty() {
-                return Err(ApiError::bad_request(format!("Domini non validi: {}.", bad.join(", "))));
+                return Err(ApiError::bad_request(noct_core::tr!(
+                    "profiles.domains_invalid",
+                    domains = bad.join(", ")
+                )));
             }
         }
         sqlx::query("INSERT INTO verification_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING")

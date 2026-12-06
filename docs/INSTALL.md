@@ -89,12 +89,12 @@ curl -s https://example.com/api/v1/health/ready
 # {"services":{"bus":{...},"cache":{...},"database":{...},"storage":{...}},"status":"ok"}
 ```
 
-Then sign in at `https://example.com` with `superadmin` and the password printed by `gen-env.sh`
+Then sign in at `https://example.com` with the email in `NOCT_SUPER_ADMIN_EMAIL` and the password printed by `gen-env.sh`
 (**sign-in is by email**: `POST /api/v1/auth/login` with `{"email": …}`).
 
 ### 1.5 Federation (optional)
 
-Federation is off by default. To use it, enable the `federation` module in `/admin/modules`, keep `NOCT_SECRETS_KEY` set, and
+Federation is off by default. To use it, enable the `federation` module with `POST /api/v1/admin/modules/federation/enable`, keep `NOCT_SECRETS_KEY` set, and
 publish the DNS `TXT` record of the instance key at `_notturni-federation.<NOCT_INSTANCE_FQDN>`. The reverse proxy must forward
 the `Host` header unchanged, and its access logs record the search text. Steps, variables and limits:
 [CONFIGURATION.md](CONFIGURATION.md#federation). The optional `directory` module (a directory of platform instances) is also
@@ -172,7 +172,7 @@ podman compose down -v                         # stop and DELETE the data
    (read at runtime), `NOCT_SITE_URL=https://example.com` and, to change the name, `NOCT_SITE_NAME`. Remove the
    `NEXT_PUBLIC_*` build arguments, which are meant for `localhost`.
 2. **Close the unneeded ports**: remove (or bind to `127.0.0.1:`) the `ports:` entries of `postgres` and, if you run them, `redis`, `nats`,
-   `garage`, `mailhog`, `smtp-relay` and `moderation`; only the reverse proxy should be reachable from outside.
+   `garage`, `s3-public`, `mailhog`, `smtp-relay` and `moderation`; only the reverse proxy should be reachable from outside.
    The host firewall must block everything else. Also bind the `backend` (`8000`) and `frontend` (`3000`) ports to `127.0.0.1:`:
    with `NOCT_TRUSTED_PROXIES=1` (the default) the API takes the client IP from the last value of `X-Forwarded-For`. A client that
    reaches port 8000 or 3000 directly sends its own `X-Forwarded-For`, so it can choose the IP used for the rate limit (for example
@@ -236,12 +236,12 @@ kubectl -n cert-manager rollout status deploy/cert-manager-webhook
 
 ### 3.4 Images
 
-The manifests point to `ghcr.io/bytehawks-org/notturni-{backend,frontend,moderation}` with the tag `0.3.0`
-(`images:` in `k8s/kustomization.yaml`), published by the `publish-images` workflow when a `vX.Y.Z` git tag is pushed. Pushes to `develop` publish the mutable `develop` tag and `sha-<commit>`; pushes to `main` publish `main` and `latest`. The earlier images (tags `sha-…` from before the Rust rewrite) are the Python ones and must not be used.
+The manifests point to `ghcr.io/bytehawks-org/notturni-{backend,frontend,moderation}` with the tag `0.3.5`
+(`images:` in `k8s/kustomization.yaml`), published by the release pipeline (`release.yml`) when a pull request from `develop` is merged into `main` and every check is green: tags `X.Y.Z`, `X.Y`, `latest` and `sha-<commit>`. The develop pipeline (`develop.yml`) publishes `X.Y.Z-develop` and `sha-<commit>` after each merge into `develop`. See [CI and security](../README.md#ci-and-security) in the README. The earlier images (tags `sha-…` from before the Rust rewrite) are the Python ones and must not be used.
 
 **A. GitHub CI** (recommended): the frontend image does not depend on the domain (URL and name are set at runtime
-in the ConfigMap: `NOCT_INSTANCE_FQDN`/`NOCT_SITE_URL`, `NOCT_SITE_NAME`). Start the workflow (push the `vX.Y.Z` tag, or *Run workflow*
-on the branch) and wait for the three builds (the backend and moderation builds are slow). The GHCR
+in the ConfigMap: `NOCT_INSTANCE_FQDN`/`NOCT_SITE_URL`, `NOCT_SITE_NAME`). Merge `develop` into `main` (or a feature branch into `develop` for an `X.Y.Z-develop` image)
+and wait for the pipeline to finish (the backend and moderation builds are slow; publishing has no manual trigger). The GHCR
 package must be readable by the cluster: public, or `imagePullSecrets` with a `read:packages` token.
 For later releases update the three `newTag` values to the new semver version.
 

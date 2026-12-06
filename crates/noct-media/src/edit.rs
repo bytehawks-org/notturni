@@ -29,26 +29,28 @@ pub struct Edit {
 impl Edit {
     /// Reads the operations from the raw JSON body: an absent field is a no-op, while `null` or a
     /// wrong type is an error. At least one operation must change the image.
-    pub fn parse(body: &JsonMap) -> Result<Self, &'static str> {
+    pub fn parse(body: &JsonMap) -> Result<Self, String> {
         let rotate = match body.get("rotate") {
             None => 0,
             Some(v) => v
                 .as_u64()
                 .and_then(|n| u16::try_from(n).ok())
                 .filter(|n| matches!(n, 0 | 90 | 180 | 270))
-                .ok_or("`rotate` deve essere 0, 90, 180 o 270.")?,
+                .ok_or(noct_core::tr!("media.rotate_invalid"))?,
         };
         let edit = Self {
             rotate,
-            flip_horizontal: flag(body, "flip_horizontal").ok_or("`flip_horizontal` deve essere `true` o `false`.")?,
-            flip_vertical: flag(body, "flip_vertical").ok_or("`flip_vertical` deve essere `true` o `false`.")?,
+            flip_horizontal: flag(body, "flip_horizontal")
+                .ok_or(noct_core::tr!("media.flag_invalid", flag = "flip_horizontal"))?,
+            flip_vertical: flag(body, "flip_vertical")
+                .ok_or(noct_core::tr!("media.flag_invalid", flag = "flip_vertical"))?,
             crop: match body.get("crop") {
                 None => None,
                 Some(v) => Some(parse_crop(v)?).filter(|c| *c != Crop { x: 0.0, y: 0.0, width: 1.0, height: 1.0 }),
             },
         };
         if edit == Self::default() {
-            return Err("Indicare almeno una modifica (rotazione, ribaltamento o ritaglio).");
+            return Err(noct_core::tr!("media.edit_empty"));
         }
         Ok(edit)
     }
@@ -80,18 +82,18 @@ pub fn flag(body: &JsonMap, name: &str) -> Option<bool> {
     body.get(name).map_or(Some(false), Value::as_bool)
 }
 
-fn parse_crop(value: &Value) -> Result<Crop, &'static str> {
+fn parse_crop(value: &Value) -> Result<Crop, String> {
     let number = |name: &str| {
         value
             .get(name)
             .and_then(Value::as_f64)
             .filter(|n| n.is_finite())
-            .ok_or("`crop` richiede i numeri x, y, width e height.")
+            .ok_or(noct_core::tr!("media.crop_numbers_required"))
     };
     let c = Crop { x: number("x")?, y: number("y")?, width: number("width")?, height: number("height")? };
     let inside = |start: f64, len: f64| start >= 0.0 && len > 0.0 && start + len <= 1.0 + EPSILON;
     if !inside(c.x, c.width) || !inside(c.y, c.height) {
-        return Err("Il ritaglio deve stare dentro l'immagine (frazioni da 0 a 1).");
+        return Err(noct_core::tr!("media.crop_outside"));
     }
     Ok(c)
 }

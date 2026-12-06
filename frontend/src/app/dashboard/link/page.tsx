@@ -20,9 +20,8 @@ function hostOf(url: string): string {
   }
 }
 
-/** Vista "tutti i miei blog", generalizza la
- * bibliografia dei link del singolo blog (/{blog}/link) a tutti i blog
- * dell'utente insieme, con l'attribuzione del blog per citazione. */
+/** "All my blogs" view. It extends the link bibliography of a single blog
+ * (/{blog}/link) to all the user's blogs together, with the blog attribution for each citation. */
 export default function MyLinksPage() {
   const { authFetch } = useAuth();
   const t = useTranslations("MyLinksPage");

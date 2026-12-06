@@ -1,4 +1,4 @@
-//! Handler `custom` del modulo.
+//! Custom handlers of the module.
 
 use crate::jobs::{PendingObject, delete_pending};
 use crate::{ANONYMIZED_NAME, AccountDelete, DEADLINE_DAYS, GdprReject, GdprRequestCreate};
@@ -10,7 +10,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 fn user_id(ctx: &RouteCtx) -> Result<Uuid, ApiError> {
-    ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))
+    ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized(noct_core::tr!("gdpr.auth_required")))
 }
 
 async fn audit(
@@ -44,8 +44,8 @@ struct AccountRow {
 
 // ---- esportazione e cancellazione ---------------------------------------------------------------------------------
 
-/// Istantanea dei dati dell'utente: i campi dell'account che appartengono al core, più le sezioni di
-/// ogni modulo attivo. Include il contenuto scritto ovunque si trovi, non solo sui propri blog.
+/// Snapshot of the user data: the account fields that belong to the core, plus the sections of
+/// each active module. It includes the content written anywhere, not only on the user's own blogs.
 pub async fn build_export(st: &AppState, user: Uuid) -> Result<Value, ApiError> {
     let a: AccountRow = sqlx::query_as(
         "SELECT username, email, display_name, first_name, last_name, platform_role::text AS role, mfa_enabled, created_at
@@ -54,13 +54,13 @@ pub async fn build_export(st: &AppState, user: Uuid) -> Result<Value, ApiError> 
     .bind(user)
     .fetch_optional(&st.db)
     .await?
-    .ok_or_else(|| ApiError::not_found("Utente non trovato."))?;
+    .ok_or_else(|| ApiError::not_found(noct_core::tr!("gdpr.user_not_found")))?;
     let mut data: JsonMap = st.personal_data.export(st, user).await?;
     let mut account = json!({
         "id": user, "username": a.username, "email": a.email, "display_name": a.display_name, "first_name": a.first_name,
         "last_name": a.last_name, "platform_role": a.role, "mfa_enabled": a.mfa_enabled, "created_at": a.created_at,
     });
-    // i campi dell'account che appartengono ai moduli (profilo, dominio…) si uniscono a quelli del core
+    // The account fields that belong to the modules (profile, domain…) are merged with those of the core
     if let (Some(Value::Object(extra)), Some(obj)) = (data.remove("account"), account.as_object_mut()) {
         obj.extend(extra);
     }
@@ -68,10 +68,10 @@ pub async fn build_export(st: &AppState, user: Uuid) -> Result<Value, ApiError> 
     Ok(Value::Object(data))
 }
 
-/// Cancella i dati personali in ogni modulo e anonimizza la riga utente, nella transazione `conn`.
-/// Gli oggetti su storage si registrano in `gdpr_pending_object_deletions` nella stessa transazione:
-/// restituisce le righe da eliminare dopo il commit con [`delete_objects`]; se il tentativo fallisce
-/// o il processo cade, il job `gdpr.retry_objects` li elimina comunque.
+/// Erases the personal data in each module and anonymizes the user row, in the transaction `conn`.
+/// Storage objects are recorded in `gdpr_pending_object_deletions` in the same transaction:
+/// it returns the rows to delete after the commit with [`delete_objects`]; if the attempt fails
+/// or the process crashes, the job `gdpr.retry_objects` deletes them anyway.
 pub async fn anonymize_account(
     conn: &mut PgConnection,
     st: &AppState,
@@ -102,8 +102,8 @@ pub async fn anonymize_account(
     Ok(pending)
 }
 
-/// Prima prova di cancellazione dopo il commit: la riga è già andata, un orfano non deve far fallire la
-/// richiesta. Un errore resta registrato e il job di ripetizione riprova.
+/// First deletion attempt after the commit: the row is already gone, an orphan must not fail the
+/// request. An error stays recorded and the retry job tries again.
 pub async fn delete_objects(st: &AppState, objects: Vec<PendingObject>) {
     delete_pending(st, objects).await;
 }
@@ -156,13 +156,13 @@ pub async fn delete_my_account(ctx: RouteCtx, body: AccountDelete) -> Result<(),
             .fetch_one(&mut *tx)
             .await?;
     if body.confirm_username != username {
-        return Err(ApiError::bad_request("Username di conferma non corretto."));
+        return Err(ApiError::bad_request(noct_core::tr!("gdpr.confirm_username_mismatch")));
     }
-    // senza un Super Admin la piattaforma non si amministra più
+    // Without a Super Admin the platform can no longer be administered
     if role == "super_admin" {
-        return Err(ApiError::bad_request("Un Super Admin non può cancellare il proprio account da qui."));
+        return Err(ApiError::bad_request(noct_core::tr!("gdpr.super_admin_self_delete")));
     }
-    // l'evento di audit e la traccia della richiesta si scrivono prima: dopo l'anonimizzazione lo username è perso
+    // The audit event and the request trace are written first: after anonymization the username is lost
     audit(&mut tx, &ctx, "user.account_deleted", me, me, json!({})).await?;
     log_request(&mut tx, me, &username, "deletion", "completed", Some("self-service"), None).await?;
     let objects = anonymize_account(&mut tx, st, me).await?;
@@ -171,7 +171,7 @@ pub async fn delete_my_account(ctx: RouteCtx, body: AccountDelete) -> Result<(),
     Ok(())
 }
 
-// ---- coda delle richieste (amministrazione) -----------------------------------------------------------------------
+// ---- request queue (administration) -----------------------------------------------------------------------
 
 type RequestRow = (
     Uuid,
@@ -203,12 +203,12 @@ async fn request_by_id(conn: &mut PgConnection, id: Uuid) -> Result<Value, ApiEr
     Ok(request_json(row))
 }
 
-/// Aperte e approvate prima, per scadenza.
+/// Open and approved ones first, by deadline.
 pub async fn list_requests(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let filter = match ctx.query.get("status").map(String::as_str) {
         None | Some("") => None,
         Some(s @ ("open" | "approved" | "completed" | "rejected")) => Some(s.to_string()),
-        Some(_) => return Err(ApiError::unprocessable("`status` deve essere open, approved, completed o rejected.")),
+        Some(_) => return Err(ApiError::unprocessable(noct_core::tr!("gdpr.status_invalid"))),
     };
     let rows: Vec<RequestRow> = sqlx::query_as(&format!(
         "{REQUEST_SELECT} WHERE ($1::text IS NULL OR r.status::text = $1)
@@ -228,7 +228,7 @@ pub async fn create_request(ctx: RouteCtx, body: GdprRequestCreate) -> Result<Va
         .bind(body.username.trim())
         .fetch_optional(&mut *tx)
         .await?;
-    let user = user.ok_or_else(|| ApiError::not_found("Utente non trovato."))?;
+    let user = user.ok_or_else(|| ApiError::not_found(noct_core::tr!("gdpr.user_not_found")))?;
     let id = log_request(&mut tx, user, body.username.trim(), &body.r#type, "open", Some(&note), Some(admin)).await?;
     audit(&mut tx, &ctx, "gdpr.request_created", admin, user, json!({"type": body.r#type, "note": note})).await?;
     let out = request_by_id(&mut tx, id).await?;
@@ -236,7 +236,7 @@ pub async fn create_request(ctx: RouteCtx, body: GdprRequestCreate) -> Result<Va
     Ok(out)
 }
 
-/// La richiesta `request_id`, bloccata per la modifica: due amministratori non agiscono insieme.
+/// The request `request_id`, locked for editing: two administrators do not act together.
 async fn lock_request(
     conn: &mut PgConnection,
     ctx: &RouteCtx,
@@ -248,7 +248,8 @@ async fn lock_request(
     .bind(id)
     .fetch_optional(conn)
     .await?;
-    let (user, kind, status, created_by) = row.ok_or_else(|| ApiError::not_found("Richiesta non trovata."))?;
+    let (user, kind, status, created_by) =
+        row.ok_or_else(|| ApiError::not_found(noct_core::tr!("gdpr.request_not_found")))?;
     Ok((id, user, kind, status, created_by))
 }
 
@@ -257,11 +258,11 @@ pub async fn approve_request(ctx: RouteCtx) -> Result<Value, ApiError> {
     let mut tx = ctx.state.db.begin().await?;
     let (id, user, kind, status, created_by) = lock_request(&mut tx, &ctx).await?;
     if status != "open" {
-        return Err(ApiError::bad_request("La richiesta non è aperta."));
+        return Err(ApiError::bad_request(noct_core::tr!("gdpr.request_not_open")));
     }
-    // una cancellazione è irreversibile: serve un secondo paio d'occhi. Un export non ha bisogno di approvazione.
+    // An erasure is irreversible: a second pair of eyes is needed. An export does not need approval.
     if kind == "deletion" && created_by == Some(admin) {
-        return Err(ApiError::forbidden("Una cancellazione va approvata da un secondo amministratore."));
+        return Err(ApiError::forbidden(noct_core::tr!("gdpr.deletion_needs_second_admin")));
     }
     sqlx::query("UPDATE gdpr_requests SET status = 'approved', approved_by_id = $2, approved_at = now(), updated_at = now() WHERE id = $1")
         .bind(id)
@@ -280,7 +281,7 @@ pub async fn reject_request(ctx: RouteCtx, body: GdprReject) -> Result<Value, Ap
     let mut tx = ctx.state.db.begin().await?;
     let (id, user, kind, status, _) = lock_request(&mut tx, &ctx).await?;
     if status == "completed" || status == "rejected" {
-        return Err(ApiError::bad_request("La richiesta è già chiusa."));
+        return Err(ApiError::bad_request(noct_core::tr!("gdpr.request_already_closed")));
     }
     sqlx::query(
         "UPDATE gdpr_requests SET status = 'rejected', completed_at = now(), updated_at = now(),
@@ -296,8 +297,8 @@ pub async fn reject_request(ctx: RouteCtx, body: GdprReject) -> Result<Value, Ap
     Ok(out)
 }
 
-/// Un export (aperto o approvato) restituisce il JSON dei dati e chiude la richiesta; una cancellazione
-/// deve essere stata approvata da un secondo amministratore e anonimizza l'account.
+/// An export (open or approved) returns the JSON of the data and closes the request; an erasure
+/// must have been approved by a second administrator and anonymizes the account.
 pub async fn execute_request(ctx: RouteCtx) -> Result<Value, ApiError> {
     let st = &ctx.state;
     let admin = user_id(&ctx)?;
@@ -310,7 +311,7 @@ pub async fn execute_request(ctx: RouteCtx) -> Result<Value, ApiError> {
             .await?;
     if kind == "export" {
         if status != "open" && status != "approved" {
-            return Err(ApiError::bad_request("La richiesta è già chiusa."));
+            return Err(ApiError::bad_request(noct_core::tr!("gdpr.request_already_closed")));
         }
         let data = build_export(st, user).await?;
         sqlx::query(
@@ -324,15 +325,13 @@ pub async fn execute_request(ctx: RouteCtx) -> Result<Value, ApiError> {
         return Ok(data);
     }
     if status != "approved" {
-        return Err(ApiError::bad_request(
-            "La cancellazione richiede prima l'approvazione di un secondo amministratore.",
-        ));
+        return Err(ApiError::bad_request(noct_core::tr!("gdpr.deletion_approval_required")));
     }
     if role == "super_admin" {
-        return Err(ApiError::bad_request("Non è possibile cancellare un Super Admin da qui."));
+        return Err(ApiError::bad_request(noct_core::tr!("gdpr.super_admin_delete_forbidden")));
     }
     if !active {
-        return Err(ApiError::bad_request("L'account è già stato cancellato."));
+        return Err(ApiError::bad_request(noct_core::tr!("gdpr.account_already_deleted")));
     }
     let username: String =
         sqlx::query_scalar("SELECT username FROM users WHERE id = $1").bind(user).fetch_one(&mut *tx).await?;

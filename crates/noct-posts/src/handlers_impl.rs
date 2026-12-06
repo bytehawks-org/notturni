@@ -14,14 +14,19 @@ use sqlx::{PgConnection, Postgres, QueryBuilder};
 use std::collections::{BTreeSet, HashMap};
 use uuid::Uuid;
 
-/// Lunghezza massima di `q` nella ricerca, in caratteri Unicode (non in byte).
+/// Maximum length of `q` in the search, in Unicode characters (not in bytes).
 const MAX_SEARCH_QUERY_CHARS: usize = 200;
-const MSG_WRITE: &str = "Serve essere proprietario del blog o avere ruolo autore/co-autore.";
-const MSG_SLUG_TAKEN: &str = "Slug già in uso su questo blog per questa lingua.";
-const SLUG_CONFLICT: [(&str, u16, &str); 1] = [("uq_post_blog_slug_locale", 409, MSG_SLUG_TAKEN)];
+
+/// Maps a unique violation on the post slug (per blog and locale) to a 409 with a translated message;
+/// other database errors go through the shared mapping.
+fn map_slug_conflict(err: sqlx::Error) -> ApiError {
+    let is_slug_conflict = matches!(&err, sqlx::Error::Database(db)
+        if db.code().as_deref() == Some("23505") && db.constraint() == Some("uq_post_blog_slug_locale"));
+    if is_slug_conflict { ApiError::conflict(noct_core::tr!("posts.slug_taken")) } else { map_db_error(err, &[]) }
+}
 
 fn actor(ctx: &RouteCtx) -> Result<Actor, ApiError> {
-    ctx.actor.clone().ok_or_else(|| ApiError::unauthorized("Not authenticated"))
+    ctx.actor.clone().ok_or_else(|| ApiError::unauthorized(noct_core::tr!("posts.not_authenticated")))
 }
 
 fn scoped_blog(ctx: &RouteCtx) -> Result<&BlogRef, ApiError> {
@@ -33,7 +38,7 @@ fn path_uuid(ctx: &RouteCtx, name: &str) -> Result<Uuid, ApiError> {
 }
 
 fn not_found() -> ApiError {
-    ApiError::not_found("Post non trovato.")
+    ApiError::not_found(noct_core::tr!("posts.post_not_found"))
 }
 
 async fn fetch_row(conn: &mut PgConnection, id: Uuid, lock: bool) -> Result<Option<PostRow>, ApiError> {
@@ -53,7 +58,7 @@ async fn row_or_404(st: &AppState, id: Uuid) -> Result<PostRow, ApiError> {
 }
 
 async fn blog_of(st: &AppState, row: &PostRow) -> Result<BlogRef, ApiError> {
-    load_blog(st, &row.blog_slug).await?.ok_or_else(|| ApiError::not_found("Blog non trovato."))
+    load_blog(st, &row.blog_slug).await?.ok_or_else(|| ApiError::not_found(noct_core::tr!("posts.blog_not_found")))
 }
 
 /// Single post, with the library metadata of the images it shows. The caller has already checked
@@ -79,7 +84,7 @@ async fn can_review(st: &AppState, user: Uuid, blog: &BlogRef) -> Result<bool, A
     Ok(blog.owner_id == user || membership_role(st, user, blog.id).await?.as_deref() == Some("revisore"))
 }
 
-/// Nome pubblico con cui `user` firma i post di `blog` (alias di membership → nome del blog → profilo).
+/// Public name with which `user` signs the posts of `blog` (membership alias → blog name → profile).
 async fn author_name(conn: &mut PgConnection, user: Uuid, blog: Uuid) -> Result<String, ApiError> {
     let (alias, default): (Option<String>, Option<String>) = sqlx::query_as(
         "SELECT (SELECT author_display_name FROM blog_memberships WHERE user_id = $1 AND blog_id = $2),
@@ -110,7 +115,7 @@ async fn author_name(conn: &mut PgConnection, user: Uuid, blog: Uuid) -> Result<
     ))
 }
 
-/// Sostituisce i tag effettivi del post (tag creati al bisogno).
+/// Replaces the effective tags of the post (tags created on demand).
 async fn sync_tags(conn: &mut PgConnection, post: Uuid, tags: &[String]) -> Result<(), ApiError> {
     sqlx::query("DELETE FROM post_tags WHERE post_id = $1").bind(post).execute(&mut *conn).await?;
     if tags.is_empty() {
@@ -128,7 +133,7 @@ async fn sync_tags(conn: &mut PgConnection, post: Uuid, tags: &[String]) -> Resu
     Ok(())
 }
 
-/// Riscrive la cache di media e link citati a partire dal Markdown (unica fonte di verità).
+/// Rewrites the cache of cited media and links from the Markdown (the single source of truth).
 async fn sync_content_refs(conn: &mut PgConnection, post: Uuid, content: &str) -> Result<(), ApiError> {
     let media: Vec<Value> = rules::extract_media(content)
         .into_iter()
@@ -179,8 +184,8 @@ async fn emit(
     Ok(())
 }
 
-/// Evento "post salvato": consumato dal backup su storage. Contiene il testo perché il
-/// consumer non deve rileggere uno stato che nel frattempo può essere cambiato.
+/// "Post saved" event: consumed by the backup to storage. It contains the text because the
+/// consumer must not reread a state that may have changed in the meantime.
 async fn emit_saved(
     conn: &mut PgConnection,
     ctx: &RouteCtx,
@@ -240,12 +245,12 @@ async fn insert_post(conn: &mut PgConnection, blog: &BlogRef, author: Uuid, p: &
     .bind(&p.manual_tags)
     .execute(&mut *conn)
     .await
-    .map_err(|e| map_db_error(e, &SLUG_CONFLICT))?;
+    .map_err(map_slug_conflict)?;
     sync_tags(conn, p.id, &p.effective_tags).await?;
     sync_content_refs(conn, p.id, p.content).await
 }
 
-// ---- creazione e traduzioni ------------------------------------------------------------------
+// ---- creation and translations ------------------------------------------------------------------
 
 pub async fn create_post(ctx: RouteCtx, body: PostCreate) -> Result<Value, ApiError> {
     let actor = actor(&ctx)?;
@@ -307,7 +312,7 @@ pub async fn add_translation(ctx: RouteCtx, body: PostTranslation) -> Result<Val
     let original = row_or_404(st, path_uuid(&ctx, "post_id")?).await?;
     let blog = blog_of(st, &original).await?;
     if !can_write_blog(st, Some(actor.user_id), &blog).await? {
-        return Err(ApiError::forbidden(MSG_WRITE));
+        return Err(ApiError::forbidden(noct_core::tr!("posts.write_forbidden")));
     }
     noct_blogs::rules::validate_locale(&body.locale).map_err(ApiError::bad_request)?;
     rules::validate_post_slug(&body.slug).map_err(ApiError::bad_request)?;
@@ -379,13 +384,13 @@ pub async fn list_translations(ctx: RouteCtx) -> Result<Vec<TranslationSummary>,
     .await?)
 }
 
-// ---- letture -----------------------------------------------------------------------------------------
+// ---- reads -----------------------------------------------------------------------------------------
 
 fn limit_offset(ctx: &RouteCtx) -> Result<(i64, i64), ApiError> {
     let num = |k: &str, default: i64| -> Result<i64, ApiError> {
         match ctx.query.get(k) {
             None => Ok(default),
-            Some(v) => v.parse().map_err(|_| ApiError::unprocessable(format!("Parametro `{k}` non valido."))),
+            Some(v) => v.parse().map_err(|_| ApiError::unprocessable(noct_core::tr!("posts.param_invalid", key = k))),
         }
     };
     Ok((num("limit", 20)?.clamp(1, 50), num("offset", 0)?.max(0)))
@@ -398,7 +403,7 @@ pub async fn list_posts(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     if let Some(gate) = access_gate(blog, ctx.actor.is_some()) {
         return Err(gate);
     }
-    // chi può scrivere vede anche bozze, revisioni e pianificati; gli altri solo i pubblicati
+    // those who can write also see drafts, reviews and scheduled posts; the others only the published ones
     let writer = can_write_blog(st, ctx.actor.as_ref().map(|a| a.user_id), blog).await?;
     let mut qb = QueryBuilder::<Postgres>::new(format!("{} WHERE p.blog_id = ", PostRow::SELECT));
     qb.push_bind(blog.id);
@@ -421,10 +426,10 @@ pub async fn search_posts(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
         return Ok(Vec::new());
     }
     if q.chars().count() > MAX_SEARCH_QUERY_CHARS {
-        return Err(ApiError::unprocessable("Il parametro `q` supera i 200 caratteri."));
+        return Err(ApiError::unprocessable(noct_core::tr!("posts.query_too_long")));
     }
     let (limit, offset) = limit_offset(&ctx)?;
-    // `%`, `_` e `\` nel testo cercato sono letterali
+    // `%`, `_` and `\` in the searched text are literals
     let needle = format!("%{}%", q.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
     let rows: Vec<PostRow> = sqlx::query_as(&format!(
         "{} WHERE p.blog_id = $1 AND {VISIBLE_SQL} AND (p.title ILIKE $2 OR p.content ILIKE $2)
@@ -440,7 +445,7 @@ pub async fn search_posts(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     render(st, rows).await
 }
 
-/// Un post non visibile al pubblico si mostra solo a chi può scrivere (404, non 403).
+/// A post not visible to the public is shown only to those who can write (404, not 403).
 async fn visible_to(st: &AppState, ctx: &RouteCtx, row: &PostRow, blog: &BlogRef) -> Result<(), ApiError> {
     if row.is_publicly_visible() {
         return Ok(());
@@ -476,7 +481,7 @@ pub async fn get_post_by_permalink(ctx: RouteCtx) -> Result<Value, ApiError> {
             .bind(slug)
             .fetch_all(&st.db)
             .await?;
-    // lo slug è unico per (blog, lingua): se due traduzioni lo condividono vince la lingua principale
+    // the slug is unique per (blog, language): if two translations share it, the main language wins
     let pos = candidates.iter().position(|p| p.locale == p.blog_default_locale).unwrap_or(0);
     let row = candidates.into_iter().nth(pos).ok_or_else(not_found)?;
     // `enforce` lets an anonymous caller on a `members` blog through: 401 only for existing,
@@ -488,15 +493,15 @@ pub async fn get_post_by_permalink(ctx: RouteCtx) -> Result<Value, ApiError> {
     render_one(st, row).await
 }
 
-// ---- modifica ---------------------------------------------------------------------------------------------------
+// ---- editing ---------------------------------------------------------------------------------------------------
 
-/// Tri-stato dal corpo grezzo: assente → `None`; `null` → `Some(None)`; booleano → `Some(Some(b))`.
+/// Three-state from the raw body: absent → `None`; `null` → `Some(None)`; boolean → `Some(Some(b))`.
 fn tristate_bool(raw: &noct_core::JsonMap, key: &str) -> Result<Option<Option<bool>>, ApiError> {
     match raw.get(key) {
         None => Ok(None),
         Some(Value::Null) => Ok(Some(None)),
         Some(Value::Bool(b)) => Ok(Some(Some(*b))),
-        Some(_) => Err(ApiError::unprocessable(format!("Il campo `{key}` deve essere un booleano o null."))),
+        Some(_) => Err(ApiError::unprocessable(noct_core::tr!("posts.field_boolean_or_null", key = key))),
     }
 }
 
@@ -506,7 +511,7 @@ pub async fn update_post(ctx: RouteCtx, body: PostUpdate) -> Result<Value, ApiEr
     let found = row_or_404(st, path_uuid(&ctx, "post_id")?).await?;
     let blog = blog_of(st, &found).await?;
     if !can_write_blog(st, Some(actor.user_id), &blog).await? {
-        return Err(ApiError::forbidden(MSG_WRITE));
+        return Err(ApiError::forbidden(noct_core::tr!("posts.write_forbidden")));
     }
     let raw = body_map(&ctx.body);
     let search = tristate_bool(&raw, "search_indexing_enabled")?;
@@ -531,7 +536,7 @@ pub async fn update_post(ctx: RouteCtx, body: PostUpdate) -> Result<Value, ApiEr
     }
     if let Some(url) = &body.cover_image_url {
         if url.is_empty() {
-            // rimossa: non ha senso restare "sensibile"
+            // removed: it makes no sense to stay "sensitive"
             qb.push(", cover_image_url = NULL, cover_image_categories = '{}', cover_image_is_sensitive = false");
         } else {
             let cats = new_categories.clone().unwrap_or_default();
@@ -541,7 +546,7 @@ pub async fn update_post(ctx: RouteCtx, body: PostUpdate) -> Result<Value, ApiEr
             qb.push(", cover_image_categories = ").push_bind(cats);
         }
     } else if let Some(cats) = new_categories {
-        // la copertina non cambia: il modal di avviso aggiorna le categorie di quella esistente
+        // the cover does not change: the warning modal updates the categories of the existing one
         if !cats.is_empty() {
             qb.push(", cover_image_is_sensitive = true");
         }
@@ -550,7 +555,7 @@ pub async fn update_post(ctx: RouteCtx, body: PostUpdate) -> Result<Value, ApiEr
     if raw.contains_key("cover_image_alt_text") {
         qb.push(", cover_image_alt_text = ").push_bind(body.cover_image_alt_text.clone().unwrap_or_default());
     }
-    // i tag si ricalcolano se cambia il contenuto (gli #hashtag) o se il campo dedicato è stato inviato
+    // the tags are recalculated if the content changes (the #hashtags) or if the dedicated field was sent
     let mut effective = None;
     if body.content.is_some() || body.tags.is_some() {
         let manual_in = body.tags.clone().unwrap_or_else(|| row.manual_tags.clone());
@@ -564,7 +569,7 @@ pub async fn update_post(ctx: RouteCtx, body: PostUpdate) -> Result<Value, ApiEr
     if let Some(v) = ai {
         qb.push(", ai_crawling_enabled = ").push_bind(v);
     }
-    // quando è l'autore a risalvare, il nome pubblico si riallinea alle regole correnti
+    // when the author saves again, the public name is realigned to the current rules
     if actor.user_id == row.author_id {
         let name = author_name(&mut tx, actor.user_id, blog.id).await?;
         qb.push(", author_display_name = ").push_bind(name);
@@ -594,7 +599,7 @@ pub async fn update_post(ctx: RouteCtx, body: PostUpdate) -> Result<Value, ApiEr
     render_one(st, updated).await
 }
 
-// ---- stati ------------------------------------------------------------------------------------------------------------
+// ---- states ------------------------------------------------------------------------------------------------------------
 
 pub async fn submit_for_review(ctx: RouteCtx) -> Result<Value, ApiError> {
     let actor = actor(&ctx)?;
@@ -602,7 +607,7 @@ pub async fn submit_for_review(ctx: RouteCtx) -> Result<Value, ApiError> {
     let found = row_or_404(st, path_uuid(&ctx, "post_id")?).await?;
     let blog = blog_of(st, &found).await?;
     if !can_write_blog(st, Some(actor.user_id), &blog).await? {
-        return Err(ApiError::forbidden(MSG_WRITE));
+        return Err(ApiError::forbidden(noct_core::tr!("posts.write_forbidden")));
     }
     let done = sqlx::query(
         "UPDATE posts SET status = 'pending_review', updated_at = now() WHERE id = $1 AND status = 'draft'",
@@ -611,7 +616,7 @@ pub async fn submit_for_review(ctx: RouteCtx) -> Result<Value, ApiError> {
     .execute(&st.db)
     .await?;
     if done.rows_affected() == 0 {
-        return Err(ApiError::bad_request("Solo una bozza può essere mandata in revisione."));
+        return Err(ApiError::bad_request(noct_core::tr!("posts.only_draft_to_review")));
     }
     render_one(st, row_or_404(st, found.id).await?).await
 }
@@ -622,7 +627,7 @@ pub async fn return_to_draft(ctx: RouteCtx) -> Result<Value, ApiError> {
     let found = row_or_404(st, path_uuid(&ctx, "post_id")?).await?;
     let blog = blog_of(st, &found).await?;
     if !can_review(st, actor.user_id, &blog).await? {
-        return Err(ApiError::forbidden("Serve essere proprietario del blog o revisore."));
+        return Err(ApiError::forbidden(noct_core::tr!("posts.review_forbidden")));
     }
     let done = sqlx::query(
         "UPDATE posts SET status = 'draft', updated_at = now() WHERE id = $1 AND status = 'pending_review'",
@@ -631,7 +636,7 @@ pub async fn return_to_draft(ctx: RouteCtx) -> Result<Value, ApiError> {
     .execute(&st.db)
     .await?;
     if done.rows_affected() == 0 {
-        return Err(ApiError::bad_request("Il post non è in revisione."));
+        return Err(ApiError::bad_request(noct_core::tr!("posts.not_in_review")));
     }
     render_one(st, row_or_404(st, found.id).await?).await
 }
@@ -642,19 +647,17 @@ pub async fn publish_post(ctx: RouteCtx, body: PublishRequest) -> Result<Value, 
     let found = row_or_404(st, path_uuid(&ctx, "post_id")?).await?;
     let blog = blog_of(st, &found).await?;
     if !can_write_blog(st, Some(actor.user_id), &blog).await? {
-        // un revisore può solo approvare un post in revisione
+        // a reviewer can only approve a post under review
         let approval = found.status == "pending_review" && can_review(st, actor.user_id, &blog).await?;
         if !approval {
-            return Err(ApiError::forbidden(
-                "Serve essere proprietario/autore/co-autore, o revisore per approvare un post in revisione.",
-            ));
+            return Err(ApiError::forbidden(noct_core::tr!("posts.approve_forbidden")));
         }
     }
     let scheduled: Option<DateTime<Utc>> = body.published_at;
     let mut tx = st.db.begin().await?;
     let row = fetch_row(&mut tx, found.id, true).await?.ok_or_else(not_found)?;
     if row.status == "published" && scheduled.is_none() {
-        // già pubblicato e nessun nuovo orario: no-op idempotente
+        // already published and no new time: idempotent no-op
         tx.commit().await?;
         return render_one(st, row).await;
     }
@@ -665,7 +668,7 @@ pub async fn publish_post(ctx: RouteCtx, body: PublishRequest) -> Result<Value, 
         .execute(&mut *tx)
         .await?;
     let updated = fetch_row(&mut tx, row.id, false).await?.ok_or_else(not_found)?;
-    // la newsletter (se attiva) crea una sola campagna per post anche se l'evento si ripete
+    // the newsletter (if active) creates a single campaign per post even if the event repeats
     emit(
         &mut tx,
         &ctx,
@@ -683,14 +686,14 @@ pub async fn publish_post(ctx: RouteCtx, body: PublishRequest) -> Result<Value, 
     render_one(st, updated).await
 }
 
-/// Autore del post (scrittura sul blog) richiesto da `unpublish_post` e `delete_post`.
+/// Author of the post (write on the blog) required by `unpublish_post` and `delete_post`.
 async fn writable_post(ctx: &RouteCtx) -> Result<(Actor, PostRow, BlogRef), ApiError> {
     let actor = actor(ctx)?;
     let st = &ctx.state;
     let found = row_or_404(st, path_uuid(ctx, "post_id")?).await?;
     let blog = blog_of(st, &found).await?;
     if !can_write_blog(st, Some(actor.user_id), &blog).await? {
-        return Err(ApiError::forbidden(MSG_WRITE));
+        return Err(ApiError::forbidden(noct_core::tr!("posts.write_forbidden")));
     }
     Ok((actor, found, blog))
 }
@@ -706,7 +709,7 @@ pub async fn unpublish_post(ctx: RouteCtx) -> Result<Value, ApiError> {
     .execute(&mut *tx)
     .await?;
     if done.rows_affected() == 0 {
-        return Err(ApiError::bad_request("Il post non è pubblicato."));
+        return Err(ApiError::bad_request(noct_core::tr!("posts.not_published")));
     }
     emit(
         &mut tx,
@@ -726,7 +729,7 @@ pub async fn delete_post(ctx: RouteCtx) -> Result<(), ApiError> {
     let (actor, found, blog) = writable_post(&ctx).await?;
     let st = &ctx.state;
     let mut tx = st.db.begin().await?;
-    // commenti, note, frammenti, tag, media e link citati cadono in cascata (FK `on_delete = cascade`)
+    // comments, notes, fragments, tags, media and cited links are deleted in cascade (FK `on_delete = cascade`)
     sqlx::query("DELETE FROM posts WHERE id = $1").bind(found.id).execute(&mut *tx).await?;
     emit(
         &mut tx,
@@ -742,10 +745,22 @@ pub async fn delete_post(ctx: RouteCtx) -> Result<(), ApiError> {
     Ok(())
 }
 
-// ---- bibliografie -------------------------------------------------------------------------------------------------------
+// ---- bibliographies -------------------------------------------------------------------------------------------------------
+
+/// Whether the owner left a public section of the Space visible. `column` is a trusted constant.
+async fn section_enabled(st: &noct_core::AppState, blog_id: Uuid, column: &str) -> Result<bool, ApiError> {
+    let on: Option<bool> = sqlx::query_scalar(&format!("SELECT {column} FROM blogs WHERE id = $1"))
+        .bind(blog_id)
+        .fetch_optional(&st.db)
+        .await?;
+    Ok(on.unwrap_or(false))
+}
 
 pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEntry>, ApiError> {
     let blog = scoped_blog(&ctx)?;
+    if !section_enabled(&ctx.state, blog.id, "public_media_enabled").await? {
+        return Err(ApiError::not_found(noct_core::tr!("posts.blog_not_found")));
+    }
     #[derive(sqlx::FromRow)]
     struct MediaRow {
         post_id: Uuid,
@@ -810,7 +825,7 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
                 citations: json!([]),
             }
         });
-        // una sola citazione sensibile rende sensibile l'intera voce
+        // a single sensitive citation makes the whole entry sensitive
         entry.is_sensitive |= r.is_sensitive;
         if let Some(list) = entry.citations.as_array_mut() {
             list.push(cite);
@@ -831,6 +846,9 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
 
 pub async fn links_bibliography(ctx: RouteCtx) -> Result<Vec<LinkBibliographyEntry>, ApiError> {
     let blog = scoped_blog(&ctx)?;
+    if !section_enabled(&ctx.state, blog.id, "public_links_enabled").await? {
+        return Err(ApiError::not_found(noct_core::tr!("posts.blog_not_found")));
+    }
     #[derive(sqlx::FromRow)]
     struct LinkRow {
         title: String,
@@ -868,10 +886,10 @@ pub async fn links_bibliography(ctx: RouteCtx) -> Result<Vec<LinkBibliographyEnt
     Ok(order.into_iter().filter_map(|u| entries.remove(&u)).collect())
 }
 
-// ---- viste dell'autore su tutti i suoi blog ------------------------------------------------------------------------
+// ---- author views across all their blogs ------------------------------------------------------------------------
 
-/// Condizione SQL dei blog dell'utente `$1`: proprietario o collaboratore, non in cancellazione
-/// (una vista aggregata non deve mostrare contenuti di un blog che il proprietario ha già eliminato).
+/// SQL condition for the blogs of the user `$1`: owner or collaborator, not in deletion
+/// (an aggregated view must not show content of a blog that the owner has already deleted).
 pub const MY_BLOGS_SQL: &str = "b.deleted_at IS NULL AND (b.owner_id = $1 OR EXISTS (SELECT 1 FROM blog_memberships m WHERE m.blog_id = b.id AND m.user_id = $1))";
 
 pub async fn my_posts(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {

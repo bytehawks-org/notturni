@@ -1,8 +1,10 @@
-//! Blog: creazione, dettaglio, modifica, collaboratori, inviti, ciclo di vita
-//! (pausa, cancellazione con tolleranza, trasferimento) e configurazione di presentazione.
+//! Blogs: creation, detail, editing, collaborators, invitations, lifecycle
+//! (pause, deletion with a grace period, transfer) and presentation configuration.
 //!
-//! I campi che appartengono a moduli opzionali arrivano dalle estensioni
-//! (`noct_core::EntityExtension`); copertina, favicon e libreria media sono del crate `media`.
+//! The fields that belong to optional modules come from the extensions
+//! (`noct_core::EntityExtension`); cover, favicon and the media library belong to the `media` crate.
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
@@ -16,11 +18,11 @@ pub mod view;
 pub use handlers_impl::create_space_as_admin;
 
 pub mod handlers {
-    //! Handler delle rotte `custom` di api.toml.
+    //! Handlers of the `custom` routes of api.toml.
     pub use crate::handlers_impl::*;
 }
 
-/// Giorni in cui un blog cancellato resta ripristinabile prima della cancellazione definitiva.
+/// Days during which a deleted blog can still be restored before final deletion.
 pub const BLOG_DELETE_GRACE_DAYS: i64 = 30;
-/// Ruoli assegnabili da questa interfaccia (autore e revisore solo per altre vie).
+/// Roles assignable from this interface (author and reviewer only through other paths).
 pub const INVITABLE_ROLES: &[&str] = &["co_autore", "mediatore"];

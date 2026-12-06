@@ -1,13 +1,10 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/Button";
-import {
-  SENSITIVITY_CATEGORY_GROUPS,
-  SENSITIVITY_CATEGORY_LABELS,
-  type SensitivityCategory,
-} from "@/lib/content-media";
+import { SENSITIVITY_CATEGORY_GROUPS, type SensitivityCategory } from "@/lib/content-media";
 
 interface ContentWarningModalProps {
   initialCategories: SensitivityCategory[];
@@ -15,10 +12,12 @@ interface ContentWarningModalProps {
   onClose: () => void;
 }
 
-/** Modal "Aggiungi un avviso sul contenuto", stile Bluesky (CLAUDE.md #3):
- * usato sia per le immagini nel corpo del post (SensitiveImageNodeView) sia
- * per l'immagine di copertina (CoverImageUpload). */
+/** "Add a content warning" modal, in the Bluesky style (CLAUDE.md #3).
+ * It is used for images in the post body (SensitiveImageNodeView) and for
+ * the cover image (CoverImageUpload). */
 export function ContentWarningModal({ initialCategories, onSave, onClose }: ContentWarningModalProps) {
+  const t = useTranslations("ContentWarningModal");
+  const tSensitivity = useTranslations("SensitivityCategories");
   const [selected, setSelected] = useState<Set<SensitivityCategory>>(new Set(initialCategories));
 
   function toggle(category: SensitivityCategory) {
@@ -42,13 +41,13 @@ export function ContentWarningModal({ initialCategories, onSave, onClose }: Cont
         role="dialog"
         aria-modal="true"
       >
-        <h2 className="font-serif text-lg text-foreground">Aggiungi un avviso sul contenuto</h2>
+        <h2 className="font-serif text-lg text-foreground">{t("title")}</h2>
         <p className="mt-1 text-sm text-muted">
-          Aggiungi eventuali etichette di avviso applicabili ai contenuti che stai pubblicando.
+          {t("description")}
         </p>
         {SENSITIVITY_CATEGORY_GROUPS.map((group) => (
-          <fieldset key={group.heading} className="mt-4">
-            <legend className="mb-2 text-sm font-medium text-foreground">{group.heading}</legend>
+          <fieldset key={group.headingKey} className="mt-4">
+            <legend className="mb-2 text-sm font-medium text-foreground">{tSensitivity(group.headingKey)}</legend>
             <div className="space-y-1 rounded-lg border border-border">
               {group.categories.map((category) => (
                 <label
@@ -60,7 +59,7 @@ export function ContentWarningModal({ initialCategories, onSave, onClose }: Cont
                     checked={selected.has(category)}
                     onChange={() => toggle(category)}
                   />
-                  {SENSITIVITY_CATEGORY_LABELS[category]}
+                  {tSensitivity(category)}
                 </label>
               ))}
             </div>
@@ -74,7 +73,7 @@ export function ContentWarningModal({ initialCategories, onSave, onClose }: Cont
               onClose();
             }}
           >
-            Fatto
+            {t("done")}
           </Button>
         </div>
       </div>

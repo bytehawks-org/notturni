@@ -1,24 +1,24 @@
-//! Job periodici: i job con `schedule` in `module.toml` vengono accodati a intervalli regolari.
+//! Periodic jobs: jobs with a `schedule` in `module.toml` are queued at regular intervals.
 //!
-//! Ogni replica (API o worker) controlla periodicamente; l'`UPDATE` condizionale su
-//! `noct_schedules` assegna l'intervallo a una sola, che accoda il job nella stessa transazione
-//! (outbox). Se il processo muore tra la decisione e il commit non resta niente: l'intervallo
-//! viene riassegnato al giro dopo. Un job periodico deve comunque essere idempotente.
+//! Each replica (API or worker) checks periodically. The conditional `UPDATE` on
+//! `noct_schedules` assigns the interval to one replica only, which queues the job in the same transaction
+//! (outbox). If the process dies between the decision and the commit, nothing remains: the interval
+//! is assigned again in the next cycle. A periodic job must still be idempotent.
 
 use noct_bus::{Kind, outbox};
 use serde_json::json;
 use sqlx::PgPool;
 
-/// Un job da accodare ogni `every_secs`.
+/// A job to queue every `every_secs`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Schedule {
-    /// `modulo.job`: chiave in `noct_schedules`.
+    /// `module.job`: key in `noct_schedules`.
     pub name: String,
     pub subject: String,
     pub every_secs: u64,
 }
 
-/// Accoda i job arrivati a scadenza; ritorna i nomi di quelli accodati da questa chiamata.
+/// Queues the jobs that are due; returns the names of those queued by this call.
 pub async fn run_due(db: &PgPool, schedules: &[Schedule]) -> Result<Vec<String>, sqlx::Error> {
     let mut fired = Vec::new();
     for s in schedules {

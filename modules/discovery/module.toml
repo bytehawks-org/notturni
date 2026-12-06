@@ -1,10 +1,11 @@
 [module]
 name = "discovery"
-version = "0.3.0"
+version = "0.3.5"
 kind = "optional"
 default_enabled = true
 requires = ["users", "blogs", "posts"]
-description = "Scoperta: feed del portale, tendenze, ricerca globale, directory dei blog, follow di blog e utenti, panoramica del blog, letture, menzioni"
+description = "Discovery: portal feed, trends, global search, blog directory, follows of blogs and users, blog overview, reads, mentions"
 
 [lifecycle]
 personal_data = true
+extensions = true

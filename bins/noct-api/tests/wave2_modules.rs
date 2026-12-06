@@ -1,4 +1,4 @@
-//! Moduli della seconda ondata: segnalazioni, newsletter e domini personali.
+//! Second-wave modules: reports, newsletter and personal domains.
 
 mod common;
 
@@ -36,7 +36,7 @@ async fn reports_are_one_per_reader_and_target_and_respect_visibility() {
     let (_, draft) =
         env.post("/blogs/diario/posts", Some(anna), json!({"slug": "bozza", "title": "b", "content": "x"})).await;
 
-    // blog: segnalazione con nota (tagliata a 500 caratteri), idempotente
+    // blog: report with a note (cut at 500 characters), idempotent
     let long_note = "x".repeat(700);
     let (s, r) = env
         .post("/blogs/diario/report", Some(bruno), json!({"reason": "spam", "note": format!("  {long_note}  ")}))
@@ -53,7 +53,7 @@ async fn reports_are_one_per_reader_and_target_and_respect_visibility() {
         (StatusCode::CREATED, r["id"].clone(), json!("spam")),
         "la prima segnalazione resta"
     );
-    // un altro lettore ne crea una propria
+    // another reader creates its own
     let (_, other) = env.post("/blogs/diario/report", Some(carla), json!({"reason": "other"})).await;
     assert_ne!(other["id"], r["id"]);
     assert_eq!(other["note"], Value::Null);
@@ -109,7 +109,7 @@ async fn reports_are_one_per_reader_and_target_and_respect_visibility() {
 
     let total: i64 = sqlx::query_scalar("SELECT count(*) FROM content_reports").fetch_one(&env.pool).await.unwrap();
     assert_eq!(total, 3);
-    // un blog che diventa privato dopo la segnalazione non può più essere segnalato da chi non lo vede
+    // a blog that becomes private after the report can no longer be reported by those who do not see it
     sqlx::query("UPDATE blogs SET visibility = 'private' WHERE slug = 'diario'").execute(&env.pool).await.unwrap();
     assert_eq!(
         env.post(&format!("/posts/{post}/report"), Some(carla), json!({"reason": "spam"})).await.0,
@@ -157,7 +157,7 @@ mod newsletter {
         sent
     }
 
-    /// Nessuna email in più nel giro di un istante.
+    /// No more email within an instant.
     pub async fn settle(env: &Env, count: usize) {
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert_eq!(env.mailer.sent().len(), count, "{:#?}", env.mailer.sent());
@@ -174,7 +174,7 @@ mod newsletter {
 
     static NEXT_IP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
 
-    /// Iscrizione da un IP sempre diverso: il limite per IP della rotta non interferisce con gli altri controlli.
+    /// Subscription from an always different IP: the per-IP limit of the route does not interfere with the other checks.
     pub async fn subscribe(env: &Env, email: &str, blog: Option<&str>) -> (StatusCode, Value) {
         let ip = format!("203.0.113.{}", NEXT_IP.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 250 + 1);
         subscribe_from(env, &ip, email, blog).await
@@ -196,7 +196,7 @@ mod newsletter {
         (s, j)
     }
 
-    /// Iscrive e conferma `email`; restituisce il token di disiscrizione dalla prima campagna ricevuta più avanti.
+    /// Subscribes and confirms `email`; returns the unsubscribe token from the first campaign received later.
     pub async fn confirmed(env: &Env, email: &str, blog: Option<&str>) {
         let before = env.mailer.sent().len();
         assert_eq!(subscribe(env, email, blog).await.0, StatusCode::ACCEPTED);
@@ -224,7 +224,7 @@ async fn subscription_needs_a_confirmed_double_opt_in_and_leaks_nothing() {
     assert!(mails[0].subject.contains("diario") || mails[0].text.contains("diario"), "{:?}", mails[0]);
     let url = newsletter::link(&mails[0], "https://notturni.eu/newsletter/confirm");
     let token = newsletter::token_of(&url);
-    // il token non è nel database né nell'outbox: si rigenera dal nonce
+    // the token is not in the database nor in the outbox: it is regenerated from the nonce
     let leaked: i64 = sqlx::query_scalar("SELECT (SELECT count(*) FROM noct_outbox WHERE payload::text LIKE $1) + (SELECT count(*) FROM newsletter_subscribers WHERE confirm_nonce::text = $1 OR consent_ip = $1)")
         .bind(format!("%{}%", token.split_once('.').unwrap().1))
         .fetch_one(&env.pool)
@@ -232,7 +232,7 @@ async fn subscription_needs_a_confirmed_double_opt_in_and_leaks_nothing() {
         .unwrap();
     assert_eq!(leaked, 0);
 
-    // finché non conferma non è un destinatario
+    // until it confirms, it is not a recipient
     let stats = |status: &str| {
         let env = &env;
         let status = status.to_string();
@@ -246,7 +246,7 @@ async fn subscription_needs_a_confirmed_double_opt_in_and_leaks_nothing() {
     };
     assert_eq!((stats("pending").await, stats("confirmed").await), (1, 0));
 
-    // token manomesso, di un altro iscritto o senza token
+    // tampered token, of another subscriber or without token
     let (s, b) = env.get(&format!("/newsletter/confirm?token={token}00"), None).await;
     assert_eq!((s, b["status"].as_str()), (StatusCode::OK, Some("invalid")));
     assert_eq!(env.get("/newsletter/confirm?token=non-un-token", None).await.1["status"], "invalid");
@@ -261,13 +261,13 @@ async fn subscription_needs_a_confirmed_double_opt_in_and_leaks_nothing() {
     );
     assert_eq!((stats("pending").await, stats("confirmed").await), (0, 1));
 
-    // già confermato: stessa risposta, nessuna nuova email e nessun cambio di stato
+    // already confirmed: same answer, no new email and no status change
     let (s, again) = newsletter::subscribe(&env, "lettore@example.com", Some("diario")).await;
     assert_eq!((s, again), (StatusCode::ACCEPTED, first));
     newsletter::settle(&env, 1).await;
     assert_eq!(stats("confirmed").await, 1);
 
-    // blog non visibile o inesistente: 404; email non valida: 400
+    // blog not visible or not existing: 404; invalid email: 400
     assert_eq!(newsletter::subscribe(&env, "a@example.com", Some("segreto")).await.0, StatusCode::NOT_FOUND);
     assert_eq!(newsletter::subscribe(&env, "a@example.com", Some("nessuno")).await.0, StatusCode::NOT_FOUND);
     assert_eq!(newsletter::subscribe(&env, "non-una-email", None).await.0, StatusCode::BAD_REQUEST);
@@ -275,7 +275,7 @@ async fn subscription_needs_a_confirmed_double_opt_in_and_leaks_nothing() {
         env.post("/newsletter/subscribe", None, json!({"email": "a@example.com", "locale": "ita"})).await.0,
         StatusCode::BAD_REQUEST
     );
-    // lo stesso indirizzo può stare nel digest e in un blog: sono liste diverse
+    // the same address can be in the digest and in a blog: they are different lists
     assert_eq!(newsletter::subscribe(&env, "lettore@example.com", None).await.0, StatusCode::ACCEPTED);
     newsletter::wait_mail(&env, 2).await;
     background.stop().await;
@@ -349,7 +349,7 @@ async fn manual_campaign_reaches_only_confirmed_subscribers_with_footer_and_send
         newsletter::confirmed(&env, email, Some("diario")).await;
     }
     let before = env.mailer.sent().len();
-    // uno si disiscrive, un altro resta in attesa, un quarto è del digest
+    // one unsubscribes, another stays pending, a fourth is in the digest
     sqlx::query("UPDATE newsletter_subscribers SET status = 'unsubscribed' WHERE email = 'tre@example.com'")
         .execute(&env.pool)
         .await
@@ -384,7 +384,7 @@ async fn manual_campaign_reaches_only_confirmed_subscribers_with_footer_and_send
         StatusCode::BAD_REQUEST
     );
 
-    // permessi: gli autori scrivono, un revisore e un estraneo no
+    // permissions: authors write, a reviewer and an outsider do not
     let (s, camp) = env
         .post(
             "/blogs/diario/newsletter/campaigns",
@@ -419,11 +419,11 @@ async fn manual_campaign_reaches_only_confirmed_subscribers_with_footer_and_send
         assert!(m.text.starts_with("Ciao **a tutti**") && m.text.contains("newsletter di diario"), "{}", m.text);
         let html = m.html.as_ref().expect("versione HTML");
         assert!(html.contains("<strong>a tutti</strong>") && html.contains("https://example.com/b.png"), "{html}");
-        // il link di disiscrizione funziona e riguarda proprio questo iscritto
+        // the unsubscribe link works and concerns this very subscriber
         let unsub = newsletter::token_of(&newsletter::link(m, "https://notturni.eu/newsletter/unsubscribe"));
         assert!(html.contains(&unsub));
     }
-    // stato della campagna (l'ultimo aggiornamento arriva subito dopo l'ultima email)
+    // campaign status (the last update arrives right after the last email)
     for _ in 0..100 {
         if env.get("/blogs/diario/newsletter/campaigns", Some(anna)).await.1[0]["status"] == "sent" {
             break;
@@ -438,7 +438,7 @@ async fn manual_campaign_reaches_only_confirmed_subscribers_with_footer_and_send
     assert!(list[0]["sent_at"].is_string());
     let (_, stats) = env.get("/blogs/diario/newsletter/stats", Some(anna)).await;
     assert_eq!(stats, json!({"pending": 1, "confirmed": 2, "unsubscribed": 1}));
-    // il digest ha le sue statistiche e il blog non le vede
+    // the digest has its own statistics and the blog does not see them
     let root = env.user("root", "super_admin").await;
     assert_eq!(
         env.get("/admin/newsletter/stats", Some(root)).await.1,
@@ -465,7 +465,7 @@ async fn unsubscribe_and_delete_work_from_the_email_link_without_login() {
     let due = mails.iter().skip(2).find(|m| m.to[0] == "due@example.com").unwrap();
     let uno_token = newsletter::token_of(&newsletter::link(uno, "https://notturni.eu/newsletter/unsubscribe"));
     let due_token = newsletter::token_of(&newsletter::link(due, "https://notturni.eu/newsletter/unsubscribe"));
-    // il formato è quello della v1: `<id>.<hmac>`
+    // the format is the one of v1: `<id>.<hmac>`
     assert!(uuid::Uuid::parse_str(uno_token.split('.').next().unwrap()).is_ok());
 
     for bad in ["", "x.y", &format!("{}x", uno_token)] {
@@ -494,12 +494,12 @@ async fn unsubscribe_and_delete_work_from_the_email_link_without_login() {
         StatusCode::OK,
         "idempotente"
     );
-    // chi si è disiscritto non riceve la campagna successiva, e il vecchio link di conferma non lo riporta in lista
+    // who unsubscribed does not receive the next campaign, and the old confirmation link does not put them back on the list
     env.post("/admin/newsletter/campaigns", Some(root), json!({"subject": "Secondo", "body_markdown": "testo"})).await;
     let mails = newsletter::wait_mail(&env, 5).await;
     assert_eq!(mails[4].to, ["due@example.com"]);
 
-    // la cancellazione elimina la riga (GDPR art. 17); un secondo uso è comunque ok
+    // deletion removes the row (GDPR art. 17); a second use is still ok
     assert_eq!(env.post("/newsletter/unsubscribe/delete", None, json!({"token": due_token})).await.0, StatusCode::OK);
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM newsletter_subscribers WHERE email = 'due@example.com'")
         .fetch_one(&env.pool)
@@ -529,7 +529,7 @@ async fn scheduled_campaigns_can_be_edited_cancelled_and_dispatched_when_due() {
     let id = c["id"].as_str().unwrap().to_string();
     newsletter::settle(&env, 1).await;
 
-    // modifica: l'oggetto cambia, l'orario non c'è nel corpo → invariato
+    // edit: the subject changes, the time is not in the body → unchanged
     let (s, c) = env.patch(&format!("{base}/{id}"), Some(anna), json!({"subject": "Dopodomani"})).await;
     assert_eq!(
         (s, c["subject"].as_str(), c["status"].as_str()),
@@ -547,7 +547,7 @@ async fn scheduled_campaigns_can_be_edited_cancelled_and_dispatched_when_due() {
         StatusCode::UNPROCESSABLE_ENTITY
     );
 
-    // a scadenza il job la mette in invio
+    // at the deadline the job sends it
     sqlx::query("UPDATE newsletter_campaigns SET scheduled_at = now() - interval '1 minute'")
         .execute(&env.pool)
         .await
@@ -565,14 +565,14 @@ async fn scheduled_campaigns_can_be_edited_cancelled_and_dispatched_when_due() {
     );
     tx.commit().await.unwrap();
 
-    // una campagna inviata non si modifica né si annulla
+    // a sent campaign cannot be edited or cancelled
     for req in [
         env.patch(&format!("{base}/{id}"), Some(anna), json!({"subject": "x"})).await.0,
         env.delete(&format!("{base}/{id}"), Some(anna)).await,
     ] {
         assert_eq!(req, StatusCode::CONFLICT);
     }
-    // annullare una pianificata, e passarla a «subito» con scheduled_at null
+    // cancel a scheduled one, and switch it to «now» with scheduled_at null
     let (_, c2) =
         env.post(base, Some(anna), json!({"subject": "Annullata", "body_markdown": "t", "scheduled_at": future})).await;
     let id2 = c2["id"].as_str().unwrap().to_string();
@@ -584,7 +584,7 @@ async fn scheduled_campaigns_can_be_edited_cancelled_and_dispatched_when_due() {
     let (s, c3) = env.patch(&format!("{base}/{id3}"), Some(anna), json!({"scheduled_at": null})).await;
     assert_eq!((s, c3["status"].as_str()), (StatusCode::OK, Some("sending")), "{c3}");
     assert_eq!(newsletter::wait_mail(&env, 3).await[2].subject, "Subito");
-    // una campagna di un altro blog o del digest non si tocca da qui
+    // a campaign of another blog or of the digest is not touched from here
     let other = env.blog("altro", anna, "public").await;
     let _ = other;
     assert_eq!(
@@ -639,7 +639,7 @@ async fn publishing_a_post_notifies_subscribers_once_unless_disabled() {
         sqlx::query_as("SELECT kind::text, status::text FROM newsletter_campaigns").fetch_one(&env.pool).await.unwrap();
     assert_eq!((kind.as_str(), status.as_str()), ("post_notification", "sent"));
 
-    // ripubblicare lo stesso post non rinotifica
+    // republishing the same post does not notify again
     env.post(&format!("/posts/{post}/unpublish"), Some(anna), json!({})).await;
     env.post(&format!("/posts/{post}/publish"), Some(anna), json!({})).await;
     newsletter::settle(&env, 3).await;
@@ -647,7 +647,7 @@ async fn publishing_a_post_notifies_subscribers_once_unless_disabled() {
         sqlx::query_scalar("SELECT count(*) FROM newsletter_campaigns").fetch_one(&env.pool).await.unwrap();
     assert_eq!(campaigns, 1);
 
-    // invio automatico spento per un blog
+    // automatic sending is off for a blog
     assert_eq!(
         env.patch("/blogs/muto/newsletter/settings", Some(anna), json!({"newsletter_auto_notify_enabled": false}))
             .await
@@ -659,7 +659,7 @@ async fn publishing_a_post_notifies_subscribers_once_unless_disabled() {
     env.post(&format!("/posts/{}/publish", q["id"].as_str().unwrap()), Some(anna), json!({})).await;
     newsletter::settle(&env, 3).await;
 
-    // un post pianificato nel futuro dà una campagna pianificata alla stessa ora
+    // a post scheduled in the future gives a scheduled campaign at the same time
     let future = (chrono::Utc::now() + chrono::Duration::days(2)).to_rfc3339();
     let (_, r) =
         env.post("/blogs/diario/posts", Some(anna), json!({"slug": "dopo", "title": "Dopo", "content": "x"})).await;
@@ -688,7 +688,7 @@ async fn an_interrupted_campaign_resumes_without_sending_twice() {
     for email in ["uno@example.com", "due@example.com"] {
         newsletter::confirmed(&env, email, Some("diario")).await;
     }
-    // la campagna è «in invio» e uno dei due ha già ricevuto la copia prima dell'interruzione
+    // the campaign is «sending» and one of the two has already received the copy before the interruption
     let campaign: uuid::Uuid = sqlx::query_scalar(
         "INSERT INTO newsletter_campaigns (blog_id, kind, subject, body_markdown, status) SELECT id, 'manual', 'Ripresa', 'testo', 'sending' FROM blogs RETURNING id",
     )
@@ -708,7 +708,7 @@ async fn an_interrupted_campaign_resumes_without_sending_twice() {
     tx.commit().await.unwrap();
     let mails = newsletter::wait_mail(&env, 3).await;
     assert_eq!(mails[2].to, ["due@example.com"]);
-    // lo stesso messaggio consegnato di nuovo dopo l'invio non rispedisce nulla
+    // the same message delivered again after sending does not resend anything
     let mut tx = env.pool.begin().await.unwrap();
     noct_core::bus::outbox::enqueue(
         &mut tx,
@@ -776,7 +776,7 @@ mod domains {
     };
     use tokio::net::UdpSocket;
 
-    /// Server DNS minimo (UDP): risponde alle query TXT con i record impostati e `NXDOMAIN` per il resto.
+    /// Minimal DNS server (UDP): answers TXT queries with the records set and `NXDOMAIN` for the rest.
     pub struct FakeDns {
         pub addr: SocketAddr,
         pub records: Arc<Mutex<Vec<(String, String)>>>,
@@ -793,7 +793,7 @@ mod domains {
                 loop {
                     let Ok((n, from)) = socket.recv_from(&mut buf).await else { return };
                     let query = &buf[..n];
-                    // nome richiesto: sequenza di etichette dopo i 12 byte dell'intestazione
+                    // requested name: sequence of labels after the 12 bytes of the header
                     let (mut name, mut i) = (Vec::new(), 12);
                     while i < n && query[i] != 0 {
                         let len = query[i] as usize;
@@ -805,7 +805,7 @@ mod domains {
                     let txt = shared.lock().unwrap().iter().find(|(n2, _)| *n2 == name).map(|(_, v)| v.clone());
                     let mut reply = Vec::new();
                     reply.extend_from_slice(&query[..2]); // id
-                    // QR=1, RD, RA; RCODE 0 se c'è il record, 3 (NXDOMAIN) altrimenti
+                    // QR=1, RD, RA; RCODE 0 if the record exists, 3 (NXDOMAIN) otherwise
                     reply.extend_from_slice(&[0x81, if txt.is_some() { 0x80 } else { 0x83 }]);
                     reply.extend_from_slice(&[0, 1, 0, if txt.is_some() { 1 } else { 0 }, 0, 0, 0, 0]);
                     reply.extend_from_slice(&query[12..question_end.min(n)]);
@@ -840,7 +840,7 @@ async fn domain_is_verified_through_a_txt_record_and_shown_on_the_profile() {
     let dns = domains::FakeDns::start().await;
     let (env, anna, bruno) = domains::world(&dns).await;
 
-    // formato e domini della piattaforma
+    // platform formats and domains
     for (domain, needle) in [
         ("anna", "Formato"),
         ("https://anna.example.org", "Formato"),
@@ -868,7 +868,7 @@ async fn domain_is_verified_through_a_txt_record_and_shown_on_the_profile() {
     let value = d["txt_record_value"].as_str().unwrap().to_string();
     assert!(value.starts_with("notturni-verify=") && value.len() > 20, "{value}");
 
-    // il profilo privato mostra l'attesa e le istruzioni; quello pubblico non mostra ancora nulla
+    // the private profile shows the waiting state and the instructions; the public one does not show anything yet
     let (_, me) = env.get("/users/me", Some(anna)).await;
     assert_eq!(
         (me["domain_pending_verification"].as_str(), me["domain_status"].as_str()),
@@ -878,7 +878,7 @@ async fn domain_is_verified_through_a_txt_record_and_shown_on_the_profile() {
     assert_eq!(me["domain_verification_instructions"]["txt_record_value"], value);
     assert_eq!(env.get("/users/anna", None).await.1["custom_domain"], Value::Null);
 
-    // record assente o sbagliato: 400 e stato `failed`; poi quello giusto verifica
+    // missing or wrong record: 400 and status `failed`; then the right one verifies
     let (s, b) = env.post("/users/me/domain/verify", Some(anna), json!({})).await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "{b}");
     assert_eq!(env.get("/users/me", Some(anna)).await.1["domain_status"], "failed");
@@ -890,7 +890,7 @@ async fn domain_is_verified_through_a_txt_record_and_shown_on_the_profile() {
     assert_eq!((s, d["status"].as_str()), (StatusCode::OK, Some("verified")), "{d}");
     assert_eq!(env.post("/users/me/domain/verify", Some(anna), json!({})).await.1["status"], "verified", "idempotente");
 
-    // ora il dominio compare nel profilo (pubblico e privato), dà il sigillo bronzo e risolve il profilo
+    // now the domain appears in the profile (public and private), gives the bronze seal and resolves the profile
     let (_, public) = env.get("/users/anna", None).await;
     assert_eq!(
         (public["custom_domain"].as_str(), public["verification_tier"].as_str()),
@@ -906,11 +906,11 @@ async fn domain_is_verified_through_a_txt_record_and_shown_on_the_profile() {
         .unwrap();
     assert_eq!(audit, 1);
 
-    // un altro account non può rivendicare un dominio già verificato
+    // another account cannot claim an already verified domain
     let (s, b) = env.post("/users/me/domain", Some(bruno), json!({"domain": "anna.example.org"})).await;
     assert_eq!((s, detail(&b)), (StatusCode::CONFLICT, "Dominio già rivendicato da un altro account."));
 
-    // firmarsi con il dominio verificato; se lo si perde si torna allo username
+    // sign in with the verified domain; if it is lost, you go back to the username
     env.blog("diario", anna, "public").await;
     assert_eq!(
         env.patch("/users/me", Some(anna), json!({"post_author_name_style": "verified_domain"})).await.0,
@@ -938,7 +938,7 @@ async fn domain_is_verified_through_a_txt_record_and_shown_on_the_profile() {
 async fn unverified_claims_do_not_block_a_domain_and_replacing_clears_the_old_one() {
     let dns = domains::FakeDns::start().await;
     let (env, anna, bruno) = domains::world(&dns).await;
-    // bruno prenota un dominio senza verificarlo: anna lo può comunque rivendicare e verificare
+    // bruno reserves a domain without verifying it: anna can still claim and verify it
     assert_eq!(
         env.post("/users/me/domain", Some(bruno), json!({"domain": "condiviso.example.org"})).await.0,
         StatusCode::OK
@@ -948,10 +948,10 @@ async fn unverified_claims_do_not_block_a_domain_and_replacing_clears_the_old_on
     let value = d["txt_record_value"].as_str().unwrap().to_string();
     dns.publish("_notturni-challenge.condiviso.example.org", &value);
     assert_eq!(env.post("/users/me/domain/verify", Some(anna), json!({})).await.0, StatusCode::OK);
-    // la richiesta di bruno è sparita: non c'è più nulla da verificare e non può più contendere il dominio
+    // bruno's request is gone: there is nothing left to verify and it can no longer contest the domain
     assert_eq!(env.post("/users/me/domain/verify", Some(bruno), json!({})).await.0, StatusCode::NOT_FOUND);
 
-    // sostituire il dominio verificato con uno nuovo azzera subito quello vecchio dal profilo
+    // replacing the verified domain with a new one clears the old one from the profile at once
     let (_, public) = env.get("/users/anna", None).await;
     assert_eq!(public["verification_tier"], "bronze");
     let (s, d) = env.post("/users/me/domain", Some(anna), json!({"domain": "nuovo.example.org"})).await;
@@ -971,7 +971,7 @@ async fn unverified_claims_do_not_block_a_domain_and_replacing_clears_the_old_on
 
 #[tokio::test]
 async fn domain_verification_is_rate_limited_and_unreachable_dns_is_just_a_failure() {
-    // nessun server DNS in ascolto sulla porta indicata: la verifica fallisce senza errori del server
+    // no DNS server listening on the given port: the verification fails without server errors
     let env = setup(&["custom_domains"], &[("NOCT_DNS_SERVER", "127.0.0.1:9"), ("NOCT_DNS_TIMEOUT_MS", "150")]).await;
     let anna = env.user("anna", "utente").await;
     env.post("/users/me/domain", Some(anna), json!({"domain": "anna.example.org"})).await;

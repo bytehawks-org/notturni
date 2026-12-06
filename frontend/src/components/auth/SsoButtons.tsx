@@ -9,13 +9,13 @@ const PROVIDER_LABELS: Record<string, string> = {
   linkedin: "LinkedIn",
 };
 
-/** Un link per provider (redirect a `GET /auth/sso/{provider}/login`, mai
- * una fetch: il flow OAuth2/OIDC richiede una navigazione vera del browser,
- * non una chiamata XHR) — mostrati solo se configurati sull'istanza e
- * abilitati a livello di piattaforma (`GET /api/v1/config::sso_providers`,
- * già l'intersezione dei due, vedi crates/noct-core). Assente
- * (array vuoto) su un'istanza senza alcun provider SSO: login/registrazione
- * restano solo via email/password, nessun placeholder mostrato. */
+/** One link per provider. The link redirects to `GET /auth/sso/{provider}/login`.
+ * It is never a fetch: the OAuth2/OIDC flow needs a real browser navigation,
+ * not an XHR call. Links show only when the provider is configured on the
+ * instance and enabled at platform level (`GET /api/v1/config::sso_providers`,
+ * already the intersection of both; see crates/noct-core). When the list is
+ * empty (no SSO provider on the instance), login and registration stay
+ * email/password only, and no placeholder is shown. */
 export function SsoButtons({ providers }: { providers: string[] }) {
   const t = useTranslations("Auth");
   if (providers.length === 0) return null;

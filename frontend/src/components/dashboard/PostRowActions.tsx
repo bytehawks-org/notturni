@@ -12,10 +12,10 @@ import type { Post } from "@/lib/types";
 
 const ACTION = "text-[13px] text-muted no-underline hover:text-foreground disabled:opacity-50";
 
-/** Azioni di riga di un post nell'elenco della dashboard: vedi (se pubblico), modifica,
- * rimuovi dalla pubblicazione (se pubblicato/pianificato) ed elimina (con conferma digitando lo slug).
- * I permessi sono quelli del backend: senza scrittura sul blog la richiesta torna 403 e il messaggio
- * compare sotto la riga. */
+/** Row actions for a post in the dashboard list: view (if public), edit,
+ * unpublish (if published or scheduled), and delete (confirmed by typing the slug).
+ * Permissions come from the backend. Without write access to the blog, the request
+ * returns 403 and the message appears under the row. */
 export function PostRowActions({
   post,
   status,

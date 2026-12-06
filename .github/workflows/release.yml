@@ -1,0 +1,69 @@
+name: Release pipeline
+
+# Runs on the merge of develop into main: full CI (PostgreSQL 16-18), SAST and
+# DAST with the full active scan in parallel, then SBOM + vulnerability scan,
+# then images, then the Helm chart. Artifacts are published with the `release`
+# channel (tags X.Y.Z, X.Y, latest, sha-<short>). Runs are never cancelled.
+on:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: release-pipeline
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: CI
+    permissions:
+      contents: read
+      checks: write
+    uses: ./.github/workflows/ci.yml
+    with:
+      full_matrix: true
+
+  sast:
+    name: SAST
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    uses: ./.github/workflows/codeql.yml
+
+  dast:
+    name: DAST
+    permissions:
+      contents: read
+    uses: ./.github/workflows/dast.yml
+    with:
+      full_scan: true
+
+  sbom:
+    name: SBOM
+    needs: [ci, sast, dast]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/sbom.yml
+
+  images:
+    name: Images
+    needs: sbom
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-images.yml
+    with:
+      channel: release
+
+  chart:
+    name: Chart
+    needs: images
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-chart.yml
+    with:
+      channel: release

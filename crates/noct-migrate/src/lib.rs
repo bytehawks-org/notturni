@@ -1,10 +1,10 @@
-//! Motore di migrazione dichiarativo: confronta lo schema desiderato (db.toml)
-//! con l'ultima istantanea (schema.lock.json), produce SQL versionato e lo
-//! applica in modo ordinato, verificando i checksum.
+//! Declarative migration engine: compares the desired schema (db.toml)
+//! with the latest snapshot (schema.lock.json), produces versioned SQL and
+//! applies it in order, verifying the checksums.
 //!
-//! Politica: solo cambiamenti additivi sono generati in automatico. Tutto ciò
-//! che può perdere dati o fallire su dati esistenti viene *bloccato* con una
-//! spiegazione e richiede una migrazione SQL scritta a mano.
+//! Policy: only additive changes are generated automatically. Everything
+//! that can lose data or fail on existing data is *blocked* with an
+//! explanation and requires a hand-written SQL migration.
 
 mod diff;
 mod files;

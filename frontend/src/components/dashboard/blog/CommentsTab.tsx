@@ -23,12 +23,12 @@ type Queue = "pending" | "approved" | "hidden" | "reported";
 const QUEUES: Queue[] = ["pending", "approved", "hidden", "reported"];
 const POLICIES: CommentsMode[] = ["members", "everyone", "closed"];
 
-/** Coda commenti del blog (mockup 5b): tab In attesa/Approvati/Nascosti/
- * Segnalati con conteggi, selezione multipla con approva/nascondi in blocco,
- * azioni per riga (approva, rispondi, nascondi, blocca autore, segnala alla
- * piattaforma con nota), regole dei commenti (policy + chiusura automatica)
- * e lista dei bloccati. "Avvisami via email" non c'è: nessun canale email
- * transazionale oltre all'OTP (consumer ancora placeholder). */
+/** Blog comment queue (mockup 5b). It has tabs for Pending, Approved, Hidden and
+ * Reported, each with a count. Multiple selection supports bulk approve and hide.
+ * Row actions: approve, reply, hide, block author, and report to the platform with a note.
+ * It also has the comment rules (policy and automatic closing) and the list of blocked authors.
+ * "Notify me by email" is not available. There is no transactional email channel
+ * besides the OTP (the consumer is still a placeholder). */
 export function CommentsTab({ blog, canModerate, onBlogUpdated }: { blog: Blog; canModerate: boolean; onBlogUpdated?: (blog: Blog) => void }) {
   const { accessToken, authFetch } = useAuth();
   const t = useTranslations("CommentsTab");
@@ -79,7 +79,7 @@ export function CommentsTab({ blog, canModerate, onBlogUpdated }: { blog: Blog; 
   }, [canModerate, accessToken, fetchQueue, queue, authFetch, blogSlug]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch dati all'apertura della tab e al cambio coda
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch data when the tab opens and when the queue changes
     void load();
   }, [load]);
 

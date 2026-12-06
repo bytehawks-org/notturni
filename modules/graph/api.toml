@@ -1,13 +1,13 @@
-# Mappa dei collegamenti (mind map). Nessuna tabella propria: il grafo si ricava da post, tag, categorie, link
-# citati nei post (`post_links`) e link interni `[[pagina]]` (modulo wiki), solo per i contenuti visibili a chi chiede.
+# Link map (mind map). No table of its own: the graph is derived from posts, tags, categories, links
+# cited in posts (`post_links`) and internal links `[[page]]` (wiki module), only for the content visible to the caller.
 
 [type.GraphOut]
-# `scope` = mine | platform | space (rotta pubblica di un singolo Spazio)
+# `scope` = mine | platform | space (public route of a single Space)
 scope = "string"
 # nodi: {id, type: blog|post|tag|category, label, ...}; archi: {source, target, type: in|tag|category|link}
 nodes = "json"
 edges = "json"
-# `true` se i post sono stati limitati a `limit` (i più recenti)
+# `true` if the posts were limited to `limit` (the most recent ones)
 truncated = "bool"
 
 [[route]]
@@ -20,7 +20,7 @@ handler = "get_graph"
 response = "GraphOut"
 summary = "Grafo dei collegamenti tra post, Spazi, tag, categorie e link: dei propri Spazi (`scope=mine`, con bozze solo negli Spazi in cui si può scrivere e se `drafts=true`) o, agli amministratori, di tutto ciò che è pubblico (`scope=platform`); filtri `blog`, `kind`, `limit` (max 800)"
 
-# Pubblica solo se il proprietario l'ha abilitata (`public_map_enabled`); `scope` applica la visibilità dello Spazio
+# Public only if the owner enabled it (`public_map_enabled`); `scope` applies the visibility of the Space
 [[route]]
 id = "get_space_graph"
 method = "GET"

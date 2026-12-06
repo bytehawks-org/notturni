@@ -1,23 +1,23 @@
-# Configurazione e avvio della sincronizzazione Git di uno Spazio. Solo il proprietario.
+# Configuration and start of the Git synchronization of a Space. Owner only.
 
 [type.GitSyncIn]
 remote_url = { type = "string", max = 2048 }
 branch = { type = "string", max = 200, optional = true }
 username = { type = "string", max = 100, optional = true }
-# `https` (predefinito) o `ssh`; assente = invariato
+# `https` (default) or `ssh`; absent = unchanged
 auth_method = { type = "string", max = 8, optional = true }
-# solo `https`: token personale (GitHub, GitLab, Forgejo...). Assente = invariato; obbligatorio alla prima
-# configurazione e quando si passa da ssh a https. Con `ssh` non è ammesso: la chiave la genera la piattaforma
+# `https` only: personal token (GitHub, GitLab, Forgejo...). Absent = unchanged; required at the first
+# configuration and when switching from ssh to https. Not allowed with `ssh`: the platform generates the key
 secret = { type = "string", max = 4096, optional = true }
-# solo `ssh`: genera una nuova chiave (la vecchia smette di funzionare)
+# `ssh` only: generates a new key (the old one stops working)
 regenerate_key = "bool?"
-# solo `ssh`: impronta attesa dell'host (`SHA256:...`, dalla documentazione del provider); se la chiave
-# rilevata non corrisponde la configurazione è rifiutata
+# `ssh` only: expected host fingerprint (`SHA256:...`, from the provider documentation); if the key
+# detected does not match, the configuration is rejected
 host_fingerprint = { type = "string", max = 100, optional = true }
 include_drafts = "bool?"
 enabled = "bool?"
 
-# `configured` = false quando lo Spazio non ha una sincronizzazione: gli altri campi sono null
+# `configured` = false when the Space has no synchronization: the other fields are null
 [type.GitSyncOut]
 configured = "bool"
 remote_url = { type = "string", nullable = true }
@@ -25,9 +25,9 @@ branch = { type = "string", nullable = true }
 username = { type = "string", nullable = true }
 auth_method = { type = "string", nullable = true }
 has_secret = "bool"
-# solo `ssh`: da registrare come deploy key con permesso di scrittura
+# `ssh` only: to register as a deploy key with write permission
 ssh_public_key = { type = "string", nullable = true }
-# solo `ssh`: impronte SHA256 della chiave dell'host a cui ci si fida (da confrontare con quelle del provider)
+# `ssh` only: SHA256 fingerprints of the host key to trust (to compare with the provider ones)
 ssh_host_fingerprints = "string[]"
 include_drafts = "bool"
 enabled = "bool"
@@ -82,12 +82,12 @@ scope = { blog = "slug" }
 status = 202
 summary = "Accoda una sincronizzazione subito; l'esito compare in `last_status` (polling su GET)"
 
-# ---- impronte note degli host SSH (solo Super Admin) --------------------------------------------------------
+# ---- known SSH host fingerprints (Super Admin only) --------------------------------------------------------
 
 [type.KnownHostIn]
 host = { type = "string", max = 255 }
 port = "int?"
-# `SHA256:…` (come le pubblica il provider); sostituiscono quelle esistenti
+# `SHA256:…` (as the provider publishes them); they replace the existing ones
 fingerprints = "string[]"
 note = { type = "string", max = 500, optional = true }
 

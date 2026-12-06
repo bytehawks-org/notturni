@@ -54,3 +54,24 @@ describe("map toggles", () => {
     expect(screen.queryByText("Whole platform (public content only)")).toBeNull();
   });
 });
+
+describe("map legend", () => {
+  it("lists the image tag edge kind", async () => {
+    await renderPage();
+    // legend is shown with the graph; an image_tag edge must not break the render
+    graphGet.mockResolvedValue({
+      nodes: [
+        { id: "blog:b", type: "blog", label: "B", slug: "b", kind: "blog" },
+        { id: "post:1", type: "post", label: "P", blog: "b", slug: "p", locale: "it", status: "published", published_at: "2026-01-01T00:00:00Z", path: "/b/p" },
+        { id: "tag:foo", type: "tag", label: "#foo", tag: "foo" },
+      ],
+      edges: [
+        { source: "post:1", target: "blog:b", type: "in" },
+        { source: "post:1", target: "tag:foo", type: "image_tag" },
+      ],
+      truncated: false,
+    });
+    renderWithIntl(<GraphPage />);
+    expect(await screen.findByText("Image tag")).toBeInTheDocument();
+  });
+});

@@ -20,8 +20,8 @@ interface AuthContextValue {
   register: (username: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
-  /** Esegue una chiamata autenticata; se l'access token è scaduto (401) tenta
-   * un refresh e riprova una volta sola. */
+  /** Runs an authenticated call. If the access token has expired (401), it tries
+   * a refresh and retries only once. */
   authFetch: <T>(fn: (token: string) => Promise<T>) => Promise<T>;
 }
 
@@ -29,18 +29,18 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<CurrentUser | null>(null);
-  // L'access token vive solo in memoria (mai in localStorage): sopravvive
-  // alla navigazione client-side ma si perde a un reload completo, motivo
-  // per cui all'avvio si tenta sempre un refresh silenzioso — il refresh
-  // token vero e proprio è nel cookie httpOnly impostato dal backend
-  //.
+  // The access token lives only in memory (never in localStorage). It survives
+  // client-side navigation but is lost on a full reload. For this reason,
+  // at startup a silent refresh is always attempted. The real refresh
+  // token is in the httpOnly cookie set by the backend.
+  //
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const locale = useLocale();
   const router = useRouter();
 
-  // B6: la lingua dell'interfaccia scelta nel profilo (users.ui_locale) vince
-  // sul cookie di questo browser — allineata all'avvio della sessione.
+  // B6: the UI language chosen in the profile (users.ui_locale) wins
+  // over the cookie of this browser. It is aligned at session start.
   useEffect(() => {
     if (user?.ui_locale && user.ui_locale !== locale) {
       void setUiLocale(user.ui_locale).then(() => router.refresh());
@@ -51,9 +51,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => resetStepUp, [user?.id]);
 
   useEffect(() => {
-    // Senza cookie CSRF (impostato e rimosso insieme alla sessione) il refresh
-    // fallirebbe sempre con 403: a un visitatore anonimo risparmia una
-    // richiesta a ogni pagina e un errore in console.
+    // Without the CSRF cookie (set and removed together with the session), the refresh
+    // would always fail with 403. Skipping it saves an anonymous visitor a
+    // request on every page and an error in the console.
     if (!readCsrfCookie()) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoading(false);
@@ -94,7 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await api.auth.logout();
     } catch {
-      // la sessione locale va comunque ripulita anche se la revoca remota fallisce
+      // The local session must be cleared anyway, even if the remote revocation fails
     }
     resetStepUp();
     setUser(null);

@@ -18,9 +18,8 @@ function errorMessage(err: unknown): string {
   return err instanceof ApiClientError ? err.message : "Errore imprevisto.";
 }
 
-/** Editor di una pagina statica del blog — stessa interfaccia delle pagine
- * di piattaforma (admin/pagine, riservata ad Amministratore/Super
- * Admin): niente tag/categorie, editor senza il pulsante "Nota" (CLAUDE.md #1). */
+/** Editor for a blog static page. It has the same interface as the platform pages
+ * (admin/pagine, reserved for Administrator/Super Admin): no tags or categories, and the editor has no "Nota" button (CLAUDE.md #1). */
 export default function BlogPageEditorPage() {
   const params = useParams<{ slug: string; pageId: string }>();
   const router = useRouter();
@@ -37,7 +36,7 @@ export default function BlogPageEditorPage() {
   const [translations, setTranslations] = useState<PageTranslationSummary[]>([]);
   const [fallbackLanguages, setFallbackLanguages] = useState<string[]>([]);
 
-  // Stesse lingue di fallback del profilo usate dall'editor dei post (dashboard/profilo).
+  // Same fallback languages as the profile, used by the post editor (dashboard/profilo).
   useEffect(() => {
     if (!user) return;
     api.users

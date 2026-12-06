@@ -11,9 +11,9 @@ import { useSearchSuggestions } from "@/lib/use-search-suggestions";
 
 const PORTAL_SCOPE: SearchScope = { kind: "portal" };
 
-/** Modal di ricerca aperto dall'icona ⌕ nell'header: `<dialog>` modale con
- * suggerimenti in tempo reale (combobox + listbox). L'invio senza un
- * suggerimento attivo naviga sulla pagina dei risultati dell'ambito. */
+/** Search modal opened by the ⌕ icon in the header. It is a modal `<dialog>` with
+ * live suggestions (combobox and listbox). Submitting without an active suggestion
+ * navigates to the results page of the scope. */
 export function SearchModal({
   open,
   onClose,
@@ -41,7 +41,7 @@ export function SearchModal({
 
   const { status, suggestions } = useSearchSuggestions(scope, query, open);
   const normalized = normalizeQuery(query);
-  // La selezione vale solo per l'elenco su cui è stata fatta.
+  // The selection applies only to the list where it was made.
   const resultsKey = suggestions.map((s) => s.post.id).join(" ");
   const activeIndex = selection.key === resultsKey && selection.index < suggestions.length ? selection.index : -1;
   const expanded = suggestions.length > 0;
@@ -86,8 +86,8 @@ export function SearchModal({
   }
 
   function onInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    // Durante la composizione IME i tasti appartengono al metodo di input.
-    // `keyCode` 229 copre Safari, che chiude la composizione prima del keydown.
+    // During IME composition, the keys belong to the input method.
+    // `keyCode` 229 covers Safari, which ends the composition before keydown.
     if (event.nativeEvent.isComposing || event.keyCode === 229) {
       if (event.key === "Enter") event.preventDefault();
       return;
@@ -114,7 +114,7 @@ export function SearchModal({
   }
 
   function onOptionClick(event: MouseEvent, href: string) {
-    // Con i tasti modificatori il browser apre il link in una nuova scheda o finestra.
+    // With modifier keys, the browser opens the link in a new tab or window.
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     navigate(href);
@@ -147,12 +147,12 @@ export function SearchModal({
         event.preventDefault();
         onClose();
       }}
-      // Chiusura decisa dal browser. Un evento in ritardo trova il dialog già riaperto.
+      // The browser decided to close the dialog. A late event finds the dialog already reopened.
       onClose={(event) => {
         if (!event.currentTarget.open) onClose();
       }}
-      // Un clic sullo sfondo ha come target il dialog stesso. Il controllo sul
-      // `pointerdown` evita di chiudere dopo una selezione di testo trascinata fuori.
+      // A click on the backdrop targets the dialog itself. The check on `pointerdown`
+      // avoids closing after a text selection that was dragged outside.
       onPointerDown={(event) => {
         pressedBackdrop.current = event.target === event.currentTarget;
       }}
@@ -222,7 +222,7 @@ export function SearchModal({
               role="option"
               aria-selected={index === activeIndex}
               tabIndex={-1}
-              // Il focus resta sull'input.
+              // Focus stays on the input.
               onMouseDown={(e) => e.preventDefault()}
               onMouseMove={() => {
                 if (index !== activeIndex) setSelection({ key: resultsKey, index });

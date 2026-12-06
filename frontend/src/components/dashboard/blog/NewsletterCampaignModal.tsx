@@ -13,20 +13,20 @@ import type { NewsletterCampaign } from "@/lib/types";
 
 import { errorMessage } from "./shared";
 
-/** `scheduled_at` (UTC, dal backend) → valore locale per un input
- * `datetime-local`, che si aspetta l'ora del fuso del browser senza offset. */
+/** Converts `scheduled_at` (UTC, from the backend) to a local value for a
+ * `datetime-local` input. That input expects the browser time zone, without offset. */
 function toLocalInputValue(iso: string): string {
   const date = new Date(iso);
   const localMs = date.getTime() - date.getTimezoneOffset() * 60000;
   return new Date(localMs).toISOString().slice(0, 16);
 }
 
-/** Nuova campagna manuale (backend `CampaignCreateRequest`) o modifica di una
- * già pianificata (`editingCampaign`, backend `CampaignUpdateRequest` —
- * consentita solo mentre `status === "scheduled"`, il backend risponde 409
- * altrimenti). `blogSlug` null chiama l'endpoint di digest di piattaforma
- * (`/admin/newsletter/campaigns`, solo admin), valorizzato quello per blog —
- * stesso form per entrambi i contesti (dashboard blog e admin/newsletter). */
+/** New manual campaign (backend `CampaignCreateRequest`), or edit of a
+ * campaign that is already scheduled (`editingCampaign`, backend `CampaignUpdateRequest`).
+ * Editing is allowed only while `status === "scheduled"`. Otherwise the backend returns 409.
+ * A null `blogSlug` calls the platform digest endpoint (`/admin/newsletter/campaigns`, admin only).
+ * A set `blogSlug` calls the blog endpoint. The same form serves both contexts
+ * (blog dashboard and admin/newsletter). */
 export function NewsletterCampaignModal({
   open,
   blogSlug,
@@ -55,8 +55,8 @@ export function NewsletterCampaignModal({
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    // RichTextEditor non è un controllo nativo: niente validazione HTML
-    // "required" automatica come per il <textarea> sostituito, va rifatta qui.
+    // RichTextEditor is not a native control. It gets no automatic HTML
+    // "required" validation, unlike the <textarea> it replaces. The check must be done here.
     if (!bodyMarkdown.trim()) {
       setError(t("bodyRequired"));
       return;

@@ -1,9 +1,9 @@
-//! Costruzione del testo delle email: estratto, piè di pagina e corpo HTML.
+//! Building the email text: excerpt, footer and HTML body.
 
 use chrono::{DateTime, Utc};
 
-/// Estratto del contenuto del post nell'email di notifica (il post non ha un campo dedicato:
-/// si tronca il Markdown grezzo, a un confine di parola).
+/// Excerpt of the post content in the notification email (the post has no dedicated field:
+/// the raw Markdown is truncated at a word boundary).
 pub const EXCERPT_LENGTH: usize = 400;
 
 pub fn excerpt(content: &str) -> String {
@@ -43,7 +43,7 @@ fn html_footer(list_label: &str, confirmed_at: Option<DateTime<Utc>>, unsubscrib
     )
 }
 
-/// Corpo HTML: banner (se c'è), Markdown già reso in HTML sicuro, piè di pagina.
+/// HTML body: banner (if any), Markdown already rendered as safe HTML, footer.
 pub fn html_body(
     rendered_markdown: &str,
     banner_url: Option<&str>,
@@ -78,7 +78,7 @@ mod tests {
         let long = "parola ".repeat(100);
         let e = excerpt(&long);
         assert!(e.ends_with("parola…") && e.chars().count() <= EXCERPT_LENGTH + 1, "{e}");
-        // senza spazi si taglia comunque alla lunghezza massima
+        // Without spaces it is still cut at the maximum length
         assert_eq!(excerpt(&"x".repeat(1000)).chars().count(), EXCERPT_LENGTH + 1);
         assert_eq!(excerpt(&"è".repeat(1000)).chars().count(), EXCERPT_LENGTH + 1, "taglio su caratteri, non su byte");
     }

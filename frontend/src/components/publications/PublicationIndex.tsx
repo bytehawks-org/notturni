@@ -3,9 +3,9 @@ import Link from "next/link";
 
 import type { Chapter } from "@/lib/types";
 
-/** Indice cronologico di una pubblicazione.
- * `resolvePermalink` adatta gli href assoluti dati dall'API (già prefissati
- * con lo slug del blog) al contesto path-based/sottodominio corrente — vedi
+/** Chronological index of a publication.
+ * `resolvePermalink` adapts the absolute hrefs returned by the API (already prefixed
+ * with the blog slug) to the current path-based or subdomain context. See
  * `src/lib/blog-path.ts::blogLinks`. */
 export async function PublicationIndex({
   chapters,
@@ -49,7 +49,7 @@ export async function PublicationIndex({
   );
 }
 
-/** Piè di pagina precedente/successivo dentro un capitolo (mockup 3g). */
+/** Previous/next footer inside a chapter (mockup 3g). */
 export async function ChapterNav({
   prev,
   next,

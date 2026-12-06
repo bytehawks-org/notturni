@@ -1,5 +1,5 @@
-//! Step-up delle operazioni sensibili: `POST /admin/step-up` e l'header `X-Noct-Step-Up`. Le richieste
-//! partono da `Env::send`: `Env::call` aggiungerebbe da sé un token valido.
+//! Step-up for sensitive operations: `POST /admin/step-up` and the `X-Noct-Step-Up` header. The requests
+//! start from `Env::send`: `Env::call` would add a valid token by itself.
 
 mod common;
 
@@ -70,14 +70,14 @@ fn assert_required(label: &str, (status, body): (StatusCode, Value)) {
     assert_eq!((status, body["code"].as_str()), (StatusCode::FORBIDDEN, Some("step_up_required")), "{label}: {body}");
 }
 
-/// Azzera i limiti di richieste (le prove ne ammettono poche).
+/// Resets the request limits (the tests allow only a few).
 fn fresh_limits(env: &mut Env) {
     let mut state = env.state.clone();
     state.limiter = noct_core::RateLimiter::new(noct_core::Services::in_memory(&env.storage_dir).0.cache);
     env.app = noct_api::app(&env.registry, &env.enabled, state);
 }
 
-/// Le rotte protette con un corpo che supera la validazione.
+/// The protected routes with a body that passes validation.
 fn protected(other: Uuid) -> Vec<(Method, String, Value)> {
     let smtp = json!({"host": "127.0.0.1", "port": 1, "security": "none", "user": null, "from": "a@example.com"});
     let storage = json!({"endpoint_url": "https://127.0.0.1:1", "access_key_id": "test",
@@ -115,7 +115,7 @@ async fn every_protected_route_needs_a_valid_token_of_the_caller() {
     let expired = issue_step_up_token(secret.as_bytes(), root, None, false, now - 301);
     let forged = issue_step_up_token(b"another-synthetic-secret-of-32-bytes!", root, None, false, now);
     let access = env.access_token(root);
-    // emesso, poi la password cambia
+    // issued, then the password changes
     let stale = token_for(&env, root).await;
     sqlx::query("UPDATE users SET credentials_changed_at = now() WHERE id = $1")
         .bind(root)
@@ -142,15 +142,15 @@ async fn every_protected_route_needs_a_valid_token_of_the_caller() {
     assert_eq!(rows, 0);
     assert!(env.mailer.sent().is_empty());
 
-    // il token di step-up non è un access token
+    // the step-up token is not an access token
     let req = Request::get("/api/v1/auth/me")
         .header(header::AUTHORIZATION, format!("Bearer {theirs}"))
         .body(Body::empty())
         .unwrap();
     assert_eq!(env.send(req).await.0, StatusCode::UNAUTHORIZED);
 
-    // con un token valido ogni rotta arriva alla sua logica (409, 400, 200...: non lo step-up)
-    // l'access token deve essere successivo al cambio di credenziali
+    // with a valid token every route reaches its logic (409, 400, 200...: not the step-up)
+    // the access token must be newer than the change of credentials
     let token = token_for(&env, root).await;
     for (method, path, body) in protected(anna) {
         fresh_limits(&mut env);
@@ -175,7 +175,7 @@ async fn reads_saved_tests_turnstile_and_ordinary_user_changes_need_no_token() {
         let path = format!("/admin/settings/{path}");
         assert_eq!(call(&env, Method::GET, &path, root, None, json!({})).await.0, StatusCode::OK, "{path}");
     }
-    // senza corpo la prova usa le impostazioni in uso
+    // without a body the proof uses the settings in use
     for path in ["smtp/test", "storage/test", "backup-s3/test"] {
         let (_, j) = call(&env, Method::POST, &format!("/admin/settings/{path}"), root, None, json!({})).await;
         assert!(j["code"].is_null(), "{path}: {j}");
@@ -199,7 +199,7 @@ async fn removing_or_deactivating_a_super_admin_needs_the_token() {
     let url = format!("/admin/users/{second}");
     for body in [json!({"platform_role": "utente", "note": "prova"}), json!({"is_active": false, "note": "prova"})] {
         assert_required("super admin", call(&env, Method::PATCH, &url, root, None, body.clone()).await);
-        // un Amministratore resta rifiutato, senza invito allo step-up
+        // an Administrator stays refused, without a step-up prompt
         let (s, j) = call(&env, Method::PATCH, &url, admin, None, body).await;
         assert_eq!((s, j["code"].as_str()), (StatusCode::FORBIDDEN, None));
     }
@@ -249,7 +249,7 @@ async fn the_password_is_checked_audited_without_secrets_and_required_even_for_s
     env.teardown().await;
 }
 
-/// Il codice dell'app `ahead` passi dopo quello corrente.
+/// The code of the app `ahead` steps after the current one.
 fn code(secret: &str, ahead: u64) -> String {
     let step = totp::step_at(chrono::Utc::now().timestamp()) + ahead;
     totp::hotp(&totp::base32_decode(secret).unwrap(), step)
@@ -265,7 +265,7 @@ async fn totp_accounts_need_a_fresh_code() {
     let used = code(&secret, 0);
     let (s, e) = env.post("/auth/mfa/totp/confirm", Some(root), json!({"code": used})).await;
     assert_eq!(s, StatusCode::NO_CONTENT, "{e}");
-    // un token emesso senza secondo fattore non vale più
+    // a token issued without a second factor is no longer valid
     let got = call(&env, Method::DELETE, "/admin/settings/smtp", root, Some(&without), json!({})).await;
     assert_required("issued before MFA", got);
 
@@ -274,7 +274,7 @@ async fn totp_accounts_need_a_fresh_code() {
         assert_eq!((s, j), (StatusCode::ACCEPTED, json!({"code_required": true, "method": "totp"})));
     }
     let fresh = code(&secret, 1);
-    // con la password sbagliata il codice non si consuma
+    // with the wrong password the code is not consumed
     let (s, _) = step_up(&env, root, json!({"password": "synthetic-wrong", "code": fresh})).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     for bad in ["abcdef", used.as_str()] {
@@ -291,7 +291,7 @@ async fn totp_accounts_need_a_fresh_code() {
     let all = format!("{:?}", audit_rows(&env).await);
     assert!(!all.contains(&fresh) && !all.contains(&used) && !all.contains(&secret), "{all}");
 
-    // spegnere il modulo del secondo fattore richiede lo step-up
+    // turning off the second-factor module requires step-up
     let disable = "/admin/modules/auth_mfa/disable";
     assert_required("disable", call(&env, Method::POST, disable, root, None, json!({})).await);
     let (s, j) = call(&env, Method::POST, disable, root, Some(token), json!({})).await;
@@ -310,7 +310,7 @@ async fn email_mfa_sends_a_single_use_code() {
         .unwrap();
     sqlx::query("UPDATE users SET mfa_enabled = true WHERE id = $1").bind(root).execute(&env.pool).await.unwrap();
 
-    // senza la password non parte nessun codice
+    // without the password no code is sent
     assert_eq!(step_up(&env, root, json!({"password": "synthetic-wrong"})).await.0, StatusCode::BAD_REQUEST);
     let count = "SELECT count(*) FROM mfa_email_codes";
     assert_eq!(sqlx::query_scalar::<_, i64>(count).fetch_one(&env.pool).await.unwrap(), 0);
@@ -358,14 +358,14 @@ async fn attempts_are_limited_per_user_and_per_ip() {
     let a = user_with_password(&env, "a", "super_admin").await;
     let b = user_with_password(&env, "b", "super_admin").await;
     let c = user_with_password(&env, "c", "super_admin").await;
-    // per utente, anche cambiando IP
+    // per user, even changing IP
     for i in 0..10 {
         assert_eq!(from_ip(&env, a, [192, 0, 2, i]).await, StatusCode::BAD_REQUEST);
     }
     assert_eq!(from_ip(&env, a, [192, 0, 2, 200]).await, StatusCode::TOO_MANY_REQUESTS);
-    // la password giusta non passa oltre il limite
+    // the right password does not get past the limit
     assert_eq!(step_up(&env, a, json!({"password": PASSWORD})).await.0, StatusCode::TOO_MANY_REQUESTS);
-    // per IP, tra utenti diversi
+    // per IP, between different users
     for who in [b, c] {
         for _ in 0..10 {
             assert_eq!(from_ip(&env, who, [198, 51, 100, 1]).await, StatusCode::BAD_REQUEST);
@@ -395,9 +395,9 @@ async fn cors_allows_the_step_up_header() {
     env.teardown().await;
 }
 
-// ---- cambio del secondo fattore di un Super Admin ----------------------------------------------------------------
+// ---- change of a Super Admin's second factor ----------------------------------------------------------------
 
-/// Attiva TOTP senza header di step-up (prima configurazione); restituisce il segreto.
+/// Enables TOTP without a step-up header (first setup); returns the secret.
 async fn enrol_totp(env: &Env, who: Uuid) -> String {
     let (s, j) = call(env, Method::POST, "/auth/mfa/totp/setup", who, None, json!({})).await;
     assert_eq!(s, StatusCode::OK, "{j}");
@@ -408,7 +408,7 @@ async fn enrol_totp(env: &Env, who: Uuid) -> String {
     secret
 }
 
-/// Segreto salvato, segreto in attesa, metodo e numero di codici email: ciò che le rotte MFA modificano.
+/// Saved secret, pending secret, method and number of email codes: what the MFA routes change.
 async fn mfa_state(env: &Env, who: Uuid) -> (Option<String>, Option<String>, Option<String>, i64) {
     sqlx::query_as(
         "SELECT method::text, totp_secret, pending_totp_secret,
@@ -434,7 +434,7 @@ fn mfa_changes() -> [(&'static str, Value); 4] {
 async fn a_super_admin_with_mfa_needs_the_token_to_change_the_factor() {
     let mut env = setup(&["auth_mfa"], &[]).await;
     let root = user_with_password(&env, "root", "super_admin").await;
-    // prima configurazione: nessun token
+    // first setup: no token
     let secret = enrol_totp(&env, root).await;
     let before = mfa_state(&env, root).await;
     for (path, body) in mfa_changes() {
@@ -444,7 +444,7 @@ async fn a_super_admin_with_mfa_needs_the_token_to_change_the_factor() {
     }
     assert_eq!(mfa_state(&env, root).await, before);
 
-    // con il token si passa all'email
+    // with the token it moves to email
     fresh_limits(&mut env);
     let body = json!({"password": PASSWORD, "code": code(&secret, 1)});
     let (s, j) = step_up(&env, root, body).await;
@@ -463,7 +463,7 @@ async fn a_super_admin_with_mfa_needs_the_token_to_change_the_factor() {
         .await
         .unwrap();
     let sent = derive_otp(env.state.config.jwt_secret.as_bytes(), noct_auth_mfa::PURPOSE_MFA_EMAIL, id);
-    // anche con il codice giusto serve il token, e il codice non si consuma
+    // even with the right code the token is needed, and the code is not consumed
     let body = json!({"code": sent});
     let path = "/auth/mfa/email/confirm";
     assert_required(path, call(&env, Method::POST, path, root, None, body.clone()).await);
@@ -501,7 +501,7 @@ async fn a_super_admin_cannot_disable_mfa_without_a_code_even_when_configured_so
     let path = "/auth/mfa/disable";
     let (s, j) = call(&env, Method::POST, path, root, None, json!({})).await;
     assert_eq!((s, j["method"].as_str()), (StatusCode::ACCEPTED, Some("totp")), "{j}");
-    // un token di step-up non sostituisce il codice
+    // a step-up token does not replace the code
     let token = env.step_up_token(root).await.unwrap();
     assert_eq!(call(&env, Method::POST, path, root, Some(&token), json!({})).await.0, StatusCode::ACCEPTED);
     let (s, _) = call(&env, Method::POST, path, root, None, json!({"code": "abcdef"})).await;
@@ -510,7 +510,7 @@ async fn a_super_admin_cannot_disable_mfa_without_a_code_even_when_configured_so
     let (s, j) = call(&env, Method::POST, path, root, None, json!({"code": code(&secret, 1)})).await;
     assert_eq!(s, StatusCode::NO_CONTENT, "{j}");
 
-    // MFA segnata come attiva ma senza metodo: niente da verificare, quindi si rifiuta
+    // MFA marked as active but without a method: nothing to verify, so it is refused
     sqlx::query("UPDATE users SET mfa_enabled = true WHERE id = $1").bind(root).execute(&env.pool).await.unwrap();
     let (s, j) = call(&env, Method::POST, path, root, None, json!({})).await;
     assert_eq!((s, j["code"].as_str()), (StatusCode::FORBIDDEN, Some("step_up_factor_unavailable")), "{j}");
@@ -544,7 +544,7 @@ async fn deactivating_a_super_admin_owner_from_reports_needs_the_token() {
     assert!(active(second).await.unwrap());
     let (s, j) = call(&env, Method::POST, &url(theirs), admin, None, body.clone()).await;
     assert_eq!((s, j["code"].as_str()), (StatusCode::FORBIDDEN, None), "{j}");
-    // le altre azioni e i proprietari ordinari restano come prima
+    // the other actions and the ordinary owners stay as before
     let dismiss = json!({"action": "dismiss", "note": "prova"});
     assert_eq!(call(&env, Method::POST, &url(theirs), root, None, dismiss).await.0, StatusCode::OK);
     let (s, j) = call(&env, Method::POST, &url(ordinary), admin, None, body.clone()).await;
@@ -572,7 +572,7 @@ async fn platform_config_and_promotion_to_administrator_need_the_token() {
     let (s, j) = call(&env, Method::GET, "/admin/config", root, None, json!({})).await;
     assert_eq!(s, StatusCode::OK);
     assert_ne!(j["max_blogs_per_user"], 7);
-    // gli altri ruoli restano rifiutati, senza invito allo step-up
+    // the other roles stay refused, without a step-up prompt
     for (path, body) in [("/admin/config", &config), (user_url.as_str(), &promote)] {
         let (s, j) = call(&env, Method::PATCH, path, admin, None, body.clone()).await;
         assert_eq!((s, j["code"].as_str()), (StatusCode::FORBIDDEN, None), "{path}: {j}");

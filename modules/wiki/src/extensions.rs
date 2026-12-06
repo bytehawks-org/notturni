@@ -1,6 +1,6 @@
-//! Estensione di `posts` per gli Spazi wiki e docs: posizione nell'albero (`parent_id`, `position`),
-//! istantanea di titolo e contenuto a ogni modifica (`revision_summary` in ingresso, `revisions`
-//! in uscita) e link interni. Per gli Spazi `blog` non fa nulla e rifiuta i campi dell'albero.
+//! Extension of `posts` for the wiki and docs Spaces: position in the tree (`parent_id`, `position`),
+//! snapshot of title and content on each change (`revision_summary` as input, `revisions`
+//! as output) and internal links. For `blog` Spaces it does nothing and rejects the tree fields.
 
 use crate::rules::{self, MAX_REVISIONS};
 use async_trait::async_trait;
@@ -16,7 +16,7 @@ pub fn all() -> Vec<Arc<dyn EntityExtension>> {
 
 const SUMMARY_MAX: usize = 300;
 
-/// `post → padre` di tutti i post dello Spazio.
+/// `post → parent` of all the posts of the Space.
 pub async fn parent_map(conn: &mut PgConnection, blog: Uuid) -> Result<HashMap<Uuid, Option<Uuid>>, ApiError> {
     let rows: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as(
         "SELECT p.id, o.parent_id FROM posts p LEFT JOIN post_outline o ON o.post_id = p.id WHERE p.blog_id = $1",
@@ -31,9 +31,9 @@ fn opt_uuid(v: &Value) -> Result<Option<Uuid>, ApiError> {
     match v {
         Value::Null => Ok(None),
         Value::String(s) => {
-            Uuid::parse_str(s).map(Some).map_err(|_| ApiError::bad_request("`parent_id` non è un UUID valido."))
+            Uuid::parse_str(s).map(Some).map_err(|_| ApiError::bad_request(noct_core::tr!("wiki.parent_id_invalid")))
         }
-        _ => Err(ApiError::bad_request("`parent_id` deve essere un UUID o null.")),
+        _ => Err(ApiError::bad_request(noct_core::tr!("wiki.parent_id_type"))),
     }
 }
 
@@ -61,9 +61,9 @@ impl PostWiki {
             Some(Value::Number(n)) if n.as_i64().is_some_and(|p| (0..=i64::from(i32::MAX)).contains(&p)) => {
                 n.as_i64().unwrap_or_default() as i32
             }
-            Some(_) => return Err(ApiError::bad_request("`position` deve essere un intero non negativo.")),
+            Some(_) => return Err(ApiError::bad_request(noct_core::tr!("wiki.position_invalid"))),
             None if !moved => return Ok(()),
-            // nuova pagina o spostata senza posizione: in coda ai fratelli
+            // New page or moved without a position: at the end of its siblings
             None => sqlx::query_scalar::<_, Option<i32>>(
                 "SELECT max(o.position)
                  FROM post_outline o JOIN posts p ON p.id = o.post_id
@@ -88,7 +88,7 @@ impl PostWiki {
         Ok(())
     }
 
-    /// Nuova revisione solo se titolo o contenuto differiscono dall'ultima.
+    /// New revision only if the title or content differ from the last one.
     async fn snapshot(conn: &mut PgConnection, ctx: &ExtCtx<'_>, input: &JsonMap) -> Result<String, ApiError> {
         let (title, content): (String, String) = sqlx::query_as("SELECT title, content FROM posts WHERE id = $1")
             .bind(ctx.entity_id)
@@ -106,9 +106,7 @@ impl PostWiki {
                 None | Some(Value::Null) => None,
                 Some(Value::String(s)) if s.chars().count() <= SUMMARY_MAX => Some(s.trim().to_string()),
                 Some(_) => {
-                    return Err(ApiError::bad_request(format!(
-                        "`revision_summary` deve essere un testo di al massimo {SUMMARY_MAX} caratteri."
-                    )));
+                    return Err(ApiError::bad_request(noct_core::tr!("wiki.summary_too_long", max = SUMMARY_MAX)));
                 }
             }
             .filter(|s| !s.is_empty());
@@ -166,7 +164,7 @@ impl EntityExtension for PostWiki {
             .await?;
         if kind == "blog" {
             if input.get("parent_id").is_some_and(|v| !v.is_null()) || input.contains_key("position") {
-                return Err(ApiError::bad_request("La gerarchia delle pagine esiste solo negli spazi wiki e docs."));
+                return Err(ApiError::bad_request(noct_core::tr!("wiki.hierarchy_wiki_only")));
             }
             return Ok(());
         }

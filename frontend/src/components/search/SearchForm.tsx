@@ -6,8 +6,8 @@ interface SearchFormProps {
   submitLabel: string;
 }
 
-/** Form di ricerca GET: funziona senza JavaScript lato client. Invia solo `q`, quindi una nuova
- * ricerca riparte dalla prima pagina. */
+/** GET search form: works without client-side JavaScript. It sends only `q`, so a new
+ * search starts from the first page. */
 export function SearchForm({ defaultValue, placeholder, submitLabel }: SearchFormProps) {
   return (
     <form
@@ -17,7 +17,7 @@ export function SearchForm({ defaultValue, placeholder, submitLabel }: SearchFor
     >
       <span aria-hidden="true">⌕</span>
       <input
-        // `defaultValue` si applica solo al montaggio: la key rimonta l'input quando la query cambia.
+        // `defaultValue` applies only on mount: the key remounts the input when the query changes.
         key={defaultValue}
         name="q"
         type="text"

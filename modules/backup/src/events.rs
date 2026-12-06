@@ -1,4 +1,4 @@
-//! Handler degli eventi a cui il modulo è iscritto.
+//! Handlers of the events the module subscribes to.
 
 use noct_core::{
     AppState,
@@ -10,7 +10,7 @@ fn retry(e: impl ToString) -> HandlerError {
     HandlerError::Retry(e.to_string())
 }
 
-/// `{site}/userdata/{autore}/{blog}/posts/{post}.md`: la stessa radice dei media di quell'utente nel blog.
+/// `{site}/userdata/{autore}/{blog}/posts/{post}.md`: the same root as the user's media in the blog.
 pub fn post_key(site: &str, author: Uuid, blog: Uuid, post: Uuid) -> String {
     format!("{site}/userdata/{author}/{blog}/posts/{post}.md")
 }
@@ -28,7 +28,7 @@ pub async fn on_posts_post_published(st: AppState, msg: Message) -> Result<(), H
             .fetch_optional(&st.db)
             .await
             .map_err(retry)?;
-    // cancellato nel frattempo: niente da copiare
+    // Deleted in the meantime: nothing to copy
     let Some((author, blog, content)) = row else { return Ok(()) };
     let bucket = &st.config.storage.bucket_content;
     st.services.storage.ensure_bucket(bucket).await.map_err(retry)?;

@@ -184,13 +184,17 @@ async fn save(
 }
 
 fn not_found() -> ApiError {
-    ApiError::not_found("Blog non trovato.")
+    ApiError::not_found(noct_core::tr!("federation.blog_not_found"))
 }
 
 /// The space of the route and the caller, only if the caller owns it. Platform administrators and
 /// collaborators get 403; whoever cannot see the space gets 404.
 async fn owned_space(ctx: &RouteCtx) -> Result<(BlogRef, Uuid), ApiError> {
-    let user = ctx.actor.as_ref().ok_or_else(|| ApiError::unauthorized("Not authenticated"))?.user_id;
+    let user = ctx
+        .actor
+        .as_ref()
+        .ok_or_else(|| ApiError::unauthorized(noct_core::tr!("federation.not_authenticated")))?
+        .user_id;
     let slug = ctx.path.get("slug").ok_or_else(not_found)?;
     let blog = load_blog(&ctx.state, slug).await?.ok_or_else(not_found)?;
     if blog.owner_id != user {
@@ -203,7 +207,7 @@ async fn owned_space(ctx: &RouteCtx) -> Result<(BlogRef, Uuid), ApiError> {
 }
 
 fn denied() -> ApiError {
-    ApiError::forbidden("Solo il proprietario può gestire la condivisione federata.")
+    ApiError::forbidden(noct_core::tr!("federation.owner_only"))
 }
 
 pub async fn space_sharing(ctx: RouteCtx) -> Result<FederationSpaceSharing, ApiError> {
@@ -235,7 +239,7 @@ pub async fn update_space_sharing(
     if body.shared
         && let Some(reason) = facts.obstacle(st, noindex)
     {
-        let detail = format!("Lo spazio non può essere condiviso: {reason}.");
+        let detail = noct_core::tr!("federation.space_not_shareable", reason = reason);
         return Err(ApiError::conflict(detail).with_code("space_not_shareable"));
     }
     let actor = user_actor(&mut tx, user).await.map_err(ApiError::internal)?;

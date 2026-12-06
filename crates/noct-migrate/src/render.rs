@@ -1,6 +1,6 @@
 use noct_manifest::{Column, Table};
 
-/// Identificatore quotato (gli identificatori dei manifest sono già `[a-z0-9_]`).
+/// Quoted identifier (manifest identifiers are already `[a-z0-9_]`).
 pub fn quote(ident: &str) -> String {
     format!("\"{ident}\"")
 }
@@ -23,7 +23,7 @@ pub(crate) fn column_def(c: &Column, include_not_null: bool) -> String {
     s
 }
 
-/// `CREATE TABLE` + indici, come un'unica stringa di istruzioni.
+/// `CREATE TABLE` + indexes, as a single string of statements.
 pub fn create_table_sql(t: &Table) -> String {
     let mut lines: Vec<String> = t.columns.iter().map(|c| format!("    {}", column_def(c, true))).collect();
     lines.push(format!("    PRIMARY KEY ({})", quote_list(&t.primary_key)));

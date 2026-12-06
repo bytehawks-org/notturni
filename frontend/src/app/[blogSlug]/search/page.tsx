@@ -25,14 +25,14 @@ interface PageParams {
 export async function generateMetadata({ params }: { params: Promise<PageParams> }): Promise<Metadata> {
   const { blogSlug } = await params;
   const [blog, t] = await Promise.all([getPublicBlog(blogSlug), getTranslations("BlogSearchPage")]);
-  // Il nome della pagina è il pulsante di ricerca: il titolo del blog lo aggiunge `spaceTitleOf`.
+  // The page name is the search button. The blog title is added by `spaceTitleOf`.
   if (!blog) return { title: await spaceTitleOf({ page: t("searchButton") }) };
   return { title: await spaceTitleOf({ page: t("searchButton"), title: blog.title, subtitle: blog.subtitle }), robots: { index: false, follow: false } };
 }
 
-/** Ricerca ristretta al singolo blog (sottodominio incluso — CLAUDE.md #5):
- * a differenza di `/search` (ricerca globale sul portale), interroga solo
- * `GET /blogs/{slug}/search`, mai gli altri blog. Exception: on a solo instance this page of the primary blog is
+/** Search limited to a single blog (subdomain included, CLAUDE.md #5).
+ * Unlike `/search` (global portal search), it queries only
+ * `GET /blogs/{slug}/search`, never other blogs. Exception: on a solo instance this page of the primary blog is
  * also the site search (`/search` is rewritten here), so it adds the results of the linked instances. */
 export default async function BlogSearchPage({
   params,
@@ -55,7 +55,7 @@ export default async function BlogSearchPage({
   if (blogIsOffline(blog)) {
     return (
       <BlogPageShell config={config}>
-        <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasPublications={hasPublications} current="posts" />
+        <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="posts" />
         <BlogStateNotice blog={blog} />
       </BlogPageShell>
     );
@@ -68,7 +68,7 @@ export default async function BlogSearchPage({
 
   return (
     <BlogPageShell config={config}>
-      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasPublications={hasPublications} current="posts" />
+      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="posts" />
       <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
         <div className="flex flex-col gap-4">
           <h1 className="font-serif text-[34px] font-medium leading-[1.12] tracking-tight md:text-[40px]">

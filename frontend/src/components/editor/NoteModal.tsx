@@ -45,10 +45,9 @@ const EMPTY_STRUCTURED: StructuredNoteFields = {
   page: null,
 };
 
-/** Modal "Nota", stesso stile visivo di `ContentWarningModal` (avviso sul
- * contenuto delle immagini) — overlay centrato, non un popover. Solo il
- * testo libero è obbligatorio; titolo e campi bibliografici sono tutti
- * facoltativi e compaiono insieme dietro il toggle. */
+/** "Note" modal, with the same visual style as `ContentWarningModal` (the content warning
+ * for images). It is a centered overlay, not a popover. Only the free text is required.
+ * The title and the bibliographic fields are all optional. They appear together behind the toggle. */
 export function NoteModal({ initial, onSave, onClose }: NoteModalProps) {
   const t = useTranslations("RichTextEditor");
   const tb = useTranslations("Bibliography");

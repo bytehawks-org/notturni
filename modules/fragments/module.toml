@@ -1,10 +1,10 @@
 [module]
 name = "fragments"
-version = "0.3.0"
+version = "0.3.5"
 kind = "optional"
 default_enabled = true
 requires = ["users", "blogs", "posts"]
-description = "Frammenti: porzioni di testo evidenziate e salvate dai lettori su un post pubblicato, raccolta personale"
+description = "Fragments: highlighted portions of text saved by readers on a published post, personal collection"
 
 [lifecycle]
 personal_data = true

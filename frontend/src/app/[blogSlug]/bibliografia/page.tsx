@@ -10,8 +10,8 @@ import { BlogStateNotice, blogIsOffline } from "@/components/blog/BlogStateNotic
 import { BlogHeaderActions } from "@/components/blog/PostHeaderActions";
 import { PublicIndexHeader } from "@/components/blog/PublicIndexHeader";
 import { BlogHeader } from "@/components/shell/BlogHeader";
-import { PublicEmptyState, PublicFilterGroup, PublicFilterLink, PublicToolbar } from "@/components/blog/PublicIndexParts";
-import { ArchivePager, ArchiveSearchForm, archiveControlLabels } from "@/components/blog/ArchiveControls";
+import { PublicEmptyState, PublicFilterDisclosure, PublicFilterGroup, PublicFilterLink, PublicToolbar } from "@/components/blog/PublicIndexParts";
+import { ArchivePager, ArchiveSearchForm, archiveActiveFilterCount, archiveControlLabels } from "@/components/blog/ArchiveControls";
 import { ARCHIVE_PAGE_SIZE, archiveHref, filterArchive, listArchiveYears, paginateArchive, parseArchiveQuery, type ArchiveParams } from "@/lib/archive";
 import { renderNoteInline } from "@/lib/markdown";
 import { currentBlogLinks } from "@/lib/blog-links";
@@ -38,9 +38,9 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
   };
 }
 
-/** /{blog}/bibliografia (mockup 2a/3a): note deduplicate dei post pubblicati,
- * numerate, con i post che le citano. Il filtro per tipo (libro/articolo/web)
- * richiede le note come entità con `kind` (blocco B8): qui solo l'ordinamento. */
+/** /{blog}/bibliografia (mockup 2a/3a): deduplicated notes from published posts,
+ * numbered, with the posts that cite them. The filter by type (book/article/web)
+ * needs notes as entities with `kind` (block B8). Here only the sorting. */
 export default async function BlogBibliographyPage({
   params,
   searchParams,
@@ -61,11 +61,13 @@ export default async function BlogBibliographyPage({
     currentBlogLinks(blogSlug),
   ]);
   if (!blog) notFound();
+  // Hidden by the owner in the "Funzionalità" settings: the page does not exist.
+  if (!blog.public_bibliography_enabled) notFound();
   const hasPublications = (await getPublicPublications(blogSlug).catch(() => [])).length > 0;
   if (blogIsOffline(blog)) {
     return (
       <BlogPageShell config={config}>
-        <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasPublications={hasPublications} current="bibliography" />
+        <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="bibliography" />
         <BlogStateNotice blog={blog} />
       </BlogPageShell>
     );
@@ -93,38 +95,40 @@ export default async function BlogBibliographyPage({
 
   return (
     <BlogPageShell config={config}>
-      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasPublications={hasPublications} current="bibliography" actions={<BlogHeaderActions slug={blogSlug} />} />
+      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="bibliography" actions={<BlogHeaderActions slug={blogSlug} />} />
       <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
         <PublicIndexHeader title={t("title")} description={t("subtitle", { notes: entries.length, posts: postCount })} />
-        <ArchiveSearchForm
-          action={path}
-          query={query}
-          years={years}
-          locale={locale}
-          hidden={{ kind, sort }}
-          resetHref={archiveHref(path, sp, { q: "", year: "", month: "", page: "" })}
-          labels={formLabels}
-        />
-        <PublicToolbar>
-          <PublicFilterGroup label={t("filterLabel")}>
-            <PublicFilterLink href={href({ kind: "" })} active={!kind}>
-              {t("all", { count: entries.length })}
-            </PublicFilterLink>
-            {kinds.map((k) => (
-              <PublicFilterLink key={k} href={href({ kind: k })} active={kind === k}>
-                {tb(`kind.${k}`)} · {entries.filter((e) => e.kind === k).length}
+        <PublicFilterDisclosure label={formLabels.legend} activeCount={archiveActiveFilterCount(query, (kind ? 1 : 0) + (sort === "cited" ? 1 : 0))} open={filterActive || Boolean(kind) || sort === "cited"}>
+          <ArchiveSearchForm
+            action={path}
+            query={query}
+            years={years}
+            locale={locale}
+            hidden={{ kind, sort }}
+            resetHref={archiveHref(path, sp, { q: "", year: "", month: "", page: "" })}
+            labels={formLabels}
+          />
+          <PublicToolbar>
+            <PublicFilterGroup label={t("filterLabel")}>
+              <PublicFilterLink href={href({ kind: "" })} active={!kind}>
+                {t("all", { count: entries.length })}
               </PublicFilterLink>
-            ))}
-          </PublicFilterGroup>
-          <PublicFilterGroup label={t("sortLabel")}>
-            <PublicFilterLink href={href({ sort: "" })} active={sort !== "cited"}>
-              {t("sortFirst")}
-            </PublicFilterLink>
-            <PublicFilterLink href={href({ sort: "cited" })} active={sort === "cited"}>
-              {t("sortCited")}
-            </PublicFilterLink>
-          </PublicFilterGroup>
-        </PublicToolbar>
+              {kinds.map((k) => (
+                <PublicFilterLink key={k} href={href({ kind: k })} active={kind === k}>
+                  {tb(`kind.${k}`)} · {entries.filter((e) => e.kind === k).length}
+                </PublicFilterLink>
+              ))}
+            </PublicFilterGroup>
+            <PublicFilterGroup label={t("sortLabel")}>
+              <PublicFilterLink href={href({ sort: "" })} active={sort !== "cited"}>
+                {t("sortFirst")}
+              </PublicFilterLink>
+              <PublicFilterLink href={href({ sort: "cited" })} active={sort === "cited"}>
+                {t("sortCited")}
+              </PublicFilterLink>
+            </PublicFilterGroup>
+          </PublicToolbar>
+        </PublicFilterDisclosure>
         {sorted.length === 0 ? (
           <PublicEmptyState>{filterActive ? tf("emptyFiltered") : t("empty")}</PublicEmptyState>
         ) : (

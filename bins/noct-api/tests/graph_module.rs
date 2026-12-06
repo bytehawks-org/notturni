@@ -1,5 +1,5 @@
-//! Mappa dei collegamenti: nodi e archi da tag, categorie, link citati nei post e link interni, limitati a ciò che
-//! chi chiede può vedere; scope della piattaforma solo agli amministratori.
+//! Link map: nodes and edges from tags, categories, links cited in posts and internal links, limited to what
+//! the requester can see; platform scope only for administrators.
 
 mod common;
 
@@ -100,7 +100,7 @@ async fn the_graph_links_posts_through_tags_categories_urls_and_wiki_links() {
 
     assert_eq!(g(None, "").await.0, StatusCode::UNAUTHORIZED);
 
-    // i propri Spazi, solo pubblicato: nessuna bozza, nessun contenuto altrui
+    // their own Spaces, published only: no draft, no content of others
     let (s, graph) = g(Some(anna), "").await;
     assert_eq!(s, StatusCode::OK, "{graph}");
     assert_eq!((graph["scope"].as_str(), graph["truncated"].as_bool()), (Some("mine"), Some(false)));
@@ -118,7 +118,7 @@ async fn the_graph_links_posts_through_tags_categories_urls_and_wiki_links() {
         "il link verso lo Spazio di Bruno non è nell'insieme"
     );
 
-    // bozze solo su richiesta; filtri per Spazio e tipo; Spazio sconosciuto → 404
+    // drafts only on request; filters by Space and type; unknown Space → 404
     assert_eq!(labels(&g(Some(anna), "?drafts=true").await.1, "post").len(), 6);
     assert_eq!(labels(&g(Some(anna), "?drafts=true").await.1, "tag"), ["#rust", "#segreto", "#uno"]);
     assert_eq!(labels(&g(Some(anna), "?blog=diario").await.1, "post"), ["Titolo a", "Titolo b"]);
@@ -130,7 +130,7 @@ async fn the_graph_links_posts_through_tags_categories_urls_and_wiki_links() {
     let limited = g(Some(anna), "?limit=2").await.1;
     assert_eq!((labels(&limited, "post").len(), limited["truncated"].as_bool()), (2, Some(true)));
 
-    // un Super Admin o amministratore vede il pubblico di tutti (mai bozze né Spazi privati); gli altri no
+    // a Super Admin or administrator sees everyone's public content (never drafts or private Spaces); the others do not
     assert_eq!(g(Some(anna), "?scope=platform").await.0, StatusCode::FORBIDDEN);
     let (s, all) = g(Some(admin), "?scope=platform&drafts=true").await;
     assert_eq!(s, StatusCode::OK, "{all}");
@@ -139,7 +139,7 @@ async fn the_graph_links_posts_through_tags_categories_urls_and_wiki_links() {
         links(&all).contains(&("Titolo a".into(), "Titolo x".into(), "url".into())),
         "ora il link verso Bruno esiste"
     );
-    // Bruno vede solo il suo
+    // Bruno sees only his own
     assert_eq!(labels(&g(Some(bruno), "").await.1, "post"), ["Titolo x"]);
     env.teardown().await;
 }
@@ -203,7 +203,7 @@ async fn the_public_space_map_is_opt_in_and_leaks_nothing() {
     post(&env, anna, "diario", "b", "Fine #rust", true, json!({})).await;
     post(&env, anna, "diario", "bozza", "Una bozza #segreto-bozza", false, json!({})).await;
     let hidden = post(&env, anna, "diario", "nascosto", "x #segreto-nascosto", true, json!({})).await;
-    // pianificato = pubblicato con data futura
+    // scheduled = published with a future date
     let future = post(&env, anna, "diario", "futuro", "x #segreto-futuro", true, json!({})).await;
     for (p, change) in [(&hidden, "is_hidden = true"), (&future, "published_at = now() + interval '1 day'")] {
         sqlx::query(&format!("UPDATE posts SET {change} WHERE id = $1::uuid"))
@@ -216,14 +216,14 @@ async fn the_public_space_map_is_opt_in_and_leaks_nothing() {
     post(&env, anna, "riservato", "privato", "Privato #segreto-privato", true, json!({})).await;
     post(&env, anna, "iscritti", "interno", "Interno", true, json!({})).await;
 
-    // spento di default: 404 per tutti, anche per il proprietario
+    // off by default: 404 for everyone, including the owner
     let (_, blog) = env.get("/blogs/diario", None).await;
     assert_eq!(blog["public_map_enabled"], false);
     for who in [None, Some(anna)] {
         assert_eq!(env.get("/blogs/diario/graph", who).await.0, StatusCode::NOT_FOUND);
     }
 
-    // solo il proprietario cambia l'impostazione
+    // only the owner changes the setting
     let on = json!({"public_map_enabled": true});
     assert_eq!(env.patch("/blogs/diario", None, on.clone()).await.0, StatusCode::UNAUTHORIZED);
     for who in [bruno, admin] {
@@ -234,11 +234,11 @@ async fn the_public_space_map_is_opt_in_and_leaks_nothing() {
         let (s, b) = env.patch(&format!("/blogs/{slug}"), Some(anna), on.clone()).await;
         assert_eq!((s, b["public_map_enabled"].as_bool()), (StatusCode::OK, Some(true)), "{b}");
     }
-    // un PATCH che non nomina il campo non lo cambia
+    // a PATCH that does not name the field does not change it
     let (_, b) = env.patch("/blogs/diario", Some(anna), json!({"subtitle": "s"})).await;
     assert_eq!(b["public_map_enabled"], true);
 
-    // solo il contenuto visibile di questo Spazio, anche per il proprietario e anche chiedendo altro
+    // only the visible content of this Space, also for the owner and also when asking for something else
     for who in [None, Some(anna), Some(bruno)] {
         let (s, g) = env.get("/blogs/diario/graph?drafts=true&scope=platform&blog=riservato", who).await;
         assert_eq!(s, StatusCode::OK, "{g}");
@@ -256,7 +256,7 @@ async fn the_public_space_map_is_opt_in_and_leaks_nothing() {
     assert_eq!((labels(&limited, "post").len(), limited["truncated"].as_bool()), (1, Some(true)));
     assert_eq!(env.get("/blogs/diario/graph?limit=abc", None).await.0, StatusCode::BAD_REQUEST);
 
-    // la visibilità dello Spazio vale come per le altre rotte pubbliche
+    // the visibility of the Space applies as for the other public routes
     for (slug, who) in [("riservato", None), ("riservato", Some(bruno)), ("iscritti", None), ("assente", None)] {
         assert_eq!(env.get(&format!("/blogs/{slug}/graph"), who).await.0, StatusCode::NOT_FOUND, "{slug}");
     }
@@ -288,4 +288,30 @@ async fn the_public_space_map_does_not_exist_when_the_module_is_off() {
     assert_eq!(s, StatusCode::OK);
     assert_eq!(env.get("/blogs/diario/graph", None).await.0, StatusCode::NOT_FOUND);
     env.teardown().await;
+}
+
+#[tokio::test]
+async fn image_tags_link_the_posts_that_use_the_image() {
+    let env = setup(&["graph", "taxonomy", "media"], &[]).await;
+    let anna = env.user("anna", "utente").await;
+    let blog = env.blog("diario", anna, "public").await;
+    let key = format!("u/{}/media/{}.png", anna, Uuid::new_v4());
+    let url = format!("https://cdn.example.com/{key}");
+    sqlx::query("INSERT INTO media_files (blog_id, object_key, url, tags) VALUES ($1, $2, $3, '{foto,rust}')")
+        .bind(blog)
+        .bind(&key)
+        .bind(&url)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    post(&env, anna, "diario", "con", &format!("![x]({url}) #rust"), true, json!({})).await;
+    post(&env, anna, "diario", "senza", "Nessuna immagine", true, json!({})).await;
+    post(&env, anna, "diario", "bozza", &format!("![x]({url})"), false, json!({})).await;
+
+    let (s, graph) = env.get("/graph", Some(anna)).await;
+    assert_eq!(s, StatusCode::OK, "{graph}");
+    assert_eq!(labels(&graph, "tag"), ["#foto", "#rust"]);
+    let image: Vec<_> = graph["edges"].as_array().unwrap().iter().filter(|e| e["type"] == "image_tag").collect();
+    assert_eq!(image.len(), 1, "only #foto: the post already has #rust; the draft is out: {image:?}");
+    assert_eq!(image[0]["target"], "tag:foto");
 }

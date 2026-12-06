@@ -13,7 +13,7 @@ import { EmptyState, SkeletonCards } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { ApiClientError, type UploadOptions } from "@/lib/api";
 import { ARCHIVE_IMAGE_PAGE_SIZE, filterArchive, listArchiveYears, paginateArchive } from "@/lib/archive";
-import { SENSITIVITY_CATEGORIES, SENSITIVITY_CATEGORY_LABELS, isMediaSensitive, type SensitivityCategory } from "@/lib/content-media";
+import { SENSITIVITY_CATEGORIES, isMediaSensitive, type SensitivityCategory } from "@/lib/content-media";
 import { formatDate } from "@/lib/format";
 import type { MediaBulkDeleteResult, MediaEditPayload } from "@/lib/types";
 
@@ -28,6 +28,7 @@ import {
   groupIdsByBlog,
   isLocked,
   markdownOf,
+  mediaDate,
   sameTags,
   selectableIds,
   usageLabelKey,
@@ -123,11 +124,11 @@ export function MediaManager(props: MediaManagerProps) {
     }),
     {
       text: (m) => [m.title, m.alt_text, m.caption, fileNameOf(m.url), ...(m.tags ?? []), ...(m.inherited_tags ?? [])],
-      dates: (m) => [m.created_at],
+      dates: (m) => [mediaDate(m)],
     },
     view,
   );
-  const years = listArchiveYears(all, (m) => [m.created_at]);
+  const years = listArchiveYears(all, (m) => [mediaDate(m)]);
   const pageData = paginateArchive(matched, view.page, ARCHIVE_IMAGE_PAGE_SIZE);
   const visible = pageData.items;
   const selected = all.find((m) => m.id === selectedId) ?? null;
@@ -407,7 +408,7 @@ export function MediaManager(props: MediaManagerProps) {
                       aria-pressed={selectedId === m.id}
                       className={`relative block w-full aspect-square overflow-hidden rounded-[10px] border bg-surface md:aspect-[4/3] ${selectedId === m.id ? "border-primary" : "border-border"}`}
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno */}
+                      {/* eslint-disable-next-line @next/next/no-img-element -- external URL storage */}
                       <img src={m.url} alt={m.alt_text} className={`h-full w-full object-cover ${isMediaSensitive(m) ? "blur-xl" : ""}`} />
                       {!m.alt_text.trim() && <span className="absolute bottom-2 left-2 rounded bg-danger px-1.5 py-0.5 text-[11px] font-semibold text-white">{t("badge.noAlt")}</span>}
                       {locked && <span className="absolute bottom-2 right-2 rounded bg-foreground px-1.5 py-0.5 text-[11px] font-semibold text-background">{t("badge.locked")}</span>}
@@ -431,6 +432,9 @@ export function MediaManager(props: MediaManagerProps) {
                       <span className="truncate text-[11px] font-semibold uppercase tracking-[.04em] text-primary">{m.blog_title ?? m.blog_slug}</span>
                     )}
                     <span className="truncate font-medium">{m.alt_text || <span className="text-danger">{t("missingAlt")}</span>}</span>
+                    <span className="truncate text-muted">
+                      {t(m.first_used_at ? "usedOn" : "uploadedOn", { date: formatDate(mediaDate(m), locale, { day: "numeric", month: "short", year: "numeric" }) })}
+                    </span>
                     <span className="truncate text-muted">
                       {m.used_in[0] ? usageText(m.used_in[0]) : t("notUsed")}
                       {m.size_bytes > 0 && ` · ${formatBytes(m.size_bytes)}`}
@@ -512,6 +516,7 @@ function DetailPanel({
 }) {
   const t = useTranslations("MediaManager");
   const tc = useTranslations("Common");
+  const tSensitivity = useTranslations("SensitivityCategories");
   const notify = useToast();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [title, setTitle] = useState(media.title);
@@ -548,7 +553,7 @@ function DetailPanel({
           ✕
         </button>
       </div>
-      {/* eslint-disable-next-line @next/next/no-img-element -- URL storage esterno */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- external URL storage */}
       <img src={media.url} alt={media.alt_text} className="max-h-60 w-full rounded-lg border border-border object-contain" />
 
       <label className="flex flex-col gap-1.5 text-sm">
@@ -599,7 +604,7 @@ function DetailPanel({
               active={categories.includes(c)}
               onClick={() => canWrite && setCategories((prev) => (prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]))}
             >
-              {SENSITIVITY_CATEGORY_LABELS[c]}
+              {tSensitivity(c)}
             </FilterChip>
           ))}
         </div>
@@ -645,6 +650,12 @@ function DetailPanel({
           {formatDate(media.created_at, locale, { day: "numeric", month: "short", year: "numeric" })}
           {media.uploader_username && ` · @${media.uploader_username}`}
         </dd>
+        {media.first_used_at && (
+          <>
+            <dt className="text-muted">{t("firstUsedLabel")}</dt>
+            <dd>{formatDate(media.first_used_at, locale, { day: "numeric", month: "short", year: "numeric" })}</dd>
+          </>
+        )}
         <dt className="text-muted">{t("sizeLabel")}</dt>
         <dd>
           {media.size_bytes > 0 ? formatBytes(media.size_bytes) : "—"}

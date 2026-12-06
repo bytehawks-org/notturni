@@ -8,18 +8,18 @@ export interface CurrentUser {
   id: string;
   username: string;
   email: string;
-  /** Alias pubblico globale scelto dall'utente — vedi Profile.display_name. */
+  /** Global public alias chosen by the user. See Profile.display_name. */
   display_name: string | null;
   mfa_enabled: boolean;
   platform_role: PlatformRole;
-  /** B6: lingua dell'interfaccia scelta (null = default di piattaforma). */
+  /** B6: chosen UI language (null = platform default). */
   ui_locale: string | null;
   /** Reader account (solo): may only use its own profile, comments and reports. */
   is_reader?: boolean;
 }
 
-/** cosa mostrare come nome autore sui propri post quando il
- * blog non impone un alias. */
+/** What to show as the author name on the user's own posts when the
+ * blog does not enforce an alias. */
 export type PostAuthorNameStyle = "username" | "full_name" | "display_name" | "verified_domain";
 
 export const POST_AUTHOR_NAME_STYLE_LABELS: Record<PostAuthorNameStyle, string> = {
@@ -30,14 +30,14 @@ export const POST_AUTHOR_NAME_STYLE_LABELS: Record<PostAuthorNameStyle, string> 
 };
 
 export const PLATFORM_ADMIN_ROLES: PlatformRole[] = ["super_admin", "amministratore"];
-/** Ruoli con accesso al pannello di moderazione commenti trasversale
- * (ROADMAP.md §1): gli admin di piattaforma più il ruolo Moderatore, che
- * non vede invece le altre sezioni di amministrazione. */
+/** Roles with access to the cross-blog comment moderation panel
+ * (ROADMAP.md §1): the platform admins plus the Moderator role. The
+ * Moderator does not see the other administration sections. */
 export const PLATFORM_MODERATION_ROLES: PlatformRole[] = ["super_admin", "amministratore", "moderatore"];
 
-/** Il refresh token non è più qui: viaggia solo in un cookie httpOnly
- * impostato dal backend, mai leggibile da
- * JS/localStorage — ROADMAP.md "Sessione in localStorage". */
+/** The refresh token is no longer here. It travels only in an httpOnly cookie
+ * set by the backend, never readable from
+ * JS/localStorage. See ROADMAP.md "Sessione in localStorage". */
 export interface SessionResponse {
   access_token: string;
   token_type: string;
@@ -55,13 +55,13 @@ export function isMfaRequired(res: LoginResponse): res is MfaRequiredResponse {
   return (res as MfaRequiredResponse).mfa_required === true;
 }
 
-/** public: tutti; members: solo utenti autenticati; private: diario del solo proprietario. */
+/** public: everyone; members: authenticated users only; private: the owner's diary only. */
 export type BlogVisibility = "public" | "members" | "private";
 
-/** Tipologia di Spazio: fissata alla creazione. */
+/** Space type. Fixed at creation. */
 export type SpaceKind = "blog" | "wiki" | "docs";
 
-/** Struttura delle pagine pubbliche: feed cronologico, wiki (albero + backlink) o docs (sidebar + indice). */
+/** Structure of the public pages: chronological feed, wiki (tree + backlinks), or docs (sidebar + index). */
 export type SpaceDisplayMode = "feed" | "wiki" | "docs";
 
 export const BLOG_VISIBILITY_LABELS: Record<BlogVisibility, string> = {
@@ -70,10 +70,10 @@ export const BLOG_VISIBILITY_LABELS: Record<BlogVisibility, string> = {
   private: "Privato (diario)",
 };
 
-/** Ruolo utente specifico di un blog (CLAUDE.md #1). */
+/** User role specific to a blog (CLAUDE.md #1). */
 export type BlogRole = "autore" | "co_autore" | "revisore" | "mediatore";
 
-/** Ruoli assegnabili invitando un collaboratore. */
+/** Roles that can be assigned when inviting a collaborator. */
 export const INVITABLE_BLOG_ROLES: Extract<BlogRole, "co_autore" | "mediatore">[] = [
   "co_autore",
   "mediatore",
@@ -82,8 +82,8 @@ export const INVITABLE_BLOG_ROLES: Extract<BlogRole, "co_autore" | "mediatore">[
 export const MAX_BLOG_SUBTITLE = 64;
 export const MAX_BLOG_DESCRIPTION = 256;
 
-/** Chi può commentare (CLAUDE.md #1): default di blog, con eventuale
- * override per singolo post (vedi Post.comments_mode/effective_comments_mode). */
+/** Who can comment (CLAUDE.md #1): the blog default, with an optional
+ * override per post (see Post.comments_mode/effective_comments_mode). */
 export type CommentsMode = "everyone" | "members" | "closed";
 
 export const COMMENTS_MODES: CommentsMode[] = ["everyone", "members", "closed"];
@@ -92,75 +92,81 @@ export interface Blog {
   id: string;
   slug: string;
   title: string;
-  /** Sottotitolo breve (max 64 caratteri). */
+  /** Short subtitle (max 64 characters). */
   subtitle: string | null;
-  /** Descrizione breve del blog (max 256 caratteri). */
+  /** Short description of the blog (max 256 characters). */
   description: string | null;
   kind: SpaceKind;
   display_mode: SpaceDisplayMode;
   visibility: BlogVisibility;
   custom_domain: string | null;
   comments_mode: CommentsMode;
-  /** @menzioni nel contenuto trasformate in link (default: true). */
+  /** @mentions in the content turned into links (default: true). */
   mentions_enabled: boolean;
-  /** Pagine statiche del blog: feature opt-in, disattiva di default. */
+  /** Static pages of the blog: opt-in feature, off by default. */
   static_pages_enabled: boolean;
-  /** Mappa dei collegamenti pubblica su `/{slug}/mappa` (opt-in, disattiva di default). */
+  /** Public link map at `/{slug}/mappa` (opt-in, off by default). */
   public_map_enabled: boolean;
-  /** Opt-in per crawler, attivi di default.
-   * Escludere il blog esclude anche tutti i suoi post, indipendentemente da
-   * un eventuale override di Post.search_indexing_enabled/ai_crawling_enabled. */
+  /** Public Bibliografia / Media / Link sections of the Space (default: true). */
+  public_bibliography_enabled: boolean;
+  public_media_enabled: boolean;
+  public_links_enabled: boolean;
+  /** Opt-in for crawlers, on by default.
+   * Excluding the blog also excludes all its posts, regardless of any
+   * override in Post.search_indexing_enabled/ai_crawling_enabled. */
   search_indexing_enabled: boolean;
   ai_crawling_enabled: boolean;
-  /** Invio automatico di una notifica newsletter ad ogni post pubblicato
-   *, gestito da PATCH .../newsletter/settings. */
+  /** Automatic sending of a newsletter notification for every published post.
+   * Managed by PATCH .../newsletter/settings. */
   newsletter_auto_notify_enabled: boolean;
-  /** Come sopra, gestiti dallo stesso endpoint: nome mittente e banner
-   * mostrati nelle email di campagna (app/workers/newsletter_consumer.py). */
+  /** Same as above, managed by the same endpoint: sender name and banner
+   * shown in the campaign emails (app/workers/newsletter_consumer.py). */
   newsletter_sender_name: string | null;
   newsletter_banner_url: string | null;
   newsletter_banner_alt_text: string;
   default_locale: string;
-  /** Lingue secondarie del blog (informative), oltre a default_locale. */
+  /** Primary blog of a solo instance: it cannot be deleted (409 from the backend). Always false outside solo. */
+  is_primary: boolean;
+  /** Secondary languages of the blog (informational), in addition to default_locale. */
   extra_locales: string[];
-  /** B4: chiusura automatica dei commenti N giorni dopo la pubblicazione (null = mai). */
+  /** B4: comments close automatically N days after publication (null = never). */
   comments_auto_close_days: number | null;
-  /** Pausa volontaria del proprietario: i lettori vedono una pagina "in pausa". */
+  /** Voluntary pause by the owner: readers see a "paused" page. */
   is_paused: boolean;
-  /** Sospensione da parte di un admin di piattaforma. */
+  /** Suspension by a platform admin. */
   is_suspended: boolean;
-  /** Cancellazione con tolleranza: ripristinabile finché il purge (30 giorni) non passa. */
+  /** Soft deletion: restorable until the purge (30 days) runs. */
   deleted_at: string | null;
-  /** Nome pubblico predefinito per i testi scritti su questo blog — vedi Post.author_display_name. */
+  /** Default public name for the texts written on this blog. See Post.author_display_name. */
   default_author_display_name: string | null;
-  /** Banner della home pubblica (facoltativo): stessa moderazione automatica
-   * dei media di contenuto, avviso manuale indipendente dalle categorie. */
+  /** Banner of the public home (optional): same automatic moderation
+   * as the content media. Manual warning, independent of the categories. */
   cover_image_url: string | null;
   cover_image_is_sensitive: boolean;
   cover_image_categories: SensitivityCategory[];
   cover_image_alt_text: string;
-  /** Formato della copertina (`panoramic|standard|tall`): proporzione sul sito pubblico. */
+  /** Cover format (`panoramic|standard|tall`): aspect ratio on the public site. */
   cover_image_format: CoverImageFormat;
-  /** Punto focale verticale della copertina, 0..100 (50 = centro). */
+  /** Vertical focal point of the cover, 0..100 (50 = center). */
   cover_image_focus_y: number;
-  /** Favicon dedicata del blog (facoltativa): nessuna moderazione, icona di identità. */
+  /** Dedicated favicon of the blog (optional): no moderation, identity icon. */
   favicon_url: string | null;
-  /** `null` per chiunque non sia il proprietario stesso (CLAUDE.md #8): non
-   * correla un blog che usa un alias con l'id dell'utente reale dietro. */
+  /** `null` for anyone who is not the owner (CLAUDE.md #8). It does not
+   * link a blog that uses an alias to the id of the real user behind it. */
   owner_id: string | null;
   created_at: string;
 }
 
-/** Voce di `GET /blogs` (directory pubblica): blog più i conteggi delle card. */
+/** Entry of `GET /blogs` (public directory): the blog plus the card counts. */
 export interface PublicBlog extends Blog {
   post_count: number;
   follower_count: number;
   last_published_at: string | null;
 }
 
-/** Voce di `GET /users` (directory pubblica utenti): sottoinsieme di
- * `Profile` per le card, più il conteggio follower — stesso schema di
- * `PublicBlog` per la directory blog. */
+/** Entry of `GET /users` (public user directory): a subset of
+ * `Profile` for the cards, plus the follower count. Same schema as
+ * `PublicBlog` for the blog directory. */
 export interface PublicUser {
   username: string;
   display_name: string | null;
@@ -172,7 +178,7 @@ export interface PublicUser {
   follower_count: number;
 }
 
-/** `GET /blogs/{slug}/overview`: conteggi per la tab Panoramica. */
+/** `GET /blogs/{slug}/overview`: counts for the Overview tab. */
 export interface BlogOverview {
   posts_total: number;
   posts_published: number;
@@ -185,19 +191,19 @@ export interface BlogOverview {
   approved_comments: number;
   media: number;
   last_published_at: string | null;
-  /** Letture aggregate per giorno UTC, ultimi 30 giorni (giorni vuoti a 0). */
+  /** Aggregated reads per UTC day, last 30 days (empty days at 0). */
   reads_30d: { day: string; reads: number }[];
   reads_total_30d: number;
-  /** Byte su storage (media + backup); `null` se non calcolabile. */
+  /** Bytes on storage (media + backup). `null` if not computable. */
   storage_bytes: number | null;
-  /** Limite impostato da un Super Admin, in MB; `null` = nessun limite. */
+  /** Limit set by a Super Admin, in MB. `null` = no limit. */
   storage_limit_mb: number | null;
 }
 
 export interface MembershipBlog {
   blog: Blog;
   role: BlogRole;
-  /** Alias con cui l'utente firma i post su questo specifico blog. */
+  /** Alias the user signs posts with on this specific blog. */
   author_display_name: string | null;
 }
 
@@ -226,29 +232,29 @@ export interface BlogInvitation {
 
 export interface BlogConfig {
   palette?: Record<string, string>;
-  /** Variante scura (stessi vincoli della palette), applicata in tema scuro sulle pagine pubbliche del blog. */
+  /** Dark variant (same constraints as the palette), applied in dark theme on the public pages of the blog. */
   palette_dark?: Record<string, string>;
   typography?: Record<string, string>;
   layout?: string;
-  /** Override per questo blog delle sole colonne 1/2 del footer di
-   * piattaforma (Markdown libero) — mai la colonna 3 né la barra inferiore,
-   * sempre e solo di piattaforma. Assente/vuoto: eredita il default. */
+  /** Override for this blog of the platform footer columns 1/2 only
+   * (free Markdown). Never column 3 or the bottom bar, which are always platform-only.
+   * Missing or empty: inherits the default. */
   footer?: { column1?: string | null; column2?: string | null };
   [key: string]: unknown;
 }
 
-/** Stessi elenchi curati di `crates/noct-blogs/src/rules.rs` (CLAUDE.md
- * §5 Estetica: titoli in serif, corpo/link in sans-serif) — tenerli in
- * sincronia se cambia uno dei due lati. */
+/** Same curated lists as `crates/noct-blogs/src/rules.rs` (CLAUDE.md
+ * §5 Estetica: headings in serif, body/links in sans-serif). Keep them
+ * in sync if either side changes. */
 export const SERIF_FONTS = ["Lora", "Merriweather", "Playfair Display", "Source Serif 4", "Crimson Pro"];
 export const SANS_SERIF_FONTS = ["Inter", "Nunito Sans", "Work Sans", "Source Sans 3", "Karla"];
-/** Font monospace per i blocchi di codice (blocco "evidenziazione sintassi"):
- * stesso principio degli elenchi sopra, conta come terzo font verso il
- * limite di 3 di CLAUDE.md §5 Estetica insieme a titoli/corpo. */
+/** Monospace font for code blocks (block "syntax highlighting").
+ * Same principle as the lists above. It counts as a third font toward the
+ * limit of 3 in CLAUDE.md §5 Estetica, together with headings and body. */
 export const MONOSPACE_FONTS = ["JetBrains Mono", "Fira Code", "IBM Plex Mono", "Source Code Pro", "Space Mono"];
 
-/** Stati persistiti dal backend (app/models/post.py). "Pianificato" non è uno
- * stato a sé: è `published` con `published_at` nel futuro — vedi lib/post-status.ts. */
+/** States persisted by the backend (app/models/post.py). "Pianificato" is not a
+ * state of its own: it is `published` with `published_at` in the future. See lib/post-status.ts. */
 export type PostStatus = "draft" | "pending_review" | "published";
 
 export interface Post {
@@ -256,7 +262,7 @@ export interface Post {
   blog_id: string;
   author_id: string;
   author_display_name: string;
-  /** Avatar dell'autore, se impostato — null anche se il nome mostrato è un alias. */
+  /** Author avatar, if set. `null` even if the displayed name is an alias. */
   author_avatar_url: string | null;
   locale: string;
   translation_group_id: string;
@@ -264,52 +270,52 @@ export interface Post {
   slug: string;
   content: string;
   cover_image_url: string | null;
-  /** Risultato della moderazione automatica al momento dell'upload — vedi API.md. */
+  /** Result of the automatic moderation at upload time. See API.md. */
   cover_image_is_sensitive: boolean;
-  /** Categorie di avviso scelte manualmente dal modal stile Bluesky (CLAUDE.md #3). */
+  /** Content warning categories chosen manually in the Bluesky-style modal (CLAUDE.md #3). */
   cover_image_categories: SensitivityCategory[];
-  /** Testo alternativo della cover (accessibilità), indipendente dall'eventuale
-   * alt text della stessa immagine in libreria media. */
+  /** Cover alt text (accessibility), independent of any
+   * alt text of the same image in the media library. */
   cover_image_alt_text: string;
   /** Single post only. */
   image_metadata?: ImageMetadataMap;
   status: PostStatus;
   published_at: string | null;
   created_at: string;
-  /** Permalink leggibile /{blog_slug}/{slug}, senza UUID. */
+  /** Readable permalink /{blog_slug}/{slug}, without UUID. */
   blog_slug: string;
   permalink: string;
-  /** Se il blog ha le @menzioni attive: il rendering le trasforma in link. */
+  /** If the blog has @mentions enabled, the rendering turns them into links. */
   mentions_enabled: boolean;
-  /** Note a piè di pagina, ordinate per `idx`. Assenti se il modulo `notes` è disattivato. */
+  /** Footnotes, sorted by `idx`. Absent if the `notes` module is disabled. */
   notes?: PostNote[];
-  /** Solo i tag del campo dedicato (per ripresentarli in modifica). */
+  /** Only the tags of the dedicated field (to show them again when editing). */
   manual_tags: string[];
-  /** Insieme effettivo: manual_tags + hashtag nel testo. Massimo 5 in tutto. */
+  /** Effective set: manual_tags + hashtags in the text. Five at most in total. */
   tags: string[];
-  /** Tassonomia del blog: al più una per post, a differenza dei tag.
-   * Assente se il modulo `taxonomy` è disattivato. */
+  /** Blog taxonomy: at most one per post, unlike tags.
+   * Absent if the `taxonomy` module is disabled. */
   category?: Category | null;
-  /** B9: pubblicazione di appartenenza (al più una) e posizione esplicita del capitolo.
-   * Assenti se il modulo `publications` è disattivato. */
+  /** B9: owning publication (at most one) and explicit chapter position.
+   * Absent if the `publications` module is disabled. */
   publication?: { id: string; name: string; title: string } | null;
   chapter_order?: number | null;
-  /** Modulo wiki (solo Spazi wiki/docs): pagina padre, posizione tra i fratelli, numero di revisioni. */
+  /** Wiki module (wiki/docs Spaces only): parent page, position among siblings, number of revisions. */
   parent_id?: string | null;
   position?: number;
   revisions?: number;
-  /** Override di Blog.comments_mode per questo post: `null` eredita dal blog.
-   * Assente se il modulo `comments` è disattivato. */
+  /** Override of Blog.comments_mode for this post. `null` inherits from the blog.
+   * Absent if the `comments` module is disabled. */
   comments_mode?: CommentsMode | null;
-  /** comments_mode se impostato, altrimenti quello del blog. Assente se il modulo
-   * `comments` è disattivato: in quel caso non esiste la sezione commenti. */
+  /** comments_mode if set, otherwise the blog's value. Absent if the `comments` module
+   * is disabled. In that case there is no comments section. */
   effective_comments_mode?: CommentsMode;
-  /** Override di Blog.search_indexing_enabled/ai_crawling_enabled per questo
-   * post: `null` eredita dal blog. */
+  /** Override of Blog.search_indexing_enabled/ai_crawling_enabled for this
+   * post. `null` inherits from the blog. */
   search_indexing_enabled: boolean | null;
   ai_crawling_enabled: boolean | null;
-  /** Sempre valorizzati: tengono già conto del blocco a cascata se il blog
-   * stesso è escluso — un override "true" sul post non può riaprirlo. */
+  /** Always set. They already account for the cascade block if the blog
+   * itself is excluded. An override of "true" on the post cannot reopen it. */
   effective_search_indexing_enabled: boolean;
   effective_ai_crawling_enabled: boolean;
 }
@@ -322,14 +328,14 @@ export interface Category {
 
 export type NoteKind = "book" | "article" | "web" | "note";
 
-/** Nota a piè di pagina di un post: testo Markdown inline + numero (1-based).
- * Nel corpo del post il riferimento è il marcatore `[idx](#nota-idx)`. */
-/** Campi bibliografici opzionali di una nota (modal "Nota" nell'editor,
- * dietro il toggle "Aggiungi dettagli bibliografici") — mai obbligatori, a
- * differenza di `content`. Compatibili BibTeX: `kind` → entrytype, `source`
- * → publisher/journal/organization a seconda del tipo, `issued` → year/date
- * (stringa libera, non un tipo data: non tutte le fonti hanno un anno o una
- * data ISO completa). */
+/** Footnote of a post: inline Markdown text + number (1-based).
+ * In the body of the post, the reference is the marker `[idx](#nota-idx)`. */
+/** Optional bibliographic fields of a note (modal "Nota" in the editor,
+ * behind the toggle "Aggiungi dettagli bibliografici"). Never required, unlike
+ * `content`. BibTeX compatible: `kind` → entrytype, `source`
+ * → publisher/journal/organization depending on the type, `issued` → year/date.
+ * It is a free string, not a date type: not all sources have a year or a
+ * full ISO date. */
 export interface StructuredNoteFields {
   title: string | null;
   author: string | null;
@@ -372,7 +378,7 @@ export interface BibliographyEntry extends StructuredNoteFields {
   citations: BibliographyCitation[];
 }
 
-/** Pubblicazioni (B9, mockup 2d/3g). */
+/** Publications (B9, mockup 2d/3g). */
 export interface Publication {
   id: string;
   name: string;
@@ -400,7 +406,7 @@ export interface PublicationDetail extends Publication {
   chapters: Chapter[];
 }
 
-/** Libreria note del blog (B8, mockup 3b). */
+/** Blog notes library (B8, mockup 3b). */
 export interface NoteUsage {
   post_id: string;
   post_slug: string;
@@ -413,8 +419,8 @@ export interface BlogNote {
   content: string;
   kind: NoteKind;
   url: string | null;
-  // Compatibilità BibTeX (vedi StructuredNoteFields) — stessi campi
-  // facoltativi delle note di post, non ancora editabili da NotesTab.tsx.
+  // BibTeX compatibility (see StructuredNoteFields). Same optional fields
+  // as post notes, not yet editable from NotesTab.tsx.
   title: string | null;
   author: string | null;
   source: string | null;
@@ -428,8 +434,8 @@ export interface BlogNote {
   possible_duplicates: string[];
 }
 
-/** CLAUDE.md #4: come BibliographyCitation, ma con la data di pubblicazione
- * invece del numero della nota — usata da media e link. */
+/** CLAUDE.md #4: like BibliographyCitation, but with the publication date
+ * instead of the note number. Used by media and links. */
 export interface ContentCitation {
   post_title: string;
   post_slug: string;
@@ -496,22 +502,21 @@ export type CommentStatus = "pending" | "approved" | "rejected";
 export interface Comment {
   id: string;
   post_id: string;
-  /** Risposta a un altro commento dello stesso post; `null` per un commento
-   * di primo livello. */
+  /** Reply to another comment on the same post. `null` for a top-level comment. */
   parent_id: string | null;
   author_id: string | null;
   author_display_name: string;
-  /** Avatar dell'autore registrato, se impostato — null per commenti anonimi. */
+  /** Avatar of the registered author, if set. `null` for anonymous comments. */
   author_avatar_url: string | null;
   status: CommentStatus;
   content: string;
   created_at: string;
-  /** B4: segnalato ai moderatori di piattaforma dal proprietario/mediatore. */
+  /** B4: reported to the platform moderators by the owner/moderator. */
   reported_to_platform: boolean;
   report_note: string | null;
 }
 
-/** B4: voce della lista dei bloccati di un blog. */
+/** B4: entry in the blocked list of a blog. */
 export interface BlockedAuthor {
   id: string;
   label: string;
@@ -520,7 +525,7 @@ export interface BlockedAuthor {
   created_at: string;
 }
 
-/** Libreria media del blog (B7, mockup 3c). */
+/** Blog media library (B7, mockup 3c). */
 /** Kind of a reference to a media file (`used_in[].kind`, crates/noct-media/api.toml). */
 export type MediaUsageKind =
   | "post"
@@ -542,7 +547,7 @@ export type MediaUsageKind =
   | "profile";
 
 /** One reference to a media file. Every field but `kind` is null for a blog the viewer
- * does not belong to, and the `post_*` fields are null when the reference is not a post. */
+ * does not belong to. The `post_*` fields are null when the reference is not a post. */
 export interface MediaUsage {
   kind: MediaUsageKind;
   title: string | null;
@@ -569,6 +574,8 @@ export interface MediaFile {
   is_sensitive: boolean;
   uploader_username: string | null;
   created_at: string;
+  /** Earliest published_at of the published posts using the image; null if none. */
+  first_used_at: string | null;
   used_in: MediaUsage[];
 }
 
@@ -614,16 +621,16 @@ export interface MediaBulkDeleteResult {
   blocked: MediaBulkDeleteBlocked[];
 }
 
-/** GET /blogs/{slug}/comments — moderazione trasversale nel dashboard:
- * commenti di tutti i post del blog, ciascuno con titolo/slug del post. */
+/** GET /blogs/{slug}/comments: cross-post moderation in the dashboard.
+ * Comments of all posts of the blog, each with the title/slug of its post. */
 export interface BlogComment extends Comment {
   post_title: string;
   post_slug: string;
 }
 
-/** Solo per il proprietario (GET /users/me/follow-stats, CLAUDE.md #8):
- * l'unico posto dove identità reale e alias di blog compaiono insieme, per
- * sapere quante persone lo seguono in tutto sotto qualunque identità. */
+/** Owner only (GET /users/me/follow-stats, CLAUDE.md #8):
+ * The only place where the real identity and the blog aliases appear together,
+ * to know how many people follow the owner in total, under any identity. */
 export interface BlogFollowerCount {
   blog_slug: string;
   blog_title: string;
@@ -639,7 +646,7 @@ export interface FollowStats {
 
 export interface Page {
   id: string;
-  /** `null` = pagina del sito principale; valorizzato = pagina di un blog. */
+  /** `null` = main site page. Set = page of a blog. */
   blog_id: string | null;
   slug: string;
   locale: string;
@@ -648,9 +655,9 @@ export interface Page {
   content: string;
   is_published: boolean;
   created_at: string;
-  /** Permalink pubblico: `/p/{slug}` (piattaforma) o `/{blog_slug}/pagina/{slug}` (blog). */
+  /** Public permalink: `/p/{slug}` (platform) or `/{blog_slug}/pagina/{slug}` (blog). */
   permalink: string | null;
-  /** Mirror di Blog.mentions_enabled (sempre true per le pagine di piattaforma). */
+  /** Mirror of Blog.mentions_enabled (always true for platform pages). */
   mentions_enabled: boolean;
   /** Single page only. */
   image_metadata?: ImageMetadataMap;
@@ -658,16 +665,16 @@ export interface Page {
 
 export interface SocialLink {
   id: string;
-  /** Chiave di piattaforma (vedi lib/social-platforms.tsx), non più un'etichetta libera. */
+  /** Platform key (see lib/social-platforms.tsx), no longer a free label. */
   label: string;
   url: string;
   position: number;
 }
 
-/** Sigillo di verifica del profilo (stile Bluesky/Instagram/Twitter),
- * CLAUDE.md #5: "none" se mai assegnato. Solo "bronze" ha oggi una logica
- * reale che lo assegna (dominio custom verificato via DNS) — silver/gold/blue
- * sono riservati per future integrazioni. */
+/** Profile verification badge (Bluesky/Instagram/Twitter style).
+ * CLAUDE.md #5: "none" if never assigned. Only "bronze" has real logic today
+ * that assigns it (custom domain verified via DNS). silver/gold/blue
+ * are reserved for future integrations. */
 export type VerificationTier = "none" | "bronze" | "silver" | "gold" | "blue";
 
 export interface Profile {
@@ -675,23 +682,23 @@ export interface Profile {
   bio: string | null;
   first_name: string | null;
   last_name: string | null;
-  /** Alias pubblico globale, alternativo a username / nome e cognome. */
+  /** Global public alias, alternative to username / first and last name. */
   display_name: string | null;
-  /** Cosa mostrare come nome autore sui propri post (se il blog non impone un alias). */
+  /** What to show as the author name on the user's posts (if the blog does not enforce an alias). */
   post_author_name_style: PostAuthorNameStyle;
   country: string | null;
   native_language: string | null;
   fallback_languages: string[];
-  /** Chiavi canoniche (blocco "interessi utente"), al più 5 — risolvere
-   * l'etichetta nella lingua corrente tramite `GET /api/v1/interests`. */
+  /** Canonical keys (block "user interests"), at most 5. Resolve
+   * the label in the current language through `GET /api/v1/interests`. */
   interests: string[];
   avatar_url: string | null;
   social_links: SocialLink[];
   created_at: string;
   verification_tier: VerificationTier;
-  /** Dominio custom, presente solo se verificato con successo. */
+  /** Custom domain, present only if verified successfully. */
   custom_domain: string | null;
-  /** ID fediverse placeholder (CLAUDE.md #5): calcolati, non federati. */
+  /** Fediverse ID placeholder (CLAUDE.md #5): computed, not federated. */
   atproto_did: string;
   activitypub_actor_id: string;
 }
@@ -717,9 +724,9 @@ export interface DomainOut {
   txt_record_value: string;
 }
 
-/** Profilo privato del proprietario (`GET /users/me`) — a differenza di
- * `Profile` (pubblico, `GET /users/{username}`) include l'email e lo stato
- * di cooldown/verifica in corso, mai esposti ad altri utenti. */
+/** Private profile of the owner (`GET /users/me`). Unlike
+ * `Profile` (public, `GET /users/{username}`), it includes the email and the
+ * ongoing cooldown/verification state, which are never exposed to other users. */
 export interface MeProfile extends Profile {
   email: string;
   username_changed_at: string | null;
@@ -728,8 +735,15 @@ export interface MeProfile extends Profile {
   domain_pending_verification: string | null;
   domain_status: CustomDomainStatus | null;
   domain_verification_instructions: DomainVerificationInstructions | null;
-  /** Opt-out dalla directory pubblica utenti (`GET /users`), attivo (listato) di default. */
+  /** Opt-out from the public user directory (`GET /users`). Listed by default. */
   directory_listed: boolean;
+  /** Hides the followers/following lists from other users (`PATCH /users/me/follow-lists`). Default false. */
+  follow_lists_private: boolean;
+}
+
+/** Response of `PATCH /users/me/follow-lists`. */
+export interface FollowListsOut {
+  follow_lists_private: boolean;
 }
 
 /** Response of `POST /admin/users`; `generated_password` is returned once, only when no password was sent. */
@@ -750,9 +764,9 @@ export interface AdminUser {
   is_active: boolean;
   mfa_enabled: boolean;
   created_at: string;
-  /** Blog di proprietà. */
+  /** Blogs owned. */
   blogs_count: number;
-  /** Ultimo uso di una sessione di refresh; `null` se mai usata. */
+  /** Last use of a refresh session. `null` if never used. */
   last_seen_at: string | null;
 }
 
@@ -785,7 +799,7 @@ export interface AdminOverview {
   };
 }
 
-/** `GET /users/{username}/comments`: commenti approvati firmati con lo username. */
+/** `GET /users/{username}/comments`: approved comments signed with the username. */
 export interface PublicComment {
   id: string;
   content: string;
@@ -794,9 +808,9 @@ export interface PublicComment {
   permalink: string;
 }
 
-/** Elenco di piattaforma (dashboard/blog, riservato ad Amministratore/Super
- * Admin) — distinto da `Blog`, che include tutti i campi di gestione del
- * proprio blog non necessari qui. */
+/** Platform list (dashboard/blog, reserved to Administrator/Super
+ * Admin). It differs from `Blog`, which includes all the management fields of
+ * the blog that are not needed here. */
 export interface AdminBlog {
   id: string;
   slug: string;
@@ -824,7 +838,7 @@ export interface AdminBlogCreate {
 export type ReportReason = "spam" | "abuse" | "illegal" | "other";
 export type BlogAdminAction = "suspend" | "restore" | "hide_reported_posts" | "deactivate_owner" | "dismiss";
 
-/** Segnalazione di un lettore (B5), come vista dal pannello admin. */
+/** Reader report (B5), as seen from the admin panel. */
 export interface ReportDetail {
   id: string;
   target_type: "blog" | "post";
@@ -844,11 +858,10 @@ export interface BlogReports {
   reports: ReportDetail[];
 }
 
-/** Elenco di piattaforma (admin/moderazione, riservato ad
- * Amministratore/Super Admin) — a differenza di `Post`, include i tre stati
- * possibili (`PostStatus` sopra ne definisce solo due, per l'uso corrente
- * negli altri punti dell'app) e i soli campi utili a moderare, non l'intero
- * contenuto del post. */
+/** Platform list (admin/moderazione, reserved to Administrator/Super Admin).
+ * Unlike `Post`, it includes all three possible states (`PostStatus` above
+ * defines only two, for the current use in the other parts of the app). It
+ * includes only the fields useful for moderation, not the full content of the post. */
 export interface AdminPost {
   id: string;
   title: string;
@@ -869,10 +882,10 @@ export const ADMIN_POST_STATUS_LABELS: Record<AdminPost["status"], string> = {
   published: "Pubblicato",
 };
 
-/** GET /admin/comments (admin/moderazione-commenti, ROADMAP.md §1):
- * come `BlogComment`, ma su tutti i blog della piattaforma — riservato ad
- * Amministratore/Super Admin/Moderatore, non solo a proprietario/mediatore
- * del singolo blog. */
+/** GET /admin/comments (admin/moderazione-commenti, ROADMAP.md §1).
+ * Like `BlogComment`, but across all blogs of the platform. Reserved to
+ * Administrator/Super Admin/Moderator, not only to the owner/moderator
+ * of a single blog. */
 export interface AdminComment extends BlogComment {
   blog_id: string;
   blog_slug: string;
@@ -881,13 +894,13 @@ export interface AdminComment extends BlogComment {
 }
 
 export type AuditActorType = "user" | "core_token" | "user_token" | "system" | "anonymous";
-/** Canale da cui è partita l'azione, calcolato server-side da `actor_type`
+/** Channel the action came from, computed server-side from `actor_type`
  *. */
 export type AuditChannel = "web" | "api" | "system";
 
-/** `GET /api/v1/admin/audit-log` (admin/registro). Registro append-only
- * delle azioni sensibili; solo gli eventi ancora nel database (quelli oltre
- * la retention sono archiviati su storage). */
+/** `GET /api/v1/admin/audit-log` (admin/registro). Append-only log
+ * of sensitive actions. Only the events still in the database are listed. Events
+ * beyond the retention period are archived on storage. */
 export interface AuditLogEntry {
   id: string;
   occurred_at: string;
@@ -904,12 +917,12 @@ export interface AuditLogEntry {
   payload: Record<string, unknown>;
 }
 
-/** Azioni note del registro di audit (`crates/noct-audit` e
- * chiamanti): solo gli identificativi, l'etichetta è in
- * `messages/{it,en}.json` → `AdminAuditLog.action.<entità>.<evento>`
- * (navigazione a percorso annidato sullo stesso punto dell'id). Un'azione
- * non elencata qui (o senza etichetta tradotta) resta mostrata per intero —
- * vedi `admin/registro/page.tsx::actionLabel`. */
+/** Known actions of the audit log (`crates/noct-audit` and its
+ * callers). Only the identifiers are here. The label is in
+ * `messages/{it,en}.json` → `AdminAuditLog.action.<entity>.<event>`
+ * (nested path lookup from the same point as the id). An action
+ * not listed here (or without a translated label) is shown in full.
+ * See `admin/registro/page.tsx::actionLabel`. */
 export const AUDIT_ACTIONS: string[] = [
   "auth.login",
   "auth.login_failed",
@@ -938,9 +951,8 @@ export const AUDIT_ACTIONS: string[] = [
 
 export const AUDIT_CHANNELS: AuditChannel[] = ["web", "api", "system"];
 
-/** `/api/v1/tokens` (dashboard/token). Non include mai il valore in chiaro né
- * l'hash: quello arriva solo nella risposta di creazione (`token`), una
- * sola volta. */
+/** `/api/v1/tokens` (dashboard/token). It never includes the plain value or
+ * the hash. The plain value arrives only once, in the creation response (`token`). */
 export interface ApiToken {
   id: string;
   name: string;
@@ -959,22 +971,21 @@ export interface ApiTokenCreated {
   token_prefix: string;
 }
 
-/** `GET /api/v1/config`, pubblico: per sapere se nascondere le sezioni
- * multi-utente (admin/utenti) in modalità "solo" senza dover già avere
- * una sessione. */
+/** `GET /api/v1/config`, public. It tells whether to hide the multi-user
+ * sections (admin/utenti) in "solo" mode, without needing a session first. */
 export interface InstanceConfig {
   deployment_mode: "solo" | "platform";
-  /** Site key pubblica di Cloudflare Turnstile (mai la secret key): `null`
-   * se l'istanza non ha il captcha configurato — in quel caso i commenti
-   * aperti a tutti non sono selezionabili (vedi CommentsMode). */
+  /** Public Cloudflare Turnstile site key (never the secret key). `null`
+   * if the instance has no captcha configured. In that case, the comments
+   * open to everyone cannot be selected (see CommentsMode). */
   turnstile_site_key: string | null;
-  /** Funzioni sperimentali attive (`wiki`, `docs`): decidono quali tipi di Spazio si possono creare. */
+  /** Active experimental features (`wiki`, `docs`). They decide which Space types can be created. */
   experimental_features: string[];
-  /** B6: valori pubblici di platform_config. */
+  /** B6: public values of platform_config. */
   default_locale: string;
   registration_mode: "open" | "invite" | "closed";
   sso_providers: string[];
-  /** Slug del blog primario (solo, `NOCT_DEPLOYMENT_MODE=solo`): le sue pagine post stanno su `/post/{slug}`. `null` se non impostato o in platform. */
+  /** Slug of the primary blog (solo, `NOCT_DEPLOYMENT_MODE=solo`). Its post pages live at `/post/{slug}`. `null` if not set or in platform mode. */
   primary_blog_slug: string | null;
   /** Solo only: true when reader sign-up is on and SMTP and a captcha secret are set. */
   reader_signup_enabled?: boolean;
@@ -1157,26 +1168,26 @@ export interface PlatformConfig {
   anonymous_comments_allowed: boolean;
   /** Solo only: lets visitors sign up as readers (needs SMTP and a captcha). */
   reader_signup_enabled?: boolean;
-  /** Giorni di conservazione degli eventi in audit_log prima della
-   * cancellazione periodica (app/workers/audit_maintenance.py::prune). */
+  /** Retention days of the events in audit_log before the periodic
+   * deletion (app/workers/audit_maintenance.py::prune). */
   audit_retention_days: number;
-  /** Footer mostrato su ogni pagina pubblica, di piattaforma e di ogni blog
-   * (Markdown libero, immagini/link inclusi). Colonne 1/2 sono il default,
-   * sovrascrivibile per singolo blog in BlogConfig.footer; colonna 3 e
-   * bottom bar sono sempre e solo di piattaforma. `null` = vuota. */
+  /** Footer shown on every public page, of the platform and of each blog
+   * (free Markdown, images and links included). Columns 1/2 are the default,
+   * and each blog can override them in BlogConfig.footer. Column 3 and the
+   * bottom bar are always platform-only. `null` = empty. */
   footer_column1_markdown: string | null;
   footer_column2_markdown: string | null;
   footer_column3_markdown: string | null;
   footer_bottom_bar_markdown: string | null;
-  /** Elenco completo (sostituisce, non aggiunge) — vedi `Interest` sotto. */
+  /** Full list (replaces, does not add). See `Interest` below. */
   interests: Interest[];
-  /** Spazio massimo per blog (media + backup), in MB; `null` = nessun limite. */
+  /** Maximum space per blog (media + backup), in MB. `null` = no limit. */
   max_blog_storage_mb: number | null;
-  /** Email/username che assegnano il sigillo ORO (sostenitori). */
+  /** Emails/usernames that assign the GOLD badge (supporters). */
   verification_gold_identifiers: string[];
-  /** Email/username/domini che assegnano il sigillo ARGENTO (verificati a mano). */
+  /** Emails/usernames/domains that assign the SILVER badge (verified by hand). */
   verification_silver_identifiers: string[];
-  /** Domini email che assegnano il sigillo BLU, in aggiunta a quello della piattaforma stessa. */
+  /** Email domains that assign the BLUE badge, in addition to the platform's own. */
   verification_blue_domains: string[];
   updated_at: string | null;
   infrastructure: PlatformInfrastructure;
@@ -1203,9 +1214,9 @@ export interface PlatformInfrastructure {
   cache: "memory" | "redis" | string;
 }
 
-/** Voce di `GET /api/v1/interests` (blocco "interessi utente"): tag fisso
- * multilingua, chiave canonica non linguistica + un'etichetta per lingua.
- * Il frontend risolve la lingua corrente da sé (fallback a `key`). */
+/** Entry of `GET /api/v1/interests` (block "user interests"): a fixed multilingual tag.
+ * It has a non-linguistic canonical key and one label per language.
+ * The frontend resolves the current language itself (falls back to `key`). */
 export interface Interest {
   key: string;
   translations: Record<string, string>;
@@ -1232,17 +1243,14 @@ export interface ApiError {
   detail: string;
 }
 
-/** Porzione di testo evidenziata e salvata da un lettore su un post
- * pubblicato — raccolta unificata in /dashboard/frammenti. Non supera mai il
- * 15% del testo del post (vinto lato client alla selezione, ricontrollato
- * lato server). */
+/** Portion of text highlighted and saved by a reader on a published post.
+ * Unified collection in /dashboard/frammenti. It never exceeds
+ * 15% of the post text (enforced on the client at selection, rechecked
+ * on the server). */
 export interface PostFragment {
   id: string;
   post_id: string;
   text: string;
-  /** Scelto al salvataggio, modificabile ex-post: pubblico = visibile ad
-   * altri utenti iscritti alla piattaforma, mai a visitatori anonimi. */
-  is_public: boolean;
   created_at: string;
 }
 
@@ -1251,18 +1259,17 @@ export const MAX_FRAGMENT_RATIO = 0.15;
 export interface FragmentCollectionEntry {
   id: string;
   text: string;
-  is_public: boolean;
   created_at: string;
   post_title: string;
   author_display_name: string;
-  /** Permalink pubblico /{blog}/{slug} del post di provenienza. */
+  /** Public permalink /{blog}/{slug} of the source post. */
   permalink: string;
 }
 
-/** Viste aggregate "tutti i miei blog" (modules/fragments,
- * sezione dedicata in fondo al file): stessa forma degli equivalenti
- * per-blog, con l'attribuzione del blog di appartenenza per riga (`blog_slug`/
- * `blog_title`). Vista autore, mai filtrata dalla visibilità pubblica. */
+/** Aggregate views "all my blogs" (modules/fragments,
+ * dedicated section at the end of the file). Same shape as the per-blog
+ * equivalents, with the owning blog attributed on each row (`blog_slug`/
+ * `blog_title`). Author view, never filtered by public visibility. */
 /** Same shape as `MediaUsage`, kept as an alias for the user-wide media list. */
 export type MyMediaUsage = MediaUsage;
 
@@ -1282,6 +1289,8 @@ export interface MyMediaFile {
   is_sensitive: boolean;
   uploader_username: string | null;
   created_at: string;
+  /** Earliest published_at of the published posts using the image; null if none. */
+  first_used_at: string | null;
   used_in: MediaUsage[];
   blog_slug: string;
   blog_title: string;
@@ -1332,14 +1341,13 @@ export interface MyBibliographyEntry extends StructuredNoteFields {
   citations: MyBibliographyCitation[];
 }
 
-/** Newsletter/mailing-list: iscrizione
- * pubblica a doppio opt-in per un blog (`blog_id` valorizzato) o per il
- * digest di piattaforma (`blog_id` null). */
+/** Newsletter/mailing list: public double opt-in subscription
+ * for a blog (`blog_id` set) or for the platform digest (`blog_id` null). */
 export type NewsletterCampaignKind = "post_notification" | "manual";
 
-/** `scheduled` non implica un invio automatico: nessuno scheduler esiste
- * ancora lato backend, resta così finché non arriva un invio manuale o un
- * worker futuro — non presentarlo in UI come "verrà inviata il...". */
+/** `scheduled` does not imply an automatic send. No scheduler exists yet
+ * on the backend. This stays so until a manual send or a future
+ * worker arrives. Do not present it in the UI as "will be sent on...". */
 export type NewsletterCampaignStatus = "draft" | "scheduled" | "sending" | "sent" | "canceled" | "failed";
 
 export interface NewsletterStats {
@@ -1348,10 +1356,9 @@ export interface NewsletterStats {
   unsubscribed: number;
 }
 
-/** Configurazione delle campagne: nome
- * mittente e banner mostrati nell'email HTML, oltre all'avviso automatico
- * per blog. PATCH è tri-state: un campo omesso lascia il valore invariato,
- * `null` lo azzera esplicitamente. */
+/** Campaign settings: sender name and banner shown in the HTML email,
+ * in addition to the automatic per-blog notice. PATCH is tri-state: an omitted field
+ * leaves the value unchanged, and `null` clears it explicitly. */
 export interface NewsletterSettings {
   newsletter_auto_notify_enabled: boolean;
   newsletter_sender_name: string | null;
@@ -1366,12 +1373,12 @@ export type NewsletterSettingsUpdate = Partial<{
   newsletter_banner_alt_text: string | null;
 }>;
 
-/** Come NewsletterSettings, per il digest di piattaforma (blog_id=None):
- * nessun newsletter_auto_notify_enabled. */
+/** Like NewsletterSettings, for the platform digest (blog_id=None).
+ * It has no newsletter_auto_notify_enabled. */
 export interface AdminNewsletterSettings {
-  /** Blogs and users can save their own SMTP (platform; super admin only to change). */
+  /** Blogs and users can save their own SMTP (platform; only a super admin can change it). */
   custom_smtp_allowed: boolean;
-  /** Blog and personal SMTP may use no encryption (super admin only to change). */
+  /** Blog and personal SMTP may use no encryption (only a super admin can change it). */
   custom_smtp_plaintext_allowed: boolean;
   newsletter_sender_name: string | null;
   newsletter_banner_url: string | null;
@@ -1386,10 +1393,10 @@ export type AdminNewsletterSettingsUpdate = Partial<{
   newsletter_banner_alt_text: string | null;
 }>;
 
-/** Modificabile/annullabile solo mentre `status === "scheduled"` (backend
- * app/api/v1/newsletter.py::_require_editable_campaign) — tri-state solo su
- * `scheduled_at`: omesso lascia invariato, `null` o nel passato converte la
- * campagna in invio immediato. */
+/** Editable and cancellable only while `status === "scheduled"` (backend
+ * app/api/v1/newsletter.py::_require_editable_campaign). Tri-state only on
+ * `scheduled_at`: omitted leaves it unchanged. `null` or a past time turns the
+ * campaign into an immediate send. */
 export type NewsletterCampaignUpdate = Partial<{
   subject: string;
   body_markdown: string;
@@ -1411,7 +1418,7 @@ export interface NewsletterCampaign {
   created_at: string;
 }
 
-/** Una pagina dell'indice di uno Spazio wiki/docs, in ordine di lettura (`depth` da 0). */
+/** A page in the index of a wiki/docs Space, in reading order (`depth` from 0). */
 export interface OutlineNode {
   id: string;
   slug: string;
@@ -1460,7 +1467,7 @@ export interface Backlink {
   locale: string;
 }
 
-/** Sincronizzazione Git di uno Spazio (`GET /blogs/{slug}/git-sync`). Il token non viene mai restituito. */
+/** Git sync of a Space (`GET /blogs/{slug}/git-sync`). The token is never returned. */
 export interface GitSyncStatus {
   configured: boolean;
   remote_url: string | null;
@@ -1468,9 +1475,9 @@ export interface GitSyncStatus {
   username: string | null;
   auth_method: "https" | "ssh" | null;
   has_secret: boolean;
-  /** Solo `ssh`: chiave di deploy da registrare presso il provider con permesso di scrittura. */
+  /** `ssh` only: deploy key to register with the provider, with write permission. */
   ssh_public_key: string | null;
-  /** Solo `ssh`: impronte SHA256 della chiave dell'host fissata alla configurazione. */
+  /** `ssh` only: SHA256 fingerprints of the host key pinned in the configuration. */
   ssh_host_fingerprints: string[];
   include_drafts: boolean;
   enabled: boolean;
@@ -1481,7 +1488,7 @@ export interface GitSyncStatus {
   last_pages: number | null;
 }
 
-/** Host SSH di cui la piattaforma conosce le impronte attese (`GET /admin/git-sync/known-hosts`). */
+/** SSH hosts whose expected fingerprints the platform knows (`GET /admin/git-sync/known-hosts`). */
 export interface KnownHost {
   host: string;
   port: number;
@@ -1490,7 +1497,7 @@ export interface KnownHost {
   updated_at: string;
 }
 
-/** Nodo della mappa dei collegamenti (`GET /graph`). I campi extra dipendono dal tipo. */
+/** Node of the link map (`GET /graph`). Extra fields depend on the type. */
 export interface GraphNode {
   id: string;
   type: "blog" | "post" | "tag" | "category";
@@ -1512,14 +1519,14 @@ export interface GraphNode {
 export interface GraphEdge {
   source: string;
   target: string;
-  /** `in`: post → Spazio · `tag` · `category` · `link`: post → post */
-  type: "in" | "tag" | "category" | "link";
-  /** solo `link`: `url` (link nel testo) o `wiki` (`[[pagina]]`) */
+  /** `in`: post → Spazio · `tag` · `image_tag` (tag of an image the post uses) · `category` · `link`: post → post */
+  type: "in" | "tag" | "image_tag" | "category" | "link";
+  /** `link` only: `url` (link in the text) or `wiki` (`[[pagina]]`) */
   via?: "url" | "wiki";
 }
 
 export interface GraphData {
-  /** `space`: la mappa pubblica di un solo Spazio (`GET /blogs/{slug}/graph`). */
+  /** `space`: the public map of a single Space (`GET /blogs/{slug}/graph`). */
   scope: "mine" | "platform" | "space";
   nodes: GraphNode[];
   edges: GraphEdge[];
@@ -1528,18 +1535,18 @@ export interface GraphData {
 
 export type LegalDocKey = "privacy" | "cookie";
 
-/** Un documento legale in una lingua, come elencato da `GET /admin/legal`. */
+/** A legal document in one language, as listed by `GET /admin/legal`. */
 export interface LegalDocSummary {
   doc: LegalDocKey;
   locale: string;
   title: string;
   customized: boolean;
   published: boolean;
-  /** testo, dati o funzioni attive cambiati dopo l'ultima pubblicazione */
+  /** text, data or active functions changed after the last publication */
   stale: boolean;
-  /** variabili usate ma vuote: bloccano la pubblicazione */
+  /** variables used but empty: they block the publication */
   missing: string[];
-  /** errori del modello (variabile o condizione inesistente, blocchi non chiusi) */
+  /** template errors (unknown variable or condition, unclosed blocks) */
   issues: string[];
   has_template: boolean;
   published_at: string | null;
@@ -1547,19 +1554,19 @@ export interface LegalDocSummary {
 }
 
 export interface LegalDoc extends LegalDocSummary {
-  /** sorgente: Markdown con `{{variabili}}` e `{{#if funzione}}` */
+  /** source: Markdown with `{{variables}}` and `{{#if function}}` */
   content: string;
-  /** testo risolto, quello che si pubblica */
+  /** resolved text, the one that is published */
   rendered: string;
   default_content: string | null;
 }
 
 export interface LegalOverview {
-  /** dati del titolare già inseriti (i campi vuoti non compaiono; `minimum_age` è un numero in testo) */
+  /** controller data already entered (empty fields do not appear; `minimum_age` is a number in text) */
   settings: Record<string, string>;
-  /** valori dedotti dall'installazione */
+  /** values derived from the installation */
   values: Record<string, string>;
-  /** funzioni attive rilevate */
+  /** active functions detected */
   flags: Record<string, boolean>;
   documents: LegalDocSummary[];
   template_locales: string[];
@@ -1572,7 +1579,7 @@ export interface LegalLink {
   title: string;
 }
 
-/** `GET /seo/site`: identità e meta tag del portale nella lingua richiesta (o nella migliore disponibile). */
+/** `GET /seo/site`: portal identity and meta tags in the requested language (or the best available one). */
 export interface SeoSite {
   locale: string;
   site_name: string;
@@ -1608,7 +1615,7 @@ export interface SeoAdmin {
     twitter_site: string | null;
     theme_color: string | null;
     extra_meta: { name: string; content: string }[];
-    /** lato (px) → URL della PNG */
+    /** side (px) → PNG URL */
     icons: Record<string, string>;
     social_image_url: string | null;
   };

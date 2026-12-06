@@ -2,33 +2,28 @@ name: SAST (CodeQL)
 
 # Analisi statica del codice (Rust backend, Python moderation, TypeScript/JS
 # frontend) tramite CodeQL — nativo GitHub, gratuito sui repository pubblici.
-# Il report è consultabile nella tab "Security -> Code scanning" del repository,
-# non come artifact separato.
+# Il report è consultabile nella tab "Security -> Code scanning" del repository.
+#
+# Reusable workflow: called by develop.yml and release.yml (gate), or run by hand.
+# Gate: after the upload, the job reads the SARIF files and fails when any
+# result has a rule with security-severity >= 7.0 (High and Critical).
+# No schedule, push or pull_request trigger.
 on:
-  push:
-    branches:
-      - main
-      - develop
-  pull_request:
-    branches:
-      - main
-      - develop
+  workflow_call: {}
   workflow_dispatch: {}
-  schedule:
-    # lunedì 03:17 UTC: cadenza indipendente da push/PR, cattura anche
-    # eventuali nuove regole CodeQL su codice invariato.
-    - cron: "17 3 * * 1"
 
 permissions:
   contents: read
-  security-events: write
-  actions: read
 
 jobs:
   analyze:
     name: Analizza (${{ matrix.language }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -50,3 +45,44 @@ jobs:
         uses: github/codeql-action/analyze@v4
         with:
           category: "/language:${{ matrix.language }}"
+          # known directory, so the gate step can read the SARIF files
+          output: ${{ runner.temp }}/sarif
+          upload: always
+
+      - name: Gate High+Critical
+        env:
+          SARIF_DIR: ${{ runner.temp }}/sarif
+          LANGUAGE: ${{ matrix.language }}
+        run: |
+          shopt -s nullglob
+          files=("$SARIF_DIR"/*.sarif)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::No SARIF file found in $SARIF_DIR"
+            exit 1
+          fi
+          # one row per result whose rule has security-severity >= 7.0
+          jq -r '
+            .runs[] as $run
+            | ($run.tool.driver.rules // []) as $rules
+            | ($rules | map({key: .id, value: (.properties."security-severity" // "0" | tonumber)}) | from_entries) as $sev
+            | $run.results[]?
+            | select(($sev[.ruleId] // 0) >= 7.0)
+            | [.ruleId, ($sev[.ruleId] | tostring), (.locations[0].physicalLocation.artifactLocation.uri // "?")]
+            | @tsv' "${files[@]}" > blocking.tsv
+          count=$(wc -l < blocking.tsv)
+          {
+            echo "## SAST gate (${LANGUAGE})"
+            echo "Threshold: security-severity >= 7.0 (High, Critical). Blocking results: ${count}"
+            if [ "$count" -gt 0 ]; then
+              echo
+              echo "| Rule | Severity | File |"
+              echo "|---|---|---|"
+              while IFS=$'\t' read -r rule sev uri; do
+                echo "| ${rule} | ${sev} | ${uri} |"
+              done < blocking.tsv
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$count" -gt 0 ]; then
+            echo "::error::${count} High/Critical CodeQL result(s) in ${LANGUAGE}"
+            exit 1
+          fi

@@ -1,5 +1,5 @@
-//! Immagini dei blog: upload (anche con contenuto travestito), libreria, copertina, favicon,
-//! quota e moderazione fail-open. Storage locale su directory temporanea.
+//! Blog images: upload (also with disguised content), library, cover, favicon,
+//! quota and fail-open moderation. Local storage on a temporary directory.
 
 mod common;
 
@@ -46,7 +46,7 @@ async fn upload(env: &Env, path: &str, who: Option<Uuid>, ct: &str, data: &[u8])
     (s, j)
 }
 
-/// File sul disco a partire dall'URL pubblico.
+/// File on disk, starting from the public URL.
 fn on_disk(env: &Env, url: &str) -> std::path::PathBuf {
     env.storage_dir.join(url.strip_prefix("http://localhost:8000/storage/").expect("URL del backend locale"))
 }
@@ -79,7 +79,7 @@ async fn media_upload_validates_what_is_really_inside() {
     assert_eq!(upload(env, "/blogs/diario/media", Some(w.carla), "image/png", &ok).await.0, StatusCode::FORBIDDEN);
     assert_eq!(upload(env, "/blogs/inesistente/media", Some(w.anna), "image/png", &ok).await.0, StatusCode::NOT_FOUND);
 
-    // tipo dichiarato non ammesso, contenuto che non è un'immagine, tipo dichiarato diverso dal reale
+    // declared type not allowed, content that is not an image, declared type different from the real one
     for (ct, data) in [
         ("image/svg+xml", b"<svg onload=alert(1)/>".to_vec()),
         ("image/png", b"<html><script>alert(1)</script></html>".to_vec()),
@@ -94,7 +94,7 @@ async fn media_upload_validates_what_is_really_inside() {
     assert_eq!(s, StatusCode::BAD_REQUEST, "{b}");
     assert!(detail(&b).contains("25 MiB"), "{b}");
 
-    // multipart senza il campo `file`, o corpo che non è multipart
+    // multipart without the `file` field, or a body that is not multipart
     let (ct, body) = multipart("altro", "x", "image/png", &ok);
     let req = Request::builder()
         .method(Method::POST)
@@ -123,7 +123,7 @@ async fn media_upload_validates_what_is_really_inside() {
         .unwrap();
     assert_eq!((size as usize, uploader), (ok.len(), w.bruno));
 
-    // file servito dallo storage locale: nosniff e cache breve; il bucket di audit non è servito
+    // file served by the local storage: nosniff and short cache; the audit bucket is not served
     let path = url.strip_prefix("http://localhost:8000").expect("URL del backend locale");
     let req = Request::builder().method(Method::GET).uri(path).body(Body::empty()).unwrap();
     let (s, h, _) = env.send(req).await;
@@ -135,7 +135,7 @@ async fn media_upload_validates_what_is_really_inside() {
         Some("public, max-age=31536000, immutable"),
         "oggetti con chiave UUID mai sovrascritta: cache lunga e immutabile"
     );
-    // un oggetto mancante non deve restare in cache per un anno
+    // a missing object must not stay in cache for a year
     let missing = format!("/storage/{}/non-esiste.png", path.split('/').nth(2).unwrap_or_default());
     let req = Request::builder().method(Method::GET).uri(missing).body(Body::empty()).unwrap();
     let (s, h, _) = env.send(req).await;
@@ -158,7 +158,7 @@ async fn library_lists_updates_and_protects_used_images() {
     let (url1, url2) = (up1["url"].as_str().unwrap().to_string(), up2["url"].as_str().unwrap().to_string());
     let (id1, id2) = (up1["media_id"].as_str().unwrap().to_string(), up2["media_id"].as_str().unwrap().to_string());
 
-    // elenco: proprietario e collaboratori (anche il mediatore); gli altri no
+    // list: owner and collaborators (also the mediator); the others no
     let stranger = env.user("estraneo", "utente").await;
     assert_eq!(env.get("/blogs/diario/media", None).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(env.get("/blogs/diario/media", Some(stranger)).await.0, StatusCode::FORBIDDEN);
@@ -171,7 +171,7 @@ async fn library_lists_updates_and_protects_used_images() {
     assert_eq!(item2["used_in"], json!([]));
     assert_eq!(item2["used_as_blog_cover"], false);
 
-    // alt, didascalia, avviso: bruno scrive, carla (mediatrice) no
+    // alt, caption, notice: bruno writes, carla (mediator) does not
     let path = format!("/blogs/diario/media/{id1}");
     assert_eq!(env.patch(&path, Some(w.carla), json!({"alt_text": "x"})).await.0, StatusCode::FORBIDDEN);
     let (s, m) = env
@@ -192,7 +192,7 @@ async fn library_lists_updates_and_protects_used_images() {
         StatusCode::NOT_FOUND
     );
 
-    // un'immagine citata nel testo o usata come copertina di un post non si cancella
+    // an image cited in the text or used as the cover of a post is not deleted
     let (s, post) = env
         .post(
             "/blogs/diario/posts",
@@ -212,7 +212,7 @@ async fn library_lists_updates_and_protects_used_images() {
         assert_eq!(s, StatusCode::CONFLICT, "{b}");
         assert!(detail(&b).contains("ancora usata"));
     }
-    // libera la prima: il testo non la cita più; la seconda resta come copertina del post
+    // frees the first: the text no longer cites it; the second stays as the cover of the post
     env.patch(
         &format!("/posts/{}", post["id"].as_str().unwrap()),
         Some(w.anna),
@@ -223,6 +223,48 @@ async fn library_lists_updates_and_protects_used_images() {
     assert!(!on_disk(env, &url1).exists(), "l'oggetto su storage è stato cancellato");
     assert_eq!(env.delete(&format!("/blogs/diario/media/{id1}"), Some(w.anna)).await, StatusCode::NOT_FOUND);
     assert_eq!(env.delete(&format!("/blogs/diario/media/{id2}"), Some(w.carla)).await, StatusCode::FORBIDDEN);
+    w.env.teardown().await;
+}
+
+#[tokio::test]
+async fn first_used_at_is_the_earliest_published_post_date() {
+    let w = world().await;
+    let env = &w.env;
+    let (id_unused, _) = uploaded(env, "diario", w.anna).await;
+    let (id_draft, url_draft) = uploaded(env, "diario", w.anna).await;
+    let (id_pub, url_pub) = uploaded(env, "diario", w.anna).await;
+    for (slug, url, status, at) in [
+        ("d", &url_draft, "draft", None),
+        ("p1", &url_pub, "published", Some("2026-03-05T10:00:00Z")),
+        ("p2", &url_pub, "published", Some("2026-02-01T10:00:00Z")),
+    ] {
+        let (s, post) = env
+            .post(
+                "/blogs/diario/posts",
+                Some(w.anna),
+                json!({"slug": slug, "title": slug, "content": format!("![x]({url})")}),
+            )
+            .await;
+        assert_eq!(s, StatusCode::CREATED, "{post}");
+        sqlx::query("UPDATE posts SET status = $2::post_status, published_at = $3::timestamptz WHERE id = $1")
+            .bind(Uuid::parse_str(post["id"].as_str().unwrap()).unwrap())
+            .bind(status)
+            .bind(at)
+            .execute(&env.pool)
+            .await
+            .unwrap();
+    }
+    let (_, lib) = env.get("/blogs/diario/media", Some(w.anna)).await;
+    let first =
+        |id: &str| lib["items"].as_array().unwrap().iter().find(|i| i["id"] == id).unwrap()["first_used_at"].clone();
+    assert_eq!(first(&id_unused), Value::Null);
+    assert_eq!(first(&id_draft), Value::Null);
+    let got = first(&id_pub);
+    assert!(got.as_str().unwrap().starts_with("2026-02-01T10:00:00"), "{got}");
+    let (s, mine) = env.get("/users/me/media", Some(w.anna)).await;
+    assert_eq!(s, StatusCode::OK, "{mine}");
+    let pubd = mine.as_array().unwrap().iter().find(|i| i["id"] == id_pub.as_str()).unwrap();
+    assert!(pubd["first_used_at"].as_str().unwrap().starts_with("2026-02-01"), "{pubd}");
     w.env.teardown().await;
 }
 
@@ -245,7 +287,7 @@ async fn sync_imports_images_cited_in_posts() {
     assert_eq!(one["is_sensitive"], true, "una citazione sensibile basta");
     assert_eq!((one["size_bytes"].as_i64(), one["uploader_username"].clone()), (Some(0), Value::Null));
     assert_eq!(one["used_in"].as_array().unwrap().len(), 2);
-    // idempotente
+    // idempotent
     let (_, again) = env.post("/blogs/diario/media/sync", Some(w.anna), json!({})).await;
     assert_eq!(again["items"].as_array().unwrap().len(), 2);
     w.env.teardown().await;
@@ -299,7 +341,7 @@ async fn cover_and_favicon_are_owner_only_and_replace_cleanly() {
         StatusCode::BAD_REQUEST
     );
 
-    // l'immagine che è la copertina non si cancella dalla libreria
+    // the image that is the cover is not deleted from the library
     let media_id = lib["items"][0]["id"].as_str().unwrap();
     assert_eq!(env.delete(&format!("/blogs/diario/media/{media_id}"), Some(w.anna)).await, StatusCode::CONFLICT);
     let (s, blog) = env.call(Method::DELETE, "/blogs/diario/cover-image", Some(w.anna), None).await.into_pair();
@@ -332,7 +374,7 @@ async fn cover_and_favicon_are_owner_only_and_replace_cleanly() {
     let (_, blog) = env.call(Method::DELETE, "/blogs/diario/favicon", Some(w.anna), None).await.into_pair();
     assert_eq!(blog["favicon_url"], Value::Null);
     assert!(!on_disk(env, &second).exists());
-    // idempotente
+    // idempotent
     assert_eq!(env.call(Method::DELETE, "/blogs/diario/favicon", Some(w.anna), None).await.0, StatusCode::OK);
     w.env.teardown().await;
 }
@@ -351,7 +393,7 @@ async fn cover_format_and_focus_are_stored_and_partially_updated() {
         "valori predefiniti"
     );
 
-    // il corpo senza `categories` non tocca avviso e categorie esistenti
+    // the body without `categories` does not touch the notice and the existing categories
     let (s, blog) = env.patch(path, Some(w.anna), json!({"categories": ["explicit"], "alt_text": "Mare"})).await;
     assert_eq!(s, StatusCode::OK, "{blog}");
     let (s, blog) = env.patch(path, Some(w.anna), json!({"format": "tall", "focus_y": 20})).await;
@@ -369,7 +411,7 @@ async fn cover_format_and_focus_are_stored_and_partially_updated() {
     let (_, got) = env.get("/blogs/diario", Some(w.anna)).await;
     assert_eq!((got["cover_image_format"].clone(), got["cover_image_focus_y"].clone()), (json!("tall"), json!(20)));
 
-    // valori non validi: 400 e nessuna modifica
+    // invalid values: 400 and no change
     for body in [
         json!({"format": "square"}),
         json!({"format": null}),
@@ -385,7 +427,7 @@ async fn cover_format_and_focus_are_stored_and_partially_updated() {
     let (_, got) = env.get("/blogs/diario", Some(w.anna)).await;
     assert_eq!((got["cover_image_format"].clone(), got["cover_image_focus_y"].clone()), (json!("tall"), json!(20)));
 
-    // limiti inclusi
+    // included limits
     let (s, blog) = env.patch(path, Some(w.anna), json!({"focus_y": 0, "format": "standard"})).await;
     assert_eq!((s, blog["cover_image_focus_y"].clone()), (StatusCode::OK, json!(0)));
     let (_, blog) = env.patch(path, Some(w.anna), json!({"focus_y": 100})).await;
@@ -395,7 +437,7 @@ async fn cover_format_and_focus_are_stored_and_partially_updated() {
     );
     env.patch(path, Some(w.anna), json!({"format": "tall", "focus_y": 20})).await;
 
-    // una nuova copertina riporta il punto focale a 50 e conserva il formato
+    // a new cover resets the focal point to 50 and keeps the format
     let (s, blog) = upload(env, path, Some(w.anna), "image/png", &png(31)).await;
     assert_eq!(s, StatusCode::CREATED, "{blog}");
     assert_eq!(
@@ -407,7 +449,7 @@ async fn cover_format_and_focus_are_stored_and_partially_updated() {
         (json!("tall"), json!(50), json!(false))
     );
 
-    // la rimozione riporta il punto focale a 50 e conserva il formato
+    // removal resets the focal point to 50 and keeps the format
     env.patch(path, Some(w.anna), json!({"focus_y": 70})).await;
     let (s, blog) = env.call(Method::DELETE, path, Some(w.anna), None).await.into_pair();
     assert_eq!(s, StatusCode::OK);
@@ -437,7 +479,7 @@ async fn storage_quota_is_enforced_per_blog() {
         upload(env, "/blogs/diario/media", Some(w.anna), "image/png", &png(50 * 1024)).await.0,
         StatusCode::CREATED
     );
-    // un altro blog ha il proprio spazio
+    // another blog has its own space
     env.blog("altro", w.anna, "public").await;
     assert_eq!(
         upload(env, "/blogs/altro/media", Some(w.anna), "image/png", &png(900 * 1024)).await.0,
@@ -446,7 +488,7 @@ async fn storage_quota_is_enforced_per_blog() {
     w.env.teardown().await;
 }
 
-/// Servizio di moderazione finto: risponde sempre `is_sensitive: true`.
+/// Fake moderation service: always answers `is_sensitive: true`.
 async fn fake_moderation() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -456,7 +498,7 @@ async fn fake_moderation() -> String {
             tokio::spawn(async move {
                 let mut buf = vec![0u8; 64 * 1024];
                 let mut total = 0;
-                // legge fino alla fine del multipart (l'ultimo boundary termina con "--\r\n")
+                // reads up to the end of the multipart (the last boundary ends with "--\r\n")
                 loop {
                     let n = sock.read(&mut buf[total..]).await.unwrap_or(0);
                     if n == 0 {
@@ -490,7 +532,7 @@ async fn moderation_flags_uploads_and_never_blocks_them() {
     assert_eq!(blog["cover_image_is_sensitive"], true);
     env.teardown().await;
 
-    // il modulo spento è l'interruttore: anche con il servizio configurato non si classifica nulla
+    // the disabled module is the switch: even with the service configured, nothing is classified
     let url = fake_moderation().await;
     let env = setup_with(&[], &[], Some(&move |cfg| cfg.moderation_service_url = Some(url.clone()))).await;
     let anna = env.user("anna", "utente").await;
@@ -499,7 +541,7 @@ async fn moderation_flags_uploads_and_never_blocks_them() {
     assert_eq!((s, m["is_sensitive"].as_bool()), (StatusCode::CREATED, Some(false)), "{m}");
     env.teardown().await;
 
-    // servizio irraggiungibile: l'upload riesce comunque, non sensibile
+    // unreachable service: the upload succeeds anyway, not sensitive
     let env = setup_with(
         &["image_moderation"],
         &[],

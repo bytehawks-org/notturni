@@ -10,15 +10,15 @@ import { spaceHref } from "@/lib/site";
 import { excerpt } from "@/lib/markdown";
 import type { Post } from "@/lib/types";
 
-/** Variante di disposizione (`typography.layout` del blog, mockup 2e/3f):
- * `standard` = riga con copertina piccola a lato (default), `magazine` =
- * copertina grande in testa alla card, `minimal` = lista compatta senza
- * copertina né estratto. Solo `/[blogSlug]` la passa esplicitamente — il
- * feed di piattaforma (aggregato su più blog) resta sempre `standard`. */
+/** Layout variant (`typography.layout` of the blog, mockup 2e/3f).
+ * `standard` is a row with a small cover on the side (default). `magazine` has a large
+ * cover at the top of the card. `minimal` is a compact list with no cover and no excerpt.
+ * Only `/[blogSlug]` passes it explicitly. The platform feed (aggregated over several blogs)
+ * always stays `standard`. */
 export type FeedPostCardVariant = "standard" | "magazine" | "minimal";
 
-/** Riga del feed su / e /[blogSlug] (mockup 1c, 4a, 4b, 3e): autore, blog,
- * data, titolo, estratto, categoria, tempo di lettura, note, tag, copertina. */
+/** Feed row on / and /[blogSlug] (mockup 1c, 4a, 4b, 3e). It shows author, blog,
+ * date, title, excerpt, category, reading time, notes, tags and cover. */
 export async function FeedPostCard({
   post,
   blogTitle,
@@ -30,11 +30,10 @@ export async function FeedPostCard({
   blogTitle?: string;
   showBlog?: boolean;
   variant?: FeedPostCardVariant;
-  /** Adatta `post.permalink` (assoluto, prefissato con lo slug del blog) al
-   * contesto path-based/sottodominio corrente — vedi
-   * `src/lib/blog-path.ts::blogLinks`. Identità di default: il feed di
-   * piattaforma (`/`, `/u/{username}`) è sempre path-based, nessun
-   * sottodominio da gestire. */
+  /** Adapts `post.permalink` (absolute, prefixed with the blog slug) to the current
+   * path-based or subdomain context. See `src/lib/blog-path.ts::blogLinks`. The default
+   * is the identity. The platform feed (`/`, `/u/{username}`) is always path-based,
+   * so there is no subdomain to handle. */
   resolvePermalink?: (permalink: string) => string;
 }) {
   const [t, locale, primarySlug] = await Promise.all([getTranslations("Feed"), getLocale(), getPrimaryBlogSlug()]);

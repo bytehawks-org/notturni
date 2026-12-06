@@ -17,9 +17,8 @@ import type { Post } from "@/lib/types";
 
 const FILTERS: ("all" | DisplayPostStatus)[] = ["all", "draft", "review", "scheduled", "published"];
 
-/** Vista "tutti i miei blog", generalizza il tab Post
- * del singolo blog (PostsTab.tsx) a tutti i blog dell'utente insieme, con
- * l'attribuzione del blog per riga. */
+/** "All my blogs" view. It extends the Post tab of a single blog
+ * (PostsTab.tsx) to all the user's blogs together, with the blog attribution for each row. */
 export default function MyPostsPage() {
   const { authFetch } = useAuth();
   const t = useTranslations("MyPostsPage");

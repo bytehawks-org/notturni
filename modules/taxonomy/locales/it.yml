@@ -1,0 +1,7 @@
+taxonomy:
+  category_not_found: "Categoria non trovata."
+  slug_taken: "Esiste già una categoria con questo slug."
+  name_invalid: "Il nome della categoria deve essere non vuoto, max 50 caratteri."
+  slug_invalid: "Lo slug della categoria deve contenere solo lettere minuscole, cifre e trattini singoli, max 60 caratteri."
+  category_invalid_for_blog: "Categoria non valida per questo blog."
+  category_id_invalid: "`category_id` deve essere un UUID oppure null."

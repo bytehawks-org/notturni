@@ -1,5 +1,5 @@
-//! Handler degli eventi a cui il modulo è iscritto (`[events] subscribes`).
-//! Il nome della funzione deriva dal subject: `sandbox.note.created` → `on_sandbox_note_created`.
+//! Handlers of the events the module subscribes to (`[events] subscribes`).
+//! The function name derives from the subject: `sandbox.note.created` → `on_sandbox_note_created`.
 
 use noct_core::{
     AppState,

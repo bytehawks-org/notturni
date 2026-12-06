@@ -66,7 +66,7 @@ export default function DashboardAuditLogPage() {
     [authFetch, action, channel]
   );
 
-  // (ri)carica dalla prima pagina; scatta al cambio di filtro
+  // (Re)loads from the first page. Triggered when the filter changes.
   const load = useCallback(() => {
     fetchPage(0)
       .then((batch) => {

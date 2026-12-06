@@ -1,4 +1,4 @@
-//! Gate del login: completa il collegamento SSO rimasto in sospeso dopo la verifica MFA.
+//! Login gate: completes the SSO link left pending until after MFA verification.
 
 use crate::providers::Provider;
 use async_trait::async_trait;
@@ -19,14 +19,14 @@ impl LoginGate for SsoGate {
         "auth_sso"
     }
 
-    /// Questo gate non pone sfide: il login con password non lo riguarda.
+    /// This gate issues no challenge: password login does not involve it.
     async fn challenge(&self, _st: &AppState, _user: Uuid, _extra: Option<Value>) -> Result<Option<Value>, ApiError> {
         Ok(None)
     }
 
     async fn completed(&self, st: &AppState, user_id: Uuid, extra: &Value) -> Result<(), ApiError> {
         let field = |k: &str| extra.get(k).and_then(Value::as_str);
-        // `extra` è firmato dal server nella sfida; se non è un collegamento SSO non è affar nostro
+        // The server signs `extra` in the challenge; if it is not an SSO link, it is not our concern
         let (Some(provider), Some(external_id), Some(email)) =
             (field("provider"), field("provider_user_id"), field("email"))
         else {

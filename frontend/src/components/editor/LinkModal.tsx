@@ -11,13 +11,13 @@ import { postHref, siteUrl, spaceHref } from "@/lib/site";
 
 export interface LinkModalValue {
   url: string;
-  /** Testo mostrato al posto dell'URL; assente → si mostra l'URL. */
+  /** Text shown instead of the URL. If empty, the URL is shown. */
   text: string;
 }
 
 interface LinkModalProps {
   initial: LinkModalValue;
-  /** `true` se si sta modificando un link esistente: compare «Rimuovi link». */
+  /** `true` when an existing link is being edited. The "Remove link" action then appears. */
   editing: boolean;
   onSave: (value: LinkModalValue) => void;
   onRemove: () => void;
@@ -32,23 +32,23 @@ interface Hit {
   url: string;
 }
 
-/** URL utilizzabile come `href`: http(s), mailto, ancore e percorsi del sito restano com'è; un indirizzo senza
- * schema (`example.com/x`) diventa https. Schemi pericolosi (`javascript:`, `data:`…) non passano mai. */
+/** Makes a URL usable as `href`. http(s), mailto, anchors and site paths stay as they are. An address without
+ * a scheme (`example.com/x`) becomes https. Dangerous schemes (`javascript:`, `data:`…) are never allowed. */
 export function normalizeLinkUrl(raw: string): string | null {
   const value = raw.trim();
   if (!value) return null;
   if (/^(https?:\/\/|mailto:)/i.test(value) || value.startsWith("/") || value.startsWith("#")) return value;
-  if (/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(value)) return null; // altri schemi (javascript:, data:…): no; `host:8080` è un indirizzo
+  if (/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(value)) return null; // Other schemes (javascript:, data:…) are rejected. `host:8080` is an address.
   return `https://${value}`;
 }
 
 const MIN_QUERY = 2;
 const DEBOUNCE_MS = 250;
 
-/** Modal «Link», stesso stile di `NoteModal`/`ContentWarningModal` (overlay centrato). Oltre all'URL ha il testo
- * da mostrare (se vuoto si mostra l'URL) e una ricerca nella piattaforma — post, spazi, utenti — per collegare
- * un contenuto esistente senza incollarne l'indirizzo. I link ai contenuti sono assoluti (`siteUrl()`), così
- * funzionano anche nelle email, negli export e nei repository sincronizzati. */
+/** "Link" modal, with the same style as `NoteModal` and `ContentWarningModal` (centered overlay). Besides the URL,
+ * it has the text to show (if empty, the URL is shown). It also has a platform search (posts, spaces, users)
+ * to link existing content without pasting its address. Content links are absolute (`siteUrl()`), so they
+ * also work in emails, exports and synced repositories. */
 export function LinkModal({ initial, editing, onSave, onRemove, onClose }: LinkModalProps) {
   const t = useTranslations("RichTextEditor");
   const [url, setUrl] = useState(initial.url);
@@ -67,7 +67,7 @@ export function LinkModal({ initial, editing, onSave, onRemove, onClose }: LinkM
       setSearching(true);
       Promise.allSettled([api.search.posts(q), api.search.blogs(q), api.search.users(q)])
         .then(([posts, blogs, users]) => {
-          if (ticket !== latest.current) return; // risposta di una ricerca superata
+          if (ticket !== latest.current) return; // Answer to a search that has been superseded
           const out: Hit[] = [];
           if (posts.status === "fulfilled")
             for (const p of posts.value)

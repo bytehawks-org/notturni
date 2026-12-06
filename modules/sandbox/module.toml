@@ -1,10 +1,10 @@
 [module]
 name = "sandbox"
-version = "0.3.0"
+version = "0.3.5"
 kind = "optional"
 default_enabled = false
 requires = ["blogs", "posts", "events"]
-description = "Modulo di riferimento e banco di prova del sistema dichiarativo (non è una funzione di prodotto)"
+description = "Reference module and test bench of the declarative system (not a product feature)"
 
 [config]
 greeting = { type = "string", env = "NOCT_SANDBOX_GREETING", default = "ciao" }
@@ -20,5 +20,5 @@ max_deliver = 3
 backoff = ["10s", "1m"]
 
 [lifecycle]
-# esempio di estensione di blog e post (src/extensions.rs)
+# example extension of blogs and posts (src/extensions.rs)
 extensions = true

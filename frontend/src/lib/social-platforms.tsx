@@ -1,12 +1,12 @@
 import type { ComponentType, SVGProps } from "react";
 
-/** Elenco delle piattaforme social disponibili nel profilo utente — un solo
- * posto da modificare per aggiungerne/toglierne una (icona monocromatica
- * inline, nessuna dipendenza esterna). Il valore salvato lato backend
- * (campo `label` di SocialLink, invariato per compatibilità) è la `key`
- * qui sotto, non più un'etichetta libera. Una `key` non presente in questo
- * elenco (link creati prima di questa modifica, o rimossi dalla lista) usa
- * comunque `GenericLinkIcon` — non è un errore, resta visualizzabile. */
+/** List of social platforms available in the user profile. One place to
+ * edit to add or remove one (monochrome inline icon,
+ * no external dependency). The backend value
+ * (`label` field of SocialLink, unchanged for compatibility) is the `key`
+ * below, no longer a free label. A `key` not in this
+ * list (links created before this change, or removed from the list) still uses
+ * `GenericLinkIcon`. This is not an error: the link stays visible. */
 
 function Icon(props: SVGProps<SVGSVGElement>) {
   return (
@@ -135,12 +135,21 @@ export const SOCIAL_PLATFORMS: SocialPlatform[] = [
   { key: "linkedin", label: "LinkedIn", Icon: LinkedinIcon },
   { key: "instagram", label: "Instagram", Icon: InstagramIcon },
   { key: "youtube", label: "YouTube", Icon: YoutubeIcon },
-  { key: "website", label: "Sito web", Icon: WebsiteIcon },
+  // Not a brand: its label is translated where it is shown (see socialPlatformLabel).
+  { key: "website", label: "Website", Icon: WebsiteIcon },
   { key: "email", label: "Email", Icon: EmailIcon },
   { key: "rss", label: "RSS", Icon: RssIcon },
 ];
 
 const BY_KEY = new Map(SOCIAL_PLATFORMS.map((p) => [p.key, p]));
+
+/**
+ * Label to show for a platform. Brand names are fixed. The generic `website`
+ * entry uses the translated `websiteLabel` (catalog key `SocialPlatforms.website`).
+ */
+export function socialPlatformLabel(platform: SocialPlatform, websiteLabel: string): string {
+  return platform.key === "website" ? websiteLabel : platform.label;
+}
 
 export function getSocialPlatform(key: string): SocialPlatform {
   return BY_KEY.get(key) ?? { key, label: key, Icon: GenericLinkIcon };

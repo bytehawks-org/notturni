@@ -13,25 +13,24 @@ import type { PostNote } from "@/lib/types";
 interface TranslationsBarProps {
   currentId: string;
   currentLocale: string;
-  /** Assente per le pagine di piattaforma (non legate a un blog): in quel
-   * caso l'editor di traduzione non carica immagini né @menzioni — vedi
-   * RichTextEditor, prop `blogSlug` opzionale. */
+  /** Absent for platform pages (not tied to a blog). In that case the translation
+   * editor loads neither images nor @mentions. See the optional `blogSlug` prop of
+   * RichTextEditor. */
   blogSlug?: string;
-  /** Solo le traduzioni pubblicamente visibili (l'endpoint le filtra così) —
-   * per questo l'originale va sempre mostrato a parte: se è una bozza non
-   * compare in questa lista, nemmeno se stesso. Stesso shape per post e
-   * pagine (id/locale/slug), lo stato di pubblicazione non serve qui. */
+  /** Only the publicly visible translations (the endpoint filters them this way).
+   * For this reason the original always shows separately. If it is a draft, it does not
+   * appear in this list, not even as itself. Posts and pages have the same shape
+   * (id, locale, slug). The publication status is not needed here. */
   translations: { id: string; locale: string; slug: string }[];
-  /** Link dell'editor di dashboard per una traduzione già esistente (varia
-   * per post/pagina di blog/pagina di piattaforma — ognuno ha il proprio
-   * percorso nell'app router). */
+  /** Dashboard editor link for an existing translation. It varies by post, blog page
+   * or platform page. Each one has its own path in the app router. */
   hrefFor: (id: string) => string;
-  /** Lingue di fallback del profilo (dashboard/profilo): popolano il
-   * selettore lingua qui sotto invece di dover scrivere la sigla a mano. */
+  /** Fallback languages of the profile (dashboard/profile). They fill the language
+   * picker below, so the user does not have to type the code by hand. */
   suggestedLocales: string[];
   authFetch: <T>(fn: (token: string) => Promise<T>) => Promise<T>;
-  /** Note a piè di pagina (CLAUDE.md #1): solo per i post, mai per le
-   * pagine statiche — assente disattiva la gestione note nel form. */
+  /** Footnotes (CLAUDE.md #1). Only for posts, never for static pages. When absent,
+   * the form turns off the note handling. */
   withNotes?: boolean;
   onAddTranslation: (payload: {
     slug: string;
@@ -42,10 +41,9 @@ interface TranslationsBarProps {
   }) => Promise<void>;
 }
 
-/** Riga leggera, senza riquadro: le lingue già tradotte come pillole, più
- * un modulo che si apre per aggiungerne una nuova. Vedi fika.bar per il
- * riferimento stilistico. Condivisa da post e pagine statiche (di blog e di
- * piattaforma) — vedi i rispettivi editor in frontend/src/app. */
+/** Light row, without a box. It shows the languages already translated as pills, plus
+ * a form that opens to add a new one. See fika.bar for the style reference. It is shared
+ * by posts and static pages (blog and platform). See their editors in frontend/src/app. */
 export function TranslationsBar({
   currentId,
   currentLocale,

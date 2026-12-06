@@ -1,5 +1,5 @@
-//! Rotte pubbliche della v1 che completano il contratto: configurazione e footer di piattaforma, SEO
-//! (robots/sitemap) ed esportazione del blog.
+//! Public v1 routes that complete the contract: platform configuration and footer, SEO
+//! (robots/sitemap) and blog export.
 
 mod common;
 
@@ -47,7 +47,7 @@ async fn public_config_and_footer_are_readable_without_login_and_follow_the_sett
     assert_eq!(cfg["default_locale"], "it");
     assert_eq!(cfg["registration_mode"], "open");
     assert!(cfg["turnstile_site_key"].is_null());
-    // nessun provider scelto: tutti quelli configurati
+    // no provider chosen: all the configured ones
     assert_eq!(cfg["sso_providers"], json!(["github", "google"]));
     env.patch(
         "/admin/config",
@@ -75,7 +75,7 @@ async fn public_config_and_footer_are_readable_without_login_and_follow_the_sett
     );
     env.teardown().await;
 
-    // senza il modulo SSO l'elenco è comunque presente e vuoto
+    // without the SSO module the list is still present and empty
     let env = setup(&[], &[]).await;
     let (_, cfg) = env.get("/config", None).await;
     assert_eq!(cfg["sso_providers"], json!([]));
@@ -114,9 +114,9 @@ async fn crawl_directives_apply_blog_and_post_opt_outs_separately_for_search_and
         .execute(&env.pool)
         .await
         .unwrap();
-    // un override non riapre un blog escluso
+    // an override does not reopen an excluded blog
     sqlx::query("UPDATE posts SET ai_crawling_enabled = TRUE WHERE slug = 'forza'").execute(&env.pool).await.unwrap();
-    // una bozza e un post nascosto non compaiono
+    // a draft and a hidden post do not appear
     env.post("/blogs/aperto/posts", Some(anna), json!({"slug": "bozza", "title": "b", "content": "c"})).await;
 
     let (s, d) = env.get("/seo/crawl-directives", None).await;
@@ -191,7 +191,7 @@ async fn blog_export_is_a_zip_of_open_formats_for_the_owner_only() {
         .await
         .unwrap();
 
-    // solo il proprietario
+    // only the owner
     assert_eq!(download(&env, "/blogs/diario/export", None).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(download(&env, "/blogs/diario/export", Some(bruno)).await.0, StatusCode::FORBIDDEN);
     assert_eq!(download(&env, "/blogs/inesistente/export", Some(anna)).await.0, StatusCode::NOT_FOUND);
@@ -238,7 +238,7 @@ async fn blog_export_is_a_zip_of_open_formats_for_the_owner_only() {
     assert!(page.contains("title: \"Chi sono: io\"") && page.contains("is_published: false"), "{page}");
     env.teardown().await;
 
-    // senza i moduli opzionali restano i file del core
+    // without the optional modules the core files remain
     let env = setup(&[], &[]).await;
     let anna = env.user("anna", "utente").await;
     env.blog("solo-core", anna, "public").await;

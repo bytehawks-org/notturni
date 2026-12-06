@@ -1,0 +1,10 @@
+platform:
+  locale_invalid: "Invalid language: two lowercase letters (e.g. it, en)."
+  key_read_only: "The text `%{key}` cannot be edited."
+  value_too_long: "`%{key}`: at most %{max} characters."
+  value_apostrophe: "`%{key}`: no apostrophe immediately before < or >."
+  tag_repeated: "`%{key}`: the tag <%{tag}> must be opened and closed exactly once."
+  value_plain_text: "`%{key}`: plain text on one line, without { } < >."
+  changes_range: "Specify from 1 to %{max} changes."
+  value_text_or_null: "`%{key}`: a text or null is required."
+  texts_not_object: "`texts` must be an object of key → text."

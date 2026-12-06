@@ -1,0 +1,13 @@
+discovery:
+  blog_member_required: "Serve essere proprietario o membro del blog."
+  blog_not_found: "Blog non trovato."
+  feed_login_required: "Accedi per vedere i post dei blog che segui."
+  follow_lists_private: "Questo utente tiene private le sue liste."
+  follow_self: "Non puoi seguire te stesso."
+  integer_invalid: "`%{name}` deve essere un intero."
+  kind_invalid: "Parametro `kind` non valido (blog, wiki o docs)."
+  not_authenticated: "Autenticazione richiesta."
+  post_not_found: "Post non trovato."
+  query_required: "Il parametro `q` è obbligatorio."
+  query_too_long: "Il parametro `q` supera i 200 caratteri."
+  user_not_found: "Utente non trovato."

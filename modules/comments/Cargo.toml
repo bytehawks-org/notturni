@@ -11,9 +11,12 @@ build = "build.rs"
 workspace = true
 
 [dependencies]
+rust-i18n.workspace = true
 noct-core.workspace = true
 noct-posts.workspace = true
 noct-audit.workspace = true
+noct-security.workspace = true
+hmac.workspace = true
 sha2.workspace = true
 hex.workspace = true
 tokio.workspace = true

@@ -1,5 +1,7 @@
-//! Identità e SEO del portale: icona e favicon, immagine per le condivisioni, meta tag per lingua e verifiche dei
-//! motori di ricerca. La validazione sta in `rules`, la generazione delle icone in `icons`.
+//! Portal identity and SEO: icon and favicon, sharing image, meta tags per language and search engine verifications.
+//! The validation lives in `rules`, the icon generation in `icons`.
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
@@ -8,6 +10,6 @@ pub mod icons;
 pub mod rules;
 
 pub mod handlers {
-    //! Handler delle rotte `custom` di api.toml.
+    //! Handlers for the `custom` routes of api.toml.
     pub use crate::handlers_impl::*;
 }

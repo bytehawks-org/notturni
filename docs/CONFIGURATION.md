@@ -20,14 +20,14 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 | `NOCT_SITE_SLUG` | core | `notturni` | no | Namespace of the paths on S3: prevents collisions between several installations on the same bucket. Lowercase letters, digits and `-` only. | `staging` |
 | `NOCT_DEPLOYMENT_MODE` | auth | `platform` | no | `platform` = multi-user. `solo` = one owner: the first user becomes Super Admin, and registration closes (further accounts: see [Collaborators in solo mode](#collaborators-in-solo-mode) and [Reader accounts in solo mode](#reader-accounts-in-solo-mode)). The frontend reads it at runtime too. `.env.example` and the Helm chart default to `solo`. See [Deployment profiles](#deployment-profiles-solo-and-platform). | `solo` |
 | `NOCT_SUBDOMAINS_ENABLED` | core + frontend | `true` | no | `true` = blogs are also served on `<slug>.<domain>` (platform behavior). `false` = path addresses only (`/<slug>`): the frontend drops the wildcard CSP origin and the subdomain rewrite, and shows path addresses. The backend only reports the flag (public config and admin infrastructure block); it does not enforce path-only routing. `.env.example` sets `false`; `k8s/configmap.yaml` sets `true`. | `false` |
-| `NOCT_REGISTRATION_MODE` | auth | `open` | no | **Initial** value (first installation) of `platform_config`: `open` · `invite` · `closed`. Change it later in `/admin/config`. | `invite` |
-| `NOCT_DEFAULT_LOCALE` | auth | `it` | no | Initial interface language (`it` · `en`). Change it later in `/admin/config`. | `en` |
+| `NOCT_REGISTRATION_MODE` | auth | `open` | no | **Initial** value (first installation) of `platform_config`: `open` · `invite` · `closed`. Change it later in `/admin/impostazioni` (Super Admin). | `invite` |
+| `NOCT_DEFAULT_LOCALE` | auth | `it` | no | Initial interface language (`it` · `en`). Change it later in `/admin/impostazioni` (Super Admin). | `en` |
 | `NOCT_DEFAULT_INTERESTS` | interests | list of 16 entries | no | JSON with the initial list of interests. Empty = default. | `[{"key":"music","translations":{"it":"Musica","en":"Music"}}]` |
 | `NOCT_EXPERIMENTAL_FEATURES` | core | empty (all off) | no | **Experimental, opt-in.** Comma-separated list of `wiki` and/or `docs`: enables the creation of Spaces of that type and their display mode. When off, the platform offers only blogs (the API answers `400` and the interface does not offer the types). Turning a feature off later does not delete or hide the Spaces already created. An unknown name prevents startup. In Kubernetes, it lives in the ConfigMap `notturni-config`; backend and worker must be restarted. | `wiki,docs` |
-| `NOCT_MODULES` | core | default modules | no | Optional modules active at the **first** installation (comma-separated). After that, the state in the database applies: see the [caveat](#existing-database-moved-to-solo). Change it in `/admin/modules`. The solo list in `.env.example` is the default set without `image_moderation`. | `wiki,git_sync,newsletter` |
+| `NOCT_MODULES` | core | default modules | no | Optional modules active at the **first** installation (comma-separated). After that, the state in the database applies: see the [caveat](#existing-database-moved-to-solo). Change it with `POST /api/v1/admin/modules/{name}/enable` or `.../disable` (Super Admin). The solo list in `.env.example` is the default set without `image_moderation`. | `wiki,git_sync,newsletter` |
 | `NOCT_BIND_ADDR` | core | `0.0.0.0:8000` | no | API listen address. | `127.0.0.1:8000` |
 | `NOCT_TRUSTED_PROXIES` | core | `1` | no | Number of trusted proxies in front of the API (real IP in rate limiting and audit). | `2` |
-| `NOCT_APP_ENV` | k8s | — | no | Environment label present in the ConfigMap (`production`). The code does not appear to read it. | `production` |
+| `NOCT_APP_ENV` | frontend | — | no | Environment label (`production` in the ConfigMap). The frontend reads it in `frontend/src/lib/site.ts`: with `production`, the default site URL is `https://$NOCT_INSTANCE_FQDN` (see `NOCT_SITE_URL`). The backend does not read it. | `production` |
 
 ## First Super Admin
 
@@ -44,7 +44,7 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 | `NOCT_JWT_SECRET` | core | — | **yes** | **Secret.** Signs JWTs, derived OTPs and signed links: at least 32 random bytes. The backend rejects short values or the placeholder. | `openssl rand -base64 48` |
 | `NOCT_JWT_ACCESS_TOKEN_TTL_MINUTES` | core | `15` | no | Lifetime of the access token. | `15` |
 | `NOCT_JWT_REFRESH_TOKEN_TTL_DAYS` | auth | `30` | no | Lifetime of the refresh token (session cookie). | `30` |
-| `NOCT_SECRETS_KEY` | core (read by auth_mfa, git_sync, federation) | derived from `NOCT_JWT_SECRET` | recommended; **required** to save web settings and by the `federation` module (instance signing key) | **Secret.** Dedicated key that encrypts at rest the TOTP secrets, the Git sync credentials (HTTPS tokens and SSH deploy keys) and every secret saved from the web. If empty, the TOTP and Git values use a key derived from the JWT secret, and rotating the JWT secret would make them unreadable. At least 32 characters; the `.env.example` placeholder is refused for web settings. See [Web settings](#web-settings-precedence-secrets-and-operations). | `openssl rand -base64 32` |
+| `NOCT_SECRETS_KEY` | core (read by auth_mfa, git_sync, federation) | derived from `NOCT_JWT_SECRET` | recommended; **required** to save web settings and by the `federation` module (instance signing key) | **Secret.** Dedicated key that encrypts at rest the TOTP secrets, the Git sync credentials (HTTPS tokens and SSH deploy keys) and every secret saved from the web. If empty, the TOTP and Git values use a key derived from the JWT secret, and rotating the JWT secret would make them unreadable. At least 32 characters; the `.env.example` placeholder is refused for web settings. It also derives the HMAC key of the anonymous comment authors' email hashes (`comments` module): changing it stops the blocks of anonymous authors from matching (registered-user blocks are not affected). See [Web settings](#web-settings-precedence-secrets-and-operations). | `openssl rand -base64 32` |
 | `NOCT_SECRETS_SALT` | core (read by noct-admin, auth_mfa, git_sync) | — | no | **Secret.** Optional salt of the dedicated key: at least 16 characters, not the placeholder, and only together with `NOCT_SECRETS_KEY` (startup fails otherwise). The key is derived from it with HKDF-SHA256. Values sealed after it is set use the salted key; older values stay readable. Changing or removing it makes the salted values unreadable: keep a copy with the key. | `openssl rand -base64 24` |
 | `NOCT_MFA_DISABLE_REQUIRES_CODE` | auth_mfa | `true` | no | Disabling MFA requires a valid code. `false` = the v1 behavior, **except for `super_admin`**: that role always needs the code. | `true` |
 | `NOCT_SESSION_COOKIE_SECURE` | auth | `true` | no | `Secure` attribute of the refresh cookie. Use `false` only in development over http. | `false` |
@@ -181,7 +181,7 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 
 Operational requirements of the `federation` module. The protocol and the API are in [API.md](API.md#federation-between-instances-federation-module).
 
-- **Enable**: `federation` in `/admin/modules` (off by default). `NOCT_MODULES` applies only at the first installation. The
+- **Enable**: `federation` through `POST /api/v1/admin/modules/federation/enable` (Super Admin; off by default). `NOCT_MODULES` applies only at the first installation. The
   module needs `NOCT_SECRETS_KEY` (the instance key is sealed with it) and `NOCT_INSTANCE_FQDN`. Without a usable secrets key,
   the instance document and the admin keys routes answer `409`.
 - **Identity**: `NOCT_INSTANCE_FQDN` is the public name of the instance and the base of every federated identifier. Changing it
@@ -275,6 +275,16 @@ monitor allowlist (see [Security and GDPR/NIS2](#security-and-gdprnis2)).
 
 Startup fails when `NOCT_MONITORING_TOKEN` is shorter than 32 characters or is the placeholder.
 
+## Kubernetes/Helm and test-only variables
+
+Read outside the backend process. They are not needed for a normal installation.
+
+| Variable | Read by | Default | Description |
+|---|---|---|---|
+| `NOCT_CLOUDFLARE_API_TOKEN` | cert-manager (`k8s/cert-manager-issuer.yaml`, Helm chart) | — | Cloudflare API token for the DNS-01 solver of the wildcard certificate. It lives in the Kubernetes Secret, and the backend does not read it. |
+| `NOCT_TEST_DATABASE_URL`, `NOCT_TEST_REDIS_URL`, `NOCT_TEST_NATS_URL`, `NOCT_TEST_S3_ENDPOINT` | `cargo test` | — | Endpoints of the test services. See [BACKEND.md](BACKEND.md#development). |
+| `NOCT_HELM_BIN` | `cargo test` (`bins/noct-api/tests/helm_chart.rs`) | `helm` | Helm binary used by the chart tests. |
+
 ## Deployment profiles: solo and platform
 
 One code base, two ways to run it. Nothing is removed from the code: the profile only decides which components run and which defaults apply.
@@ -352,7 +362,7 @@ The table comes from reading `authz.rs` and the call sites of `can_write_blog`; 
 Readers are visitors who sign up on a `solo` instance and can comment, report, follow and manage their own profile. The
 feature is **off by default**. The API and the rules are in [API.md](API.md#reader-accounts-solo-only).
 
-- **Switch on**: `reader_signup_enabled` in `/admin/config` (the admin settings page "Reader sign-up", or `PATCH /api/v1/admin/config`).
+- **Switch on**: `reader_signup_enabled` in `/admin/impostazioni` (the "Reader sign-up" setting, or `PATCH /api/v1/admin/config`).
   The switch is refused unless all of these are set; the effective value is shown by `GET /api/v1/config`:
   - SMTP (`NOCT_SMTP_*` or the web `smtp` section): sign-up sends a 6-digit code by email, valid for 30 minutes.
   - A captcha secret: `NOCT_TURNSTILE_SECRET_KEY` or the web `turnstile` section. Sign-up checks every request against it.
@@ -447,6 +457,10 @@ verify URL, `NOCT_OAUTH_REDIRECT_BASE_URL`, `NOCT_FRONTEND_URL`, the public URLs
   holds the sealed values, and a dump stored with the key is not protected.
 - TOTP secrets and Git sync credentials: values sealed before `NOCT_SECRETS_KEY` was set still open with the
   derived key. Changing `NOCT_JWT_SECRET` breaks those values while `NOCT_SECRETS_KEY` is empty.
+- Anonymous comment authors: the `comments` module hashes their email for blocks with a key derived from the same
+  material (`NOCT_SECRETS_KEY`, or `NOCT_JWT_SECRET` when the dedicated key is empty). Rotating that material stops the
+  existing blocks of anonymous authors from matching. Blocks of registered users keep working. The hashes are not
+  re-keyed by any tool; a blocked anonymous author must be blocked again.
 
 ### Apply, failures and boot
 
@@ -506,8 +520,8 @@ podman compose exec backend noct-ctl settings reset storage      # back to NOCT_
 ## Hot configuration (not environment)
 
 Some values come from the environment only at the first installation. After that, they live in the database and can be changed without a restart:
-registration mode, default language, audit retention (`/admin/config`), and active modules (`/admin/modules`,
-Super Admin only). Changing the variable after the first installation has **no** effect on these.
+registration mode, default language, audit retention (`PATCH /api/v1/admin/config`), and active modules
+(`POST /api/v1/admin/modules/{name}/enable` and `.../disable`, Super Admin only). Changing the variable after the first installation has **no** effect on these.
 SMTP, object storage, Turnstile, SSO and the backup destination can be changed from the web as well; see
 [Web settings](#web-settings-precedence-secrets-and-operations).
 
@@ -532,7 +546,7 @@ truly external provider.
 
 ## Security and GDPR/NIS2
 
-- `NOCT_SECRETS_KEY`: keep a copy outside the cluster and outside the database dumps. It encrypts the TOTP secrets, the Git credentials (tokens and SSH keys) and the secrets saved from the web. Losing it, or changing it, makes those values unreadable. There is no rotation tool: see [Web settings](#web-settings-precedence-secrets-and-operations).
+- `NOCT_SECRETS_KEY`: keep a copy outside the cluster and outside the database dumps. It encrypts the TOTP secrets, the Git credentials (tokens and SSH keys) and the secrets saved from the web. Losing it, or changing it, makes those values unreadable. It also keys the hashes of anonymous comment authors used for blocks (changing it stops those blocks from matching). There is no rotation tool: see [Web settings](#web-settings-precedence-secrets-and-operations).
 - `NOCT_EXPERIMENTAL_FEATURES`: wiki and docs do not yet have the maturity of the rest of the platform. Enabling them is a deliberate choice of whoever installs the platform.
 - `NOCT_LINK_PREVIEW_ALLOW_PRIVATE` and `NOCT_GIT_SYNC_ALLOW_PRIVATE` are development switches: in production they must stay `false`.
 - Solo without SMTP: no email verification or reset codes exist; recovery is `noct-ctl user reset-password`, which is audited. Initial passwords of collaborators pass through the admin or the shell: treat them as secrets.

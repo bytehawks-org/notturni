@@ -1,5 +1,5 @@
-//! Controlli di rete senza I/O, condivisi dai moduli che contattano host scelti dagli utenti
-//! (anteprima dei link, sincronizzazione Git, SMTP dei tenant): quali indirizzi non vanno mai raggiunti.
+//! Network checks without I/O, shared by the modules that contact hosts chosen by users
+//! (link preview, Git sync, tenant SMTP): which addresses must never be reached.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
@@ -22,7 +22,7 @@ fn v4_blocked(ip: Ipv4Addr) -> bool {
         || (o[0] == 192 && o[1] == 88 && o[2] == 99) // 6to4 relay anycast (deprecated, RFC 7526)
 }
 
-/// L'IPv4 scritto in due segmenti consecutivi di un indirizzo IPv6.
+/// The IPv4 address written in two consecutive segments of an IPv6 address.
 fn embedded_v4(high: u16, low: u16) -> Ipv4Addr {
     Ipv4Addr::from((u32::from(high) << 16) | u32::from(low))
 }
@@ -32,7 +32,7 @@ fn v6_blocked(ip: Ipv6Addr) -> bool {
         return v4_blocked(v4);
     }
     let seg = ip.segments();
-    // ::/96: non specificato, loopback e indirizzi IPv4-compatibili (deprecati, RFC 4291)
+    // ::/96: unspecified, loopback and IPv4-compatible addresses (deprecated, RFC 4291)
     if seg[..6] == [0; 6] {
         return true;
     }
@@ -40,11 +40,11 @@ fn v6_blocked(ip: Ipv6Addr) -> bool {
     if seg[..6] == [0, 0, 0, 0, 0xffff, 0] {
         return true;
     }
-    // 6to4 2002::/16 (RFC 3056): conta l'IPv4 incorporato
+    // 6to4 2002::/16 (RFC 3056): the embedded IPv4 address counts
     if seg[0] == 0x2002 {
         return v4_blocked(embedded_v4(seg[1], seg[2]));
     }
-    // Teredo 2001::/32 (RFC 4380): server in chiaro, client con i bit invertiti
+    // Teredo 2001::/32 (RFC 4380): server in clear, client with the bits inverted
     if seg[0] == 0x2001 && seg[1] == 0 {
         return v4_blocked(embedded_v4(seg[2], seg[3])) || v4_blocked(embedded_v4(!seg[6], !seg[7]));
     }
@@ -62,7 +62,7 @@ fn v6_blocked(ip: Ipv6Addr) -> bool {
         || seg[0] == 0x5f00 // SRv6 SIDs 5f00::/16 (RFC 9602)
 }
 
-/// `true` per gli indirizzi che non devono mai essere raggiunti da un fetch pubblico.
+/// `true` for the addresses that must never be reached by a public fetch.
 pub fn is_blocked(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => v4_blocked(v4),
@@ -96,7 +96,7 @@ mod tests {
         ] {
             assert!(is_blocked(ip(s)), "{s} deve essere bloccato");
         }
-        // 6to4 e Teredo con soli IPv4 pubblici restano raggiungibili
+        // 6to4 and Teredo with public IPv4 only remain reachable
         for s in ["2002:808:808::1", "2001:0:808:808::f7f7:f7f7"] {
             assert!(!is_blocked(ip(s)), "{s} è pubblico");
         }

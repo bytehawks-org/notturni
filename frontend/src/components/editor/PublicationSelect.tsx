@@ -7,8 +7,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type { Publication } from "@/lib/types";
 
-/** Selettore della pubblicazione del post (B9): al più una; nessuna
- * pubblicazione creata sul blog → non mostra nulla. */
+/** Publication selector for the post (B9). At most one. If the blog has no publication, it shows nothing. */
 export function PublicationSelect({ blogSlug, value, onChange }: { blogSlug: string; value: string | null; onChange: (id: string | null) => void }) {
   const { accessToken } = useAuth();
   const t = useTranslations("PublicationsTab");

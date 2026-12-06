@@ -1,6 +1,6 @@
-//! Il chart Helm (`helm/notturni/`) deve produrre manifest coerenti per i profili solo e platform.
-//! Non servono cluster né rete: i test di rendering lanciano `helm template` (saltati con un avviso se `helm`
-//! non è nel PATH; la CI lo installa, quindi lì non si saltano mai), quelli sui file leggono solo il repository.
+//! The Helm chart (`helm/notturni/`) must produce consistent manifests for the solo and platform profiles.
+//! No cluster or network is needed: the rendering tests run `helm template` (skipped with a warning if `helm`
+//! is not in the PATH; the CI installs it, so they are never skipped there), the file tests read only the repository.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -26,7 +26,7 @@ fn helm_available() -> bool {
     Command::new(helm_bin()).arg("version").output().map(|o| o.status.success()).unwrap_or(false)
 }
 
-/// `helm template` del chart con un file di valori (in `ci/`) più eventuali `--set`. `Err` con lo stderr se fallisce.
+/// `helm template` of the chart with a values file (in `ci/`) plus optional `--set`. `Err` with the stderr if it fails.
 fn render(values: &str, sets: &[&str]) -> Result<String, String> {
     let mut cmd = Command::new(helm_bin());
     cmd.arg("template").arg("notturni").arg(chart());
@@ -50,7 +50,7 @@ struct Doc {
     text: String,
 }
 
-/// Documenti del multi-YAML renderizzato: tipo, nome (`metadata.name`) e testo.
+/// Documents of the rendered multi-YAML: kind, name (`metadata.name`) and text.
 fn docs(rendered: &str) -> Vec<Doc> {
     let mut out = Vec::new();
     let mut current = String::new();
@@ -87,7 +87,7 @@ fn names(docs: &[Doc], kind: &str) -> Vec<String> {
     docs.iter().filter(|d| d.kind == kind).map(|d| d.name.clone()).collect()
 }
 
-/// Chiavi `NOCT_*` della ConfigMap `*-config` (indentate di due spazi sotto `data:`).
+/// `NOCT_*` keys of the `*-config` ConfigMap (indented by two spaces under `data:`).
 fn config_keys(docs: &[Doc]) -> BTreeSet<String> {
     let cm = find(docs, "ConfigMap", "-config").expect("ConfigMap di configurazione");
     cm.text
@@ -114,9 +114,9 @@ macro_rules! need_helm {
     };
 }
 
-// ---- file e valori (senza helm) -------------------------------------------------------------------------------
+// ---- files and values (without helm) -------------------------------------------------------------------------------
 
-/// I file di configurazione del chart sono copie identiche di quelli di k8s/ (e di compose.yaml).
+/// The configuration files of the chart are identical copies of those in k8s/ (and of compose.yaml).
 #[test]
 fn chart_files_match_their_k8s_sources() {
     for (copy, source) in [
@@ -135,7 +135,7 @@ fn values_schema_pins_mode_and_storage_type() {
     assert_eq!(schema["properties"]["ingress"]["required"], serde_json::json!(["host"]));
 }
 
-/// Nessun segreto nei default, immagini fissate e senza tag legati a un'architettura.
+/// No secret in the defaults, images pinned and without tags tied to an architecture.
 #[test]
 fn default_values_hold_no_secrets_and_pin_images() {
     let values = read("helm/notturni/values.yaml");
@@ -158,11 +158,11 @@ fn default_values_hold_no_secrets_and_pin_images() {
 fn notes_never_print_secret_values() {
     let notes = read("helm/notturni/templates/NOTES.txt");
     assert!(!notes.contains("secrets.extra") && !notes.contains("lookup") && !notes.contains("b64dec("));
-    // l'unico riferimento al segreto è il comando per leggerlo, che non lo stampa nel rendering
+    // the only reference to the secret is the command that reads it, which does not print it in the rendering
     assert!(!notes.contains(".Values.secrets.extra"));
 }
 
-// ---- rendering --------------------------------------------------------------------------------------------------
+// ---- rendering --------------------------------------------------------------------------------------------------------
 
 #[test]
 fn solo_render_is_lean() {
@@ -199,7 +199,7 @@ fn solo_render_is_lean() {
     assert!(backend.text.contains("persistentVolumeClaim") && backend.text.contains("mountPath: /data/storage"));
     assert!(!backend.text.contains("initContainers"), "nessun garage-bootstrap in solo");
     assert!(backend.text.contains("runAsNonRoot: true") && backend.text.contains("drop: [\"ALL\"]"));
-    // il frontend non riceve l'intero Secret
+    // the frontend does not receive the whole Secret
     let frontend = find(&d, "Deployment", "-frontend").unwrap();
     assert!(!frontend.text.contains("secretRef"));
 
@@ -254,7 +254,7 @@ fn platform_render_has_every_component() {
     assert!(backend.text.contains("replicas: 2"));
     let worker = find(&d, "Deployment", "-worker").unwrap();
     assert!(worker.text.contains("noct-worker") && worker.text.contains("NOCT_AUTO_MIGRATE"));
-    // i segreti di Garage e dello scheduler stanno solo nel Secret
+    // the Garage and scheduler secrets live only in the Secret
     let secret = find(&d, "Secret", "-secrets").unwrap();
     for key in ["NOCT_GARAGE_RPC_SECRET", "NOCT_GARAGE_ADMIN_TOKEN", "NOCT_S3_SECRET_ACCESS_KEY"] {
         assert!(secret.text.contains(key), "Secret senza {key}");
@@ -275,7 +275,7 @@ fn full_render_covers_external_services_and_existing_secret() {
     assert_eq!(config_value(&d, "NOCT_S3_PUBLIC_URL").as_deref(), Some("https://cdn.example.com"));
     assert_eq!(config_value(&d, "NOCT_SMTP_HOST").as_deref(), Some("smtp.example.com"));
     assert_eq!(config_value(&d, "NOCT_SMTP_USE_TLS").as_deref(), Some("true"));
-    // image_moderation resta perché moderation.enabled=true
+    // image_moderation stays because moderation.enabled=true
     assert!(config_value(&d, "NOCT_MODULES").unwrap().split(',').any(|m| m == "image_moderation"));
     assert!(find(&d, "Ingress", "-nct").unwrap().text.contains("example.com/annotation"));
     assert!(
@@ -321,7 +321,7 @@ fn invalid_combinations_fail_to_render() {
         let err = render("solo-values.yaml", sets).expect_err(label);
         assert!(err.contains(expected), "{label}: messaggio inatteso: {err}");
     }
-    // senza NATS il bus è in processo: una sola replica anche con S3
+    // without NATS the bus is in-process: a single replica even with S3
     let err = render(
         "solo-values.yaml",
         &[
@@ -335,8 +335,8 @@ fn invalid_combinations_fail_to_render() {
     assert!(err.contains("nats"), "{err}");
 }
 
-/// Ogni variabile `NOCT_*` emessa dal chart è letta dal backend, dal worker, dal frontend o da un servizio
-/// ausiliario noto: nessun refuso nei nomi.
+/// Every `NOCT_*` variable emitted by the chart is read by the backend, the worker, the frontend or a known
+/// auxiliary service: no typo in the names.
 #[test]
 fn every_chart_variable_is_read_by_the_stack() {
     need_helm!();
@@ -360,7 +360,7 @@ fn every_chart_variable_is_read_by_the_stack() {
             }
         }
     }
-    // lette solo da servizi ausiliari: smtp-relay (postfix), nginx di s3-public (envsubst), cert-manager (token DNS-01)
+    // read only by auxiliary services: smtp-relay (postfix), s3-public nginx (envsubst), cert-manager (DNS-01 token)
     let auxiliary = [
         "NOCT_SMTP_RELAY_HOST",
         "NOCT_SMTP_RELAY_USERNAME",
@@ -400,7 +400,7 @@ fn chart_lints_for_every_values_set() {
     }
 }
 
-// ---- alias host names (ingress.aliases) -------------------------------------------------------------------------
+// ---- host name aliases (ingress.aliases) -------------------------------------------------------------------------
 
 #[test]
 fn aliases_absent_render_no_redirect() {

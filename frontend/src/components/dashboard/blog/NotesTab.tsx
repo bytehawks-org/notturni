@@ -21,9 +21,9 @@ import { errorMessage } from "./shared";
 const KINDS: NoteKind[] = ["book", "article", "web", "note"];
 type Filter = "all" | "unused" | "duplicates";
 
-/** Libreria note del blog (mockup 3b): tabella con tipo/usi/aggiornamento,
- * ricerca e filtri, pannello con tipo, URL/DOI, testo, "citata in", unione
- * dei duplicati, nuova nota, import/export BibTeX. */
+/** Blog notes library (mockup 3b). It has a table with kind, uses and last update,
+ * search and filters, and a panel with kind, URL/DOI, text, "cited in", merge of
+ * duplicates, new note, and BibTeX import/export. */
 export function NotesTab({ blogSlug, canWrite }: { blogSlug: string; canWrite: boolean }) {
   const { authFetch } = useAuth();
   const t = useTranslations("NotesTab");

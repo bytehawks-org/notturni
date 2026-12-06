@@ -24,3 +24,5 @@ serde_json.workspace = true
 uuid.workspace = true
 regex.workspace = true
 thiserror.workspace = true
+rust-i18n.workspace = true
+tokio.workspace = true

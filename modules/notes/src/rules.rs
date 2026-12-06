@@ -1,5 +1,5 @@
-//! Regole di dominio delle note: validazione dell'elenco di un post, normalizzazione per la
-//! deduplica, stima del tipo, esportazione e importazione BibTeX minimale.
+//! Domain rules of the notes: validation of the list of a post, normalization for the
+//! deduplication, type estimation, and minimal BibTeX export and import.
 
 use regex::Regex;
 use serde_json::Value;
@@ -20,10 +20,10 @@ pub const MAX_PAGE: usize = 32;
 pub const MAX_SOURCE: usize = 300;
 pub const MAX_ISSUED: usize = 32;
 pub const MAX_URL: usize = 2000;
-/// Tetto assoluto all'input di un import: difesa in profondità oltre al motore a tempo lineare.
+/// Absolute cap on the input of an import: defense in depth beyond the linear-time engine.
 pub const MAX_BIBTEX_LENGTH: usize = 200_000;
 
-/// Una nota di post ripulita.
+/// A cleaned post note.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Note {
     pub idx: i32,
@@ -39,7 +39,7 @@ pub struct Note {
     pub url: Option<String>,
 }
 
-/// Spazi collassati; vuoto → `None`; oltre il limite → errore.
+/// Spaces collapsed; empty → `None`; beyond the limit → error.
 pub fn clean_optional(value: Option<&str>, max: usize, label: &str) -> Result<Option<String>, String> {
     let Some(v) = value else { return Ok(None) };
     let text = v.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -47,18 +47,16 @@ pub fn clean_optional(value: Option<&str>, max: usize, label: &str) -> Result<Op
         return Ok(None);
     }
     if text.chars().count() > max {
-        return Err(format!("Il campo '{label}' della nota può avere al massimo {max} caratteri."));
+        return Err(noct_core::tr!("notes.field_too_long", label = label, max = max));
     }
     Ok(Some(text))
 }
 
-/// Come [`clean_optional`] ma l'URL finisce in un `href`: solo http(s), mai `javascript:`.
+/// Like [`clean_optional`], but the URL ends up in an `href`: only http(s), never `javascript:`.
 pub fn clean_url(value: Option<&str>) -> Result<Option<String>, String> {
     let text = clean_optional(value, MAX_URL, "URL")?;
     match text {
-        Some(t) if !(t.starts_with("http://") || t.starts_with("https://")) => {
-            Err("L'URL della nota deve iniziare con http:// o https://.".into())
-        }
+        Some(t) if !(t.starts_with("http://") || t.starts_with("https://")) => Err(noct_core::tr!("notes.url_scheme")),
         other => Ok(other),
     }
 }
@@ -67,40 +65,40 @@ fn opt_str<'a>(obj: &'a serde_json::Map<String, Value>, key: &str) -> Result<Opt
     match obj.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => Ok(Some(s)),
-        Some(_) => Err(format!("Il campo '{key}' della nota deve essere una stringa.")),
+        Some(_) => Err(noct_core::tr!("notes.field_not_string", key = key)),
     }
 }
 
-/// Valida e normalizza l'elenco di note ricevuto (JSON): ordinato per `idx`, senza duplicati.
+/// Validates and normalizes the received list of notes (JSON): sorted by `idx`, without duplicates.
 pub fn parse_notes(value: &Value) -> Result<Vec<Note>, String> {
-    let items = value.as_array().ok_or("`notes` deve essere un elenco.")?;
+    let items = value.as_array().ok_or(noct_core::tr!("notes.not_list"))?;
     if items.len() > MAX_NOTES_PER_POST {
-        return Err(format!("Massimo {MAX_NOTES_PER_POST} note per post."));
+        return Err(noct_core::tr!("notes.too_many", max = MAX_NOTES_PER_POST));
     }
     let mut out: Vec<Note> = Vec::new();
     for item in items {
-        let obj = item.as_object().ok_or("Ogni nota deve essere un oggetto.")?;
-        let idx = obj.get("idx").and_then(Value::as_i64).ok_or("Il numero della nota (`idx`) è obbligatorio.")?;
+        let obj = item.as_object().ok_or(noct_core::tr!("notes.not_object"))?;
+        let idx = obj.get("idx").and_then(Value::as_i64).ok_or(noct_core::tr!("notes.idx_required"))?;
         if !(1..=MAX_NOTE_IDX).contains(&idx) {
-            return Err(format!("Il numero della nota deve essere tra 1 e {MAX_NOTE_IDX}."));
+            return Err(noct_core::tr!("notes.idx_range", max = MAX_NOTE_IDX));
         }
         let idx = idx as i32;
         if out.iter().any(|n| n.idx == idx) {
-            return Err(format!("Numero di nota duplicato: {idx}."));
+            return Err(noct_core::tr!("notes.idx_duplicate", idx = idx));
         }
-        let content = opt_str(obj, "content")?.ok_or("Il testo della nota è obbligatorio.")?;
+        let content = opt_str(obj, "content")?.ok_or(noct_core::tr!("notes.content_required"))?;
         let content = content.split_whitespace().collect::<Vec<_>>().join(" ");
         if content.is_empty() {
-            return Err("Il testo della nota non può essere vuoto.".into());
+            return Err(noct_core::tr!("notes.content_empty"));
         }
         if content.chars().count() > MAX_NOTE_LENGTH {
-            return Err(format!("Una nota può avere al massimo {MAX_NOTE_LENGTH} caratteri."));
+            return Err(noct_core::tr!("notes.content_too_long", max = MAX_NOTE_LENGTH));
         }
         let kind = clean_optional(opt_str(obj, "kind")?, 10, "tipo")?;
         if let Some(k) = &kind
             && !NOTE_KINDS.contains(&k.as_str())
         {
-            return Err(format!("Tipo di nota non valido: usare uno tra {}.", NOTE_KINDS.join(", ")));
+            return Err(noct_core::tr!("notes.kind_invalid", kinds = NOTE_KINDS.join(", ")));
         }
         out.push(Note {
             idx,
@@ -120,15 +118,15 @@ pub fn parse_notes(value: &Value) -> Result<Vec<Note>, String> {
     Ok(out)
 }
 
-// ---- normalizzazione e stima del tipo ---------------------------------------------------------------------------------
+// ---- normalization and type estimation ---------------------------------------------------------------------------------
 
 static DOI: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)10\.\d{4,9}/[^\s"<>]+"#).expect("regex valida"));
 static URL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)https?://[^\s)\]>"]+"#).expect("regex valida"));
 static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:1[5-9]\d{2}|20\d{2})\b").expect("regex valida"));
 static NON_ALNUM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[^a-z0-9]+").expect("regex valida"));
 
-/// Chiave di deduplica: minuscolo, solo ASCII alfanumerico, spazi collassati, max 600.
-/// Apostrofi e virgolette non separano parole ("Devil's" ≡ "Devils").
+/// Deduplication key: lower case, ASCII alphanumeric only, spaces collapsed, max 600.
+/// Apostrophes and quotes do not separate words ("Devil's" ≡ "Devils").
 pub fn normalize_note(content: &str) -> String {
     let ascii: String = content.nfkd().filter(char::is_ascii).filter(|c| !matches!(c, '\'' | '`' | '"')).collect();
     let spaced = NON_ALNUM.replace_all(&ascii.to_lowercase(), " ").trim().to_string();
@@ -148,7 +146,7 @@ fn is_doi_url(url: &str) -> bool {
     host == "doi.org" || host.ends_with(".doi.org")
 }
 
-/// Stima grossolana, sempre correggibile dalla libreria.
+/// Rough estimate, always correctable from the library.
 pub fn guess_kind(content: &str, url: Option<&str>) -> &'static str {
     match url {
         Some(u) if is_doi_url(u) => "article",
@@ -158,7 +156,7 @@ pub fn guess_kind(content: &str, url: Option<&str>) -> &'static str {
     }
 }
 
-/// Due note sono "possibili duplicati" se coincidono sui primi 30 caratteri normalizzati.
+/// Two notes are "possible duplicates" if they match on the first 30 normalized characters.
 pub fn duplicate_groups(notes: &[(Uuid, String)]) -> HashMap<Uuid, Vec<Uuid>> {
     let mut groups: HashMap<String, Vec<Uuid>> = HashMap::new();
     for (id, normalized) in notes {
@@ -176,14 +174,14 @@ pub fn duplicate_groups(notes: &[(Uuid, String)]) -> HashMap<Uuid, Vec<Uuid>> {
     out
 }
 
-/// Chiave di raggruppamento delle bibliografie: testo con spazi collassati, case-insensitive.
+/// Grouping key of the bibliographies: text with collapsed spaces, case-insensitive.
 pub fn group_key(content: &str) -> String {
     content.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
 }
 
 // ---- BibTeX ------------------------------------------------------------------------------------------------------------
 
-/// Una nota di libreria nei campi che servono all'esportazione.
+/// A library note in the fields needed for the export.
 #[derive(Debug, Clone, Default)]
 pub struct BibNote {
     pub content: String,
@@ -202,8 +200,8 @@ fn bibtex_escape(text: &str) -> String {
     text.replace('{', "\\{").replace('}', "\\}")
 }
 
-/// Una voce per nota (`@book`/`@article`/`@misc`) con `note` sempre presente: il testo resta la
-/// fonte di verità della bibliografia pubblica, i campi strutturati aiutano i gestori esterni.
+/// One entry per note (`@book`/`@article`/`@misc`) with `note` always present: the text remains the
+/// source of truth of the public bibliography; the structured fields help external managers.
 pub fn to_bibtex(notes: &[BibNote]) -> String {
     let mut entries = Vec::new();
     for (i, n) in notes.iter().enumerate() {
@@ -243,7 +241,7 @@ static ENTRY: LazyLock<Regex> =
 static FIELD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?s)(\w+)\s*=\s*(\{(?:[^{}]|\{[^{}]*\})*\}|"[^"]*")"#).expect("regex valida"));
 
-/// Voce importata, con i campi non ancora ripuliti.
+/// Imported entry, with the fields not yet cleaned.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Imported {
     pub content: String,
@@ -258,11 +256,11 @@ pub struct Imported {
     pub page: Option<String>,
 }
 
-/// Parser minimale: per ogni voce ricava i campi strutturati, il tipo e il testo (`note` se
-/// presente, altrimenti "Autore. Titolo. Editore. Anno." sintetizzato dai campi).
+/// Minimal parser: for each entry it derives the structured fields, the type and the text (`note` if
+/// present, otherwise "Author. Title. Publisher. Year." synthesized from the fields).
 pub fn parse_bibtex(text: &str) -> Result<Vec<Imported>, String> {
     if text.chars().count() > MAX_BIBTEX_LENGTH {
-        return Err(format!("Testo BibTeX troppo lungo (massimo {MAX_BIBTEX_LENGTH} caratteri)."));
+        return Err(noct_core::tr!("notes.bibtex_too_long"));
     }
     let mut out = Vec::new();
     for m in ENTRY.captures_iter(text) {
@@ -307,15 +305,15 @@ pub fn parse_bibtex(text: &str) -> Result<Vec<Imported>, String> {
     Ok(out)
 }
 
-/// Come [`clean_optional`] ma tronca invece di rifiutare: in un lotto un campo fuori limite non
-/// deve far fallire tutto.
+/// Like [`clean_optional`] but truncates instead of rejecting: in a batch an out-of-limit field must not
+/// make everything fail.
 pub fn truncate_clean(value: Option<&str>, max: usize) -> Option<String> {
     let text = value?.split_whitespace().collect::<Vec<_>>().join(" ");
     let text: String = text.chars().take(max).collect();
     (!text.is_empty()).then_some(text)
 }
 
-/// Un URL fuori dalla policy http(s) si scarta (mai si tronca).
+/// A URL outside the http(s) policy is discarded (never truncated).
 pub fn truncate_clean_url(value: Option<&str>) -> Option<String> {
     truncate_clean(value, MAX_URL).filter(|u| u.starts_with("http://") || u.starts_with("https://"))
 }

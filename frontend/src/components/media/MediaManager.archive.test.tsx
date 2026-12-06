@@ -68,6 +68,21 @@ describe("MediaManager: pagination", () => {
     expect(screen.getByAltText("alt-m0")).toBeInTheDocument();
   });
 
+  it("filters by the first usage date when there is one, else by the upload date", async () => {
+    setup({
+      items: [
+        media("a", { created_at: "2025-03-10T00:00:00Z", first_used_at: "2026-05-01T00:00:00Z" }),
+        media("b", { created_at: "2026-03-10T00:00:00Z" }),
+      ],
+    });
+    // the upload year of "a" (2025) is not offered: its usage date wins
+    expect(within(screen.getByLabelText("Year")).queryByRole("option", { name: "2025" })).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText("Year"), "2026");
+    await userEvent.selectOptions(screen.getByLabelText("Month"), "5");
+    expect(screen.getByAltText("alt-a")).toBeInTheDocument();
+    expect(screen.queryByAltText("alt-b")).toBeNull();
+  });
+
   it("filters by year and month and hides images outside the period", async () => {
     setup({ items: [media("a", { created_at: "2025-03-10T00:00:00Z" }), media("b", { created_at: "2026-03-10T00:00:00Z" })] });
     await userEvent.selectOptions(screen.getByLabelText("Year"), "2025");

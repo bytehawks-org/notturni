@@ -1,7 +1,7 @@
 use crate::{Auth, Field, FieldType, Manifest, Route, RouteKind, type_ref};
 use serde_json::{Map, Value, json};
 
-/// Documento OpenAPI 3.1 generato dai soli manifest (nessun codice da annotare).
+/// OpenAPI 3.1 document generated from the manifests only (no code to annotate).
 pub fn openapi(manifests: &[&Manifest], title: &str, version: &str) -> Value {
     let mut paths: Map<String, Value> = Map::new();
     let mut schemas = Map::new();

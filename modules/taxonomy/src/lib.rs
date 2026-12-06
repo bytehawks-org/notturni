@@ -1,5 +1,7 @@
-//! Categorie per-blog dei post. Il campo `category_id` di create/update/traduzione dei post e
-//! `category` della risposta arrivano dall'estensione di `posts` (`extensions.rs`).
+//! Per-blog categories of posts. The `category_id` field of post create/update/translation and
+//! the `category` of the response come from the `posts` extension (`extensions.rs`).
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 

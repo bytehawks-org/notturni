@@ -1,5 +1,5 @@
-//! Strumento di amministrazione e sviluppo: validazione dei manifest, ciclo di
-//! vita delle migrazioni, OpenAPI.
+//! Administration and development tool: manifest validation, migration lifecycle,
+//! OpenAPI.
 
 use anyhow::{Context, Result, anyhow, bail};
 use chrono::{DateTime, Utc};
@@ -15,7 +15,7 @@ use std::{fs, path::Path};
 #[derive(Parser)]
 #[command(name = "noct-ctl", about = "Strumenti di sviluppo e amministrazione di Notturni")]
 struct Cli {
-    /// Moduli attivi (separati da virgola); default: NOCT_MODULES o i default dei manifest.
+    /// Active modules (comma-separated); default: NOCT_MODULES or the defaults of the manifests.
     #[arg(long, global = true, env = "NOCT_MODULES")]
     modules: Option<String>,
     #[command(subcommand)]
@@ -24,64 +24,64 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Valida tutti i manifest e le relazioni tra moduli (drift incluso). Per la CI.
+    /// Validates all manifests and the relations between modules (drift included). For CI.
     Validate,
-    /// Elenca i moduli compilati e il loro stato.
+    /// Lists the compiled modules and their state.
     Modules,
-    /// Stampa il documento OpenAPI dei moduli attivi.
+    /// Prints the OpenAPI document of the active modules.
     Openapi,
-    /// Gestione delle migrazioni di schema.
+    /// Manages the schema migrations.
     #[command(subcommand)]
     Migrate(Migrate),
-    /// Stato dell'outbox transazionale (eventi e job in attesa di pubblicazione).
+    /// State of the transactional outbox (events and jobs waiting to be published).
     Outbox,
-    /// Messaggi finiti in dead letter sul bus.
+    /// Messages that ended in the dead letter on the bus.
     DeadLetters,
     /// API token del motore core (machine-to-machine).
     #[command(subcommand)]
     Token(TokenCmd),
-    /// Manutenzione del registro di audit.
+    /// Maintenance of the audit log.
     #[command(subcommand)]
     Audit(AuditCmd),
-    /// Account utente senza SMTP né registrazione (la password si legge da stdin, mai da argomento).
+    /// User account without SMTP or registration (the password is read from stdin, never from an argument).
     #[command(subcommand)]
     User(UserCmd),
-    /// Porta Garage allo stato atteso (layout del nodo, chiave applicativa, bucket); idempotente.
+    /// Brings Garage to the expected state (node layout, application key, buckets); idempotent.
     GarageBootstrap,
-    /// Impostazioni salvate dal web.
+    /// Settings saved from the web.
     #[command(subcommand)]
     Settings(SettingsCmd),
 }
 
 #[derive(Subcommand)]
 enum SettingsCmd {
-    /// Elenca le sezioni: data di modifica e presenza dei segreti. Non mostra mai i valori.
+    /// Lists the sections: modification date and presence of the secrets. Never shows the values.
     Show,
-    /// Cancella una sezione salvata: si torna ai valori dell'ambiente. Non richiede NOCT_SECRETS_KEY.
+    /// Deletes a saved section: the values return to the environment. Does not require NOCT_SECRETS_KEY.
     Reset {
-        /// Nome della sezione, come lo mostra `settings show`.
+        /// Name of the section, as shown by `settings show`.
         section: String,
     },
 }
 
 #[derive(Subcommand)]
 enum AuditCmd {
-    /// Un giro di manutenzione adesso: archivia le settimane concluse e cancella oltre la conservazione.
+    /// One maintenance run now: archives the completed weeks and deletes those beyond retention.
     Maintain,
-    /// Rimette a database gli eventi di una settimana archiviata (`2026w36`).
+    /// Restores to the database the events of an archived week (`2026w36`).
     Restore { week: String },
 }
 
 #[derive(Subcommand)]
 enum UserCmd {
-    /// Crea un account attivo con ruolo `utente`; stampa solo l'id. Password da stdin.
+    /// Creates an active account with role `utente`; prints only the id. Password from stdin.
     Create {
         #[arg(long)]
         email: String,
         #[arg(long)]
         username: String,
     },
-    /// Imposta una nuova password (stdin), revoca le sessioni e scrive l'audit. Recupero senza SMTP.
+    /// Sets a new password (stdin), revokes the sessions and writes the audit. Recovery without SMTP.
     ResetPassword {
         #[arg(long)]
         email: String,
@@ -90,7 +90,7 @@ enum UserCmd {
 
 #[derive(Subcommand)]
 enum TokenCmd {
-    /// Emette un token core e lo stampa **una sola volta** (in DB resta solo l'hash).
+    /// Issues a core token and prints it **only once** (only the hash stays in the DB).
     Create {
         #[arg(long)]
         name: String,
@@ -99,32 +99,32 @@ enum TokenCmd {
 
 #[derive(Subcommand)]
 enum Migrate {
-    /// Mostra cosa genererebbe `generate`, senza scrivere nulla.
+    /// Shows what `generate` would produce, without writing anything.
     Plan {
         #[arg(long)]
         module: Option<String>,
     },
-    /// Scrive la prossima migrazione SQL e aggiorna schema.lock.json.
+    /// Writes the next SQL migration and updates schema.lock.json.
     Generate {
         #[arg(long)]
         module: Option<String>,
-        /// Suffisso del file (default: `init` alla prima migrazione, poi `schema_update`).
+        /// File suffix (default: `init` for the first migration, then `schema_update`).
         #[arg(long)]
         name: Option<String>,
     },
-    /// Aggiorna solo schema.lock.json (dopo aver scritto a mano una migrazione).
+    /// Updates only schema.lock.json (after writing a migration by hand).
     Lock {
         #[arg(long)]
         module: Option<String>,
     },
-    /// Applica al database le migrazioni incorporate nel binario mancanti.
+    /// Applies to the database the embedded migrations of the binary that are missing.
     Apply,
-    /// Stato di ogni migrazione (applicata / da applicare / modificata).
+    /// State of each migration (applied / to apply / modified).
     Status,
-    /// Confronta i manifest con il database reale.
+    /// Compares the manifests with the real database.
     Verify,
-    /// Sviluppo: `generate` per tutti i moduli, poi applica i file letti da disco
-    /// (nessuna ricompilazione necessaria per provare la migrazione).
+    /// Development: `generate` for all modules, then applies the files read from disk
+    /// (no recompilation needed to test the migration).
     Dev,
 }
 
@@ -136,7 +136,7 @@ fn env(k: &str) -> Option<String> {
 async fn main() -> Result<()> {
     let cli = Cli::parse();
     match &cli.cmd {
-        // i comandi che riparano il drift non possono dipendere da un registry valido
+        // The commands that repair the drift cannot depend on a valid registry
         Cmd::Migrate(Migrate::Plan { module }) => plan(module.as_deref()),
         Cmd::Migrate(Migrate::Generate { module, name }) => generate(module.as_deref(), name.as_deref()),
         Cmd::Migrate(Migrate::Lock { module }) => lock(module.as_deref()),
@@ -215,7 +215,7 @@ async fn main() -> Result<()> {
 
 // ---- settings ------------------------------------------------------------------------------------------------------
 
-/// Converte il nome da riga di comando nella sezione. Solo i nomi stabili di [`Section`].
+/// Converts the command-line name into the section. Only the stable names of [`Section`].
 fn parse_section(name: &str) -> Result<Section> {
     Section::parse(name).ok_or_else(|| {
         let names: Vec<&str> = Section::ALL.iter().map(|s| s.as_str()).collect();
@@ -223,7 +223,7 @@ fn parse_section(name: &str) -> Result<Section> {
     })
 }
 
-/// Una riga di `instance_settings` per `settings show`. Non contiene i valori, né cifrati né in chiaro.
+/// A row of `instance_settings` for `settings show`. It contains no values, neither encrypted nor in plain text.
 #[derive(Debug, PartialEq, Eq)]
 struct SettingRow {
     section: String,
@@ -231,8 +231,8 @@ struct SettingRow {
     has_secrets: bool,
 }
 
-/// Le righe salvate. Legge solo le colonne non sensibili e la presenza del segreto: non serve la
-/// chiave e una riga rotta non impedisce di elencare le altre.
+/// The saved rows. Reads only the non-sensitive columns and the presence of the secret: the
+/// key is not needed and a broken row does not prevent listing the others.
 async fn setting_rows(pool: &PgPool) -> Result<Vec<SettingRow>> {
     let rows: Vec<(String, DateTime<Utc>, bool)> =
         sqlx::query_as("SELECT section, updated_at, secrets IS NOT NULL FROM instance_settings ORDER BY section")
@@ -245,7 +245,7 @@ async fn setting_rows(pool: &PgPool) -> Result<Vec<SettingRow>> {
         .collect())
 }
 
-/// Tabella di `settings show`: una riga per sezione, anche per quelle non salvate (vale l'ambiente).
+/// Table of `settings show`: one row per section, also for those not saved (the environment applies).
 fn format_settings(rows: &[SettingRow]) -> String {
     use std::fmt::Write;
     let mut out = String::new();
@@ -266,9 +266,9 @@ fn format_settings(rows: &[SettingRow]) -> String {
     out
 }
 
-/// Cancella la sezione e alza la versione; l'audit sta nella stessa transazione. `false` se la sezione
-/// non era salvata: in quel caso non cambia nulla. Non decifra la riga e non richiede la chiave, così
-/// funziona anche con una riga rotta.
+/// Deletes the section and raises the version; the audit is in the same transaction. `false` if the section
+/// was not saved: in that case nothing changes. It does not decrypt the row and does not require the key, so
+/// it also works with a broken row.
 async fn reset_section(pool: &PgPool, section: Section) -> Result<bool> {
     let mut tx = pool.begin().await?;
     if !settings::delete(&mut tx, section).await.context("cancellazione della sezione")? {
@@ -341,7 +341,7 @@ fn modules(registry: &Registry, enabled: &[usize]) -> Result<()> {
     Ok(())
 }
 
-// ---- migrazioni, lette da disco ------------------------------------------------------
+// ---- migrations, read from disk ------------------------------------------------------
 
 fn read_opt(dir: &Path, file: &str) -> Result<Option<String>> {
     match fs::read_to_string(dir.join(file)) {
@@ -351,7 +351,7 @@ fn read_opt(dir: &Path, file: &str) -> Result<Option<String>> {
     }
 }
 
-/// Manifest di un modulo letti dai sorgenti (non dalla copia incorporata nel binario).
+/// Manifests of a module read from the sources (not from the copy embedded in the binary).
 fn disk_manifest(def: &ModuleDef) -> Result<Manifest> {
     let dir = Path::new(def.source_dir);
     let module = read_opt(dir, "module.toml")?.context("manca module.toml")?;
@@ -469,7 +469,7 @@ async fn apply_from_disk() -> Result<()> {
     let refs: Vec<&Manifest> = manifests.iter().collect();
     let order = topological_order(&refs).map_err(|c| anyhow!("ciclo di dipendenze: {}", c.join(", ")))?;
 
-    // contenuto dei file, tenuto vivo per tutta l'applicazione
+    // Content of the files, kept alive for the whole application
     type ModuleFiles = (String, Vec<(u32, String, String)>);
     let mut files: Vec<ModuleFiles> = Vec::new();
     for &i in &order {
@@ -528,14 +528,14 @@ async fn outbox() -> Result<()> {
     Ok(())
 }
 
-/// L'ambiente più le impostazioni salvate dal web, come in API e worker. Uno storage salvato e
-/// inutilizzabile ferma il comando; un SMTP inutilizzabile disattiva solo la posta.
+/// The environment plus the settings saved from the web, as in API and worker. An unusable saved storage
+/// stops the command; an unusable SMTP only disables the mail.
 async fn effective_config(pool: &PgPool, env_config: &Config) -> Result<Config> {
     use noct_platform::settings::{self, Section, Stored};
     let mut conn = pool.acquire().await?;
     let stored = match settings::load_all(&mut conn, env_config).await {
         Ok(stored) => stored,
-        // migrazioni non ancora applicate: nessuna impostazione salvata
+        // Migrations not yet applied: no saved setting
         Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("42P01") => Stored::default(),
         Err(e) => return Err(e).context("lettura delle impostazioni salvate"),
     };
@@ -552,7 +552,7 @@ async fn effective_config(pool: &PgPool, env_config: &Config) -> Result<Config> 
                 eprintln!("attenzione: {message}");
                 config.smtp = None;
             }
-            // nessun comando di `noct-ctl` usa queste sezioni
+            // No `noct-ctl` command uses these sections
             Section::Turnstile | Section::Sso(_) | Section::BackupS3 => eprintln!("attenzione: {message}"),
         }
     }
@@ -624,8 +624,8 @@ async fn create_core_token(name: &str) -> Result<()> {
 
 // ---- utenti ---------------------------------------------------------------------------------------------------------
 
-/// Legge la password dalla prima riga di stdin. Con un terminale disattiva l'eco (`stty`, come `passwd`);
-/// con una pipe non stampa nulla. Mai da argomento di riga di comando: finirebbe in history e `ps`.
+/// Reads the password from the first line of stdin. With a terminal it disables the echo (`stty`, as `passwd` does);
+/// with a pipe it prints nothing. Never from a command-line argument: it would end up in the history and in `ps`.
 fn read_password() -> Result<String> {
     read_password_opt()?.ok_or_else(|| anyhow!("password vuota su stdin"))
 }
@@ -658,7 +658,7 @@ async fn user(cmd: UserCmd) -> Result<()> {
     use noct_auth::accounts;
     let pool = connect().await?;
     let meta = noct_core::RequestMeta::default();
-    // senza attore umano: l'evento è `system` e il payload riporta `via = noct-ctl`
+    // Without a human actor: the event is `system` and the payload reports `via = noct-ctl`
     let actor = noct_audit::AuditActor::System;
     match cmd {
         UserCmd::Create { email, username } => {
@@ -692,7 +692,7 @@ async fn user(cmd: UserCmd) -> Result<()> {
 
 // ---- audit ---------------------------------------------------------------------------------------------------------
 
-/// Stato minimo per i comandi che usano solo database, storage e configurazione.
+/// Minimal state for the commands that use only database, storage and configuration.
 async fn light_state() -> Result<noct_core::AppState> {
     let config = Config::from_env(&|k| env(k)).map_err(|e| anyhow!(e))?;
     let pool = connect().await?;
@@ -727,10 +727,10 @@ fn required(name: &str) -> Result<String> {
     env(name).filter(|v| !v.is_empty()).ok_or_else(|| anyhow!("{name} obbligatoria"))
 }
 
-/// Un Garage appena avviato non è utilizzabile: nessun ruolo nel layout, nessuna chiave, e i bucket
-/// creati via S3 avrebbero solo un alias *locale* alla chiave, che il web endpoint non risolve.
-/// Questo comando porta Garage allo stato atteso ed è sicuro da rieseguire (anche in parallelo:
-/// initContainer di più repliche).
+/// A freshly started Garage is not usable: no role in the layout, no key, and the buckets
+/// created via S3 would only have a *local* alias to the key, which the web endpoint does not resolve.
+/// This command brings Garage to the expected state and is safe to run again (also in parallel:
+/// initContainer of several replicas).
 async fn garage_bootstrap() -> Result<()> {
     use serde_json::{Value, json};
     let base = env("NOCT_GARAGE_ADMIN_URL").unwrap_or_else(|| "http://garage:3903".into());
@@ -745,7 +745,7 @@ async fn garage_bootstrap() -> Result<()> {
         (bucket("NOCT_S3_BUCKET_CONTENT", "notturni-content"), true),
         (bucket("NOCT_S3_BUCKET_AUDIT", "notturni-audit"), false),
     ];
-    // destinazione di backup sullo stesso Garage (sviluppo locale): in produzione è un provider esterno
+    // Backup destination on the same Garage (local development): in production it is an external provider
     if let (Some(b), Some(e)) = (env("NOCT_BACKUP_S3_BUCKET"), env("NOCT_BACKUP_S3_ENDPOINT_URL"))
         && Some(e) == env("NOCT_S3_ENDPOINT_URL")
     {
@@ -792,7 +792,7 @@ async fn garage_bootstrap() -> Result<()> {
         println!("layout: nodo {} già assegnato", &node_id[..node_id.len().min(16)]);
     }
 
-    // chiave applicativa
+    // application key
     let has_key = || async {
         call(reqwest::Method::GET, "/v2/GetKeyInfo")
             .query(&[("id", &key_id)])
@@ -807,7 +807,7 @@ async fn garage_bootstrap() -> Result<()> {
             .json(&json!({"accessKeyId": key_id, "secretAccessKey": secret, "name": site}))
             .send()
             .await?;
-        // più repliche possono eseguire il bootstrap insieme: se un'altra l'ha importata, va bene
+        // Several replicas can run the bootstrap together: if another one imported it, that is fine
         if !r.status().is_success() && !has_key().await? {
             bail!(
                 "import della chiave rifiutato da Garage ({}): formato richiesto NOCT_S3_ACCESS_KEY_ID = 'GK' + 24 hex, NOCT_S3_SECRET_ACCESS_KEY = 64 hex",
@@ -817,13 +817,13 @@ async fn garage_bootstrap() -> Result<()> {
         println!("chiave {key_id} importata");
     }
 
-    // bucket con alias globale
+    // bucket with global alias
     for (name, public) in plan {
         let mut r = call(reqwest::Method::GET, "/v2/GetBucketInfo").query(&[("globalAlias", &name)]).send().await?;
         if r.status().as_u16() == 404 {
             r = call(reqwest::Method::POST, "/v2/CreateBucket").json(&json!({"globalAlias": name})).send().await?;
             if !r.status().is_success() {
-                // creato nel frattempo da un'altra istanza
+                // Created in the meantime by another instance
                 r = call(reqwest::Method::GET, "/v2/GetBucketInfo").query(&[("globalAlias", &name)]).send().await?;
             }
         }
@@ -854,11 +854,11 @@ mod settings_tests {
     use noct_platform::settings::{SmtpSecrets, SmtpSettings};
     use uuid::Uuid;
 
-    /// Chiave sintetica, lunga quanto richiesto e senza segnaposto.
+    /// Synthetic key, as long as requested and without placeholders.
     const KEY: &str = "k7Qz2vN9mW4xR8tY1pL6sD3fG0hJ5kBc";
     const PASSWORD: &str = "synthetic-smtp-password-42";
 
-    /// Database effimero migrato con i moduli di default. Ritorna il pool e l'admin per eliminarlo.
+    /// Ephemeral database migrated with the default modules. Returns the pool and the admin to delete it.
     async fn scratch_db() -> (PgPool, PgPool, String) {
         let admin_url = std::env::var("NOCT_TEST_DATABASE_URL").expect("NOCT_TEST_DATABASE_URL non impostata");
         let admin = PgPoolOptions::new().max_connections(2).connect(&admin_url).await.unwrap();
@@ -893,7 +893,7 @@ mod settings_tests {
         }
     }
 
-    /// Salva SMTP con un segreto, come fa l'API.
+    /// Saves SMTP with a secret, as the API does.
     async fn save_smtp(pool: &PgPool) {
         let mut tx = pool.begin().await.unwrap();
         let secrets = SmtpSecrets { password: Some(PASSWORD.into()) };
@@ -960,7 +960,7 @@ mod settings_tests {
         assert_eq!(version(&pool).await, before + 1);
         assert_eq!(audit_count(&pool).await, 1);
 
-        // seconda volta: nulla da cancellare, né versione né audit cambiano
+        // Second time: nothing to delete, neither the version nor the audit change
         assert!(!reset_section(&pool, Section::Smtp).await.unwrap());
         assert_eq!(version(&pool).await, before + 1);
         assert_eq!(audit_count(&pool).await, 1);
@@ -970,7 +970,7 @@ mod settings_tests {
     #[tokio::test]
     async fn reset_works_on_a_broken_row_without_the_key() {
         let (pool, admin, name) = scratch_db().await;
-        // dati non validi e segreto non decifrabile (nessun NOCT_SECRETS_KEY in questo processo)
+        // Invalid data and undecryptable secret (no NOCT_SECRETS_KEY in this process)
         sqlx::query("INSERT INTO instance_settings (section, data, secrets) VALUES ('storage', '\"rotto\"'::jsonb, 'enc:v1:garbage')")
             .execute(&pool)
             .await

@@ -1,7 +1,7 @@
-/* Font self-hosted (pacchetti @fontsource, nessuna richiesta a Google né al build né a runtime).
- * Un @font-face per ogni peso, con unicode-range per sottoinsieme (latin, latin-ext, cyrillic, ...):
- * il browser scarica solo i file che servono. Le classi `.font-blog-*` definiscono la variabile CSS
- * `--font-blog-*` letta da BlogPageShell; `--font-body`/`--font-heading` sono i default di piattaforma. */
+/* Self-hosted fonts (@fontsource packages, no request to Google at build or run time).
+ * One @font-face per weight, with unicode-range per subset (latin, latin-ext, cyrillic, ...):
+ * the browser downloads only the files it needs. The `.font-blog-*` classes define the CSS variable
+ * `--font-blog-*` read by BlogPageShell; `--font-body`/`--font-heading` are the platform defaults. */
 
 @import "@fontsource/lora/400.css";
 @import "@fontsource/lora/500.css";

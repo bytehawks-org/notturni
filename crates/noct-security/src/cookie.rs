@@ -1,5 +1,5 @@
-//! Costruzione e lettura dei cookie di sessione, con validazione di ogni
-//! componente (nessuna iniezione di attributi via `;` o a-capo).
+//! Building and reading of the session cookies, with validation of each
+//! component (no attribute injection through `;` or line breaks).
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SameSite {
@@ -48,7 +48,7 @@ fn safe_text(s: &str) -> bool {
 }
 
 impl Cookie<'_> {
-    /// Valore dell'header `Set-Cookie`.
+    /// Value of the `Set-Cookie` header.
     pub fn to_header(&self) -> Result<String, CookieError> {
         if self.name.is_empty() || !safe_text(self.name) || self.name.contains('=') {
             return Err(CookieError("nome"));
@@ -69,7 +69,7 @@ impl Cookie<'_> {
         if self.http_only {
             out.push_str("; HttpOnly");
         }
-        // SameSite=None è accettato dai browser solo con Secure
+        // browsers accept SameSite=None only with Secure
         if self.secure || self.same_site == SameSite::None {
             out.push_str("; Secure");
         }
@@ -77,13 +77,13 @@ impl Cookie<'_> {
         Ok(out)
     }
 
-    /// Header che fa cancellare il cookie al browser (stessi path/domain dell'originale).
+    /// Header that makes the browser delete the cookie (same path/domain as the original).
     pub fn to_clearing_header(&self) -> Result<String, CookieError> {
         Cookie { value: "", max_age_secs: 0, ..self.clone() }.to_header()
     }
 }
 
-/// Legge il cookie `name` da un header `Cookie`.
+/// Reads the cookie `name` from a `Cookie` header.
 pub fn read_cookie<'a>(header: &'a str, name: &str) -> Option<&'a str> {
     header.split(';').filter_map(|kv| kv.trim().split_once('=')).find(|(k, _)| *k == name).map(|(_, v)| v)
 }

@@ -3,15 +3,15 @@ use noct_security::secrets;
 use noct_storage::S3Config;
 use std::{fmt, path::PathBuf};
 
-/// Lunghezza minima, in caratteri, della chiave dedicata per salvare segreti dalle impostazioni web.
+/// Minimum length, in characters, of the dedicated key used to store secrets from the web settings.
 pub const MIN_SECRETS_KEY_CHARS: usize = 32;
 
-/// Lunghezza minima, in caratteri, del sale facoltativo `NOCT_SECRETS_SALT`.
+/// Minimum length, in characters, of the optional salt `NOCT_SECRETS_SALT`.
 pub const MIN_SECRETS_SALT_CHARS: usize = 16;
 /// Minimum length of `NOCT_MONITORING_TOKEN` (`openssl rand -hex 32` gives 64).
 pub const MIN_MONITORING_TOKEN_CHARS: usize = 32;
 
-/// Perché le impostazioni web non possono salvare segreti. I messaggi non contengono mai la chiave.
+/// Why the web settings cannot store secrets. The messages never contain the key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum SecretsKeyError {
     #[error("NOCT_SECRETS_KEY non impostata")]
@@ -33,21 +33,21 @@ pub struct StorageConfig {
     pub backend: StorageBackend,
     pub s3: S3Config,
     pub local_base_path: PathBuf,
-    /// Prefisso con cui il browser raggiunge i file del backend locale.
+    /// Prefix that the browser uses to reach the files of the local backend.
     pub local_public_url: String,
     pub bucket_avatars: String,
     pub bucket_content: String,
     pub bucket_audit: String,
 }
 
-/// Al posto di un valore sensibile nelle stampe `Debug`: dice solo se c'è.
+/// Replaces a sensitive value in `Debug` output: it only says whether one is set.
 fn redacted<T>(value: &Option<T>) -> Option<&'static str> {
     value.as_ref().map(|_| REDACTED)
 }
 
 const REDACTED: &str = "[redacted]";
 
-/// Scritta a mano per non stampare le credenziali S3.
+/// Written by hand so that the S3 credentials are not printed.
 impl fmt::Debug for StorageConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self { backend, s3, local_base_path, local_public_url, bucket_avatars, bucket_content, bucket_audit } =
@@ -69,7 +69,7 @@ impl fmt::Debug for StorageConfig {
     }
 }
 
-/// Come la `Debug` di `SmtpConfig`, senza utente e password.
+/// Like the `Debug` of `SmtpConfig`, without user and password.
 struct RedactedSmtp<'a>(&'a SmtpConfig);
 
 impl fmt::Debug for RedactedSmtp<'_> {
@@ -263,77 +263,77 @@ impl TelemetryConfig {
     }
 }
 
-/// Configurazione di piattaforma letta dall'ambiente (prefisso `NOCT_`).
-/// Quella dei singoli moduli è dichiarata nei loro `module.toml`.
+/// Platform configuration read from the environment (prefix `NOCT_`).
+/// The configuration of each module is declared in its `module.toml`.
 #[derive(Clone)]
 pub struct Config {
     pub database_url: String,
     pub bind_addr: String,
-    /// `None` = i moduli con `default_enabled = true`; `Some` = elenco esplicito.
+    /// `None` = the modules with `default_enabled = true`; `Some` = explicit list.
     pub modules: Option<Vec<String>>,
-    /// Segreto HMAC dei JWT (e da cui derivano gli OTP): almeno 32 byte, mai un valore di esempio.
+    /// HMAC secret of the JWTs (the OTPs derive from it too): at least 32 bytes, never an example value.
     pub jwt_secret: String,
     pub jwt_access_ttl_minutes: i64,
-    /// Chiave dedicata dei segreti a riposo (`NOCT_SECRETS_KEY`). `None` = i segreti si cifrano con una
-    /// chiave derivata dal segreto JWT. Mai stampata da `Debug`.
+    /// Dedicated key of the secrets at rest (`NOCT_SECRETS_KEY`). `None` = the secrets are encrypted with a
+    /// key derived from the JWT secret. Never printed by `Debug`.
     pub secrets_key: Option<String>,
-    /// Sale facoltativo della chiave dedicata (`NOCT_SECRETS_SALT`): vale solo insieme a `secrets_key`.
-    /// Cambiarlo o toglierlo rende illeggibili i segreti cifrati con esso. Mai stampato da `Debug`.
+    /// Optional salt of the dedicated key (`NOCT_SECRETS_SALT`): it applies only together with `secrets_key`.
+    /// Changing or removing it makes the secrets encrypted with it unreadable. Never printed by `Debug`.
     pub secrets_salt: Option<String>,
-    /// Quanti proxy fidati stanno davanti all'API (Traefik = 1). Si legge l'IP del client
-    /// dal N-esimo valore *da destra* di `X-Forwarded-For`; 0 ignora l'header e usa l'IP del peer.
+    /// How many trusted proxies sit in front of the API (Traefik = 1). The client IP is read
+    /// from the N-th value *from the right* of `X-Forwarded-For`; 0 ignores the header and uses the IP of the peer.
     pub trusted_proxies: usize,
     pub storage: StorageConfig,
-    /// Senza Redis i contatori e i lock vivono in memoria (un solo processo).
+    /// Without Redis the counters and locks live in memory (one process only).
     pub redis_url: Option<String>,
-    /// Senza NATS il bus è in memoria (un solo processo, nessuna persistenza).
+    /// Without NATS the bus is in memory (one process only, no persistence).
     pub nats_url: Option<String>,
     pub nats_prefix: String,
-    /// Senza SMTP gli invii falliscono in modo esplicito.
+    /// Without SMTP the sends fail explicitly.
     pub smtp: Option<SmtpConfig>,
-    /// Esegue relay dell'outbox e consumer dentro il processo API (default: sì
-    /// se non c'è NATS, perché altrimenti nessuno li eseguirebbe).
+    /// Runs the outbox relay and the consumers inside the API process (default: yes
+    /// if there is no NATS, because otherwise nobody would run them).
     pub worker_inline: bool,
-    /// Sottodomini per-blog attivi (`NOCT_SUBDOMAINS_ENABLED`, default sì). Informa solo frontend e
-    /// pannello admin: il backend non cambia comportamento.
+    /// Per-blog subdomains enabled (`NOCT_SUBDOMAINS_ENABLED`, default yes). It informs only the frontend and
+    /// the admin panel: the backend does not change behavior.
     pub subdomains_enabled: bool,
-    /// Prima componente del path degli oggetti su storage (`{site_slug}/userdata/...`).
+    /// First component of the path of the objects in storage (`{site_slug}/userdata/...`).
     pub site_slug: String,
-    /// Invalidazione della cache del frontend (entrambi necessari, altrimenti disattivata).
+    /// Frontend cache invalidation (both values are required, otherwise it is off).
     pub frontend_revalidate_url: Option<String>,
     pub revalidate_secret: Option<String>,
-    /// Servizio di moderazione immagini; assente = nessuna classificazione.
+    /// Image moderation service; absent = no classification.
     pub moderation_service_url: Option<String>,
-    /// Dominio pubblico dell'istanza (`NOCT_INSTANCE_FQDN`): base dei link nelle email, degli
-    /// identificatori di federazione e dominio email «blu» del sigillo di verifica.
+    /// Public domain of the instance (`NOCT_INSTANCE_FQDN`): base of the links in emails, of the
+    /// federation identifiers, and the email domain of the verification seal.
     pub instance_fqdn: String,
     /// DNS server (`NOCT_DNS_SERVER`, `ip` or `ip:port`; unset = system resolver) of the federation TXT
     /// lookups. The `custom_domains` module reads the same variable through its own configuration.
     pub dns_server: Option<String>,
     /// Caps on federation links (see [`FederationLimits`]).
     pub federation_limits: FederationLimits,
-    /// Origini ammesse per le chiamate dal browser (CORS, `NOCT_CORS_ORIGINS`, separate da virgola).
+    /// Origins allowed for browser calls (CORS, `NOCT_CORS_ORIGINS`, comma separated).
     pub cors_origins: Vec<String>,
-    /// Origini a wildcard in aggiunta (`NOCT_CORS_ORIGIN_REGEX`), per i sottodomini per-blog che non
-    /// si possono elencare in anticipo; il match è sull'intera origine.
+    /// Extra wildcard origins (`NOCT_CORS_ORIGIN_REGEX`), for the per-blog subdomains that cannot be
+    /// listed in advance; the match is on the whole origin.
     pub cors_origin_regex: Option<String>,
-    /// Site key pubblica di Cloudflare Turnstile (`NOCT_TURNSTILE_SITE_KEY`): il frontend la usa per
-    /// mostrare il captcha sui commenti aperti a tutti e nella registrazione dei lettori.
+    /// Public site key of Cloudflare Turnstile (`NOCT_TURNSTILE_SITE_KEY`): the frontend uses it to
+    /// show the captcha on comments open to everyone and in the reader registration.
     pub turnstile_site_key: Option<String>,
-    /// Chiave segreta Turnstile (`NOCT_TURNSTILE_SECRET_KEY`, o quella salvata dal web). Vive a livello di
-    /// piattaforma: la registrazione dei lettori la usa anche con il modulo `comments` spento.
+    /// Turnstile secret key (`NOCT_TURNSTILE_SECRET_KEY`, or the one saved from the web). It lives at the
+    /// platform level: reader registration uses it even with the `comments` module off.
     pub turnstile_secret_key: Option<String>,
-    /// Endpoint di verifica Turnstile (`NOCT_TURNSTILE_VERIFY_URL`); vuoto = quello di Cloudflare.
+    /// Turnstile verification endpoint (`NOCT_TURNSTILE_VERIFY_URL`); empty = the Cloudflare one.
     pub turnstile_verify_url: Option<String>,
-    /// Funzioni sperimentali attive su questa istanza (`NOCT_EXPERIMENTAL_FEATURES`, valori di
-    /// [`EXPERIMENTAL_FEATURES`]). Di norma vuoto: chi installa la piattaforma sceglie di attivarle.
+    /// Experimental features active on this instance (`NOCT_EXPERIMENTAL_FEATURES`, values from
+    /// [`EXPERIMENTAL_FEATURES`]). Normally empty: whoever installs the platform chooses to enable them.
     pub experimental_features: Vec<String>,
     /// Log format, metrics access and trace export.
     pub telemetry: TelemetryConfig,
 }
 
-/// Scritta a mano per non stampare segreti e credenziali (anche quelle dentro gli URL dei servizi). La
-/// destrutturazione è esaustiva: un campo nuovo non compila finché non lo si aggiunge qui.
+/// Written by hand so that secrets and credentials are not printed (including those inside the service URLs). The
+/// destructuring is exhaustive: a new field does not compile until it is added here.
 impl fmt::Debug for Config {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self {
@@ -401,12 +401,12 @@ impl fmt::Debug for Config {
     }
 }
 
-/// Funzioni sperimentali conosciute: `wiki` e `docs` abilitano la creazione di Spazi di quel tipo
-/// (e la scelta della relativa modalità di visualizzazione).
+/// Known experimental features: `wiki` and `docs` enable the creation of Spaces of that type
+/// (and the choice of the related display mode).
 pub const EXPERIMENTAL_FEATURES: &[&str] = &["wiki", "docs"];
 
-/// Interpreta l'elenco separato da virgole di `NOCT_EXPERIMENTAL_FEATURES`; un nome sconosciuto è un
-/// errore (un refuso non deve lasciare la funzione spenta in silenzio).
+/// Parses the comma separated list of `NOCT_EXPERIMENTAL_FEATURES`; an unknown name is an
+/// error (a typo must not leave the feature off silently).
 pub fn parse_experimental_features(raw: &str) -> Result<Vec<String>, String> {
     let mut out: Vec<String> = Vec::new();
     for name in raw.split(',').map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()) {
@@ -424,9 +424,9 @@ pub fn parse_experimental_features(raw: &str) -> Result<Vec<String>, String> {
 }
 
 impl Config {
-    /// La chiave con cui le impostazioni web cifrano i segreti: solo quella dedicata, lunga almeno
-    /// [`MIN_SECRETS_KEY_CHARS`] caratteri e diversa dai segnaposto dei file d'esempio. Non ripiega mai
-    /// sul segreto JWT.
+    /// The key with which the web settings encrypt the secrets: only the dedicated one, at least
+    /// [`MIN_SECRETS_KEY_CHARS`] characters long and different from the placeholders of the example files. It never falls back
+    /// to the JWT secret.
     pub fn web_settings_key(&self) -> Result<[u8; 32], SecretsKeyError> {
         let key = self.secrets_key.as_deref().filter(|k| !k.is_empty()).ok_or(SecretsKeyError::Missing)?;
         if is_placeholder_secret(key) {
@@ -438,8 +438,8 @@ impl Config {
         Ok(self.dedicated_key(key))
     }
 
-    /// Le chiavi con cui si leggono i segreti salvati dal web: quella di [`Self::web_settings_key`] e, con
-    /// un sale, quella senza sale per le righe salvate prima. Mai quella derivata dal JWT.
+    /// The keys used to read the secrets saved from the web: the one of [`Self::web_settings_key`] and, with
+    /// a salt, the one without salt for the rows saved before. Never the one derived from the JWT.
     pub fn web_settings_open_keys(&self) -> Result<Vec<[u8; 32]>, SecretsKeyError> {
         let mut keys = vec![self.web_settings_key()?];
         if self.secrets_salt.is_some() {
@@ -448,9 +448,9 @@ impl Config {
         Ok(keys)
     }
 
-    /// Le chiavi dei segreti a riposo che ammettono il ripiego sul JWT (TOTP, credenziali Git), in ordine
-    /// di preferenza: la prima cifra, le altre leggono i valori precedenti. `module_key` è la chiave
-    /// dedicata dichiarata da un modulo, usata se manca `secrets_key`.
+    /// The keys of the secrets at rest that allow the fallback to the JWT (TOTP, Git credentials), in
+    /// order of preference: the first one encrypts, the others read the previous values. `module_key` is the
+    /// dedicated key declared by a module, used if `secrets_key` is missing.
     pub fn at_rest_keys(&self, module_key: Option<&str>) -> Vec<[u8; 32]> {
         let dedicated = self.secrets_key.as_deref().or(module_key).filter(|k| !k.is_empty());
         let mut keys = Vec::new();
@@ -464,7 +464,7 @@ impl Config {
         keys
     }
 
-    /// La chiave dei valori nuovi cifrati con la chiave dedicata `key`.
+    /// The key of the new values encrypted with the dedicated key `key`.
     fn dedicated_key(&self, key: &str) -> [u8; 32] {
         match self.secrets_salt.as_deref() {
             Some(salt) => secrets::derive_salted_key(key, salt),
@@ -476,13 +476,13 @@ impl Config {
         self.experimental_features.iter().any(|f| f == name)
     }
 
-    /// Configurazione minima, tutta in locale e in memoria: per test e prime prove.
+    /// Minimal configuration, all local and in memory: for tests and first trials.
     pub fn minimal(database_url: impl Into<String>) -> Config {
         Config {
             database_url: database_url.into(),
             bind_addr: "127.0.0.1:8000".into(),
             modules: None,
-            // solo per test e prove locali: `from_env` richiede sempre NOCT_JWT_SECRET
+            // for tests and local trials only: `from_env` always requires NOCT_JWT_SECRET
             jwt_secret: "segreto-di-test-NON-usare-in-produzione-0123456789".into(),
             jwt_access_ttl_minutes: 15,
             secrets_key: None,
@@ -520,14 +520,14 @@ impl Config {
         }
     }
 
-    /// Solo l'URL del database (`NOCT_DATABASE_URL` oppure `NOCT_POSTGRES_*`): per gli
-    /// strumenti che non hanno bisogno di segreti né di altri servizi.
+    /// Only the database URL (`NOCT_DATABASE_URL` or `NOCT_POSTGRES_*`): for the
+    /// tools that need neither secrets nor other services.
     pub fn database_url_from_env(env: &dyn Fn(&str) -> Option<String>) -> Result<String, String> {
         let get = |k: &str| env(k).filter(|v| !v.is_empty());
         if let Some(url) = get("NOCT_DATABASE_URL") {
             return Ok(url);
         }
-        // stessi nomi dello stack attuale (compose.yaml / .env)
+        // same names as the current stack (compose.yaml / .env)
         let user =
             get("NOCT_POSTGRES_USER").ok_or("manca NOCT_DATABASE_URL (oppure NOCT_POSTGRES_USER/PASSWORD/DB)")?;
         let password = get("NOCT_POSTGRES_PASSWORD").unwrap_or_default();
@@ -561,7 +561,7 @@ impl Config {
         }
         cfg.secrets_key = get("NOCT_SECRETS_KEY");
         cfg.secrets_salt = get("NOCT_SECRETS_SALT");
-        // i messaggi non ripetono mai il valore
+        // the messages never repeat the value
         if let Some(salt) = &cfg.secrets_salt {
             if cfg.secrets_key.is_none() {
                 return Err("NOCT_SECRETS_SALT richiede anche NOCT_SECRETS_KEY".into());
@@ -685,7 +685,7 @@ impl Config {
     }
 }
 
-/// `NOCT_SMTP_USE_TLS=true` significa TLS implicito sulla porta 465 e STARTTLS sulle altre.
+/// `NOCT_SMTP_USE_TLS=true` means implicit TLS on port 465 and STARTTLS on the others.
 fn smtp_security(use_tls: bool, port: u16) -> SmtpSecurity {
     match (use_tls, port) {
         (false, _) => SmtpSecurity::None,
@@ -694,8 +694,8 @@ fn smtp_security(use_tls: bool, port: u16) -> SmtpSecurity {
     }
 }
 
-/// Segnaposto dei file d'esempio (`.env.example`, `k8s/secret.example.yaml`): firmare i token con un valore
-/// pubblico equivale a non firmarli, quindi l'avvio si rifiuta.
+/// Placeholders of the example files (`.env.example`, `k8s/secret.example.yaml`): signing the tokens with a
+/// public value is the same as not signing them, so the startup is refused.
 pub fn is_placeholder_secret(value: &str) -> bool {
     let v = value.to_ascii_lowercase();
     v.contains("cambia-questo") || v.contains("changeme")
@@ -954,7 +954,7 @@ mod tests {
         assert_eq!(c.web_settings_key(), Err(SecretsKeyError::Missing));
         c.secrets_key = Some("k".repeat(MIN_SECRETS_KEY_CHARS - 1));
         assert_eq!(c.web_settings_key(), Err(SecretsKeyError::TooShort));
-        // caratteri, non byte
+        // characters, not bytes
         c.secrets_key = Some("è".repeat(MIN_SECRETS_KEY_CHARS - 1));
         assert_eq!(c.web_settings_key(), Err(SecretsKeyError::TooShort));
         let long = "k".repeat(MIN_SECRETS_KEY_CHARS);
@@ -978,7 +978,7 @@ mod tests {
         let c = cfg(&vars).unwrap();
         assert_eq!(c.site_slug, "demo-1");
         assert_eq!(c.moderation_service_url.as_deref(), Some("http://moderation:8080"));
-        // lo slug diventa parte di una chiave di storage: nessun carattere strano
+        // the slug becomes part of a storage key: no strange characters
         let mut bad = base.to_vec();
         bad.push(("NOCT_SITE_SLUG", "../x"));
         assert!(cfg(&bad).unwrap_err().contains("NOCT_SITE_SLUG"));

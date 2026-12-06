@@ -32,8 +32,8 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
   };
 }
 
-/** /{blog}/mappa: la mappa dei collegamenti dello Spazio, pubblica solo se il proprietario l'ha abilitata.
- * Con la mappa disabilitata il backend risponde 404 e la pagina non esiste (`notFound`). */
+/** /{blog}/mappa: the link map of the Space. It is public only if the owner enabled it.
+ * When the map is disabled, the backend responds 404 and the page does not exist (`notFound`). */
 export default async function BlogMapPage({ params }: { params: Promise<PageParams> }) {
   const { blogSlug } = await params;
   const [blog, graph, config, t, links] = await Promise.all([

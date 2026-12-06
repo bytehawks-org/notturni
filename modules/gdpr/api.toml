@@ -1,23 +1,23 @@
-# Compatibile con GET /api/v1/users/me/export-data, DELETE /users/me e /admin/gdpr* della v1.
+# Compatible with GET /api/v1/users/me/export-data, DELETE /users/me and /admin/gdpr* of v1.
 
 [type.DataExport]
-# id, username, email, nome, ruolo, MFA, date… più i campi dei moduli attivi (profilo, dominio…)
+# id, username, email, name, role, MFA, dates… plus the fields of the active modules (profile, domain…)
 account = "json"
-# le altre sezioni dipendono dai moduli attivi: social_links, blogs_owned, posts_authored,
+# the other sections depend on the active modules: social_links, blogs_owned, posts_authored,
 # comments_authored, fragments, follows, api_tokens, newsletter_subscriptions, audit_log…
 
 [type.AccountDelete]
-# si deve ridigitare il proprio username: un gesto deliberato, non un booleano
+# the user must retype their own username: a deliberate action, not a boolean
 confirm_username = { type = "string", max = 64 }
 
 [type.GdprRequestCreate]
-username = { type = "string", max = 64, non_blank = true, message = "Indica lo username." }
+username = { type = "string", max = 64, non_blank = true, message = "gdpr.username_required" }
 type = "enum:gdpr_request_type"
-# chi ha chiesto e come (email, PEC…): obbligatoria, va nel registro
-note = { type = "string", max = 2000, non_blank = true, message = "La nota è obbligatoria." }
+# who asked and how (email, certified email…): mandatory, goes in the register
+note = { type = "string", max = 2000, non_blank = true, message = "gdpr.note_required" }
 
 [type.GdprReject]
-note = { type = "string", max = 2000, non_blank = true, message = "La nota è obbligatoria." }
+note = { type = "string", max = 2000, non_blank = true, message = "gdpr.note_required" }
 
 [type.GdprRequestOut]
 id = "uuid"

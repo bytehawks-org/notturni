@@ -40,15 +40,13 @@ function LoginForm() {
   const [ssoProviders, setSsoProviders] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
-  // Arrivo da un redirect del backend dopo un login SSO (navigazione vera
-  // del browser, non una fetch — crates/noct-auth
-  // non può restituire il challenge nel corpo di una risposta letta da JS,
-  // lo passa in query string): stato iniziale letto direttamente da
-  // useSearchParams(), disponibile già al primo render, non da un effect
-  // che chiamerebbe setState sincronicamente. `mfa_challenge`/`mfa_method`
-  // arrivano quando l'account ha già l'MFA attivo (collegamento del
-  // provider in sospeso); `sso_error` per un provider non configurato,
-  // negato dall'utente o senza email disponibile.
+  // Arrives from a backend redirect after an SSO login (a real browser navigation, not a fetch).
+  // crates/noct-auth cannot return the challenge in the body of a response read by JS,
+  // so it passes it in the query string. The initial state is read directly from
+  // useSearchParams(), available already at the first render, not from an effect
+  // that would call setState synchronously. `mfa_challenge`/`mfa_method`
+  // arrive when the account already has MFA enabled (pending provider link).
+  // `sso_error` is for a provider that is not configured, denied by the user, or without an available email.
   const [challenge, setChallenge] = useState<string | null>(() => searchParams.get("mfa_challenge"));
   const [mfaMethod, setMfaMethod] = useState<string | null>(() => searchParams.get("mfa_method"));
   const [error, setError] = useState<string | null>(() => (searchParams.get("sso_error") ? t("ssoError") : null));
@@ -60,8 +58,8 @@ function LoginForm() {
       .catch(() => undefined);
   }, []);
 
-  // Ripulisce la query string letta sopra, non lasciarla visibile/
-  // ricaricabile dalla history del browser.
+  // Clears the query string read above, so it is not visible or
+  // reloadable from the browser history.
   useEffect(() => {
     if (searchParams.get("mfa_challenge") || searchParams.get("sso_error")) {
       router.replace("/login");

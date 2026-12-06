@@ -16,10 +16,9 @@ interface PageParams {
   pageSlug: string;
 }
 
-/** Pagina statica pubblica di un blog (CLAUDE.md #1, feature opt-in). Niente
- * data/tag/categoria a differenza del post pubblico
- * ([blogSlug]/[postSlug]/page.tsx) — le pagine statiche non sono
- * cronologiche. */
+/** Public static page of a blog (CLAUDE.md #1, opt-in feature). Unlike the public post
+ * ([blogSlug]/[postSlug]/page.tsx), it has no date, tags or category. Static pages
+ * are not chronological. */
 export async function generateMetadata({
   params,
   searchParams,
@@ -71,7 +70,7 @@ export default async function PublicBlogPagePage({
   return (
     <BlogPageShell config={config}>
       <LightboxMetadata items={page.image_metadata} />
-      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog?.title ?? blogSlug} hasMap={blog?.public_map_enabled} current="posts" hasPublications={publications.length > 0} />
+      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog?.title ?? blogSlug} hasMap={blog?.public_map_enabled} hasBibliography={blog?.public_bibliography_enabled} hasMedia={blog?.public_media_enabled} hasLinks={blog?.public_links_enabled} current="posts" hasPublications={publications.length > 0} />
       <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-12">
         <h1 className="font-serif text-5xl font-semibold leading-tight text-foreground">{page.title}</h1>
 

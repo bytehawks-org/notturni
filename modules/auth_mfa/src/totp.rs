@@ -1,4 +1,4 @@
-//! TOTP (RFC 6238): HMAC-SHA1, 6 cifre, passo di 30 secondi, come le app di autenticazione comuni.
+//! TOTP (RFC 6238): HMAC-SHA1, 6 digits, 30-second step, as common authenticator apps do.
 
 use hmac::{Hmac, KeyInit, Mac};
 use sha1::Sha1;
@@ -10,7 +10,7 @@ pub const STEP_SECS: i64 = 30;
 pub const DIGITS: u32 = 6;
 const ALPHABET: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
-/// Segreto casuale di 160 bit, in base32 senza padding (32 caratteri), come `pyotp.random_base32`.
+/// Random 160-bit secret, in base32 without padding (32 characters), like `pyotp.random_base32`.
 pub fn generate_secret() -> Result<String, getrandom::Error> {
     let mut bytes = [0u8; 20];
     getrandom::fill(&mut bytes)?;
@@ -34,7 +34,7 @@ pub fn base32_encode(data: &[u8]) -> String {
     out
 }
 
-/// Decodifica base32 (maiuscole o minuscole, con o senza padding e spazi); `None` se non valido.
+/// Decodes base32 (upper or lower case, with or without padding and spaces); `None` if invalid.
 pub fn base32_decode(text: &str) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     let (mut buffer, mut bits) = (0u32, 0u32);
@@ -50,7 +50,7 @@ pub fn base32_decode(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Codice HOTP (RFC 4226) per `counter`.
+/// HOTP code (RFC 4226) for `counter`.
 pub fn hotp(key: &[u8], counter: u64) -> String {
     let mut mac = HmacSha1::new_from_slice(key).expect("HMAC accetta qualunque lunghezza di chiave");
     mac.update(&counter.to_be_bytes());
@@ -64,8 +64,8 @@ pub fn step_at(unix_secs: i64) -> u64 {
     (unix_secs.max(0) / STEP_SECS) as u64
 }
 
-/// Verifica `code` contro il segreto base32 con una tolleranza di un passo per lato. Restituisce
-/// l'intervallo che ha corrisposto (serve a non accettare lo stesso codice due volte).
+/// Checks `code` against the base32 secret with a tolerance of one step on each side. Returns
+/// the time step that matched (used to reject the same code twice).
 pub fn verify(secret_b32: &str, code: &str, now_unix: i64) -> Option<u64> {
     let code = code.trim();
     if code.len() != DIGITS as usize || !code.bytes().all(|b| b.is_ascii_digit()) {
@@ -74,7 +74,7 @@ pub fn verify(secret_b32: &str, code: &str, now_unix: i64) -> Option<u64> {
     let key = base32_decode(secret_b32)?;
     let current = step_at(now_unix);
     let mut matched = None;
-    // nessuna uscita anticipata: il tempo non dipende da quale intervallo corrisponde
+    // No early exit: the run time does not depend on which step matches.
     for step in [current.saturating_sub(1), current, current + 1] {
         if bool::from(hotp(&key, step).as_bytes().ct_eq(code.as_bytes())) {
             matched = Some(step);
@@ -83,7 +83,7 @@ pub fn verify(secret_b32: &str, code: &str, now_unix: i64) -> Option<u64> {
     matched
 }
 
-/// `otpauth://` per le app di autenticazione.
+/// `otpauth://` URI for authenticator apps.
 pub fn provisioning_uri(secret_b32: &str, account: &str, issuer: &str) -> String {
     format!(
         "otpauth://totp/{}:{}?secret={secret_b32}&issuer={}",
@@ -109,7 +109,7 @@ fn percent_encode(s: &str) -> String {
 mod tests {
     use super::*;
 
-    // RFC 6238, appendice B: segreto ASCII "12345678901234567890" (SHA-1), qui a 6 cifre
+    // RFC 6238, appendix B: ASCII secret "12345678901234567890" (SHA-1), here with 6 digits
     const RFC_KEY: &[u8] = b"12345678901234567890";
 
     #[test]

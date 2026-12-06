@@ -1,4 +1,4 @@
-//! Costruzione pura del grafo a partire dalle righe lette dal database, con i test.
+//! Pure construction of the graph from the rows read from the database, with the tests.
 
 use chrono::{DateTime, Utc};
 use noct_core::permalink::permalink_for;
@@ -29,13 +29,15 @@ pub struct Inputs {
     pub posts: Vec<PostIn>,
     /// `(post, tag normalizzato)`
     pub tags: Vec<(Uuid, String)>,
+    /// Tags of the images a post uses: `(post, tag normalizzato)`. They merge into the same tag nodes.
+    pub image_tags: Vec<(Uuid, String)>,
     /// `(post, id categoria, nome)`
     pub categories: Vec<(Uuid, Uuid, String)>,
-    /// URL citati nel testo dei post: `(post, url)`
+    /// URLs cited in the text of posts: `(post, url)`
     pub urls: Vec<(Uuid, String)>,
-    /// link interni `[[slug]]`: `(post, slug di destinazione)`, nello stesso Spazio
+    /// internal links `[[slug]]`: `(post, target slug)`, in the same Space
     pub wikilinks: Vec<(Uuid, String)>,
-    /// Slug del blog primario in modalità `solo`: i suoi post hanno percorso `/post/<slug>`.
+    /// Slug of the primary blog in `solo` mode: its posts have the path `/post/<slug>`.
     pub primary_slug: Option<String>,
 }
 
@@ -44,14 +46,14 @@ pub struct Graph {
     pub edges: Vec<Value>,
 }
 
-/// `(slug dello Spazio, slug del post)` a cui punta un URL del sito: `https://{fqdn}/{blog}/{post}`,
-/// `https://{blog}.{fqdn}/{post}` oppure il percorso relativo `/{blog}/{post}`. `None` per tutto il resto
-/// (siti esterni, pagine che non sono post, domini personali).
+/// `(Space slug, post slug)` that a site URL points to: `https://{fqdn}/{blog}/{post}`,
+/// `https://{blog}.{fqdn}/{post}` or the relative path `/{blog}/{post}`. `None` for everything else
+/// (external sites, pages that are not posts, personal domains).
 pub fn link_target(raw: &str, fqdn: &str) -> Option<(String, String)> {
     link_target_with_primary(raw, fqdn, None)
 }
 
-/// Come `link_target`, con il blog primario della modalità `solo`: `/post/<slug>` (sul dominio del sito)
+/// Like `link_target`, with the primary blog of `solo` mode: `/post/<slug>` (on the site domain)
 /// punta al primario. I link `/{primary}/{slug}` restano riconosciuti.
 pub fn link_target_with_primary(raw: &str, fqdn: &str, primary: Option<&str>) -> Option<(String, String)> {
     let fqdn = fqdn.trim().to_ascii_lowercase();
@@ -79,9 +81,9 @@ pub fn link_target_with_primary(raw: &str, fqdn: &str, primary: Option<&str>) ->
     (!segments.is_empty() && !blog.contains('.')).then(|| (blog.to_string(), segments[0].to_string()))
 }
 
-/// Il grafo: nodi `blog`, `post`, `tag`, `category`; archi `in` (post → Spazio), `tag`, `category` e `link`
-/// (post → post, con `via` = `url` o `wiki`). Un tag o una categoria compaiono solo se collegano post inclusi;
-/// i link verso post fuori dall'insieme, verso se stessi o duplicati sono scartati.
+/// The graph: nodes `blog`, `post`, `tag`, `category`; edges `in` (post → Space), `tag`, `image_tag` (a tag of an image the post uses), `category` and `link`
+/// (post → post, with `via` = `url` or `wiki`). A tag or a category appears only if it links included posts;
+/// links to posts outside the set, to themselves or duplicates are discarded.
 pub fn build(inputs: &Inputs, fqdn: &str) -> Graph {
     let post_ids: HashSet<Uuid> = inputs.posts.iter().map(|p| p.id).collect();
     let mut nodes: Vec<Value> = Vec::new();
@@ -107,6 +109,14 @@ pub fn build(inputs: &Inputs, fqdn: &str) -> Graph {
     for (post, tag) in inputs.tags.iter().filter(|(p, _)| post_ids.contains(p)) {
         tag_nodes.insert(tag, ());
         edges.push(json!({"source": format!("post:{post}"), "target": format!("tag:{tag}"), "type": "tag"}));
+    }
+    let own: HashSet<(Uuid, &str)> = inputs.tags.iter().map(|(p, t)| (*p, t.as_str())).collect();
+    let mut seen_image: HashSet<(Uuid, &str)> = HashSet::new();
+    for (post, tag) in inputs.image_tags.iter().filter(|(p, _)| post_ids.contains(p)) {
+        tag_nodes.insert(tag, ());
+        if !own.contains(&(*post, tag.as_str())) && seen_image.insert((*post, tag.as_str())) {
+            edges.push(json!({"source": format!("post:{post}"), "target": format!("tag:{tag}"), "type": "image_tag"}));
+        }
     }
     for tag in tag_nodes.keys() {
         nodes.push(json!({"id": format!("tag:{tag}"), "type": "tag", "label": format!("#{tag}"), "tag": tag}));
@@ -221,6 +231,7 @@ mod tests {
             wikilinks: vec![(c.id, "c".into()), (c.id, "assente".into())],
             posts: vec![a, b, c],
             primary_slug: None,
+            image_tags: vec![],
         };
         let g = build(&inputs, "notturni.eu");
         assert_eq!((count(&g, "type", "blog"), count(&g, "type", "post")), (2, 3), "lo Spazio senza post non compare");
@@ -236,6 +247,29 @@ mod tests {
         assert!(links.iter().all(|l| l["via"] == "url"));
         assert!(g.edges.iter().filter(|e| e["type"] == "in").count() == 3);
         assert!(!g.nodes.iter().any(|n| n["label"] == "#fantasma" || n["label"] == "Fuori"));
+    }
+
+    #[test]
+    fn image_tags_merge_into_tag_nodes_without_duplicate_edges() {
+        let (a, b) = (post("diario", "a"), post("diario", "b"));
+        let outside = Uuid::new_v4();
+        let inputs = Inputs {
+            tags: vec![(a.id, "rust".into())],
+            image_tags: vec![
+                (a.id, "rust".into()), // the post already has this tag: no image_tag edge
+                (b.id, "rust".into()), // merges into the same node
+                (b.id, "foto".into()), // node created only by the image
+                (b.id, "foto".into()), // duplicate
+                (outside, "fantasma".into()),
+            ],
+            posts: vec![a, b],
+            ..Default::default()
+        };
+        let g = build(&inputs, "notturni.eu");
+        assert_eq!(count(&g, "type", "tag"), 2 + 1, "2 nodes (rust, foto) + 1 tag edge");
+        let image: Vec<_> = g.edges.iter().filter(|e| e["type"] == "image_tag").collect();
+        assert_eq!(image.len(), 2, "{image:?}");
+        assert!(!g.nodes.iter().any(|n| n["label"] == "#fantasma"));
     }
 
     #[test]

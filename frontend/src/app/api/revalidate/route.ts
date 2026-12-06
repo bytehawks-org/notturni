@@ -2,33 +2,33 @@ import { timingSafeEqual } from "node:crypto";
 
 import { revalidateTag } from "next/cache";
 
-/** Invalidazione on-demand della cache dei Server Component pubblici.
+/** On-demand invalidation of the cache of public Server Components.
  *
- * Chiamata dal backend (fire-and-forget) dopo una modifica a contenuti
- * pubblici — vedi `crates/noct-core/src/revalidate.rs`. Protetta da un secret
- * condiviso (`NOCT_REVALIDATE_SECRET`, identico ai due servizi): se non è
- * configurato, l'endpoint non esiste e la cache si affida solo alla finestra
- * a tempo (`REVALIDATE_SECONDS` in `src/lib/revalidate.ts`).
+ * The backend calls it (fire-and-forget) after a change to public content.
+ * See `crates/noct-core/src/revalidate.rs`. It is protected by a shared secret
+ * (`NOCT_REVALIDATE_SECRET`, identical in both services). If the secret is not
+ * configured, the endpoint does not exist, and the cache relies only on the time window
+ * (`REVALIDATE_SECONDS` in `src/lib/revalidate.ts`).
  *
- * Body: `{ "tags": ["blog:il-mio-blog", "feed", ...] }` — le stringhe dei tag
- * sono quelle prodotte da `revalidateTags` in `src/lib/revalidate.ts`.
+ * Body: `{ "tags": ["blog:il-mio-blog", "feed", ...] }`. The tag strings
+ * are the ones produced by `revalidateTags` in `src/lib/revalidate.ts`.
  */
 
 const MAX_TAGS = 50;
-const MAX_TAG_LENGTH = 256; // limite di revalidateTag
+const MAX_TAG_LENGTH = 256; // Limit of revalidateTag
 
 function secretMatches(provided: string, expected: string): boolean {
   const a = Buffer.from(provided);
   const b = Buffer.from(expected);
-  // timingSafeEqual esige buffer di pari lunghezza: il confronto di lunghezza
-  // non è a tempo costante ma non rivela il secret, solo la sua lunghezza.
+  // timingSafeEqual requires buffers of equal length. The length check
+  // is not constant-time, but it does not reveal the secret, only its length.
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
 export async function POST(request: Request): Promise<Response> {
   const expected = process.env.NOCT_REVALIDATE_SECRET;
   if (!expected) {
-    // funzionalità non configurata: non annunciarla
+    // Feature not configured: do not advertise it
     return new Response("Not found", { status: 404 });
   }
 
@@ -59,9 +59,9 @@ export async function POST(request: Request): Promise<Response> {
   ).slice(0, MAX_TAGS);
 
   for (const tag of tags) {
-    // `expire: 0`: scadenza immediata, la richiesta successiva rigenera (docs di Next per i webhook
-    // esterni). Con "max" (stale-while-revalidate) un post appena tolto dalla pubblicazione o
-    // eliminato restava visibile: il backend risponde 404 e il fetch non sostituiva la copia in cache.
+    // `expire: 0`: immediate expiry, the next request regenerates the page (Next docs for external
+    // webhooks). With "max" (stale-while-revalidate), a post just unpublished or
+    // deleted stayed visible: the backend returns 404 and the fetch did not replace the cached copy.
     revalidateTag(tag, { expire: 0 });
   }
 

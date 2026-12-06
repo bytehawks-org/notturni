@@ -1,7 +1,7 @@
 [module]
 name = "branding"
-version = "0.3.0"
+version = "0.3.5"
 kind = "optional"
 default_enabled = true
 requires = ["users", "audit", "platform", "media"]
-description = "Identità e SEO del portale: icona e favicon (da un'unica immagine), immagine per le condivisioni, titolo e descrizione per lingua, verifica dei motori di ricerca, meta tag aggiuntivi e blocco dell'indicizzazione"
+description = "Portal identity and SEO: icon and favicon (from a single image), sharing image, title and description per language, search engine verification, extra meta tags and indexing block"

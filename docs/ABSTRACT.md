@@ -56,7 +56,7 @@ rewrite is the current implementation. See [docs/BACKEND.md](BACKEND.md) for the
 | --- | --- | --- |
 | Backend API | Rust, axum, sqlx (Cargo workspace) | HTTP API (`noct-api`), job and event worker (`noct-worker`), and CLI (`noct-ctl`) |
 | Modules | Declarative `module.toml`, `api.toml`, `db.toml` | Optional features (comments, newsletter, MFA, SSO, GDPR, and others). Modules are enabled and disabled at runtime from the admin API, without a restart |
-| Database | PostgreSQL 16 or later | Primary data store. Each entity uses a UUID primary key |
+| Database | PostgreSQL 16 or later (CI tests 16, 17, and 18) | Primary data store. Each entity uses a UUID primary key |
 | Cache and rate limiting | Redis 7 or later | Cache and rate limiting. Distributed locks are not in use yet |
 | Messaging | NATS JetStream | Events and jobs. A transactional outbox in the database feeds the relay in the worker |
 | Object storage | Garage (S3-compatible), or AWS S3 and other S3 endpoints | Media and post backups. The S3 endpoint is set by configuration, never fixed in code |
@@ -134,3 +134,4 @@ Planned, not implemented in this phase:
 - [docs/API.md](API.md): HTTP API reference.
 - [docs/INSTALL.md](INSTALL.md): installation guides.
 - [docs/MONITORING.md](MONITORING.md): health endpoints, metrics, Zabbix and the observability profile.
+- [docs/book/README.md](book/README.md): User Manual and Administrator Manual (English and Italian).

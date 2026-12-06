@@ -1,0 +1,11 @@
+reports:
+  action_invalid: "`action` deve essere suspend, restore, hide_reported_posts, deactivate_owner o dismiss."
+  auth_required: "Autenticazione richiesta."
+  blog_not_found: "Blog non trovato."
+  deactivate_admin_super_only: "Solo un Super Admin può disattivare un amministratore."
+  note_required: "Serve una nota per il registro."
+  note_too_short: "Serve una nota per il registro (almeno 3 caratteri)."
+  own_account_deactivate: "Non puoi disattivare il tuo stesso account."
+  own_blog: "Non puoi segnalare il tuo stesso blog."
+  own_content: "Non puoi segnalare un tuo contenuto."
+  post_not_found: "Post non trovato."

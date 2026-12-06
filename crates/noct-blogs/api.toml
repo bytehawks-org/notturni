@@ -9,7 +9,7 @@
 
 [type.BlogCreate]
 slug = { type = "string", max = 63 }
-title = { type = "string", max = 255, non_blank = true, message = "Il titolo del blog non può essere vuoto (max 255 caratteri)." }
+title = { type = "string", max = 255, non_blank = true, message = "blogs.title_invalid" }
 default_locale = "string?"
 subtitle = "string?"
 description = "string?"
@@ -21,11 +21,13 @@ visibility = { type = "enum:blog_visibility", optional = true }
 default_author_display_name = { type = "string", max = 255, optional = true }
 
 [type.BlogUpdate]
-title = { type = "string", max = 255, non_blank = true, optional = true, message = "Il titolo del blog non può essere vuoto (max 255 caratteri)." }
+title = { type = "string", max = 255, non_blank = true, optional = true, message = "blogs.title_invalid" }
 # "" azzera, assente lascia invariato
 subtitle = "string?"
 description = "string?"
 visibility = { type = "enum:blog_visibility", optional = true }
+# lingua principale (ISO 639-1); solo il proprietario
+default_locale = "string?"
 # blog: solo feed; wiki e docs: wiki o docs
 display_mode = { type = "enum:space_display_mode", optional = true }
 mentions_enabled = "bool?"
@@ -35,6 +37,9 @@ default_author_display_name = { type = "string", max = 255, optional = true }
 is_paused = "bool?"
 # mappa dei collegamenti dello Spazio leggibile da chi può vedere lo Spazio (modulo graph)
 public_map_enabled = "bool?"
+public_bibliography_enabled = "bool?"
+public_media_enabled = "bool?"
+public_links_enabled = "bool?"
 extra_locales = "string[]?"
 
 [type.BlogOut]
@@ -54,6 +59,11 @@ ai_crawling_enabled = "bool"
 is_paused = "bool"
 is_suspended = "bool"
 public_map_enabled = "bool"
+public_bibliography_enabled = "bool"
+public_media_enabled = "bool"
+public_links_enabled = "bool"
+# blog primario dell'istanza in modalità solo: non cancellabile né trasferibile
+is_primary = "bool"
 deleted_at = { type = "timestamp", nullable = true }
 default_author_display_name = { type = "string", nullable = true }
 cover_image_url = { type = "string", nullable = true }

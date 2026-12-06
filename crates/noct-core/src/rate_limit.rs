@@ -1,8 +1,8 @@
 use noct_cache::Cache;
 use std::{sync::Arc, time::Duration};
 
-/// Rate limit a finestra fissa sopra la [`Cache`]: con Redis è condiviso tra le
-/// repliche, senza è per processo.
+/// Fixed-window rate limit on top of the [`Cache`]: with Redis it is shared across
+/// replicas; without Redis it is per process.
 #[derive(Clone)]
 pub struct RateLimiter {
     cache: Arc<dyn Cache>,
@@ -13,9 +13,9 @@ impl RateLimiter {
         Self { cache }
     }
 
-    /// `Ok` se la richiesta rientra nel limite, `Err(secondi_da_attendere)` altrimenti.
-    /// Se la cache non risponde la richiesta passa (fail open): un Redis giù non
-    /// deve spegnere l'API.
+    /// `Ok` if the request is within the limit, `Err(seconds_to_wait)` otherwise.
+    /// If the cache does not respond, the request passes (fail open): a Redis outage
+    /// must not stop the API.
     pub async fn check(&self, key: &str, max: u32, window: Duration) -> Result<(), u64> {
         match self.cache.incr_window(key, window).await {
             Ok(hit) if hit.count > u64::from(max) => Err(hit.remaining.as_secs_f64().ceil().max(1.0) as u64),
@@ -29,8 +29,8 @@ impl RateLimiter {
 }
 
 impl RateLimiter {
-    /// Come [`check`](Self::check), ma se la cache non risponde la richiesta è rifiutata (fail closed):
-    /// per le verifiche di credenziali che proteggono operazioni sensibili.
+    /// Like [`check`](Self::check), but if the cache does not respond, the request is rejected (fail closed):
+    /// for credential checks that protect sensitive operations.
     pub async fn check_closed(&self, key: &str, max: u32, window: Duration) -> Result<(), u64> {
         match self.cache.incr_window(key, window).await {
             Ok(hit) if hit.count > u64::from(max) => Err(hit.remaining.as_secs_f64().ceil().max(1.0) as u64),

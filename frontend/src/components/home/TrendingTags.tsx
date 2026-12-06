@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import type { TrendingTag } from "@/lib/types";
 
-/** "Di tendenza questa settimana" (mockup 4a/1c): stessi dati di `getTrendingTags`. */
+/** "Trending this week" (mockup 4a/1c). It uses the same data as `getTrendingTags`. */
 export async function TrendingTags({ tags, active }: { tags: TrendingTag[]; active?: string }) {
   if (!tags.length) return null;
   const t = await getTranslations("Home");

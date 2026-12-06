@@ -1,4 +1,4 @@
-//! Coda delle segnalazioni aperte nella panoramica di amministrazione.
+//! Queue of open reports in the administration overview.
 
 use async_trait::async_trait;
 use noct_core::{AdminSection, ApiError, AppState, JsonMap};

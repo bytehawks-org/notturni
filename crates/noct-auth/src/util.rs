@@ -1,5 +1,5 @@
-//! Parti comuni agli handler: cookie di sessione, CSRF, hashing fuori dal thread
-//! async, risposta di sessione.
+//! Shared parts of the handlers: session cookie, CSRF, hashing outside the async thread,
+//! session response.
 
 use crate::AuthSettings;
 use axum::{
@@ -15,17 +15,23 @@ use noct_security::{
 };
 
 pub const REFRESH_COOKIE: &str = "noct_refresh_token";
-/// Il cookie di refresh viaggia solo verso gli endpoint di autenticazione.
+/// The refresh cookie travels only to the authentication endpoints.
 pub const REFRESH_COOKIE_PATH: &str = "/api/v1/auth";
 pub const CSRF_COOKIE: &str = "noct_csrf_token";
 pub const CSRF_HEADER: &str = "x-csrf-token";
 
-pub const MSG_BAD_CREDENTIALS: &str = "Email o password non corrette.";
-pub const MSG_INACTIVE: &str = "Utente disattivato.";
-pub const MSG_BAD_CODE: &str = "Codice non valido o scaduto.";
+pub fn msg_bad_credentials() -> String {
+    noct_core::tr!("auth.bad_credentials")
+}
+pub fn msg_inactive() -> String {
+    noct_core::tr!("auth.user_inactive")
+}
+pub fn msg_bad_code() -> String {
+    noct_core::tr!("auth.code_invalid_or_expired")
+}
 
-/// Argon2 è CPU-bound (decine di ms): fuori dal thread del runtime, altrimenti
-/// poche richieste di login concorrenti bloccherebbero l'intera API.
+/// Argon2 is CPU-bound (tens of ms): it runs outside the runtime thread, otherwise
+/// a few concurrent login requests would block the whole API.
 pub async fn hash_password(plain: String) -> Result<String, ApiError> {
     tokio::task::spawn_blocking(move || password::hash_password(&plain))
         .await
@@ -54,7 +60,7 @@ fn refresh_cookie<'a>(s: &'a AuthSettings, value: &'a str, max_age: i64) -> Cook
     }
 }
 
-/// Leggibile da JavaScript (serve al double-submit) e valido su tutto il sito.
+/// Readable by JavaScript (needed for double-submit) and valid on the whole site.
 fn csrf_cookie<'a>(s: &'a AuthSettings, value: &'a str, max_age: i64) -> Cookie<'a> {
     Cookie {
         name: CSRF_COOKIE,
@@ -74,7 +80,7 @@ fn append(res: &mut Response, header_value: String) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// Imposta refresh e CSRF sulla risposta.
+/// Sets the refresh and CSRF cookies on the response.
 pub fn set_session_cookies(res: &mut Response, s: &AuthSettings, refresh_token: &str) -> Result<(), ApiError> {
     let csrf = random_secret(32);
     append(res, refresh_cookie(s, refresh_token, s.refresh_ttl_secs()).to_header().map_err(ApiError::internal)?)?;
@@ -86,21 +92,21 @@ pub fn clear_session_cookies(res: &mut Response, s: &AuthSettings) -> Result<(),
     append(res, csrf_cookie(s, "", 0).to_clearing_header().map_err(ApiError::internal)?)
 }
 
-/// Solo il cookie di refresh: dopo un refresh fallito il CSRF non ha valore di
-/// confidenzialità e lasciarlo evita di rompere una richiesta legittima concorrente.
+/// Refresh cookie only: after a failed refresh the CSRF token has no confidentiality value and
+/// keeping it avoids breaking a legitimate concurrent request.
 pub fn clear_refresh_cookie(res: &mut Response, s: &AuthSettings) -> Result<(), ApiError> {
     append(res, refresh_cookie(s, "", 0).to_clearing_header().map_err(ApiError::internal)?)
 }
 
-/// Double-submit: il cookie e l'header devono coincidere. Richiesto sui soli endpoint
-/// autenticati da cookie (refresh, logout): le altre scritture usano `Authorization`,
-/// che un'origine estranea non può impostare.
+/// Double-submit: the cookie and the header must match. Required only on the endpoints
+/// authenticated by cookie (refresh, logout): the other writes use `Authorization`,
+/// which a foreign origin cannot set.
 pub fn verify_csrf(headers: &HeaderMap) -> Result<(), ApiError> {
     let cookie = cookie_value(headers, CSRF_COOKIE);
     let header = headers.get(CSRF_HEADER).and_then(|v| v.to_str().ok());
     match (cookie, header) {
         (Some(c), Some(h)) if !c.is_empty() && constant_time_eq(c, h) => Ok(()),
-        _ => Err(ApiError::forbidden("CSRF token mancante o non valido.")),
+        _ => Err(ApiError::forbidden(noct_core::tr!("auth.csrf_invalid"))),
     }
 }
 

@@ -1,4 +1,4 @@
-//! Moduli di contenuto agganciati a blog e post: categorie (`taxonomy`) e pubblicazioni
+//! Content modules attached to blogs and posts: categories (`taxonomy`) and publications
 //! (`publications`).
 
 mod common;
@@ -45,7 +45,7 @@ async fn post_category_is_tristate_validated_and_inherited() {
     assert_eq!(p["category"], json!({"id": cat_id, "name": "Viaggi", "slug": "viaggi"}));
     assert_eq!(new_post(&env, anna, "senza", json!({})).await["category"], Value::Null);
 
-    // categoria di un altro blog, o non UUID: 400 e nessun post creato
+    // category of another blog, or not a UUID: 400 and no post created
     let bruno = env.user("bruno", "utente").await;
     env.blog("altro", bruno, "public").await;
     let (_, other) = env.post("/blogs/altro/categories", Some(bruno), json!({"name": "X", "slug": "x"})).await;
@@ -58,7 +58,7 @@ async fn post_category_is_tristate_validated_and_inherited() {
         sqlx::query_scalar("SELECT count(*) FROM posts WHERE slug = 'due'").fetch_one(&env.pool).await.unwrap();
     assert_eq!(n, 0);
 
-    // PATCH: assente = invariata, null = rimossa
+    // PATCH: absent = unchanged, null = removed
     let path = format!("/posts/{}", id(&p));
     let (_, u) = env.patch(&path, Some(anna), json!({"title": "Nuovo"})).await;
     assert_eq!(u["category_id"], cat_id.as_str());
@@ -67,7 +67,7 @@ async fn post_category_is_tristate_validated_and_inherited() {
     let (_, u) = env.patch(&path, Some(anna), json!({"category_id": cat_id})).await;
     assert_eq!(u["category"]["slug"], "viaggi");
 
-    // la traduzione eredita la categoria, a meno di una propria
+    // the translation inherits the category, unless it has its own
     let tr = json!({"slug": "one", "locale": "en", "title": "One", "content": "c"});
     let (s, t) = env.post(&format!("/posts/{}/translations", id(&p)), Some(anna), tr).await;
     assert_eq!((s, t["category"]["slug"].as_str()), (StatusCode::CREATED, Some("viaggi")), "{t}");
@@ -76,7 +76,7 @@ async fn post_category_is_tristate_validated_and_inherited() {
     let (_, t) = env.post(&format!("/posts/{}/translations", id(&p)), Some(anna), tr).await;
     assert_eq!(t["category"]["slug"], "cibo");
 
-    // elenco: tutte le categorie in una query; cancellare la categoria lascia il post senza
+    // list: all categories in one query; deleting a category leaves the post without
     let (_, list) = env.get("/blogs/diario/posts", Some(anna)).await;
     let with_cat = list.as_array().unwrap().iter().filter(|p| p["category"].is_object()).count();
     assert!(with_cat >= 3, "{list}");
@@ -118,7 +118,7 @@ async fn publication_crud_validation_and_visibility() {
     let (s, e) = env.post(base, Some(anna), ok).await;
     assert_eq!((s, detail(&e)), (StatusCode::CONFLICT, "Esiste già una pubblicazione con questo nome."));
 
-    // senza capitoli pubblicati i lettori non la vedono; chi scrive sì
+    // without published chapters, readers do not see it; the author does
     assert_eq!(env.get(base, None).await.1, json!([]));
     assert_eq!(env.get(base, Some(anna)).await.1.as_array().unwrap().len(), 1);
     assert_eq!(env.get(&format!("{base}/guida"), None).await.0, StatusCode::NOT_FOUND);
@@ -161,7 +161,7 @@ async fn chapters_are_ordered_filtered_and_follow_the_post() {
     publish(&env, anna, &a).await;
     publish(&env, anna, &b).await;
 
-    // lettore: solo i pubblicati; autore: tutti, con is_public
+    // reader: only the published ones; author: all, with is_public
     let (s, d) = env.get(&format!("{base}/guida"), None).await;
     assert_eq!(s, StatusCode::OK, "{d}");
     let slugs = |d: &Value| {
@@ -173,12 +173,12 @@ async fn chapters_are_ordered_filtered_and_follow_the_post() {
     assert_eq!(d["chapters"][0]["permalink"], "/diario/a");
     assert_eq!(d["chapters"][0]["reading_minutes"], 1);
     let (_, d) = env.get(&format!("{base}/{pid}"), Some(anna)).await;
-    // cronologico: una bozza conta dalla creazione, i pubblicati dalla pubblicazione (come nella v1)
+    // chronological: a draft counts from its creation, published ones from their publication (as in v1)
     assert_eq!(slugs(&d), ["c", "a", "b"]);
     assert_eq!(d["chapters"][0]["is_public"], false);
     assert_eq!(env.get(base, None).await.1.as_array().unwrap().len(), 1, "ora ha capitoli pubblicati");
 
-    // ordine esplicito: i non elencati seguono in ordine cronologico
+    // explicit order: the unlisted ones follow in chronological order
     let stranger = env.user("estraneo", "utente").await;
     let order = json!({"post_ids": [id(&c), id(&b)]});
     assert_eq!(env.put(&format!("{base}/guida/order"), Some(stranger), order.clone()).await.0, StatusCode::FORBIDDEN);
@@ -188,7 +188,7 @@ async fn chapters_are_ordered_filtered_and_follow_the_post() {
     let (_, one) = env.get(&format!("/posts/{}", id(&c)), Some(anna)).await;
     assert_eq!(one["chapter_order"], 1);
 
-    // un post estraneo alla pubblicazione, o un id non valido, annulla il riordino
+    // a post that does not belong to the publication, or an invalid id, cancels the reorder
     let other = new_post(&env, anna, "fuori", json!({})).await;
     let (s, e) = env.put(&format!("{base}/guida/order"), Some(anna), json!({"post_ids": [id(&other)]})).await;
     assert_eq!((s, detail(&e)), (StatusCode::BAD_REQUEST, "Alcuni post non appartengono a questa pubblicazione."));
@@ -199,7 +199,7 @@ async fn chapters_are_ordered_filtered_and_follow_the_post() {
     let (_, d) = env.get(&format!("{base}/guida"), Some(anna)).await;
     assert_eq!(slugs(&d), ["c", "b", "a"], "ordine invariato");
 
-    // tri-stato sul post; cambiare pubblicazione azzera la posizione
+    // tri-state on the post; changing the publication resets the position
     let path = format!("/posts/{}", id(&c));
     let (_, u) = env.patch(&path, Some(anna), json!({"title": "X"})).await;
     assert_eq!(u["chapter_order"], 1, "assente: invariata");
@@ -209,7 +209,7 @@ async fn chapters_are_ordered_filtered_and_follow_the_post() {
     let (_, u) = env.patch(&path, Some(anna), json!({"publication_id": null})).await;
     assert_eq!((u["publication"].clone(), u["publication_id"].clone()), (Value::Null, Value::Null));
 
-    // la traduzione resta nella pubblicazione dell'originale; pubblicazione di un altro blog: 400
+    // the translation stays in the publication of the original; publication of another blog: 400
     let tr = json!({"slug": "a-en", "locale": "en", "title": "A", "content": "c"});
     let (_, t) = env.post(&format!("/posts/{}/translations", id(&a)), Some(anna), tr).await;
     assert_eq!(t["publication"]["name"], "guida");
@@ -219,7 +219,7 @@ async fn chapters_are_ordered_filtered_and_follow_the_post() {
     let (s, _) = env.patch(&path, Some(anna), json!({"publication_id": id(&foreign)})).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 
-    // cancellare la pubblicazione lascia i post, senza pubblicazione
+    // deleting the publication leaves the posts, without a publication
     assert_eq!(env.delete(&format!("{base}/guida"), Some(anna)).await, StatusCode::NO_CONTENT);
     let (_, after) = env.get(&format!("/posts/{}", id(&a)), Some(anna)).await;
     assert_eq!((after["publication"].clone(), after["chapter_order"].clone()), (Value::Null, Value::Null));
@@ -238,7 +238,7 @@ async fn blog_pages_need_the_flag_and_follow_draft_visibility() {
     let base = "/blogs/diario/pages";
     let stranger = env.user("estraneo", "utente").await;
 
-    // funzione spenta per default; solo il proprietario la attiva
+    // feature off by default; only the owner enables it
     assert_eq!(env.get("/blogs/diario", None).await.1["static_pages_enabled"], false);
     assert_eq!(env.post(base, None, page("chi", "it", true)).await.0, StatusCode::UNAUTHORIZED);
     let (s, e) = env.post(base, Some(anna), page("chi", "it", true)).await;
@@ -266,7 +266,7 @@ async fn blog_pages_need_the_flag_and_follow_draft_visibility() {
     assert_eq!((s, detail(&e)), (StatusCode::CONFLICT, "Slug già in uso per questa lingua."));
     let (_, bozza) = env.post(base, Some(anna), page("bozza", "it", false)).await;
 
-    // lettura: le bozze solo a chi scrive; `locale` obbligatorio
+    // read: drafts only for the author; `locale` required
     assert_eq!(env.get(&format!("{base}/chi-siamo?locale=it"), None).await.0, StatusCode::OK);
     assert_eq!(env.get(&format!("{base}/chi-siamo?locale=en"), None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.get(&format!("{base}/bozza?locale=it"), None).await.0, StatusCode::NOT_FOUND);
@@ -280,7 +280,7 @@ async fn blog_pages_need_the_flag_and_follow_draft_visibility() {
     assert_eq!(env.get(&by_id, Some(stranger)).await.0, StatusCode::FORBIDDEN);
     assert_eq!(env.get(&by_id, Some(anna)).await.1["slug"], "bozza");
 
-    // traduzioni: una per lingua, elencate solo le pubblicate
+    // translations: one per language, only the published ones are listed
     let tr = |slug: &str, locale: &str, p: bool| page(slug, locale, p);
     let url = format!("{base}/{}/translations", id(&chi));
     let (s, en) = env.post(&url, Some(anna), tr("about", "en", true)).await;
@@ -292,7 +292,7 @@ async fn blog_pages_need_the_flag_and_follow_draft_visibility() {
     let locales: Vec<_> = list.as_array().unwrap().iter().map(|t| t["locale"].as_str().unwrap()).collect();
     assert_eq!(locales, ["en", "it"]);
 
-    // modifica: conflitto di slug; resta possibile a funzione spenta
+    // edit: slug conflict; it stays possible with the feature off
     let path = format!("{base}/{}", id(&bozza));
     assert_eq!(env.patch(&path, Some(anna), json!({"slug": "chi-siamo"})).await.0, StatusCode::CONFLICT);
     let (_, u) = env.patch(&path, Some(anna), json!({"slug": "nuova", "is_published": true, "title": "N"})).await;
@@ -332,7 +332,7 @@ async fn platform_pages_are_managed_by_admins_and_read_publicly() {
     );
     assert_eq!(env.post("/pages", Some(admin), page("privacy", "it", true)).await.0, StatusCode::CONFLICT);
     env.post("/pages", Some(admin), page("bozza", "it", false)).await;
-    // lo stesso slug in un blog non collide con quello del sito
+    // the same slug in a blog does not collide with the one of the site
     env.patch("/blogs/diario", Some(anna), json!({"static_pages_enabled": true})).await;
     assert_eq!(env.post("/blogs/diario/pages", Some(anna), page("privacy", "it", true)).await.0, StatusCode::CREATED);
 
@@ -380,7 +380,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-/// Server HTTP minimo: `/ok` pagina con Open Graph, `/go` redirect, `/json` non HTML, il resto 404.
+/// Minimal HTTP server: `/ok` page with Open Graph, `/go` redirect, `/json` non-HTML, the rest 404.
 async fn serve() -> (String, Arc<AtomicUsize>) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -433,7 +433,7 @@ async fn link_preview_rejects_unsafe_urls_by_default() {
     for bad in ["ftp://example.com/", "javascript:alert(1)", "non un url", "http://169.254.169.254/latest/meta-data"] {
         assert_eq!(env.get(&q(bad), None).await.0, StatusCode::BAD_REQUEST, "{bad}");
     }
-    // il server di prova è su loopback: senza consenso esplicito non viene contattato
+    // the test server is on loopback: without explicit consent it is not contacted
     let (s, e) = env.get(&q(&format!("{base}/ok")), None).await;
     assert_eq!((s, detail(&e)), (StatusCode::BAD_REQUEST, "URL non raggiungibile per l'anteprima."));
     assert_eq!(hits.load(Ordering::SeqCst), 0);
@@ -456,7 +456,7 @@ async fn link_preview_fetches_caches_and_refreshes() {
     let (_, again) = env.get(&q(&url), None).await;
     assert_eq!((again, hits.load(Ordering::SeqCst)), (p.clone(), 1), "cache calda: nessun nuovo fetch");
 
-    // senza cache calda risponde la tabella, ancora senza fetch
+    // without a warm cache the table answers, still without a fetch
     let key = format!("link-preview:{}", sha_hex(&url));
     env.state.services.cache.delete(&key).await.unwrap();
     assert_eq!(env.get(&q(&url), None).await.1, p);
@@ -464,7 +464,7 @@ async fn link_preview_fetches_caches_and_refreshes() {
     let ok: bool = sqlx::query_scalar("SELECT fetch_ok FROM link_preview_cache").fetch_one(&env.pool).await.unwrap();
     assert!(ok);
 
-    // scaduta (più di 7 giorni): rifà il fetch e aggiorna la stessa riga
+    // expired (more than 7 days): fetches again and updates the same row
     sqlx::query("UPDATE link_preview_cache SET updated_at = now() - interval '8 days'")
         .execute(&env.pool)
         .await
@@ -475,7 +475,7 @@ async fn link_preview_fetches_caches_and_refreshes() {
     let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM link_preview_cache").fetch_one(&env.pool).await.unwrap();
     assert_eq!(rows, 1, "una riga per URL");
 
-    // errori, non HTML e redirect: anteprima con il solo url (i redirect non si seguono)
+    // errors, non-HTML and redirects: preview with the url only (redirects are not followed)
     for path in ["missing", "json", "go"] {
         let u = format!("{base}/{path}");
         let (s, p) = env.get(&q(&u), None).await;
@@ -486,7 +486,7 @@ async fn link_preview_fetches_caches_and_refreshes() {
         .await
         .unwrap();
     assert_eq!(empty, 3);
-    // un fallimento si riprova dopo 6 ore, non prima
+    // a failure is retried after 6 hours, not before
     let before = hits.load(Ordering::SeqCst);
     let missing = format!("{base}/missing");
     env.state.services.cache.delete(&format!("link-preview:{}", sha_hex(&missing))).await.unwrap();

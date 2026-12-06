@@ -15,7 +15,7 @@ export type AccessGateProps =
   | { kind: "post"; blogSlug: string; postSlug: string; basePath: string }
   | { kind: "blog"; blogSlug: string; basePath: string };
 
-/** Reads a gated post through the server route: the browser sends the in-memory access token, the route renders
+/** Reads a gated post through the server route. The browser sends the in-memory access token. The route renders
  * the Markdown and answers `private, no-store`. A non-2xx answer becomes an `ApiClientError`, so `authFetch`
  * can refresh the token once on a 401. */
 async function fetchGatedPost(token: string, blogSlug: string, postSlug: string): Promise<GatedPost> {
@@ -30,8 +30,8 @@ async function fetchGatedPost(token: string, blogSlug: string, postSlug: string)
 type Loaded = { kind: "post"; post: GatedPost } | { kind: "blog"; blog: Blog; posts: Post[] };
 
 /** Stands in for content that exists but needs a signed-in reader (`401 access_required`, `requires: login`).
- * The server HTML carries no content. While the session is being restored nothing is shown; an anonymous visitor
- * gets a sign-in notice; a signed-in one gets the content loaded from the browser. */
+ * The server HTML carries no content. While the session is restored, nothing is shown. An anonymous visitor
+ * gets a sign-in notice. A signed-in visitor gets the content loaded from the browser. */
 export function AccessGate(props: AccessGateProps) {
   const t = useTranslations("AccessGate");
   const locale = useLocale();

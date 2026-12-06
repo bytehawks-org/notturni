@@ -1,16 +1,16 @@
-//! Permalink dei post e delle sottopagine: `/<blog-slug>/<post-slug>`, e `/post/<post-slug>`
-//! per il blog primario in modalità `solo`. Condiviso dai crate dei moduli che non dipendono
-//! da `noct-posts`.
+//! Permalinks of posts and subpages: `/<blog-slug>/<post-slug>`, and `/post/<post-slug>`
+//! for the primary blog in `solo` mode. Shared by the module crates that do not depend on
+//! `noct-posts`.
 
 use crate::{ApiError, AppState};
 
-/// Permalink puro. `primary` è lo slug del blog primario (solo modalità `solo`).
+/// Pure permalink. `primary` is the slug of the primary blog (`solo` mode only).
 pub fn permalink_for(blog_slug: &str, post_slug: &str, primary: Option<&str>, solo: bool) -> String {
     if solo && primary == Some(blog_slug) { format!("/post/{post_slug}") } else { format!("/{blog_slug}/{post_slug}") }
 }
 
-/// Percorso di una risorsa dello spazio di un blog. `suffix` è vuoto oppure inizia con `/`.
-/// Nel blog primario in modalità `solo` lo spazio coincide con la radice del sito.
+/// Path of a resource in the space of a blog. `suffix` is empty or starts with `/`.
+/// In the primary blog in `solo` mode the space is the root of the site.
 pub fn space_path_for(blog_slug: &str, suffix: &str, primary: Option<&str>, solo: bool) -> String {
     if solo && primary == Some(blog_slug) {
         if suffix.is_empty() { "/".to_string() } else { suffix.to_string() }
@@ -19,7 +19,7 @@ pub fn space_path_for(blog_slug: &str, suffix: &str, primary: Option<&str>, solo
     }
 }
 
-/// Contesto caricato una volta per risposta: evita una query per ogni post.
+/// Context loaded once per response: avoids one query per post.
 #[derive(Debug, Clone, Default)]
 pub struct Permalinks {
     solo: bool,
@@ -27,7 +27,7 @@ pub struct Permalinks {
 }
 
 impl Permalinks {
-    /// In modalità platform non legge il database: il comportamento è quello di sempre.
+    /// In platform mode it does not read the database: the behavior is unchanged.
     pub async fn load(st: &AppState) -> Result<Self, ApiError> {
         if !st.is_solo() {
             return Ok(Self::default());
@@ -40,7 +40,7 @@ impl Permalinks {
         Ok(Self { solo: true, primary: primary.flatten() })
     }
 
-    /// Slug del blog primario, solo in modalità `solo` (altrimenti `None`).
+    /// Slug of the primary blog, `solo` mode only (otherwise `None`).
     pub fn primary_slug(&self) -> Option<&str> {
         if self.solo { self.primary.as_deref() } else { None }
     }
@@ -49,7 +49,7 @@ impl Permalinks {
         permalink_for(blog_slug, post_slug, self.primary.as_deref(), self.solo)
     }
 
-    /// Percorso di una sottopagina (`suffix` vuoto o che inizia con `/`) dello spazio del blog.
+    /// Path of a subpage (`suffix` empty or starting with `/`) in the space of the blog.
     pub fn space(&self, blog_slug: &str, suffix: &str) -> String {
         space_path_for(blog_slug, suffix, self.primary.as_deref(), self.solo)
     }

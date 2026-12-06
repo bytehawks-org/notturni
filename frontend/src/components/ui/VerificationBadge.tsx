@@ -1,12 +1,12 @@
 import { isSolo } from "@/lib/site";
 import type { VerificationTier } from "@/lib/types";
 
-/** Sigillo di verifica del profilo (stile Bluesky/Instagram/Twitter),
- * CLAUDE.md #5: "bronze" da dominio custom verificato via DNS, "gold"/
- * "silver"/"blue" da elenchi ed elenchi di domini gestiti a mano da un
- * Super Admin (/admin/impostazioni, sezione Verifica — vedi backend
- * app/domain/verification.py). "none" non renderizza nulla, e in modalità solo (`NOCT_DEPLOYMENT_MODE=solo`) il sigillo
- * non si mostra mai (valido sia su server sia su client, vedi `lib/site.ts`). */
+/** Profile verification badge (Bluesky, Instagram, Twitter style), CLAUDE.md #5.
+ * "bronze" comes from a custom domain verified through DNS. "gold", "silver" and "blue"
+ * come from lists, including domain lists maintained by hand by a Super Admin
+ * (/admin/impostazioni, Verification section; see the backend app/domain/verification.py).
+ * "none" renders nothing. In solo mode (`NOCT_DEPLOYMENT_MODE=solo`) the badge is never shown.
+ * This holds on both server and client (see `lib/site.ts`). */
 const TIER_COLORS: Record<Exclude<VerificationTier, "none">, string> = {
   bronze: "#B08D57",
   silver: "#A8A9AD",
@@ -14,10 +14,9 @@ const TIER_COLORS: Record<Exclude<VerificationTier, "none">, string> = {
   blue: "var(--primary, #2563eb)",
 };
 
-// Fallback italiano se il chiamante non passa `label` — i chiamanti reali
-// (u/[username]/page.tsx, dashboard/profile/page.tsx) passano invece la voce
-// localizzata VerificationTier.<tier> (next-intl), altrimenti gli utenti
-// anglofoni sentirebbero/leggerebbero sempre l'etichetta italiana.
+// Italian fallback, used if the caller does not pass `label`. The real callers
+// (u/[username]/page.tsx, dashboard/profile/page.tsx) pass the localized entry
+// VerificationTier.<tier> (next-intl) instead. Otherwise English users would always see the Italian label.
 const DEFAULT_TIER_LABELS: Record<Exclude<VerificationTier, "none">, string> = {
   bronze: "Verificato — dominio personalizzato",
   silver: "Verificato — argento",

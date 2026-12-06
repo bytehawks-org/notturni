@@ -1,6 +1,6 @@
-//! Un giro di sincronizzazione: raccoglie i contenuti dello Spazio, ricostruisce in una directory
-//! temporanea il branch di destinazione, e se qualcosa è cambiato lo committa e lo pubblica con un push
-//! normale (mai forzato) su un branch che non sia quello predefinito del repository.
+//! One synchronization run: collects the contents of the Space, rebuilds in a directory
+//! temporary the target branch, and if something changed it commits and publishes it with a push
+//! normal (never forced) to a branch other than the repository default one.
 
 use crate::{
     git::{Git, GitAuth},
@@ -16,8 +16,8 @@ use sqlx::FromRow;
 use std::{net::SocketAddr, path::Path};
 use uuid::Uuid;
 
-/// Chiavi dei segreti a riposo, le stesse degli altri (`NOCT_SECRETS_KEY`, dichiarata da `auth_mfa`, vedi
-/// [`noct_core::Config::at_rest_keys`]): la prima cifra.
+/// Keys for secrets at rest, the same as the others (`NOCT_SECRETS_KEY`, declared by `auth_mfa`, see
+/// [`noct_core::Config::at_rest_keys`]): the first one encrypts.
 pub fn secrets_keys(st: &AppState) -> Vec<[u8; 32]> {
     st.config.at_rest_keys(st.module_config_str("auth_mfa", "secrets_key"))
 }
@@ -26,13 +26,13 @@ pub fn allow_private(st: &AppState) -> bool {
     st.module_flag("git_sync", "allow_private_hosts").unwrap_or(false)
 }
 
-/// L'host dell'URL deve risolvere e tutti i suoi indirizzi essere pubblici (protezione SSRF). Non
-/// serve per `file://`, ammesso solo con `allow_private`.
+/// The host of the URL must resolve and all its addresses must be public (SSRF protection). It is not
+/// needed for `file://`, allowed only with `allow_private`.
 pub async fn check_host(url: &reqwest::Url, allow_private: bool) -> Result<(), String> {
     if allow_private || url.scheme() == "file" {
         return Ok(());
     }
-    let unreachable = || "L'host del repository non è raggiungibile o non è pubblico.".to_string();
+    let unreachable = || noct_core::tr!("git_sync.host_unreachable").to_string();
     let host = url.host_str().ok_or_else(unreachable)?;
     let port = if url.scheme() == "ssh" {
         url.port().unwrap_or(22)
@@ -87,7 +87,7 @@ enum Outcome {
 }
 
 async fn collect(st: &AppState, cfg: &Cfg) -> Result<Vec<rules::ExportPost>, sqlx::Error> {
-    // l'albero esiste solo se il modulo `wiki` ha creato le sue tabelle
+    // The tree exists only if the `wiki` module created its tables
     let has_outline: bool =
         sqlx::query_scalar("SELECT to_regclass('post_outline') IS NOT NULL").fetch_one(&st.db).await?;
     let (join, cols) = if has_outline {
@@ -155,17 +155,17 @@ async fn publish(st: &AppState, cfg: &Cfg, files: &[(String, String)]) -> Result
     };
     check_host(&url, allow_private(st)).await?;
     let secret = secrets::open_any(&secrets_keys(st), &cfg.secret)
-        .map_err(|_| "credenziale illeggibile: reimpostala".to_string())?;
+        .map_err(|_| noct_core::tr!("git_sync.credential_unreadable").to_string())?;
     let branch = cfg.branch.as_str();
     rules::validate_branch(branch)?;
 
     let scratch = Scratch::create().map_err(|e| format!("directory temporanea non creata: {e}"))?;
     let bin = st.module_config_str("git_sync", "git_bin").unwrap_or("git");
     let ssh_bin = st.module_config_str("git_sync", "ssh_bin").unwrap_or("ssh");
-    // la chiave privata decifrata vive solo in questa directory, che sparisce a fine giro
+    // The decrypted private key lives only in this directory, which disappears at the end of the run
     let ssh_files = if method == "ssh" {
         let known = cfg.ssh_host_key.as_deref().filter(|k| !k.trim().is_empty());
-        let known = known.ok_or("Nessuna host key SSH fissata: salva di nuovo la configurazione.")?;
+        let known = known.ok_or(noct_core::tr!("git_sync.host_key_missing"))?;
         let key =
             scratch.write_private("id", &secret).map_err(|e| format!("scrittura della chiave non riuscita: {e}"))?;
         let known_hosts = scratch
@@ -185,12 +185,12 @@ async fn publish(st: &AppState, cfg: &Cfg, files: &[(String, String)]) -> Result
     git.run(&["init", "-q", "--template="]).await?;
     git.run(&["remote", "add", "origin", remote]).await?;
 
-    // ls-remote verifica raggiungibilità e credenziali. In un repository senza alcun riferimento il
-    // branch predefinito non è determinabile (e il primo push lo diventerebbe su alcuni host): si rifiuta.
+    // ls-remote checks reachability and credentials. In a repository without any reference the
+    // default branch cannot be determined (and the first push would become it on some hosts): it is refused.
     if git.run(&["ls-remote", "origin"]).await?.trim().is_empty() {
-        return Err("Il repository è vuoto: crea prima un commit iniziale sul suo branch predefinito.".into());
+        return Err(noct_core::tr!("git_sync.repo_empty"));
     }
-    // il branch predefinito non si tocca mai
+    // The default branch is never touched
     let head = git.run(&["ls-remote", "--symref", "origin", "HEAD"]).await?;
     let default_branch = head
         .lines()
@@ -198,7 +198,7 @@ async fn publish(st: &AppState, cfg: &Cfg, files: &[(String, String)]) -> Result
         .and_then(|l| l.split('\t').next())
         .map(str::to_string);
     if default_branch.as_deref() == Some(branch) {
-        return Err(format!("`{branch}` è il branch predefinito del repository: scegline un altro."));
+        return Err(noct_core::tr!("git_sync.branch_is_default", branch = branch));
     }
     let reference = format!("refs/heads/{branch}");
     let exists = !git.run(&["ls-remote", "--heads", "origin", &reference]).await?.trim().is_empty();
@@ -206,9 +206,7 @@ async fn publish(st: &AppState, cfg: &Cfg, files: &[(String, String)]) -> Result
         git.run(&["fetch", "-q", "--depth", "1", "origin", &reference]).await?;
         git.run(&["checkout", "-q", "-B", branch, "FETCH_HEAD"]).await?;
         if !scratch.repo().join(rules::MARKER_FILE).is_file() {
-            return Err(format!(
-                "Il branch `{branch}` esiste già e non è stato creato da Notturni: non lo sovrascrivo."
-            ));
+            return Err(noct_core::tr!("git_sync.branch_exists", branch = branch));
         }
     } else {
         git.run(&["checkout", "-q", "--orphan", branch]).await?;
@@ -246,11 +244,11 @@ async fn publish(st: &AppState, cfg: &Cfg, files: &[(String, String)]) -> Result
     Ok(Outcome::Pushed { commit })
 }
 
-/// Esegue la sincronizzazione della configurazione `config_id` e ne registra l'esito. Un errore di
-/// sincronizzazione (rete, credenziali, branch) non è un `Err`: finisce in `last_error`. `Err` solo per
-/// problemi del database, che vale la pena riprovare. Con `force` si ignora l'impronta dell'ultimo esito.
+/// Runs the synchronization of the configuration `config_id` and records its outcome. An error of
+/// synchronization (network, credentials, branch) is not an `Err`: it ends up in `last_error`. `Err` only for
+/// database problems, which are worth retrying. With `force` the fingerprint of the last outcome is ignored.
 pub async fn run(st: &AppState, config_id: Uuid, force: bool) -> Result<(), sqlx::Error> {
-    // prenota la configurazione; un giro rimasto appeso oltre 15 minuti si considera morto
+    // Reserves the configuration; a run hanging for more than 15 minutes is considered dead
     let claimed: Option<Cfg> = sqlx::query_as(
         "WITH c AS (
            UPDATE git_sync_configs SET last_status = 'running', last_run_at = now()
@@ -293,7 +291,7 @@ pub async fn run(st: &AppState, config_id: Uuid, force: bool) -> Result<(), sqlx
     .bind(&hash)
     .execute(&st.db)
     .await?;
-    // l'audit non deve far fallire (né ripetere) un giro già concluso
+    // The audit must not fail (or repeat) an already completed run
     let mut tx = st.db.begin().await?;
     let audited = noct_audit::record(
         &mut tx,

@@ -18,7 +18,7 @@ import type { LegalDocKey, LegalDocSummary, LegalOverview } from "@/lib/types";
 const DOCS: LegalDocKey[] = ["privacy", "cookie"];
 const SLUGS: Record<LegalDocKey, string> = { privacy: "privacy", cookie: "cookie-policy" };
 
-/** Dati del titolare, in ordine; `always` = serve sempre, gli altri solo se la funzione corrispondente è attiva. */
+/** Controller data, in order. `always` = always needed. The others are needed only if the matching feature is enabled. */
 const FIELDS: { key: string; always?: boolean; needs?: "backup" | "audit_archive"; wide?: boolean }[] = [
   { key: "controller_name", always: true },
   { key: "controller_address", always: true, wide: true },
@@ -50,9 +50,9 @@ const BADGE: Record<ReturnType<typeof statusOf>, string> = {
   draft: "bg-border text-muted",
 };
 
-/** Informativa privacy e cookie policy: dati del titolare, funzioni rilevate e stato di ogni documento per lingua.
- * Il testo si modifica nella pagina del singolo documento; qui si completano i dati, si pubblica e si aggiungono
- * lingue. */
+/** Privacy notice and cookie policy: controller data, detected features, and the status of each document per language.
+ * The text is edited on the page of the single document. Here you complete the data, publish, and add
+ * languages. */
 export default function AdminLegalPage() {
   const { authFetch } = useAuth();
   const router = useRouter();
@@ -116,7 +116,7 @@ export default function AdminLegalPage() {
       try {
         await authFetch((token) => api.legal.publish(token, d.doc, d.locale));
       } catch (err) {
-        // esiste già una pagina con lo stesso indirizzo non creata da qui: serve una conferma esplicita
+        // A page with the same address already exists and was not created here. It needs an explicit confirmation.
         if (err instanceof ApiClientError && err.status === 409 && window.confirm(`${err.message}\n\n${t("replaceConfirm")}`)) {
           await authFetch((token) => api.legal.publish(token, d.doc, d.locale, true));
         } else {
@@ -216,7 +216,7 @@ export default function AdminLegalPage() {
       </Card>
 
       {DOCS.map((doc) => {
-        // prima le lingue del modello (it, en), poi le aggiunte in ordine alfabetico
+        // First the template languages (it, en), then the added ones in alphabetical order
         const rank = (l: string) => (ov.template_locales.includes(l) ? ov.template_locales.indexOf(l) : 99);
         const rows = ov.documents.filter((d) => d.doc === doc).sort((a, b) => rank(a.locale) - rank(b.locale) || a.locale.localeCompare(b.locale));
         return (

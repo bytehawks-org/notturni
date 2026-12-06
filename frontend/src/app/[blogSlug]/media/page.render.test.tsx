@@ -39,6 +39,21 @@ const render = async (entries: unknown[], view?: string, extra: Record<string, s
   return renderToStaticMarkup(await MediaPage({ params: Promise.resolve({ blogSlug: "diario" }), searchParams: Promise.resolve({ view, ...extra }) }));
 };
 
+describe("media page usage date", () => {
+  const dated = { ...image("https://example.com/d.webp", "Faro"), citations: [{ ...citation, used_at: "2026-03-05T10:00:00Z" }] };
+
+  it("shows the usage date on every card in both views", async () => {
+    for (const view of [undefined, "post"]) {
+      const html = await render([dated], view);
+      expect(html).toContain('dateTime="2026-03-05T10:00:00Z"');
+    }
+  });
+
+  it("shows no date when the image has none", async () => {
+    expect(await render([image("https://example.com/n.webp", "Bosco")])).not.toContain("<time");
+  });
+});
+
 describe("media page search, tags and pagination", () => {
   const tagged = (url: string, alt_text: string, tags: string[], inherited_tags: string[] = []) => ({ ...image(url, alt_text), tags, inherited_tags });
 
@@ -95,5 +110,20 @@ describe("media page captions", () => {
   it("shows the library title and caption under the image", async () => {
     const html = await render([{ ...image("https://cdn.example.com/a.jpg", "Un gatto"), title: "Gatto notturno", caption: "Sul tetto" }]);
     expect(html).toMatch(/<figcaption.*Gatto notturno.*Sul tetto.*Primo post.*<\/figcaption>/);
+  });
+});
+
+describe("media page collapsible filters", () => {
+  const entries = [image("https://example.com/a.webp", "Faro")];
+
+  it("renders the filter disclosure closed without active filters", async () => {
+    const html = await render(entries);
+    expect(html).toMatch(/<details(?![^>]*\sopen)[^>]*>/);
+    expect(html).toContain('name="q"');
+  });
+
+  it("opens the filter disclosure when a filter is active", async () => {
+    const html = await render(entries, undefined, { q: "faro" });
+    expect(html).toMatch(/<details[^>]*\sopen[^>]*>/);
   });
 });

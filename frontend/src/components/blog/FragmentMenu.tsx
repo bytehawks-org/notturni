@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 export interface FragmentSelection {
   text: string;
   words: number;
-  /** Quota del testo del post selezionata (0..1); oltre MAX_FRAGMENT_RATIO non si salva. */
+  /** Share of the post text that is selected (0..1). Above MAX_FRAGMENT_RATIO the fragment cannot be saved. */
   ratio: number;
   top: number;
   left: number;
@@ -16,11 +16,11 @@ export interface FragmentSelection {
 
 export interface FragmentMenuProps {
   sel: FragmentSelection;
-  /** Selezione che tocca frammenti già salvati → l'azione principale è "Rimuovi". */
+  /** The selection overlaps fragments that are already saved. The main action is then "Remove". */
   saved: boolean;
   signedIn: boolean;
   busy: boolean;
-  onSave: (isPublic: boolean) => void;
+  onSave: () => void;
   onRemove: () => void;
   onCopyLink: () => void;
   onQuote: () => void;
@@ -28,9 +28,9 @@ export interface FragmentMenuProps {
 }
 
 /**
- * Mockup 1a/1b: menu flottante ancorato sopra la selezione (desktop) e
- * bottom-sheet (mobile). Il chiamante (FragmentReader) possiede la logica
- * di selezione/evidenziazione — vedi lib/highlight-fragments.ts.
+ * Mockup 1a/1b: floating menu anchored above the selection (desktop) and a
+ * bottom sheet (mobile). The caller (FragmentReader) owns the selection and
+ * highlight logic. See lib/highlight-fragments.ts.
  */
 export function FragmentMenu({ sel, saved, signedIn, busy, onSave, onRemove, onCopyLink, onQuote, onClose }: FragmentMenuProps) {
   const t = useTranslations("Fragment");
@@ -46,11 +46,8 @@ export function FragmentMenu({ sel, saved, signedIn, busy, onSave, onRemove, onC
     </button>
   ) : (
     <>
-      <button type="button" className="fragment-menu-button" onClick={() => onSave(false)} disabled={busy || tooLong}>
+      <button type="button" className="fragment-menu-button" onClick={() => onSave()} disabled={busy || tooLong}>
         {busy ? t("saving") : t("save")}
-      </button>
-      <button type="button" className="fragment-menu-button" onClick={() => onSave(true)} disabled={busy || tooLong}>
-        {t("savePublic")}
       </button>
     </>
   );
@@ -97,7 +94,7 @@ export function FragmentMenu({ sel, saved, signedIn, busy, onSave, onRemove, onC
               {t("removeShort")}
             </Button>
           ) : (
-            <Button size="lg" disabled={busy || tooLong} onClick={() => onSave(false)}>
+            <Button size="lg" disabled={busy || tooLong} onClick={() => onSave()}>
               {t("save")}
             </Button>
           )}
@@ -106,11 +103,6 @@ export function FragmentMenu({ sel, saved, signedIn, busy, onSave, onRemove, onC
           </Button>
         </div>
         <div className="mt-3.5 flex justify-center gap-6 text-[13px] text-muted">
-          {signedIn && !saved && (
-            <button type="button" onClick={() => onSave(true)} disabled={busy || tooLong}>
-              {t("savePublic")}
-            </button>
-          )}
           <button type="button" onClick={onQuote}>
             {t("quote")}
           </button>

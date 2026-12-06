@@ -1,0 +1,6 @@
+interests:
+  too_many: "Al massimo %{max} interessi."
+  key_invalid: "Chiave interesse non valida: '%{key}'."
+  key_duplicate: "Chiave interesse duplicata: '%{key}'."
+  no_translation: "L'interesse '%{key}' non ha nessuna traduzione."
+  not_list: "`interests` deve essere un elenco."

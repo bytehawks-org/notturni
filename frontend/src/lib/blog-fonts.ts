@@ -1,11 +1,11 @@
-/** Un font per ogni voce di SERIF_FONTS/SANS_SERIF_FONTS (lib/types.ts), self-hostato con i pacchetti
- * `@fontsource/*` (vedi app/fonts.css, importato dal layout radice): nessuna richiesta a Google né al
- * build né a runtime (nessun font di terze parti nelle pagine pubbliche).
- * Ogni classe `.font-blog-*` imposta la variabile CSS `--font-blog-*`; quale delle due variabili
- * (titoli/corpo) legge `--font-heading`/`--font-body` è deciso da `BlogPageShell` in base a
+/** One font for each entry of SERIF_FONTS/SANS_SERIF_FONTS (lib/types.ts), self-hosted with the packages
+ * `@fontsource/*` (see app/fonts.css, imported by the root layout). No request to Google, neither at
+ * build nor at runtime (no third-party font on public pages).
+ * Each `.font-blog-*` class sets the CSS variable `--font-blog-*`. `BlogPageShell` decides which of the two
+ * variables (headings/body) `--font-heading`/`--font-body` reads, based on
  * `typography.heading_font`/`body_font`. */
 
-/** Nome font (come salvato in `blog_configs.typography`) → classe che definisce la sua variabile. */
+/** Font name (as saved in `blog_configs.typography`) mapped to the class that defines its variable. */
 export const BLOG_FONT_CLASSES: Record<string, string> = {
   "Lora": "font-blog-lora",
   "Merriweather": "font-blog-merriweather",
@@ -24,8 +24,8 @@ export const BLOG_FONT_CLASSES: Record<string, string> = {
   "Space Mono": "font-blog-space-mono",
 };
 
-/** Variabile CSS esposta da ciascuna classe sopra, usata per far puntare `--font-heading`/`--font-body`
- * al font scelto senza dover ricostruire l'intero stack `font-family`. */
+/** CSS variable exposed by each class above. It points `--font-heading`/`--font-body`
+ * to the chosen font, without rebuilding the whole `font-family` stack. */
 export const BLOG_FONT_VARS: Record<string, string> = {
   "Lora": "--font-blog-lora",
   "Merriweather": "--font-blog-merriweather",
@@ -44,6 +44,6 @@ export const BLOG_FONT_VARS: Record<string, string> = {
   "Space Mono": "--font-blog-space-mono",
 };
 
-/** Tutte le classi font insieme, da applicare una sola volta sul contenitore di ogni pagina pubblica di
- * blog: rende disponibili tutte le variabili `--font-blog-*`, poi `BlogPageShell` sceglie quella attiva. */
+/** All font classes together, to apply once on the container of each public blog page.
+ * It makes all `--font-blog-*` variables available. Then `BlogPageShell` picks the active one. */
 export const ALL_BLOG_FONT_CLASSES = Object.values(BLOG_FONT_CLASSES).join(" ");

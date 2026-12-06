@@ -45,7 +45,11 @@ impl By {
 
     /// The authenticated user of an administration route.
     pub async fn admin(ctx: &RouteCtx) -> Result<Self, ApiError> {
-        let user = ctx.actor.as_ref().ok_or_else(|| ApiError::unauthorized("Not authenticated"))?.user_id;
+        let user = ctx
+            .actor
+            .as_ref()
+            .ok_or_else(|| ApiError::unauthorized(noct_core::tr!("federation.not_authenticated")))?
+            .user_id;
         let mut conn = ctx.state.db.acquire().await?;
         let actor = noct_audit::user_actor(&mut conn, user).await.map_err(ApiError::internal)?;
         Ok(Self { actor, meta: ctx.meta.clone() })
@@ -211,7 +215,7 @@ pub async fn cache_epoch(db: &PgPool, peer: &str) -> Result<i64, sqlx::Error> {
 pub async fn apply(conn: &mut PgConnection, by: &By, row: &LinkRow, event: Event) -> Result<bool, ApiError> {
     let link = row.link()?;
     let outcome = links::transition(link, event)
-        .map_err(|_| ApiError::conflict("Transition not allowed.").with_code("link_state"))?;
+        .map_err(|_| ApiError::conflict(noct_core::tr!("federation.transition_not_allowed")).with_code("link_state"))?;
     let Outcome::Changed { state, mode, shares } = outcome else { return Ok(false) };
     // only a rejection decided here starts a cooldown: it limits requests that this instance receives
     let cooldown = event == Event::LocalReject;

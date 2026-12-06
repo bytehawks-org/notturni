@@ -1,5 +1,5 @@
-//! Handler `custom` del modulo. Il testo sorgente sta in `legal_documents`; pubblicare scrive il testo risolto
-//! (dati del titolare e funzioni attive inclusi) nella pagina del sito con lo stesso indirizzo.
+//! Custom handlers of the module. The source text lives in `legal_documents`; publishing writes the resolved text
+//! (controller data and active features included) into the site page with the same address.
 
 use crate::{
     LegalDocIn, LegalPublishIn, LegalResetIn, LegalSettingsIn,
@@ -34,18 +34,18 @@ const DOC_SELECT: &str =
     "SELECT doc, locale, title, content, customized, published_hash, published_at, updated_at FROM legal_documents";
 
 fn admin(ctx: &RouteCtx) -> Result<Uuid, ApiError> {
-    ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))
+    ctx.actor.as_ref().map(|a| a.user_id).ok_or_else(|| ApiError::unauthorized(noct_core::tr!("legal.auth_required")))
 }
 
-/// `(doc, locale)` dal percorso, validati.
+/// `(doc, locale)` from the path, validated.
 fn target(ctx: &RouteCtx) -> Result<(String, String), ApiError> {
     let doc = ctx.path.get("doc").cloned().unwrap_or_default();
     let locale = ctx.path.get("locale").map(|l| l.to_ascii_lowercase()).unwrap_or_default();
     if !DOCS.contains(&doc.as_str()) {
-        return Err(ApiError::not_found("Documento sconosciuto (privacy o cookie)."));
+        return Err(ApiError::not_found(noct_core::tr!("legal.document_unknown")));
     }
     if locale.len() != 2 || !locale.chars().all(|c| c.is_ascii_lowercase()) {
-        return Err(ApiError::bad_request("Lingua non valida: due lettere minuscole (es. it, en)."));
+        return Err(ApiError::bad_request(noct_core::tr!("legal.locale_invalid")));
     }
     Ok((doc, locale))
 }
@@ -63,7 +63,7 @@ async fn audit(
         .map_err(ApiError::internal)
 }
 
-/// I modelli forniti sono sempre presenti; quelli non personalizzati seguono la versione installata.
+/// The shipped templates are always present; the non-customized ones follow the installed version.
 async fn ensure_defaults(conn: &mut PgConnection) -> Result<(), ApiError> {
     for doc in DOCS {
         for locale in TEMPLATE_LOCALES {
@@ -89,7 +89,7 @@ fn resolve(row: &DocRow, facts: &Facts, date: &str) -> Rendered {
     let mut values = facts.values.clone();
     values.insert("last_update".into(), date.to_string());
     let mut flags = facts.flags.clone();
-    // `last_update` è un valore sempre presente: non serve come funzione
+    // `last_update` is always present: it is not needed as a feature
     flags.remove("last_update");
     render(&row.content, &Context { flags: &flags, values: &values })
 }
@@ -110,7 +110,7 @@ struct View {
 
 fn view(row: &DocRow, facts: &Facts) -> View {
     let published = row.published_at.is_some();
-    // per capire se è cambiato qualcosa si ripete la risoluzione con la data della pubblicazione
+    // To check whether something changed, the resolution is repeated with the publication date
     let at = row.published_at.map_or_else(today, |d| d.format("%Y-%m-%d").to_string());
     let probe = resolve(row, facts, &at);
     let stale = published && row.published_hash.as_deref() != Some(fingerprint(&row.title, &probe.text).as_str());
@@ -146,7 +146,7 @@ async fn fetch_row(conn: &mut PgConnection, doc: &str, locale: &str) -> Result<O
 async fn doc_response(st: &AppState, conn: &mut PgConnection, doc: &str, locale: &str) -> Result<Value, ApiError> {
     let row = fetch_row(conn, doc, locale)
         .await?
-        .ok_or_else(|| ApiError::not_found("Documento non trovato in questa lingua."))?;
+        .ok_or_else(|| ApiError::not_found(noct_core::tr!("legal.document_not_found_locale")))?;
     let facts = compute(st, &Settings::load(&st.db).await?).await?;
     Ok(full(&row, &view(&row, &facts)))
 }
@@ -176,7 +176,7 @@ pub async fn get_legal(ctx: RouteCtx) -> Result<Value, ApiError> {
     overview(&ctx.state, &mut conn).await
 }
 
-// ---- pubblicazione ------------------------------------------------------------------------------------------------
+// ---- publishing ------------------------------------------------------------------------------------------------
 
 fn problems(r: &Rendered) -> Option<String> {
     if r.missing.is_empty() && r.issues.is_empty() {
@@ -192,7 +192,7 @@ fn problems(r: &Rendered) -> Option<String> {
     Some(parts.join(" — "))
 }
 
-/// Scrive il testo risolto nella pagina del sito; le traduzioni della stessa pagina condividono il gruppo.
+/// Writes the resolved text to the site page; the translations of the same page share the group.
 async fn write_page(conn: &mut PgConnection, slug: &str, row: &DocRow, text: &str, user: Uuid) -> Result<(), ApiError> {
     let group: Option<Uuid> =
         sqlx::query_scalar("SELECT translation_group_id FROM platform_pages WHERE slug = $1 LIMIT 1")
@@ -230,11 +230,11 @@ pub async fn publish_legal_doc(ctx: RouteCtx, body: LegalPublishIn) -> Result<Va
     ensure_defaults(&mut tx).await?;
     let row = fetch_row(&mut tx, &doc, &locale)
         .await?
-        .ok_or_else(|| ApiError::not_found("Documento non trovato in questa lingua."))?;
+        .ok_or_else(|| ApiError::not_found(noct_core::tr!("legal.document_not_found_locale")))?;
     let facts = compute(st, &Settings::load_in(&mut tx).await?).await?;
     let text = resolve(&row, &facts, &today());
     if let Some(p) = problems(&text) {
-        return Err(ApiError::bad_request(format!("Non si può pubblicare: {p}.")));
+        return Err(ApiError::bad_request(noct_core::tr!("legal.publish_blocked", problems = p)));
     }
     let slug = slug(&doc).expect("documento valido");
     let exists: bool =
@@ -244,9 +244,7 @@ pub async fn publish_legal_doc(ctx: RouteCtx, body: LegalPublishIn) -> Result<Va
             .fetch_one(&mut *tx)
             .await?;
     if exists && row.published_at.is_none() && !body.replace_existing.unwrap_or(false) {
-        return Err(ApiError::conflict(format!(
-            "Esiste già una pagina /p/{slug} in lingua {locale} che non è stata creata da qui: confermane la sostituzione."
-        )));
+        return Err(ApiError::conflict(noct_core::tr!("legal.page_exists_not_ours", slug = slug, locale = &locale)));
     }
     write_page(&mut tx, slug, &row, &text.text, user).await?;
     sqlx::query("UPDATE legal_documents SET published_at = now(), published_hash = $3 WHERE doc = $1 AND locale = $2")
@@ -270,7 +268,7 @@ pub async fn unpublish_legal_doc(ctx: RouteCtx) -> Result<Value, ApiError> {
     let mut tx = st.db.begin().await?;
     fetch_row(&mut tx, &doc, &locale)
         .await?
-        .ok_or_else(|| ApiError::not_found("Documento non trovato in questa lingua."))?;
+        .ok_or_else(|| ApiError::not_found(noct_core::tr!("legal.document_not_found_locale")))?;
     sqlx::query("UPDATE platform_pages SET is_published = false, updated_at = now() WHERE slug = $1 AND locale = $2")
         .bind(slug)
         .bind(&locale)
@@ -288,15 +286,13 @@ pub async fn unpublish_legal_doc(ctx: RouteCtx) -> Result<Value, ApiError> {
     Ok(out)
 }
 
-// ---- dati del titolare ----------------------------------------------------------------------------------------------
+// ---- controller data ----------------------------------------------------------------------------------------------
 
 fn clean(name: &str, v: &Option<String>, max: usize) -> Result<Option<String>, ApiError> {
     let Some(v) = v.as_deref().map(str::trim).filter(|s| !s.is_empty()) else { return Ok(None) };
     if v.chars().count() > max.min(MAX_LINE) || v.chars().any(char::is_control) || v.contains("{{") || v.contains("}}")
     {
-        return Err(ApiError::bad_request(format!(
-            "`{name}`: testo su una sola riga, fino a {max} caratteri, senza «{{{{» o «}}}}»."
-        )));
+        return Err(ApiError::bad_request(noct_core::tr!("legal.template_value_invalid", name = name, max = max)));
     }
     Ok(Some(v.to_string()))
 }
@@ -307,7 +303,7 @@ pub async fn put_legal_settings(ctx: RouteCtx, body: LegalSettingsIn) -> Result<
     let minimum_age = match body.minimum_age {
         None => None,
         Some(a) if (10..=18).contains(&a) => Some(a as i32),
-        Some(_) => return Err(ApiError::bad_request("`minimum_age`: tra 10 e 18 anni.")),
+        Some(_) => return Err(ApiError::bad_request(noct_core::tr!("legal.minimum_age_invalid"))),
     };
     let new = Settings {
         controller_name: clean("controller_name", &body.controller_name, 255)?,
@@ -322,14 +318,14 @@ pub async fn put_legal_settings(ctx: RouteCtx, body: LegalSettingsIn) -> Result<
         minimum_age,
     };
     if new.controller_email.as_deref().is_some_and(|e| !e.contains('@') || e.contains(' ')) {
-        return Err(ApiError::bad_request("`controller_email`: indirizzo email non valido."));
+        return Err(ApiError::bad_request(noct_core::tr!("legal.controller_email_invalid")));
     }
     let old = Settings::load(&st.db).await?;
     let facts = compute(st, &new).await?;
 
     let mut tx = st.db.begin().await?;
     ensure_defaults(&mut tx).await?;
-    // i documenti pubblicati vengono riscritti con i nuovi valori: non devono restare incompleti
+    // Published documents are rewritten with the new values: they must not stay incomplete
     let published: Vec<DocRow> =
         sqlx::query_as(&format!("{DOC_SELECT} WHERE published_at IS NOT NULL ORDER BY doc, locale"))
             .fetch_all(&mut *tx)
@@ -339,9 +335,11 @@ pub async fn put_legal_settings(ctx: RouteCtx, body: LegalSettingsIn) -> Result<
     for row in &published {
         let text = resolve(row, &facts, &date);
         if let Some(p) = problems(&text) {
-            return Err(ApiError::bad_request(format!(
-                "Il documento «{}» ({}) è pubblicato e con questi dati risulterebbe incompleto: {p}.",
-                row.doc, row.locale
+            return Err(ApiError::bad_request(noct_core::tr!(
+                "legal.published_incomplete",
+                doc = &row.doc,
+                locale = &row.locale,
+                problems = &p
             )));
         }
         rewrites.push((row, text));
@@ -398,7 +396,7 @@ pub async fn put_legal_settings(ctx: RouteCtx, body: LegalSettingsIn) -> Result<
     Ok(out)
 }
 
-// ---- documenti ------------------------------------------------------------------------------------------------------
+// ---- documents ------------------------------------------------------------------------------------------------------
 
 pub async fn get_legal_doc(ctx: RouteCtx) -> Result<Value, ApiError> {
     admin(&ctx)?;
@@ -416,7 +414,7 @@ async fn save_doc(
     content: &str,
     user: Uuid,
 ) -> Result<(), ApiError> {
-    // coincide con il modello della lingua = non personalizzato (segue gli aggiornamenti della piattaforma)
+    // Same as the language template = not customized (follows the platform updates)
     let customized = template(doc, locale).is_none_or(|(t, c)| t != title || c != content);
     sqlx::query(
         "INSERT INTO legal_documents (doc, locale, title, content, customized, updated_by) VALUES ($1, $2, $3, $4, $5, $6)
@@ -439,7 +437,7 @@ pub async fn put_legal_doc(ctx: RouteCtx, body: LegalDocIn) -> Result<Value, Api
     let (doc, locale) = target(&ctx)?;
     let (title, content) = (body.title.trim(), body.content.replace("\r\n", "\n"));
     if title.is_empty() || content.trim().is_empty() {
-        return Err(ApiError::bad_request("Titolo e testo non possono essere vuoti."));
+        return Err(ApiError::bad_request(noct_core::tr!("legal.title_or_text_empty")));
     }
     let mut tx = ctx.state.db.begin().await?;
     ensure_defaults(&mut tx).await?;
@@ -456,16 +454,16 @@ pub async fn reset_legal_doc(ctx: RouteCtx, body: LegalResetIn) -> Result<Value,
     let mut tx = ctx.state.db.begin().await?;
     ensure_defaults(&mut tx).await?;
     let (title, content) = match body.from.as_deref().map(str::to_ascii_lowercase) {
-        // ripartire da un'altra lingua: il suo testo attuale, o il suo modello
+        // Start again from another language: its current text, or its template
         Some(from) => match fetch_row(&mut tx, &doc, &from).await? {
             Some(r) => (r.title, r.content),
             None => template(&doc, &from)
                 .map(|(t, c)| (t.to_string(), c.to_string()))
-                .ok_or_else(|| ApiError::bad_request("Lingua di partenza sconosciuta."))?,
+                .ok_or_else(|| ApiError::bad_request(noct_core::tr!("legal.source_locale_unknown")))?,
         },
-        None => template(&doc, &locale).map(|(t, c)| (t.to_string(), c.to_string())).ok_or_else(|| {
-            ApiError::bad_request("Per questa lingua non c'è un modello: indica da quale lingua partire (`from`).")
-        })?,
+        None => template(&doc, &locale)
+            .map(|(t, c)| (t.to_string(), c.to_string()))
+            .ok_or_else(|| ApiError::bad_request(noct_core::tr!("legal.no_template_for_locale")))?,
     };
     save_doc(&mut tx, &doc, &locale, &title, &content, user).await?;
     audit(&mut tx, &ctx, user, "legal.document_reset", json!({"doc": doc, "locale": locale, "from": body.from}))
@@ -479,16 +477,14 @@ pub async fn delete_legal_doc(ctx: RouteCtx) -> Result<(), ApiError> {
     let user = admin(&ctx)?;
     let (doc, locale) = target(&ctx)?;
     if TEMPLATE_LOCALES.contains(&locale.as_str()) {
-        return Err(ApiError::bad_request(
-            "Le lingue del modello non si eliminano: ripristinale o ritirale dalla pubblicazione.",
-        ));
+        return Err(ApiError::bad_request(noct_core::tr!("legal.template_locales_not_deletable")));
     }
     let st = &ctx.state;
     let slug = slug(&doc).expect("documento valido");
     let mut tx = st.db.begin().await?;
     let row = fetch_row(&mut tx, &doc, &locale)
         .await?
-        .ok_or_else(|| ApiError::not_found("Documento non trovato in questa lingua."))?;
+        .ok_or_else(|| ApiError::not_found(noct_core::tr!("legal.document_not_found_locale")))?;
     if row.published_at.is_some() {
         sqlx::query("DELETE FROM platform_pages WHERE slug = $1 AND locale = $2")
             .bind(slug)
@@ -507,10 +503,10 @@ pub async fn delete_legal_doc(ctx: RouteCtx) -> Result<(), ApiError> {
     Ok(())
 }
 
-// ---- lettura pubblica -----------------------------------------------------------------------------------------------
+// ---- public read -----------------------------------------------------------------------------------------------
 
-/// Per ogni documento pubblicato la lingua richiesta, altrimenti quella predefinita della piattaforma, `it`, `en`
-/// o la prima disponibile: il footer deve poter linkare qualcosa in ogni caso.
+/// For each published document the requested language, otherwise the platform default, `it`, `en`
+/// or the first available one: the footer must always be able to link something.
 pub async fn list_public_legal(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let st = &ctx.state;
     let asked = ctx.query.get("locale").map(|l| l.to_ascii_lowercase()).filter(|l| l.len() == 2);
@@ -534,5 +530,5 @@ pub async fn list_public_legal(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     Ok(out)
 }
 
-// SETTINGS_SELECT è usato da `facts`; qui evita un avviso se il modulo cresce senza leggerlo.
+// SETTINGS_SELECT is used by `facts`; here it avoids a warning if the module grows without reading it.
 const _: &str = SETTINGS_SELECT;

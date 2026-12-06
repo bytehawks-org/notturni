@@ -1,5 +1,5 @@
-//! Handler `custom` del modulo: creazione e lettura dei commenti, moderazione, segnalazione e
-//! lista dei bloccati.
+//! Custom handlers of the module: creating and reading comments, moderation, reporting and
+//! the blocked list.
 
 use crate::rules;
 use crate::{BlockRequest, CommentCreate, ReportRequest};
@@ -15,21 +15,24 @@ use sqlx::PgConnection;
 use std::{collections::HashMap, time::Duration};
 use uuid::Uuid;
 
-const FORBIDDEN_MODERATE: &str = "Serve essere proprietario del blog o mediatore.";
+/// Error for a moderation action without ownership or the moderator role.
+fn forbidden_moderate() -> String {
+    noct_core::tr!("comments.moderate_forbidden")
+}
 
 fn path_uuid(ctx: &RouteCtx, name: &str) -> Result<Uuid, ApiError> {
     parse_uuid(ctx.path.get(name).map(String::as_str).unwrap_or_default())
 }
 
 fn actor(ctx: &RouteCtx) -> Result<&Actor, ApiError> {
-    ctx.actor.as_ref().ok_or_else(|| ApiError::unauthorized("Autenticazione richiesta."))
+    ctx.actor.as_ref().ok_or_else(|| ApiError::unauthorized(noct_core::tr!("comments.auth_required")))
 }
 
 fn blog_of(ctx: &RouteCtx) -> Result<&BlogRef, ApiError> {
     ctx.blog.as_ref().ok_or_else(|| ApiError::internal("scope `blog` assente"))
 }
 
-/// Proprietario o mediatore del blog, oppure ruolo di piattaforma moderatore/amministratore.
+/// Owner or mediator of the blog, or a platform moderator/administrator role.
 async fn can_moderate(st: &AppState, actor: &Actor, blog: &BlogRef) -> Result<bool, ApiError> {
     if matches!(actor.platform_role.as_str(), "super_admin" | "amministratore" | "moderatore")
         || blog.owner_id == actor.user_id
@@ -40,7 +43,7 @@ async fn can_moderate(st: &AppState, actor: &Actor, blog: &BlogRef) -> Result<bo
 }
 
 async fn require_moderator(st: &AppState, actor: &Actor, blog: &BlogRef) -> Result<(), ApiError> {
-    if can_moderate(st, actor, blog).await? { Ok(()) } else { Err(ApiError::forbidden(FORBIDDEN_MODERATE)) }
+    if can_moderate(st, actor, blog).await? { Ok(()) } else { Err(ApiError::forbidden(forbidden_moderate())) }
 }
 
 // ---- post -----------------------------------------------------------------------------------------------------------
@@ -54,7 +57,7 @@ struct PostInfo {
 }
 
 async fn load_post(st: &AppState, id: Uuid) -> Result<PostInfo, ApiError> {
-    let not_found = || ApiError::not_found("Post non trovato.");
+    let not_found = || ApiError::not_found(noct_core::tr!("comments.post_not_found"));
     let (slug, blog_slug, published_at, visible): (String, String, Option<DateTime<Utc>>, bool) = sqlx::query_as(&format!(
         "SELECT p.slug, b.slug, p.published_at, ({VISIBLE_SQL}) FROM posts p JOIN blogs b ON b.id = p.blog_id WHERE p.id = $1"
     ))
@@ -66,12 +69,12 @@ async fn load_post(st: &AppState, id: Uuid) -> Result<PostInfo, ApiError> {
     Ok(PostInfo { id, slug, visible, published_at, blog })
 }
 
-/// Un post si commenta e si legge solo se è pubblicato e il blog è visibile al chiamante.
+/// A post can be commented on and read only if it is published and the blog is visible to the caller.
 async fn load_commentable(ctx: &RouteCtx, id: Uuid) -> Result<PostInfo, ApiError> {
     let post = load_post(&ctx.state, id).await?;
     let viewer = ctx.actor.as_ref().map(|a| a.user_id);
     if !post.visible || !can_view_blog(&ctx.state, viewer, &post.blog).await? {
-        return Err(ApiError::not_found("Post non trovato."));
+        return Err(ApiError::not_found(noct_core::tr!("comments.post_not_found")));
     }
     Ok(post)
 }
@@ -89,7 +92,7 @@ async fn effective_mode(st: &AppState, post: &PostInfo) -> Result<String, ApiErr
     Ok(rules::effective_mode(override_mode.as_deref(), blog_mode.as_deref(), days, post.published_at, Utc::now()))
 }
 
-// ---- commenti ---------------------------------------------------------------------------------------------------------
+// ---- comments ---------------------------------------------------------------------------------------------------------
 
 #[derive(sqlx::FromRow, Clone)]
 struct CommentRow {
@@ -98,7 +101,7 @@ struct CommentRow {
     parent_id: Option<Uuid>,
     author_id: Option<Uuid>,
     author_display_name: String,
-    author_email: Option<String>,
+    author_email_hash: Option<String>,
     content: String,
     status: String,
     created_at: DateTime<Utc>,
@@ -109,12 +112,12 @@ struct CommentRow {
 }
 
 const COMMENT_COLS: &str =
-    "c.id, c.post_id, c.parent_id, c.author_id, c.author_display_name, c.author_email, c.content,
+    "c.id, c.post_id, c.parent_id, c.author_id, c.author_display_name, c.author_email_hash, c.content,
     c.status::text AS status, c.created_at, c.reported_to_platform, c.report_note,
     NULL::text AS post_title, NULL::text AS post_slug";
 
-/// Nome e avatar degli autori registrati, ricalcolati a ogni lettura (un cambio di username o di
-/// preferenza si riflette sui commenti passati); un solo SELECT per l'intero elenco.
+/// Name and avatar of registered authors, recalculated on each read (a change of username or of
+/// preference shows up on past comments); a single SELECT for the whole list.
 async fn comments_out(st: &AppState, rows: &[CommentRow], moderator_view: bool) -> Result<Vec<Value>, ApiError> {
     let ids: Vec<Uuid> = rows.iter().filter_map(|c| c.author_id).collect();
     type AuthorRow =
@@ -152,7 +155,7 @@ async fn comments_out(st: &AppState, rows: &[CommentRow], moderator_view: bool) 
                 "id": c.id, "post_id": c.post_id, "parent_id": c.parent_id, "author_id": c.author_id,
                 "author_display_name": name, "author_avatar_url": avatar, "status": c.status,
                 "content": c.content, "created_at": c.created_at,
-                // la segnalazione ai moderatori di piattaforma è riservata a chi modera
+                // The report to platform moderators is reserved for moderators
                 "reported_to_platform": moderator_view && c.reported_to_platform,
                 "report_note": if moderator_view { c.report_note.clone() } else { None },
             });
@@ -170,25 +173,32 @@ async fn comment_by_id(st: &AppState, id: Uuid) -> Result<CommentRow, ApiError> 
         .bind(id)
         .fetch_optional(&st.db)
         .await?
-        .ok_or_else(|| ApiError::not_found("Commento non trovato."))
+        .ok_or_else(|| ApiError::not_found(noct_core::tr!("comments.comment_not_found")))
+}
+
+/// Keyed hash of an anonymous author email (see [`rules::email_key`]).
+fn email_hmac_of(st: &AppState, email: &str) -> String {
+    rules::email_hmac(&rules::email_key(st.config.secrets_key.as_deref(), &st.config.jwt_secret), email)
 }
 
 async fn is_blocked(st: &AppState, blog: Uuid, user: Option<Uuid>, email: Option<&str>) -> Result<bool, ApiError> {
-    let hash = email.filter(|e| !e.trim().is_empty()).map(rules::email_hash);
-    if user.is_none() && hash.is_none() {
+    let email = email.filter(|e| !e.trim().is_empty());
+    // the keyed hash, and the legacy SHA-256 of blocks created before the keyed hash (until the backfill converts them)
+    let hashes: Option<Vec<String>> = email.map(|e| vec![email_hmac_of(st, e), rules::email_hash(e)]);
+    if user.is_none() && hashes.is_none() {
         return Ok(false);
     }
     Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM blog_blocked_authors WHERE blog_id = $1 AND (user_id = $2 OR email_hash = $3))",
+        "SELECT EXISTS (SELECT 1 FROM blog_blocked_authors WHERE blog_id = $1 AND (user_id = $2 OR email_hash = ANY($3)))",
     )
     .bind(blog)
     .bind(user)
-    .bind(hash)
+    .bind(hashes)
     .fetch_one(&st.db)
     .await?)
 }
 
-/// Verifica del token Turnstile (fail closed). Senza chiave segreta nessun token è valido.
+/// Checks the Turnstile token (fail closed). Without a secret key no token is valid.
 async fn verify_captcha(ctx: &RouteCtx, token: &str) -> bool {
     let Some(secret) = ctx.state.captcha_secret() else { return false };
     turnstile::verify(ctx.state.captcha_verify_url(), secret, token, ctx.meta.ip.as_deref()).await
@@ -212,7 +222,7 @@ pub async fn create_comment(ctx: RouteCtx, body: CommentCreate) -> Result<Value,
     let post = load_commentable(&ctx, path_uuid(&ctx, "post_id")?).await?;
     let mode = effective_mode(st, &post).await?;
     if mode == "closed" {
-        return Err(ApiError::forbidden("I commenti sono chiusi per questo post."));
+        return Err(ApiError::forbidden(noct_core::tr!("comments.post_closed")));
     }
 
     let parent_id = match body.parent_id.as_deref() {
@@ -225,7 +235,7 @@ pub async fn create_comment(ctx: RouteCtx, body: CommentCreate) -> Result<Value,
                     .fetch_one(&st.db)
                     .await?;
             if !same_post {
-                return Err(ApiError::bad_request("Commento a cui rispondere non valido."));
+                return Err(ApiError::bad_request(noct_core::tr!("comments.parent_invalid")));
             }
             Some(id)
         }
@@ -234,11 +244,11 @@ pub async fn create_comment(ctx: RouteCtx, body: CommentCreate) -> Result<Value,
 
     let user = ctx.actor.as_ref().map(|a| a.user_id);
     if is_blocked(st, post.blog.id, user, body.author_email.as_deref()).await? {
-        return Err(ApiError::forbidden("Non puoi commentare su questo blog."));
+        return Err(ApiError::forbidden(noct_core::tr!("comments.blog_forbidden")));
     }
 
     let row: CommentRow = if let Some(user) = user {
-        // utenti registrati: nessuna moderazione obbligatoria. A reader account is moderated until it
+        // Registered users: no mandatory moderation. A reader account is moderated until it
         // has `READER_APPROVED_THRESHOLD` approved comments, and has its own rate limit.
         let is_reader = ctx.actor.as_ref().is_some_and(|a| a.is_reader);
         if is_reader {
@@ -268,26 +278,35 @@ pub async fn create_comment(ctx: RouteCtx, body: CommentCreate) -> Result<Value,
         .await?
     } else {
         if mode == "members" {
-            return Err(ApiError::unauthorized("Questo blog accetta commenti solo da utenti registrati."));
+            return Err(ApiError::unauthorized(noct_core::tr!("comments.registered_only")));
+        }
+        // The platform switch also covers spaces already set to `everyone` before it was turned off
+        let allowed: bool = sqlx::query_scalar(
+            "SELECT coalesce((SELECT anonymous_comments_allowed FROM comments_platform_settings WHERE id = 1), true)",
+        )
+        .fetch_one(&st.db)
+        .await?;
+        if !allowed {
+            return Err(ApiError::forbidden(noct_core::tr!("comments.anonymous_disabled")));
         }
         let name = body.author_display_name.as_deref().map(str::trim).filter(|s| !s.is_empty());
         let email = body.author_email.as_deref().map(str::trim).filter(|s| !s.is_empty());
         let (Some(name), Some(email)) = (name, email) else {
-            return Err(ApiError::bad_request("Nome e email sono richiesti per commentare senza account."));
+            return Err(ApiError::bad_request(noct_core::tr!("comments.guest_fields_required")));
         };
         if !rules::valid_email(email) {
-            return Err(ApiError::bad_request("Email non valida."));
+            return Err(ApiError::bad_request(noct_core::tr!("comments.email_invalid")));
         }
         let verified = match body.captcha_token.as_deref().filter(|t| !t.is_empty()) {
             Some(token) => verify_captcha(&ctx, token).await,
             None => false,
         };
         if !verified {
-            return Err(ApiError::bad_request("Verifica captcha non superata."));
+            return Err(ApiError::bad_request(noct_core::tr!("comments.captcha_failed")));
         }
-        // i commenti non registrati sono sempre moderati prima della pubblicazione
+        // Anonymous comments are always moderated before publication
         sqlx::query_as(&format!(
-            "WITH c AS (INSERT INTO comments (post_id, parent_id, author_display_name, author_email, content, status)
+            "WITH c AS (INSERT INTO comments (post_id, parent_id, author_display_name, author_email_hash, content, status)
                         VALUES ($1, $2, $3, $4, $5, 'pending') RETURNING *)
              SELECT {} FROM c",
             COMMENT_COLS
@@ -295,7 +314,7 @@ pub async fn create_comment(ctx: RouteCtx, body: CommentCreate) -> Result<Value,
         .bind(post.id)
         .bind(parent_id)
         .bind(name)
-        .bind(email)
+        .bind(email_hmac_of(st, email))
         .bind(&body.content)
         .fetch_one(&st.db)
         .await?
@@ -334,12 +353,12 @@ pub async fn list_blog_comments(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     require_moderator(&ctx.state, actor(&ctx)?, blog).await?;
     let status = ctx.query.get("status").map(String::as_str).unwrap_or("pending");
     if !["pending", "approved", "rejected"].contains(&status) {
-        return Err(ApiError::unprocessable("`status` deve essere pending, approved o rejected."));
+        return Err(ApiError::unprocessable(noct_core::tr!("comments.status_invalid")));
     }
     let reported = matches!(ctx.query.get("reported").map(String::as_str), Some("true" | "1"));
     let filter = if reported { "c.reported_to_platform" } else { "c.status::text = $2::text" };
     let sql = format!(
-        "SELECT c.id, c.post_id, c.parent_id, c.author_id, c.author_display_name, c.author_email, c.content,
+        "SELECT c.id, c.post_id, c.parent_id, c.author_id, c.author_display_name, c.author_email_hash, c.content,
                 c.status::text AS status, c.created_at, c.reported_to_platform, c.report_note,
                 p.title AS post_title, p.slug AS post_slug
          FROM comments c JOIN posts p ON p.id = c.post_id
@@ -349,9 +368,9 @@ pub async fn list_blog_comments(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     comments_out(&ctx.state, &rows, true).await
 }
 
-// ---- moderazione -------------------------------------------------------------------------------------------------------
+// ---- moderation -------------------------------------------------------------------------------------------------------
 
-/// Commento, post e blog, con il permesso di moderare già verificato.
+/// Comment, post and blog, with the moderation permission already checked.
 async fn moderated(ctx: &RouteCtx) -> Result<(CommentRow, PostInfo), ApiError> {
     let comment = comment_by_id(&ctx.state, path_uuid(ctx, "comment_id")?).await?;
     let post = load_post(&ctx.state, comment.post_id).await?;
@@ -388,7 +407,7 @@ async fn moderate(ctx: RouteCtx, new_status: &str) -> Result<Value, ApiError> {
         .bind(comment.id)
         .execute(&mut *tx)
         .await?;
-    // l'alias è quello pubblico del blog, non dell'attore: sotto quale identità compare il commento
+    // The alias is the public one of the blog, not of the actor: under which identity the comment appears
     audit(
         &mut tx,
         &ctx,
@@ -399,7 +418,7 @@ async fn moderate(ctx: RouteCtx, new_status: &str) -> Result<Value, ApiError> {
     )
     .await?;
     tx.commit().await?;
-    // l'elenco pubblico dei commenti dell'utente cambia con l'approvazione/il rifiuto
+    // The public list of the user's comments changes with approval or rejection
     if let Some(author) = comment.author_id {
         revalidate::invalidate_user(&ctx.state, author, &[]).await;
     }
@@ -421,7 +440,7 @@ pub async fn reject_comment(ctx: RouteCtx) -> Result<Value, ApiError> {
 pub async fn report_comment(ctx: RouteCtx, body: ReportRequest) -> Result<Value, ApiError> {
     let note = body.note.trim();
     if note.is_empty() {
-        return Err(ApiError::bad_request("La nota della segnalazione è obbligatoria."));
+        return Err(ApiError::bad_request(noct_core::tr!("comments.report_note_required")));
     }
     let note: String = note.chars().take(1000).collect();
     let me = actor(&ctx)?;
@@ -432,10 +451,10 @@ pub async fn report_comment(ctx: RouteCtx, body: ReportRequest) -> Result<Value,
         // same visibility as the public list: hidden post or blog, or a comment not yet approved, is a 404
         let visible = load_commentable(&ctx, comment.post_id).await.is_ok() && comment.status == "approved";
         if !visible {
-            return Err(ApiError::not_found("Commento non trovato."));
+            return Err(ApiError::not_found(noct_core::tr!("comments.comment_not_found")));
         }
         if comment.author_id == Some(me.user_id) {
-            return Err(ApiError::bad_request("Non puoi segnalare un tuo commento."));
+            return Err(ApiError::bad_request(noct_core::tr!("comments.report_own")));
         }
     }
     let mut tx = ctx.state.db.begin().await?;
@@ -494,19 +513,29 @@ fn blocked_out(id: Uuid, label: &str, is_anonymous: bool, note: &Option<String>,
 pub async fn block_comment_author(ctx: RouteCtx, body: BlockRequest) -> Result<Value, ApiError> {
     let (comment, post) = moderated(&ctx).await?;
     if comment.author_id == Some(post.blog.owner_id) {
-        return Err(ApiError::bad_request("Non puoi bloccare il proprietario del blog."));
+        return Err(ApiError::bad_request(noct_core::tr!("comments.block_owner")));
     }
-    let email = comment.author_email.as_deref().filter(|e| !e.is_empty());
-    if comment.author_id.is_none() && email.is_none() {
-        return Err(ApiError::bad_request("Autore non identificabile."));
+    let mut hash = comment.author_email_hash.clone().filter(|h| !h.is_empty());
+    if comment.author_id.is_none() && hash.is_none() {
+        // a row not yet converted by the backfill job still has the clear email: compute the hash from it
+        let legacy: Option<String> = sqlx::query_scalar("SELECT author_email FROM comments WHERE id = $1")
+            .bind(comment.id)
+            .fetch_one(&ctx.state.db)
+            .await?;
+        hash = legacy.filter(|e| !e.is_empty()).map(|e| email_hmac_of(&ctx.state, &e));
+        if hash.is_none() {
+            return Err(ApiError::bad_request(noct_core::tr!("comments.author_unidentifiable")));
+        }
     }
-    let hash = comment.author_id.is_none().then(|| rules::email_hash(email.unwrap_or_default()));
+    if comment.author_id.is_some() {
+        hash = None;
+    }
     let user = actor(&ctx)?.user_id;
     let note =
         body.note.as_deref().map(str::trim).map(|n| n.chars().take(255).collect::<String>()).filter(|n| !n.is_empty());
 
     let mut tx = ctx.state.db.begin().await?;
-    // un blocco per autore: due moderatori concorrenti non lo duplicano
+    // One block per author: two concurrent moderators do not duplicate it
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(format!("blocked:{}", post.blog.id))
         .execute(&mut *tx)
@@ -565,7 +594,7 @@ pub async fn block_comment_author(ctx: RouteCtx, body: BlockRequest) -> Result<V
     Ok(blocked_out(id, &label, comment.author_id.is_none(), &note, created_at))
 }
 
-/// (id, etichetta, anonimo, nota, data)
+/// (id, label, anonymous, note, date)
 type BlockedRow = (Uuid, String, bool, Option<String>, DateTime<Utc>);
 
 pub async fn list_blocked_authors(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
@@ -590,14 +619,14 @@ pub async fn unblock_author(ctx: RouteCtx) -> Result<(), ApiError> {
         .execute(&ctx.state.db)
         .await?;
     if done.rows_affected() == 0 {
-        return Err(ApiError::not_found("Blocco non trovato."));
+        return Err(ApiError::not_found(noct_core::tr!("comments.block_not_found")));
     }
     Ok(())
 }
 
-/// Commenti approvati di un utente su post pubblici di blog pubblici (tab «Commenti» del profilo).
-/// Come per blog e post, solo quelli firmati con lo username: un commento con un altro nome non
-/// deve collegare quel nome all'identità reale.
+/// Approved comments of a user on public posts of public blogs ("Comments" tab of the profile).
+/// As for blogs and posts, only those signed with the username: a comment with another name must not
+/// link that name to the real identity.
 pub async fn list_user_comments(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let st = &ctx.state;
     let identifier = ctx.path.get("username").map(String::as_str).unwrap_or_default();
@@ -606,7 +635,7 @@ pub async fn list_user_comments(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
         .get("limit")
         .map(|v| v.trim().parse::<i64>())
         .transpose()
-        .map_err(|_| ApiError::unprocessable("`limit` deve essere un intero."))?
+        .map_err(|_| ApiError::unprocessable(noct_core::tr!("comments.limit_invalid")))?
         .unwrap_or(20)
         .clamp(1, 50);
     let offset = ctx
@@ -614,7 +643,7 @@ pub async fn list_user_comments(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
         .get("offset")
         .map(|v| v.trim().parse::<i64>())
         .transpose()
-        .map_err(|_| ApiError::unprocessable("`offset` deve essere un intero."))?
+        .map_err(|_| ApiError::unprocessable(noct_core::tr!("comments.offset_invalid")))?
         .unwrap_or(0)
         .max(0);
     let user: Option<(Uuid, String, Option<String>)> = sqlx::query_as(
@@ -625,7 +654,8 @@ pub async fn list_user_comments(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     .bind(identifier)
     .fetch_optional(&st.db)
     .await?;
-    let (user, username, domain) = user.ok_or_else(|| ApiError::not_found("Utente non trovato."))?;
+    let (user, username, domain) =
+        user.ok_or_else(|| ApiError::not_found(noct_core::tr!("comments.user_not_found")))?;
     let rows: Vec<(Uuid, String, DateTime<Utc>, String, String, String)> = sqlx::query_as(&format!(
         "SELECT c.id, c.content, c.created_at, p.title, p.slug, b.slug
          FROM comments c JOIN posts p ON p.id = c.post_id JOIN blogs b ON b.id = p.blog_id
@@ -649,19 +679,48 @@ pub async fn list_user_comments(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
         .collect())
 }
 
-/// Commenti di *tutti* i blog nello stato indicato (default `pending`), o quelli segnalati alla
-/// piattaforma con `reported=true`: la coda di moderazione trasversale di amministratori e moderatori.
+/// Clears the platform report of a comment (flag, note, date). Idempotent: audited only when a report was set.
+pub async fn dismiss_comment_report(ctx: RouteCtx) -> Result<Value, ApiError> {
+    let comment = comment_by_id(&ctx.state, path_uuid(&ctx, "comment_id")?).await?;
+    let post = load_post(&ctx.state, comment.post_id).await?;
+    let mut tx = ctx.state.db.begin().await?;
+    let cleared = sqlx::query(
+        "UPDATE comments SET reported_to_platform = false, report_note = NULL, reported_at = NULL, updated_at = now()
+         WHERE id = $1 AND reported_to_platform",
+    )
+    .bind(comment.id)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if cleared > 0 {
+        audit(
+            &mut tx,
+            &ctx,
+            "comment.report_dismissed",
+            comment.id,
+            post.blog.id,
+            json!({"post_id": post.id, "post_slug": post.slug, "blog_slug": post.blog.slug}),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    let row = comment_by_id(&ctx.state, comment.id).await?;
+    Ok(comments_out(&ctx.state, &[row], true).await?.remove(0))
+}
+
+/// Comments of *all* blogs in the given state (default `pending`), or those reported to the
+/// platform with `reported=true`: the cross-blog moderation queue for administrators and moderators.
 pub async fn list_all_comments(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let status = ctx.query.get("status").map(String::as_str).filter(|s| !s.is_empty()).unwrap_or("pending");
     if !["pending", "approved", "rejected"].contains(&status) {
-        return Err(ApiError::unprocessable("`status` deve essere pending, approved o rejected."));
+        return Err(ApiError::unprocessable(noct_core::tr!("comments.status_invalid")));
     }
     let reported = matches!(ctx.query.get("reported").map(String::as_str), Some("true" | "1"));
     let q = ctx.query.get("q").map(|q| q.trim().to_string()).filter(|q| !q.is_empty());
     let filter = if reported { "c.reported_to_platform" } else { "c.status::text = $1" };
     let order = if reported { "c.reported_at DESC NULLS LAST" } else { "c.created_at DESC" };
     let sql = format!(
-        "SELECT c.id, c.post_id, c.parent_id, c.author_id, c.author_display_name, c.author_email, c.content,
+        "SELECT c.id, c.post_id, c.parent_id, c.author_id, c.author_display_name, c.author_email_hash, c.content,
                 c.status::text AS status, c.created_at, c.reported_to_platform, c.report_note,
                 p.title AS post_title, p.slug AS post_slug, c.reported_at, b.id AS blog_id, b.slug AS blog_slug, b.title AS blog_title
          FROM comments c JOIN posts p ON p.id = c.post_id JOIN blogs b ON b.id = p.blog_id

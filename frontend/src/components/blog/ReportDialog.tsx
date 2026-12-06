@@ -13,8 +13,8 @@ import type { ReportReason } from "@/lib/types";
 
 const REASONS: ReportReason[] = ["spam", "abuse", "illegal", "other"];
 
-/** "Segnala" su blog e post (B5, mockup 5e): motivo + nota facoltativa,
- * solo da autenticati; da anonimi rimanda al login. */
+/** "Report" on blogs and posts (B5, mockup 5e): reason plus an optional note.
+ * Only signed-in users can report. Anonymous users are sent to the login page. */
 export function ReportButton({ target }: { target: { type: "blog"; slug: string } | { type: "post"; id: string } }) {
   const { user, loading, authFetch } = useAuth();
   const { isSolo } = useSiteFlags();
@@ -27,7 +27,7 @@ export function ReportButton({ target }: { target: { type: "blog"; slug: string 
 
   const cls = "text-[13px] text-muted hover:text-foreground";
   if (loading) return null;
-  // solo: chi è autenticato non segnala dalla pagina (le rotte di segnalazione restano attive)
+  // Solo mode: signed-in users do not report from the page. The report routes stay active.
   if (isSolo && user) return null;
   if (!user) {
     return (

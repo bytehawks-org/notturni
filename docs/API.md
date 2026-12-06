@@ -39,6 +39,27 @@ specifying `locale` explicitly). There is no default_locale for the main
 site instead. Each static page must be created explicitly for each
 supported language.
 
+### Localized API messages
+
+The `detail` text of error bodies and the validation messages follow the request language, chosen with the
+`Accept-Language` header:
+
+- Supported languages: `it` and `en`. The q-values are honored, the region is ignored (`en-US` is `en`), and
+  `q=0` excludes a language. Example: `Accept-Language: en-US,en;q=0.9` returns English.
+- No header, an unsupported language (`fr`) or no supported language in the list: `it`. The Italian text is the
+  historical one, so clients that send no header see no change.
+- Every response carries `Vary: Accept-Language`, also success and `404` responses. Caches and CDNs must key on it,
+  or they can serve one language to another.
+- Only `detail` changes. The `code` and `requires` fields, the status codes and the field names are the same in
+  both languages. Clients must branch on `code`, not on the text.
+- The text is not translated in emails, logs, job errors and CLI output.
+
+Known limits:
+
+- Messages built in a `tokio::spawn`ed task have no request language and are in Italian.
+- A few messages have one text in both languages, for example `Not Found` on the auth routes and the
+  `not_authenticated` message of the MFA module, which is in English in the `it` catalog.
+
 ## Two distinct authentication mechanisms
 
 | Mechanism            | Transport                                               | Endpoints that require it                                        | Obtained from                               |
@@ -100,8 +121,8 @@ login: it must be done separately. `409` if the username or email is already in 
 digits, `-` and `_` as internal separators (never at the start or end, nor repeated),
 3–32 characters, and not in the blacklist. The username is
 the identifier that can be cited as `@username` in the content. `400` also if the
-password is shorter than 10 characters (the only
-requirement of the policy, with no constraints on character classes). The same
+password is shorter than 10 characters or longer than 1024 bytes (the only
+requirements of the policy, with no constraints on character classes). The same
 check is applied by the "forgotten password" flow below.
 
 If `NOCT_DEPLOYMENT_MODE=solo` (single-owner installation, e.g. a personal blog;
@@ -227,8 +248,8 @@ for an address that already has an account: no mail is sent to a registered addr
 ```
 
 → `200 {"status": "ok"}`. Checks `current_password` against the existing hash
-(same function as the login), applies the minimum policy of 10
-characters, and **revokes all active sessions** of the user. This follows
+(same function as the login), applies the policy of at least 10
+characters and at most 1024 bytes, and **revokes all active sessions** of the user. This follows
 the same principle as `POST /auth/password/reset` above,
 applied here explicitly because until now there was no way to
 change the password while staying logged in, only the reset via email (without the
@@ -258,8 +279,8 @@ minutes on the same email.
 {"email": "mario@example.com", "code": "123456", "new_password": "..."}
 ```
 
-→ `204`. Sets the new password (same minimum policy of 10 characters as
-above) and **revokes all active sessions** of the user (every refresh token
+→ `204`. Sets the new password (same policy as above: at least 10
+characters, at most 1024 bytes) and **revokes all active sessions** of the user (every refresh token
 already issued stops working, as in account deletion).
 A password reset is typically a response to a
 compromised account, not only to a forgotten password. `400` if the
@@ -438,7 +459,7 @@ the section "Wiki and documentation spaces".
 
 → `201`. Applies the domain rules (see
 [ROADMAP.md](../ROADMAP.md#1-product-and-domain-rules)): slug of at least 4
-alphanumeric characters or hyphens, not in the blacklist (names reserved by the platform
+alphanumeric characters or hyphens, at most 63 characters, not in the blacklist (names reserved by the platform
 and by the administrator), at most 5 Spaces per user (a single limit for blog, wiki and docs, `max_blogs_per_user`; in `solo` the primary blog is not counted, see [Solo mode](#solo-mode-primary-blog-and-personal-site-routes)). `default_locale` is
 optional (default `it`). `subtitle` (max 64) and `description` (max 256) are
 optional. `default_author_display_name` is optional (the frontend pre-fills it
@@ -457,6 +478,7 @@ falls back to the profile preference of the author (`username` by default).
 different (see "Solo mode" above): only the format and the collisions with site routes are checked.
 
 `BlogOut` (response of all blog endpoints) also includes
+`is_primary` (bool): `true` only for the primary blog of a `solo` instance, always `false` in `platform`. The dashboard uses it to hide the delete action.
 `mentions_enabled` (bool, default `true`). If active, the frontend turns
 the `@username` mentions in post content into links to the mentioned profile. See
 "Mentions `@username`" in the Post section.
@@ -532,6 +554,10 @@ must not allow tracing back to it (see "User profile and follow" below).
 (`""` clears, absent leaves unchanged; `400` if over 64 / 256 characters),
 `public_map_enabled` (boolean, default `false`): publishes the Space's link map at
 `GET /blogs/{slug}/graph` and on the page `/{blog}/mappa` (see "Map of links"),
+`public_bibliography_enabled`, `public_media_enabled` and `public_links_enabled` (boolean,
+default `true`): show or hide the public `/bibliografia`, `/media` and `/link` pages. With `false`,
+the matching public endpoint (`bibliography`, `media-bibliography`, `links-bibliography`, see
+"Bibliography" below) answers `404`. The blog JSON returns the three fields.
 `visibility` (`public` | `members` | `private`), `comments_mode`
 (`everyone` | `members` | `closed`: default who can comment, see the Comments
 section. `everyone` requires `NOCT_TURNSTILE_SITE_KEY`/`_SECRET_KEY`
@@ -554,6 +580,9 @@ collaborators keep working on it from the dashboard. Nothing is deleted.
 `extra_locales` (list of ISO 639-1 codes, B3): secondary languages of the blog
 in addition to `default_locale`, informational only (duplicates and the main language
 discarded; `400` if a code is not valid).
+`default_locale` (ISO 639-1, two lowercase letters, e.g. `en`): primary language of the blog. Owner only (`403`
+otherwise); `400` if the code is not valid. Changing it does not rewrite `extra_locales`: the list is normalized again only when
+it is sent in the same request.
 
 The response of `GET /blogs/{slug}` also includes `is_suspended`,
 `is_paused`, `deleted_at` and `extra_locales`. For a **public** blog
@@ -580,7 +609,7 @@ add their files: `pages/{locale}-{slug}.md` (static pages),
 and cited notes). Generated on the fly, no expiring link.
 
 **`DELETE /api/v1/blogs/{slug}`**: `{confirm_slug}`, owner only.
-`400` if the slug does not match. Deletion with a grace period (B3, mockup
+`400` if the slug does not match. In `solo` the primary blog cannot be deleted: `409`, and nothing is written. Deletion with a grace period (B3, mockup
 5c/3d): it sets `deleted_at`. The blog disappears from public pages, feed,
 directory and sitemap (it remains in `GET /blogs/mine` with `deleted_at`
 set). Its posts are no longer writable. After 30 days the maintenance job (`blogs.purge_deleted`, one run per day)
@@ -596,7 +625,13 @@ a session. Follow/unfollow a blog. Idempotent (`204` even if already
 in the requested state).
 
 **`GET /api/v1/blogs/{slug}/followers`**: public. Lists the `{username}` of those
-who follow the blog.
+who follow the blog. Readers, users with `directory_listed` off and users who set
+their lists private (`follow_lists_private`) are not listed. The owner of the blog sees
+all followers.
+
+**`GET /api/v1/blogs/{slug}/follow`**: requires a session (readers allowed). Returns
+`{"following": true|false}` for the caller, read from the caller's own follow row. It does
+not depend on the public list, so it is correct for users hidden from it.
 
 **`GET /api/v1/blogs/{slug}/config`**: public. Presentation configuration of the blog
 (palette/typography/layout. See
@@ -761,7 +796,8 @@ contains it (`q` empty → first results by username). `limit` 1–25 (default
 str|null}]`. If the blog has `mentions_enabled=false`, it always returns `[]`.
 
 **`GET /api/v1/blogs/{slug}/bibliography`**: optional token, follows the
-`visibility` of the blog (`404` if not visible). Automatic bibliography:
+`visibility` of the blog (`404` if not visible) and of `public_bibliography_enabled` (`404` when
+it is `false`). Automatic bibliography:
 all the footnotes of the **published** posts,
 grouped by identical text (comparison ignoring case and spacing) and sorted by the recency of the first post that cites them:
 
@@ -784,7 +820,8 @@ The public pages `/bibliografia`, `/link` and `/media`, and the matching dashboa
 filter and paginate in the browser. These endpoints take no query parameters and return the full list.
 
 **`GET /api/v1/blogs/{slug}/media-bibliography`**: same authorization and
-same principle as the bibliography above, for the media (today only images)
+same principle as the bibliography above (also `404` when `public_media_enabled` is `false`),
+for the media (today only images)
 cited in the body of the **published** posts, grouped by identical URL:
 
 ```json
@@ -814,8 +851,8 @@ category) without a category. For this reason `is_sensitive` is a separate field
 in the grid, using the same flag as the rendering of the post. `used_at` is the publication date
 of the post that cites it.
 
-**`GET /api/v1/blogs/{slug}/links-bibliography`**: same principle, for the
-links cited in the body of the published posts:
+**`GET /api/v1/blogs/{slug}/links-bibliography`**: same principle (`404` when
+`public_links_enabled` is `false`), for the links cited in the body of the published posts:
 
 ```json
 [
@@ -1085,7 +1122,7 @@ the `Disallow` rules of other Spaces and of single posts are plain prefixes.
 `noct-media`) still build `/{blog}/{post}` links by hand. Those links reach the post only
 through the `308` redirect. See the postponed requests in [ROADMAP.md](../ROADMAP.md#8-postponed-requests).
 
-**Features off in `solo`.** Fragments are unavailable: every fragment route (`POST /posts/{id}/fragments`, `GET /posts/{id}/fragments`, `GET /users/me/fragments`, `PATCH` and `DELETE /fragments/{id}`) answers `404` ("Frammenti non disponibili in modalità solo."). Saved fragments are not deleted: the GDPR export (`/users/me/export-data`) and account erasure still include them. The report buttons are hidden in the UI for logged-in users; the report API (`POST /blogs/{slug}/report`, `POST /posts/{post_id}/report`) is unchanged. The link map (`/graph`, `/blogs/{slug}/graph`) and the public map are available in `solo`.
+**Features off in `solo`.** Fragments are unavailable: every fragment route (`POST /posts/{id}/fragments`, `GET /posts/{id}/fragments`, `GET /users/me/fragments`, `DELETE /fragments/{id}`) answers `404` ("Frammenti non disponibili in modalità solo."). Saved fragments are not deleted: the GDPR export (`/users/me/export-data`) and account erasure still include them. The report buttons are hidden in the UI for logged-in users; the report API (`POST /blogs/{slug}/report`, `POST /posts/{post_id}/report`) is unchanged. The link map (`/graph`, `/blogs/{slug}/graph`) and the public map are available in `solo`.
 
 **Slug rules for `POST /api/v1/blogs` in `solo`.** The slug must match the usual format
 (lowercase letters, digits and hyphens, at most 63 characters) and must not equal a
@@ -1111,7 +1148,7 @@ in the list below, whatever its platform role. API tokens of a reader get `401`.
   setup, confirmation and disable, `GET /users/me/export-data` and `DELETE /users/me` (account deletion and data export).
 - Reports: `POST /blogs/{slug}/report`, `POST /posts/{post_id}/report` and `POST /comments/{comment_id}/report`
   (see [Comments](#comments)).
-- Follow: `POST|DELETE /blogs/{slug}/follow`, `POST|DELETE /users/{username}/follow`, `GET /users/me/follow-stats`.
+- Follow: `POST|DELETE /blogs/{slug}/follow`, `GET /blogs/{slug}/follow`, `POST|DELETE /users/{username}/follow`, `GET /users/me/follow-stats`, `PATCH /users/me/follow-lists`.
 - Social links on the own profile (add and remove).
 
 Public routes are open to readers as to anyone else. Readers cannot accept invitations to a space. A reader who is added
@@ -1919,7 +1956,7 @@ meant as a legal safety barrier. It is only an automatic aid for the author.
 
 **`GET /api/v1/blogs/{slug}/media`**: owner and collaborators (`403` otherwise).
 Returns `{items: [{id, url, title, alt_text, caption, content_type, size_bytes,
-categories, is_sensitive, tags, inherited_tags, uploader_username, created_at, used_in: [{kind, title,
+categories, is_sensitive, tags, inherited_tags, uploader_username, created_at, first_used_at, used_in: [{kind, title,
 link, post_id, post_slug, post_title, permalink}], used_as_blog_cover}],
 total_bytes}`, newest first. `title` is the library title (max 200 characters, may be
 empty); the UI shows it, with the alt text as fallback.
@@ -1942,6 +1979,13 @@ nobody" and could be deleted while it was still the live cover of the post. This
 fixed. `used_as_blog_cover` is `true` if the image is the current blog cover
 (`Blog.cover_image_url`, see the cover image section above). That is now also
 always recorded here at upload.
+
+**`first_used_at`** (`null` if the image is not used): the earliest `published_at` among the
+published posts (content, `post_media` or cover) that use the image. Scheduled posts, whose
+`published_at` is in the future, are not counted yet. The field counts posts in every Space,
+also in Spaces the viewer does not belong to, because published dates are public. The list
+computes it with one extra query for all the listed items. The dashboard period filter and the
+card date use it, and fall back to `created_at`.
 
 **`POST /api/v1/blogs/{slug}/media/sync`**: requires write access. Imports into the
 library the images cited in posts that do not have a row yet (blogs created before
@@ -2035,7 +2079,9 @@ Who can comment is governed by `comments_mode` (`everyone` | `members` | `closed
   ```
   `parent_id` is optional (a reply to a top-level comment of the same post). `author_display_name` in the response follows the profile preference `post_author_name_style` (username / first and last name / global alias / verified domain — not the blog alias, which applies only to posts: a comment always carries the person's name, not the blog's). It is **recalculated on each read**, not only on creation: a change of username or preference is reflected at once, including on past comments. `author_avatar_url` (always the author's real avatar, never an alias) follows the same logic: `null` for anonymous comments.
 - **without a session, `comments_mode="members"`:** `401`.
-- **without a session, `comments_mode="everyone"`:** requires `author_display_name`/`author_email` (otherwise `400`) and a valid `captcha_token` from the Cloudflare Turnstile widget, verified server-side — `400` if missing or invalid (fail closed: an unreachable Turnstile service blocks the comment). The comment is still created with status `pending`.
+- **without a session, `comments_mode="everyone"`:** requires `author_display_name`/`author_email` (otherwise `400`) and a valid `captcha_token` from the Cloudflare Turnstile widget, verified server-side — `400` if missing or invalid (fail closed: an unreachable Turnstile service blocks the comment). The comment is still created with status `pending`. The email is not stored in clear: the server keeps only its keyed hash (`comments.author_email_hash`), and `author_email` is left empty. Existing emails are converted by the job `comments.backfill_email_hash` (hourly).
+  On a platform where anonymous comments are turned off (`anonymous_comments_allowed` false, see Platform settings), every
+  anonymous comment gets `403` ("I commenti anonimi sono disattivati su questa piattaforma."), also on a post or space already set to `everyone`.
   ```json
   {
     "content": "...",
@@ -2060,11 +2106,13 @@ Who can comment is governed by `comments_mode` (`everyone` | `members` | `closed
 
 ### Extended queue
 
+**`POST /api/v1/admin/comments/{comment_id}/dismiss-report`** — requires a platform role `super_admin`, `amministratore` or `moderatore`. Clears the platform report of a comment (`reported_to_platform`, `report_note`, `reported_at`) and returns the updated `CommentOut`. The comment status does not change, and the per-user rows in `comment_reports` are kept. `404` for an unknown comment. Idempotent: the audit event `comment.report_dismissed` (target: the comment, with post and blog) is written only when a report was set.
+
 `GET /api/v1/blogs/{blog_slug}/comments` also accepts `reported=true` (comments reported to the platform, in any status). Each comment exposes `reported_to_platform` and `report_note`. The `rejected` status is the "hidden" state of the queue (no new status).
 
 **`POST /api/v1/comments/{comment_id}/report`** — `{note}` is required (`400` if empty; the note is cut at 1000 characters). Blog owners and mediators can report any comment of their blog and replace the note. **Any other signed-in user, readers included,** can report an approved comment that they can see, and not their own: `404` for a comment they cannot see or that is not approved, `400` for their own comment. A repeated report by the same user has no further effect, and such users do not see the note. Route limit: 10 per hour per user. The report appears in `GET /api/v1/admin/comments?reported=true` with `report_note`/`reported_at`. Audit `comment.reported`.
 
-**`POST /api/v1/comments/{comment_id}/block-author`** — `{note?}`, same authorization. Adds the author to the blog's list of blocked authors and sets the comment to `rejected`. Registered user → `user_id`; anonymous comment → sha256 of the email (never the plain email or the IP). `400` if the author is the blog owner or cannot be identified. Audit `comment.author_blocked`. A blocked author receives `403` on `POST /posts/{id}/comments` for that blog.
+**`POST /api/v1/comments/{comment_id}/block-author`** — `{note?}`, same authorization. Adds the author to the blog's list of blocked authors and sets the comment to `rejected`. Registered user → `user_id`; anonymous comment → keyed hash of the email, HMAC-SHA256 with a key derived from `NOCT_SECRETS_KEY` (or `NOCT_JWT_SECRET` when it is unset), stored in `blog_blocked_authors.email_hash` (never the plain email or the IP). Blocks written before 0.3.2 use the plain SHA-256 of the email. They still match. The backfill job converts them to the keyed hash only when a comment with that email still exists. See [CONFIGURATION](CONFIGURATION.md). `400` if the author is the blog owner or cannot be identified. Audit `comment.author_blocked`. A blocked author receives `403` on `POST /posts/{id}/comments` for that blog.
 
 **`GET /api/v1/blogs/{blog_slug}/blocked`** / **`DELETE .../blocked/{block_id}`** — same authorization. List of `{id, label, is_anonymous, note, created_at}` (`label` is `@username` or the free-text name of the anonymous author) and unblock (`204`).
 
@@ -2078,32 +2126,26 @@ Who can comment is governed by `comments_mode` (`everyone` | `members` | `closed
 
 Not available in `solo`: all fragment routes answer `404` (see "Features off in `solo`" above).
 
-A portion of text that a reader highlights (with the mouse) on a published post is saved in a unified personal collection. It is not tied to the post author, who does not need to do anything to enable it. It always requires a session: a fragment belongs to the user who saved it. Visibility is set at **user** level (`is_public`, chosen when saving and editable later), not at blog level: public = visible to other registered users of the platform, never to anonymous visitors; private (default) = visible only to the user who saved it. The text is saved as it is (not an offset in the post). The frontend searches for it again in the rendered text at each read to highlight it again (`lib/highlight-fragments.ts`), tolerating small whitespace differences but not a post that was rewritten in the meantime. In that case the fragment stays saved but is no longer highlighted on the page. Selecting again (even partly) a fragment that is already highlighted offers to remove it (`DELETE`) instead of saving a new one. This is handled entirely in the frontend (`Range.intersectsNode` on the existing `<mark>` elements), with no dedicated endpoint beyond the `DELETE`/`PATCH` described below.
+A portion of text that a reader highlights (with the mouse) on a published post is saved in a unified personal collection. It is not tied to the post author, who does not need to do anything to enable it. It always requires a session: a fragment belongs to the user who saved it. A fragment is always private: only the user who saved it can see it. The API has no visibility setting (`is_public` was removed in 0.3.2), and no route shows the fragments of other users. The text is saved as it is (not an offset in the post). The frontend searches for it again in the rendered text at each read to highlight it again (`lib/highlight-fragments.ts`), tolerating small whitespace differences but not a post that was rewritten in the meantime. In that case the fragment stays saved but is no longer highlighted on the page. Selecting again (even partly) a fragment that is already highlighted offers to remove it (`DELETE`) instead of saving a new one. This is handled entirely in the frontend (`Range.intersectsNode` on the existing `<mark>` elements), with no dedicated endpoint beyond the `DELETE` described below.
 
-**`POST /api/v1/posts/{post_id}/fragments`** — requires a session. `404` if the post is not published or is not visible to the user (same access rule as the public permalink). `400` if the text is empty or exceeds **15%** of the length of the post's raw Markdown — a proxy for the length of the rendered text, which the backend never computes (there is no server-side Markdown rendering, see Post). Saving the same text twice on the same post is idempotent: it returns the same fragment (with its current visibility, not overwritten by the `is_public` of the second request), not an error.
+**`POST /api/v1/posts/{post_id}/fragments`** — requires a session. `404` if the post is not published or is not visible to the user (same access rule as the public permalink). `400` if the text is empty or exceeds **15%** of the length of the post's raw Markdown — a proxy for the length of the rendered text, which the backend never computes (there is no server-side Markdown rendering, see Post). Saving the same text twice on the same post is idempotent: it returns the same fragment, not an error.
 
 ```json
-{"text": "il pezzo di testo evidenziato", "is_public": false}
+{"text": "il pezzo di testo evidenziato"}
 ```
 
-`is_public` is optional, default `false`.
-
 ```json
-{"id": "...", "post_id": "...", "text": "...", "is_public": false, "created_at": "..."}
+{"id": "...", "post_id": "...", "text": "...", "created_at": "..."}
 ```
 
-**`GET /api/v1/posts/{post_id}/fragments`** — requires a session. Only the fragments saved by the current user on that post (never those of other users, regardless of `is_public`: this endpoint is the one for highlighting the user's *own* fragments). The frontend uses it to highlight them at each read, whether the user reached the post from the collection page or from a direct link.
+**`GET /api/v1/posts/{post_id}/fragments`** — requires a session. Only the fragments saved by the current user on that post (never those of other users: this endpoint is the one for highlighting the user's *own* fragments). The frontend uses it to highlight them at each read, whether the user reached the post from the collection page or from a direct link.
 
-**`PATCH /api/v1/fragments/{fragment_id}`** — requires a session and ownership of the fragment (`404` otherwise, as for `DELETE` below). Changes the visibility after saving.
+**`PATCH /api/v1/fragments/{fragment_id}`** is removed in 0.3.2 and answers `405`. Fragments cannot be changed after saving: remove and save again.
 
-```json
-{"is_public": true}
-```
-
-**`GET /api/v1/users/me/fragments`** — requires a session. Unified collection of all fragments saved by the user, most recent first: text, visibility, capture date, post title and public permalink, author name. The author name is the value already resolved when the post was saved or last edited (`Post.author_display_name`). It is not recalculated from an alias changed later, unlike `PostOut`. This simplification is accepted for this derived view.
+**`GET /api/v1/users/me/fragments`** — requires a session. Unified collection of all fragments saved by the user, most recent first: text, capture date, post title and public permalink, author name. The author name is the value already resolved when the post was saved or last edited (`Post.author_display_name`). It is not recalculated from an alias changed later, unlike `PostOut`. This simplification is accepted for this derived view.
 
 ```json
-[{"id": "...", "text": "...", "is_public": false, "created_at": "...", "post_title": "...", "author_display_name": "...", "permalink": "/blog/post"}]
+[{"id": "...", "text": "...", "created_at": "...", "post_title": "...", "author_display_name": "...", "permalink": "/blog/post"}]
 ```
 
 **`DELETE /api/v1/fragments/{fragment_id}`** — requires a session and ownership of the fragment (`404` otherwise, not `403`: it does not reveal the existence of the fragment to users who do not own it). `204` if removed.
@@ -2158,7 +2200,7 @@ Pages such as About, Contact, Privacy are not tied to a user blog (`blog_id: nul
 
 **`GET /api/v1/pages/{page_id}/translations`** — public. Lists `{id, locale, slug, is_published}` of the published translations only, of the same family. Same pattern as the blog pages above and as posts.
 
-**`GET /api/v1/p/{slug}?locale=it`** — public (optional token): without an admin session, only pages with `is_published=true` (`404` otherwise, whether draft or non-existent). With an admin session, drafts too, so they can be reviewed before publication.
+**`GET /api/v1/pages/{slug}?locale=it`** — public (optional token); the frontend page `/p/{slug}` calls it: without an admin session, only pages with `is_published=true` (`404` otherwise, whether draft or non-existent). With an admin session, drafts too, so they can be reviewed before publication.
 
 **`GET /api/v1/pages?locale=it`** — public (optional token): the same published/all distinction based on the caller's role. Optional query parameter `q`: filters by title or slug (`ilike`, substring), used by the search in the Pages section of the dashboard (`frontend/src/app/admin/pagine`).
 
@@ -2209,6 +2251,8 @@ The only source of truth is `platform_config.interests`. It is seeded from `NOCT
 }
 ```
 
+`first_name` and `last_name` are `null` unless the user's `post_author_name_style` is `full_name`. Otherwise the public profile does not expose them (data minimization). `GET /users/me` always returns them.
+
 `verification_tier` (`none`|`bronze`|`silver`|`gold`|`blue`) is the profile verification badge, in the style of Bluesky, Instagram or Twitter. `bronze` comes from a custom domain verified via DNS (see below). `gold`, `silver` and `blue` come from lists or domains managed by hand by a Super Admin (`PATCH /admin/config`, see the Platform administration section). It is recalculated on each read. `custom_domain` is set only if a custom domain was verified successfully (never for a `pending` or `failed` state). The platform username always remains usable for citations and resolution: the domain is an addition, not a replacement at the routing/permalink level. `atproto_did`/`activitypub_actor_id` are **placeholder** identifiers for a possible future federation (AT Protocol/Bluesky, then ActivityPub/Mastodon, see ROADMAP.md §5). They are computed on the fly from `NOCT_INSTANCE_FQDN` and the user's UUID (never from the username, so that they stay stable if the username changes). They are not stored, and they are not really federated: no `/ap/...` or WebFinger endpoint is served. The string is only shown in the profile.
 
 `{username}` in this endpoint (and in all the other `GET /api/v1/users/{username}/...` endpoints below, including follow/unfollow) also accepts a verified custom domain in place of the username. If there is no exact match on `username`, it retries on `custom_domains.domain` (only status `verified`) before returning 404. The username always remains usable: the domain is an additional identifier, not an exclusive one.
@@ -2224,7 +2268,7 @@ The only source of truth is `platform_config.interests`. It is seeded from `NOCT
   "pending_email_change": {"new_email": "...", "stage": "awaiting_old_confirmation"},
   "domain_pending_verification": "...",
   "domain_verification_instructions": {"txt_record_name": "...", "txt_record_value": "..."},
-  "directory_listed": true, "interests": ["music", "cinema"]
+  "directory_listed": true, "follow_lists_private": false, "interests": ["music", "cinema"]
 }
 ```
 
@@ -2268,7 +2312,7 @@ One domain per user (`custom_domains`, unique `user_id`), verified by proving po
 
 **`GET /api/v1/users/{username}/blogs`**, **`.../posts`**, **`.../comments`** — public, `404` if the user does not exist. Tabs of the public profile (mockup 3e): public, non-suspended blogs owned by the user (same schema as `GET /blogs/{slug}`, with `owner_id` set to `null`), posts published on public blogs (same schema as the feed; `limit` default 20, maximum 50; `offset`), and approved comments on public posts (`{id, content, created_at, post_title, permalink}`, same pagination). **Privacy rule**: only content signed publicly with the username is listed. A blog whose `default_author_display_name` differs from the username, the posts signed with that alias, and the comments left with an alias are excluded. Otherwise these endpoints would link the alias to the real identity.
 
-**`GET /api/v1/users/me/follow-stats`** — requires a session. Sums the user's followers (`UserFollow`) with those of all their blogs (`BlogFollow`), including the blogs that present themselves with an alias different from the username:
+**`GET /api/v1/users/me/follow-stats`** — requires a session. Counts the user's followers (`UserFollow`) and the followers of all their blogs (`BlogFollow`), including the blogs that present themselves with an alias different from the username:
 
 ```json
 {
@@ -2277,6 +2321,8 @@ One domain per user (`custom_domains`, unique `user_id`), verified by proving po
   "total_followers": 52
 }
 ```
+
+`total_followers` counts distinct persons: someone who follows the username and one or more blogs is counted once.
 
 Reserved for the owner: this is the only endpoint where the real identity and the blog aliases appear together. Publicly, `GET /api/v1/users/{username}/followers` and `GET /api/v1/blogs/{slug}/followers` continue to show only the count or list of the single entity, without ever linking them to each other.
 
@@ -2290,7 +2336,17 @@ Reserved for the owner: this is the only endpoint where the real identity and th
 
 **`POST /api/v1/users/{username}/follow`** / **`DELETE .../follow`** — requires a session. Follow / unfollow a user. Idempotent. `400` if the user tries to follow themselves.
 
-**`GET /api/v1/users/{username}/followers`** / **`.../following`** — public. Lists of `{username}`.
+**`GET /api/v1/users/{username}/followers`** / **`.../following`** — public. Lists of `{username}`, with these rules:
+
+- Readers, users with `directory_listed` off and users whose lists are private are not listed in anyone else's list.
+- If the user set `follow_lists_private` to `true`, anyone but the user gets `403`, with `code` `follow_lists_private` in the error body. The user always sees the full lists.
+- `404` if the user does not exist (the `{username}` may also be a verified custom domain, see above).
+
+**`PATCH /api/v1/users/me/follow-lists`** — requires a session. `{"follow_lists_private": true}` hides the own follower and following lists from other people (the `403` above). The default is `false`. The setting is stored by the `discovery` module. It is written only by this route: `PATCH /users/me` does not change it. `GET /users/me` returns it.
+
+```json
+{"follow_lists_private": true}
+```
 
 ### GDPR (ROADMAP.md §1)
 
@@ -2404,7 +2460,7 @@ primary: `/mappa`) renders this response. It has no search and no list view.
 table, no graph database: see ROADMAP).
 - **Nodes**: `blog` (Space), `post`, `tag`, `category`, with `id` (`post:{uuid}`, `blog:{slug}`, `tag:{name}`, `cat:{uuid}`),
   `label` and the fields specific to the type (for `blog` posts: `slug`, `path`, `status`, `published_at`).
-- **Edges**: `in` (post → Space), `tag`, `category` and `link` (post → post, with `via` = `url` for a link in the text that points to a
+- **Edges**: `in` (post → Space), `tag`, `image_tag` (post → tag, one for each own tag of a library image that the post uses in its content, `post_media` or cover; the tag node is the same as for `tag`; the edge follows the Tags layer), `category` and `link` (post → post, with `via` = `url` for a link in the text that points to a
   post on the site, in the form `https://{fqdn}/{blog}/{post}`, `https://{blog}.{fqdn}/{post}` or `/{blog}/{post}`, or `wiki` for a
   `[[page]]` of the same Space). The domain of internal links is `NOCT_INSTANCE_FQDN`: it must match the public domain (and
   `NOCT_SITE_URL`, which the editor uses for links inserted from the search). Duplicate links, self-links, external links and links
@@ -2469,7 +2525,7 @@ until they enable it), `reserved_blog_names` (in addition to the code blacklist
 `reserved_builtin`, read-only), `moderation_threshold` (0–1,
 passed to the moderation service on every upload), `max_blogs_per_user`
 (1–100), `anonymous_comments_allowed` (if `false`, `comments_mode=everyone`
-can no longer be set), `audit_retention_days` (7–3650, default seeded from
+can no longer be set, and anonymous comments are refused on every space, see [Comments](#comments)), `audit_retention_days` (7–3650, default seeded from
 `NOCT_AUDIT_RETENTION_DAYS`: retention days for events in
 `audit_log` before periodic deletion —
 job `audit.maintenance`, read from the `platform_config` row
@@ -2751,7 +2807,7 @@ secret are required (the ambient AWS role is never used for saved settings). `en
 are optional; the URL must be `https` (`http` only for localhost or the origin of `NOCT_S3_ENDPOINT_URL`), without
 credentials, query or fragment, and must not resolve to a link-local or metadata address. `bucket` must differ from the application
 buckets (`400`), and `PUT /admin/settings/storage` refuses a bucket name equal to the backup bucket.
-Saving does not probe the destination, and no re-authentication is requested.
+Saving and deleting require a step-up token (see [Step-up authentication](#step-up-authentication)). Saving does not probe the destination.
 
 **`POST /api/v1/admin/settings/backup-s3/test`** writes and deletes a random object, without creating the
 bucket, with `{}` (saved or environment destination) or with a `PUT` body; nothing is saved. Response
@@ -3026,7 +3082,8 @@ locale?}`. Rate-limited (5/hour per IP, 3/hour per email). Always answers
 `202 {"status": "ok"}`, including when the email is already subscribed and confirmed:
 no address enumeration through a different response. If new or not
 yet confirmed, it generates an opaque confirmation token (sha256 hash in the
-table, like API tokens) and queues the email sending as a job on the NATS bus.
+table, like API tokens) and queues the email sending as a job on the NATS bus. The email is in Italian when the space's
+default locale is `it`, and in English otherwise. A subscription without a space (platform digest) gets the English email.
 
 **`GET /api/v1/newsletter/confirm?token=...`** — public. `200
 {"status": "confirmed"|"already_confirmed"|"invalid"}`, idempotent (a second click on the same valid link answers `already_confirmed`, not an error). Token expired after 48 hours → `invalid`.
@@ -3148,7 +3205,7 @@ Audit actions: `newsletter.smtp_blog_updated`, `_deleted`, `_tested` and the sam
 
 ## Federation between instances (`federation` module)
 
-Optional module, off by default (enable it in `/admin/modules`; `NOCT_MODULES` applies only at the first installation). It needs
+Optional module, off by default (enable it with `POST /api/v1/admin/modules/federation/enable`; `NOCT_MODULES` applies only at the first installation). It needs
 `NOCT_SECRETS_KEY` and a real `NOCT_INSTANCE_FQDN`. Scope of v1: search only. An instance asks its linked peers for matching
 public posts and shows links to the original pages. Nothing is copied into the database, and no remote content is proxied.
 Remote results live only in a short cache (see [Federated search](#federated-search-and-cache)).

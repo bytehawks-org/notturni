@@ -1,8 +1,10 @@
-//! Accesso con provider esterni (OAuth2/OIDC).
+//! Sign-in with external providers (OAuth2/OIDC).
 //!
-//! L'identità arriva solo da uno scambio diretto del codice con il provider (state e PKCE legati
-//! al browser da un cookie httpOnly) e dal suo userinfo. Un'identità si collega a un account
-//! esistente solo se il provider garantisce l'email, e dopo la verifica MFA se l'account ce l'ha.
+//! The identity comes only from a direct exchange of the code with the provider (state and PKCE bound
+//! to the browser by an httpOnly cookie) and from its userinfo. An identity links to an existing
+//! account only if the provider guarantees the email, and after MFA verification if the account has MFA.
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
@@ -12,7 +14,7 @@ pub mod personal_data;
 pub mod providers;
 
 pub mod handlers {
-    //! Handler delle rotte `custom` di api.toml.
+    //! Handlers for the `custom` routes of api.toml.
     pub use crate::handlers_impl::*;
 }
 

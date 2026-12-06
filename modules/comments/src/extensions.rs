@@ -1,5 +1,5 @@
-//! Estensioni di `blogs` (modalità e chiusura automatica) e `posts` (override della modalità,
-//! modalità effettiva).
+//! Extensions of `blogs` (mode and automatic closing) and `posts` (mode override,
+//! effective mode).
 
 use crate::rules;
 use async_trait::async_trait;
@@ -10,8 +10,10 @@ use sqlx::{PgConnection, PgPool};
 use std::{collections::HashMap, sync::Arc};
 use uuid::Uuid;
 
-const NO_CAPTCHA: &str = "Commenti aperti a tutti non disponibili: questa istanza non ha un captcha \
-configurato (NOCT_TURNSTILE_SECRET_KEY).";
+/// Error for open comments when no captcha is configured.
+fn no_captcha() -> String {
+    noct_core::tr!("comments.no_captcha")
+}
 
 pub fn all() -> Vec<Arc<dyn EntityExtension>> {
     vec![Arc::new(BlogComments), Arc::new(PostComments)]
@@ -20,7 +22,7 @@ pub fn all() -> Vec<Arc<dyn EntityExtension>> {
 fn parse_mode(value: &Value) -> Result<&str, ApiError> {
     match value.as_str() {
         Some(m) if rules::MODES.contains(&m) => Ok(m),
-        _ => Err(ApiError::bad_request(format!("`comments_mode` deve essere uno tra: {}.", rules::MODES.join(", ")))),
+        _ => Err(ApiError::bad_request(noct_core::tr!("comments.mode_invalid", modes = rules::MODES.join(", ")))),
     }
 }
 
@@ -43,7 +45,7 @@ impl EntityExtension for BlogComments {
     }
 
     async fn apply(&self, conn: &mut PgConnection, ctx: &ExtCtx<'_>, input: &JsonMap) -> Result<(), ApiError> {
-        // `null` per la modalità = invariata (come in v1)
+        // `null` for the mode = unchanged (as in v1)
         if let Some(v) = input.get("comments_mode").filter(|v| !v.is_null()) {
             let mode = parse_mode(v)?;
             if mode == "everyone" {
@@ -53,10 +55,10 @@ impl EntityExtension for BlogComments {
                 .fetch_one(&mut *conn)
                 .await?;
                 if !allowed {
-                    return Err(ApiError::bad_request("I commenti anonimi sono disattivati su questa piattaforma."));
+                    return Err(ApiError::bad_request(noct_core::tr!("comments.anonymous_disabled")));
                 }
                 if !captcha_configured(ctx) {
-                    return Err(ApiError::bad_request(NO_CAPTCHA));
+                    return Err(ApiError::bad_request(no_captcha()));
                 }
             }
             sqlx::query(
@@ -68,7 +70,7 @@ impl EntityExtension for BlogComments {
             .execute(&mut *conn)
             .await?;
         }
-        // tri-stato: `null` o 0 tolgono la chiusura automatica
+        // Tri-state: `null` or 0 remove the automatic closing
         if let Some(v) = input.get("comments_auto_close_days") {
             let days = match v {
                 Value::Null => None,
@@ -76,9 +78,9 @@ impl EntityExtension for BlogComments {
                     let n = other
                         .as_i64()
                         .and_then(|n| i32::try_from(n).ok())
-                        .ok_or_else(|| ApiError::bad_request("comments_auto_close_days deve essere un intero."))?;
+                        .ok_or_else(|| ApiError::bad_request(noct_core::tr!("comments.auto_close_days_not_integer")))?;
                     if n < 0 {
-                        return Err(ApiError::bad_request("comments_auto_close_days non può essere negativo."));
+                        return Err(ApiError::bad_request(noct_core::tr!("comments.auto_close_days_negative")));
                     }
                     (n > 0).then_some(n)
                 }
@@ -136,7 +138,7 @@ impl EntityExtension for PostComments {
     async fn apply(&self, conn: &mut PgConnection, ctx: &ExtCtx<'_>, input: &JsonMap) -> Result<(), ApiError> {
         match input.get("comments_mode") {
             None => {}
-            // `null` torna a ereditare dal blog
+            // `null` goes back to inheriting from the blog
             Some(Value::Null) => {
                 sqlx::query("DELETE FROM comment_post_settings WHERE post_id = $1")
                     .bind(ctx.entity_id)
@@ -146,7 +148,7 @@ impl EntityExtension for PostComments {
             Some(v) => {
                 let mode = parse_mode(v)?;
                 if mode == "everyone" && !captcha_configured(ctx) {
-                    return Err(ApiError::bad_request(NO_CAPTCHA));
+                    return Err(ApiError::bad_request(no_captcha()));
                 }
                 sqlx::query(
                     "INSERT INTO comment_post_settings (post_id, comments_mode) VALUES ($1, $2::comments_mode)
@@ -186,7 +188,7 @@ impl EntityExtension for PostComments {
                 )
             })
             .collect();
-        // ogni id deve avere una voce
+        // Each id must have an entry
         for id in ids {
             out.entry(*id).or_insert_with(|| {
                 json!({"comments_mode": null, "effective_comments_mode": rules::DEFAULT_MODE})

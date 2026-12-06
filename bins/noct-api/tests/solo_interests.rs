@@ -1,5 +1,5 @@
-//! Interessi spenti in modalità solo: nessuna lista, nessuna scrittura, nessun filtro, nessun output.
-//! La modalità platform resta invariata (vedi `profiles.rs`).
+//! Interests turned off in solo mode: no list, no writing, no filter, no output.
+//! The platform mode is unchanged (see `profiles.rs`).
 
 mod common;
 
@@ -26,7 +26,7 @@ async fn solo_hides_stores_filters_and_returns_no_interests() {
     let (s, _) = env.patch("/users/me", Some(anna), json!({"interests": ["music"]})).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     assert_eq!(env.patch("/users/me", Some(anna), json!({"interests": []})).await.0, StatusCode::OK);
-    // un valore già nel DB non esce mai e non filtra
+    // a value already in the DB is never output and does not filter
     sqlx::query("UPDATE users SET interests = '{music}', directory_listed = true WHERE username = 'anna'")
         .execute(&env.pool)
         .await

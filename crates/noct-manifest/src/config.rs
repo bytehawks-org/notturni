@@ -8,8 +8,8 @@ pub enum ConfigValue {
     Bool(bool),
 }
 
-/// Risolve la configurazione di un modulo da `env` (lookup iniettabile, per i test):
-/// variabile → default → errore se manca. Tutti gli errori vengono raccolti.
+/// Resolves the configuration of a module from `env` (injectable lookup, for the tests):
+/// variable → default → error if missing. All errors are collected.
 pub fn resolve_config(
     module: &ModuleFile,
     env: &dyn Fn(&str) -> Option<String>,

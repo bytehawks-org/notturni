@@ -8,8 +8,8 @@ import { BlogPageShell } from "@/components/blog/BlogPageShell";
 import { BlogStateNotice, blogIsOffline } from "@/components/blog/BlogStateNotice";
 import { BlogHeaderActions } from "@/components/blog/PostHeaderActions";
 import { PublicIndexHeader } from "@/components/blog/PublicIndexHeader";
-import { PublicEmptyState } from "@/components/blog/PublicIndexParts";
-import { ArchivePager, ArchiveSearchForm, archiveControlLabels } from "@/components/blog/ArchiveControls";
+import { PublicEmptyState, PublicFilterDisclosure } from "@/components/blog/PublicIndexParts";
+import { ArchivePager, ArchiveSearchForm, archiveActiveFilterCount, archiveControlLabels } from "@/components/blog/ArchiveControls";
 import { BlogHeader } from "@/components/shell/BlogHeader";
 import { currentBlogLinks } from "@/lib/blog-links";
 import { ARCHIVE_PAGE_SIZE, archiveHref, filterArchive, listArchiveYears, paginateArchive, parseArchiveQuery, type ArchiveParams } from "@/lib/archive";
@@ -46,8 +46,8 @@ function hostOf(url: string): string {
   }
 }
 
-/** /{blog}/link (mockup 2c/3a): tutti gli URL citati nei post pubblicati,
- * raggruppati per sito e ordinati per numero di link. */
+/** /{blog}/link (mockup 2c/3a): all URLs cited in published posts,
+ * grouped by site and sorted by number of links. */
 export default async function BlogLinksBibliographyPage({ params, searchParams }: { params: Promise<PageParams>; searchParams: Promise<ArchiveParams> }) {
   const [{ blogSlug }, sp] = await Promise.all([params, searchParams]);
   const query = parseArchiveQuery(sp);
@@ -63,11 +63,13 @@ export default async function BlogLinksBibliographyPage({ params, searchParams }
     currentBlogLinks(blogSlug),
   ]);
   if (!blog) notFound();
+  // Hidden by the owner in the "Funzionalità" settings: the page does not exist.
+  if (!blog.public_links_enabled) notFound();
   const hasPublications = (await getPublicPublications(blogSlug).catch(() => [])).length > 0;
   if (blogIsOffline(blog)) {
     return (
       <BlogPageShell config={config}>
-        <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasPublications={hasPublications} current="links" />
+        <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="links" />
         <BlogStateNotice blog={blog} />
       </BlogPageShell>
     );
@@ -114,22 +116,24 @@ export default async function BlogLinksBibliographyPage({ params, searchParams }
 
   return (
     <BlogPageShell config={config}>
-      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasPublications={hasPublications} current="links" actions={<BlogHeaderActions slug={blogSlug} />} />
+      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="links" actions={<BlogHeaderActions slug={blogSlug} />} />
       <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
         <PublicIndexHeader
           title={t("title")}
           description={t("subtitle")}
           stats={entries.length > 0 && `${tl("count", { count: entries.length })} · ${tl("domains", { count: orderedGroups.length })}`}
         />
-        <ArchiveSearchForm
-          action={basePath}
-          query={query}
-          years={years}
-          locale={locale}
-          hidden={{}}
-          resetHref={archiveHref(basePath, sp, { q: "", year: "", month: "", page: "" })}
-          labels={formLabels}
-        />
+        <PublicFilterDisclosure label={formLabels.legend} activeCount={archiveActiveFilterCount(query)} open={filterActive}>
+          <ArchiveSearchForm
+            action={basePath}
+            query={query}
+            years={years}
+            locale={locale}
+            hidden={{}}
+            resetHref={archiveHref(basePath, sp, { q: "", year: "", month: "", page: "" })}
+            labels={formLabels}
+          />
+        </PublicFilterDisclosure>
         {entries.length === 0 ? (
           <PublicEmptyState>{filterActive ? tf("emptyFiltered") : t("empty")}</PublicEmptyState>
         ) : (

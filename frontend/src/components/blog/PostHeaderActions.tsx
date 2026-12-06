@@ -14,7 +14,7 @@ export function BlogHeaderActions({ slug }: { slug: string }) {
   const { user, loading } = useAuth();
   const { isSolo } = useSiteFlags();
   const t = useTranslations("Site");
-  // solo + autenticato: nessuna "Segnala" (vedi ReportButton)
+  // solo and signed in: no "Report" action (see ReportButton)
   const hideReport = isSolo && !!user;
   return (
     <>

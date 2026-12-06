@@ -17,8 +17,8 @@ const HUNK_STYLE: Record<string, string> = {
 };
 const HUNK_MARK: Record<string, string> = { equal: " ", insert: "+", delete: "−" };
 
-/** Cronologia di un post negli Spazi wiki/docs: elenco delle revisioni, differenze con la precedente
- * e ripristino. `refreshKey` cambia a ogni salvataggio per ricaricare l'elenco. */
+/** Revision history of a post in wiki/docs Spaces: list of revisions, differences from the previous one,
+ * and restore. `refreshKey` changes on every save to reload the list. */
 export function RevisionsPanel({
   postId,
   refreshKey,
@@ -28,7 +28,7 @@ export function RevisionsPanel({
   postId: string;
   refreshKey: number;
   canRestore: boolean;
-  /** Ripristina il contenuto della revisione; il chiamante decide come (e se confermare). */
+  /** Restores the content of the revision. The caller decides how (and whether) to confirm. */
   onRestore: (revision: number) => Promise<void>;
 }) {
   const { authFetch } = useAuth();

@@ -51,7 +51,7 @@ async fn linked_peer(ctx: &RouteCtx) -> Result<(), ApiError> {
             return Ok(());
         }
     }
-    Err(ApiError::forbidden("No active link.").with_code("link_inactive"))
+    Err(ApiError::forbidden(noct_core::tr!("federation.link_inactive")).with_code("link_inactive"))
 }
 
 async fn shares_with(st: &AppState, fqdn: &str) -> Result<bool, ApiError> {
@@ -59,7 +59,7 @@ async fn shares_with(st: &AppState, fqdn: &str) -> Result<bool, ApiError> {
     Ok(links.iter().any(|l| l.share_out && l.peer_fqdn == fqdn))
 }
 
-fn invalid(detail: &str) -> ApiError {
+fn invalid(detail: impl Into<String>) -> ApiError {
     ApiError::bad_request(detail).with_code("invalid_request")
 }
 
@@ -67,7 +67,9 @@ fn invalid(detail: &str) -> ApiError {
 fn number(ctx: &RouteCtx, name: &str, default: i64, min: i64) -> Result<i64, ApiError> {
     match ctx.query.get(name) {
         None => Ok(default),
-        Some(raw) => raw.parse::<i64>().map(|n| n.max(min)).map_err(|_| invalid("Not an integer parameter.")),
+        Some(raw) => {
+            raw.parse::<i64>().map(|n| n.max(min)).map_err(|_| invalid(noct_core::tr!("federation.integer_invalid")))
+        }
     }
 }
 
@@ -80,7 +82,7 @@ async fn bounded(st: &AppState) -> Result<Transaction<'static, Postgres>, ApiErr
 /// A cancelled query (timeout) is a temporary condition, not an internal error.
 fn query_error(e: sqlx::Error) -> ApiError {
     if e.as_database_error().and_then(|d| d.code()).as_deref() == Some("57014") {
-        ApiError::new(503, "Temporarily unavailable.").with_code("federation_unavailable")
+        ApiError::new(503, noct_core::tr!("federation.unavailable")).with_code("federation_unavailable")
     } else {
         e.into()
     }

@@ -1,5 +1,5 @@
-//! Identità e SEO del portale (icona, immagine di condivisione, meta tag per lingua, verifiche, blocco
-//! dell'indicizzazione) e sitemap globale e per Spazio.
+//! Portal identity and SEO (icon, sharing image, meta tags per language, verifications, blocking of
+//! indexing) and global and per-Space sitemap.
 
 mod common;
 
@@ -89,7 +89,7 @@ async fn branding_and_seo_settings_are_validated_localized_and_served_publicly()
     assert_eq!(out["branding"]["theme_color"], "#3d6b5c");
     assert_eq!(out["locales"]["en"]["title"], "Write calmly");
 
-    // lettura pubblica nella lingua richiesta, con ripiego su quella predefinita
+    // public reading in the requested language, with fallback to the default one
     let (_, en) = env.get("/seo/site?locale=en", None).await;
     assert_eq!(
         (en["locale"].clone(), en["title"].clone(), en["site_name"].clone()),
@@ -99,7 +99,7 @@ async fn branding_and_seo_settings_are_validated_localized_and_served_publicly()
     assert_eq!(env.get("/seo/site?locale=fr", None).await.1["locale"], "it", "lingua senza testi → quella predefinita");
     assert_eq!(env.get("/seo/site?locale=de", None).await.1["description"], "Una piattaforma per la parola.");
 
-    // il PUT sostituisce l'insieme: senza `locales` le lingue spariscono; il blocco dell'indicizzazione si legge
+    // PUT replaces the set: without `locales` the languages disappear; the indexing block is read back
     let (s, _) = env.put("/admin/seo", Some(root), json!({"noindex": true})).await;
     assert_eq!(s, StatusCode::OK);
     let (_, site) = env.get("/seo/site?locale=it", None).await;
@@ -131,7 +131,7 @@ async fn icon_is_derived_in_several_sizes_and_the_social_image_is_checked() {
         StatusCode::FORBIDDEN
     );
 
-    // un'immagine non adatta dice perché
+    // an unsuitable image says why
     for (data, ct, needle) in [
         (png(100, 100), "image/png", "almeno"),
         (png(600, 300), "image/png", "quadrata"),
@@ -156,7 +156,7 @@ async fn icon_is_derived_in_several_sizes_and_the_social_image_is_checked() {
     assert!(site["apple_touch_icon"].as_str().unwrap().ends_with("-180.png"));
     let first_files: Vec<_> = icons.values().map(|u| on_disk(&env, u.as_str().unwrap())).collect();
 
-    // una nuova icona sostituisce la precedente: i vecchi file spariscono; una piccola produce meno lati
+    // a new icon replaces the previous one: the old files disappear; a small one produces fewer sizes
     let (s, out) = upload(&env, "/admin/branding/icon", Some(root), "image/png", &png(200, 205)).await;
     assert_eq!(s, StatusCode::CREATED, "{out}");
     assert_eq!(out["branding"]["icons"].as_object().unwrap().len(), 5, "16, 32, 48, 180, 192");
@@ -170,7 +170,7 @@ async fn icon_is_derived_in_several_sizes_and_the_social_image_is_checked() {
     assert!(current.iter().all(|f| !f.exists()), "file rimossi");
     assert_eq!(env.get("/seo/site", None).await.1["apple_touch_icon"], Value::Null);
 
-    // immagine per le condivisioni: larghezza minima, conservata com'è
+    // image for sharing: minimum width, kept as it is
     let (s, b) = upload(&env, "/admin/branding/social", Some(root), "image/png", &png(400, 210)).await;
     assert_eq!((s, detail(&b).contains("600")), (StatusCode::BAD_REQUEST, true), "{b}");
     let (s, out) = upload(&env, "/admin/branding/social", Some(root), "image/png", &png(1200, 630)).await;
@@ -259,7 +259,7 @@ async fn sitemaps_list_only_indexable_content_with_translations_as_alternates() 
         .await;
     assert_eq!(s, StatusCode::CREATED, "{bp}");
 
-    // globale: home, pagine del sito, Spazi, post indicizzabili (mai bozze, privati, esclusi)
+    // global: home, site pages, Spaces, indexable posts (never drafts, private or excluded)
     let (s, g) = env.get("/seo/sitemap", None).await;
     assert_eq!(s, StatusCode::OK, "{g}");
     assert_eq!(paths(&g["entries"]), ["/", "/p/chi-siamo", "/diario", "/diario/ciao", "/diario/hello"]);
@@ -270,7 +270,7 @@ async fn sitemaps_list_only_indexable_content_with_translations_as_alternates() 
         json!([{"locale": "en", "path": "/diario/hello"}, {"locale": "it", "path": "/diario/ciao"}])
     );
     assert_eq!(g["entries"][2]["alternates"], json!([]));
-    // ogni traduzione dichiara tutte le lingue, non solo la prima del gruppo
+    // every translation declares all the languages, not only the first of the group
     assert_eq!(g["entries"][4]["alternates"], ciao_entry["alternates"]);
 
     // paginazione stabile
@@ -283,7 +283,7 @@ async fn sitemaps_list_only_indexable_content_with_translations_as_alternates() 
     assert_eq!(paths(&p2["entries"]), ["/diario", "/diario/ciao"]);
     assert_eq!(env.get("/seo/sitemap?limit=abc", None).await.0, StatusCode::BAD_REQUEST);
 
-    // per Spazio: home, post, pagine statiche; Spazi privati o esclusi non esistono
+    // per Space: home, posts, static pages; private or excluded Spaces do not exist
     let (s, sp) = env.get("/blogs/diario/sitemap", None).await;
     assert_eq!(s, StatusCode::OK, "{sp}");
     let listed = paths(&sp["entries"]);
@@ -299,7 +299,7 @@ async fn sitemaps_list_only_indexable_content_with_translations_as_alternates() 
     assert_eq!(env.get("/blogs/chiuso/sitemap", None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.get("/blogs/inesistente/sitemap", None).await.0, StatusCode::NOT_FOUND);
 
-    // il portale chiuso agli indici ha una sitemap vuota
+    // the portal closed to indexes has an empty sitemap
     assert_eq!(env.put("/admin/seo", Some(root), json!({"noindex": true})).await.0, StatusCode::OK);
     let (_, g) = env.get("/seo/sitemap", None).await;
     assert_eq!((g["total"].clone(), g["noindex"].clone(), g["entries"].clone()), (json!(0), json!(true), json!([])));

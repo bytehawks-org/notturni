@@ -1,4 +1,4 @@
-# Compatibile con GET /api/v1/link-preview della v1.
+# Compatible with GET /api/v1/link-preview of v1.
 
 [type.LinkPreview]
 url = "string"
@@ -6,8 +6,8 @@ title = { type = "string", nullable = true }
 description = { type = "string", nullable = true }
 image = { type = "string", nullable = true }
 
-# Pubblico (serve anche al rendering delle card nel post). Ogni anteprima non in cache fa un fetch
-# lato server verso un URL scelto dal chiamante: limite stretto per non farne un proxy.
+# Public (also used to render the cards in a post). Every preview not in cache makes a fetch
+# server-side toward a URL chosen by the caller: strict limit so it does not become a proxy.
 [[route]]
 id = "get_link_preview"
 method = "GET"

@@ -24,12 +24,11 @@ import type { PlatformConfig } from "@/lib/types";
 
 const SSO_ALL = ["google", "microsoft", "github", "linkedin"];
 
-/** Traduzioni di un interesso (chiave lingua libera, non solo it/en — prima
- * di questo componente l'unico modo per aggiungere lingue oltre
- * italiano/inglese era `NOCT_DEFAULT_INTERESTS` all'avvio, il backend le
- * supportava già tutte — `app/domain/interests.py::validate_interest_list`
- * non limita `translations` a nessun set di lingue). Riusato sia per gli
- * interessi già esistenti sia per il form "nuovo interesse" sotto. */
+/** Translations of an interest (free language key, not only it/en). Before this component,
+ * the only way to add languages beyond Italian and English was `NOCT_DEFAULT_INTERESTS` at startup.
+ * The backend already supported all of them: `app/domain/interests.py::validate_interest_list`
+ * does not limit `translations` to any set of languages. Reused both for the
+ * existing interests and for the "nuovo interesse" form below. */
 function InterestTranslationsEditor({
   translations,
   onChange,
@@ -110,9 +109,9 @@ function InterestTranslationsEditor({
   );
 }
 
-/** Elenco di stringhe (email/username/domini) modificabile a chip, stesso
- * pattern di `reserved_blog_names`: usato per i tre elenchi di verifica
- * manuale (GOLD/SILVER/BLU, app/domain/verification.py). */
+/** List of strings (emails/usernames/domains) editable as chips. Same
+ * pattern as `reserved_blog_names`. Used for the three manual verification
+ * lists (GOLD/SILVER/BLU, app/domain/verification.py). */
 function ChipListEditor({
   values,
   onChange,
@@ -155,15 +154,15 @@ function ChipListEditor({
   );
 }
 
-/** Impostazioni di piattaforma (mockup 5f), solo super admin: accesso,
- * blog e moderazione, SMTP, storage, Turnstile, SSO e backup, infrastruttura in sola lettura. */
+/** Platform settings (mockup 5f), super admin only: access,
+ * blogs and moderation, SMTP, storage, Turnstile, SSO and backup. Infrastructure is read-only. */
 export default function PlatformSettingsPage() {
   const { user, authFetch } = useAuth();
   const t = useTranslations("PlatformSettings");
   const tc = useTranslations("Common");
   const locale = useLocale();
   const notify = useToast();
-  // Solo: niente elenco di nomi riservati né editor degli interessi (il backend rifiuta reserved_blog_names).
+  // Solo mode: no reserved names list and no interests editor (the backend rejects reserved_blog_names).
   const { isSolo } = useSiteFlags();
   const [config, setConfig] = useState<PlatformConfig | null>(null);
   const [draft, setDraft] = useState<PlatformConfig | null>(null);
@@ -201,7 +200,7 @@ export default function PlatformSettingsPage() {
           registration_mode: draft.registration_mode,
           sso_providers: draft.sso_providers,
           mfa_required_for_admins: draft.mfa_required_for_admins,
-          // In solo il campo non va inviato: il backend rifiuta valori non vuoti.
+          // In solo mode this field is not sent: the backend rejects non-empty values.
           ...(isSolo ? {} : { reserved_blog_names: draft.reserved_blog_names }),
           moderation_threshold: draft.moderation_threshold,
           max_blogs_per_user: draft.max_blogs_per_user,
@@ -215,7 +214,7 @@ export default function PlatformSettingsPage() {
           footer_bottom_bar_markdown: draft.footer_bottom_bar_markdown ?? "",
           interests: draft.interests,
           max_blog_storage_mb: draft.max_blog_storage_mb ?? 0,
-          // In solo i campi di verifica non vanno inviati (come reserved_blog_names).
+          // In solo mode the verification fields are not sent (like reserved_blog_names).
           ...(isSolo
             ? {}
             : {
@@ -539,7 +538,7 @@ export default function PlatformSettingsPage() {
         </div>
       </Card>
 
-      {/* Solo: la verifica manuale non si usa (il backend non riceve i campi verification_*). */}
+      {/* Solo mode: manual verification is not used (the backend does not receive the verification_* fields). */}
       {!isSolo && (
       <Card className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">

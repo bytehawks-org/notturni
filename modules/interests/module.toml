@@ -1,13 +1,13 @@
 [module]
 name = "interests"
-version = "0.3.0"
+version = "0.3.5"
 kind = "optional"
 default_enabled = true
 requires = []
-description = "Elenco pubblico degli interessi di piattaforma, scelti dagli utenti nel profilo e usati per filtrare la directory utenti"
+description = "Public list of platform interests, chosen by users in their profile and used to filter the user directory"
 
 [config]
-# JSON con l'elenco iniziale (`[{"key": "music", "translations": {"it": "Musica"}}]`); vuoto = elenco predefinito
+# JSON with the initial list (`[{"key": "music", "translations": {"it": "Musica"}}]`); empty = default list
 default_interests = { type = "string", env = "NOCT_DEFAULT_INTERESTS", optional = true }
 
 [lifecycle]

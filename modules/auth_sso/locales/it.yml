@@ -1,0 +1,5 @@
+auth_sso:
+  provider_not_configured: "Provider '%{name}' non configurato."
+  provider_disabled: "Provider '%{name}' disattivato dall'amministratore."
+  providers_not_list: "`sso_providers` deve essere un elenco."
+  providers_unknown: "Provider sconosciuti: %{list}."

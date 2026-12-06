@@ -1,7 +1,9 @@
-//! Post: bozze, revisione, pubblicazione e pianificazione, traduzioni, tag, media e link
-//! citati, permalink. Campi e logica che appartengono a moduli opzionali (categoria,
-//! pubblicazione, note, commenti) arrivano dalle estensioni (`noct_core::EntityExtension`);
-//! backup su storage e notifica alla newsletter sono consumer degli eventi pubblicati qui.
+//! Posts: drafts, review, publishing and scheduling, translations, tags, cited media and links,
+//! permalinks. Fields and logic that belong to optional modules (category, publishing, notes, comments)
+//! come from the extensions (`noct_core::EntityExtension`). Backups to storage and newsletter
+//! notifications are consumers of the events published here.
+
+rust_i18n::i18n!("locales", fallback = "it");
 
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
@@ -14,7 +16,7 @@ pub mod rules;
 mod seo;
 
 pub mod handlers {
-    //! Handler delle rotte `custom` di api.toml.
+    //! Handlers of the `custom` routes of api.toml.
     pub use crate::export::export_blog;
     pub use crate::handlers_impl::*;
     pub use crate::seo::{crawl_directives, sitemap_entries, sitemap_page, space_sitemap};

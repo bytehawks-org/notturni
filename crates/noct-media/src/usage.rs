@@ -318,6 +318,54 @@ pub async fn find(conn: &mut PgConnection, needles: &[String]) -> Result<Vec<Vec
     Ok(out)
 }
 
+/// `(post, tag)` pairs: the tags of the library images (of `blog_ids`) that the posts `post_ids` use, in their
+/// content, `post_media` or cover. Same matching rule as `find`. Used by the link map. Needs `media_files`.
+pub async fn image_tags_by_post(
+    db: &sqlx::PgPool,
+    blog_ids: &[Uuid],
+    post_ids: &[Uuid],
+) -> Result<Vec<(Uuid, String)>, ApiError> {
+    if blog_ids.is_empty() || post_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let images: Vec<(String, Option<String>, Vec<String>)> = sqlx::query_as(
+        "SELECT url, object_key::text, tags FROM media_files WHERE blog_id = ANY($1) AND cardinality(tags) > 0",
+    )
+    .bind(blog_ids)
+    .fetch_all(db)
+    .await?;
+    if images.is_empty() {
+        return Ok(Vec::new());
+    }
+    let needles: Vec<String> = images.iter().map(|(url, key, _)| needle(url, key.as_deref())).collect();
+    let has_post_media: bool = sqlx::query_scalar("SELECT to_regclass('post_media') IS NOT NULL").fetch_one(db).await?;
+    let media_clause = if has_post_media {
+        "OR EXISTS (SELECT 1 FROM post_media m WHERE m.post_id = p.id AND strpos(m.url, n.needle) > 0)"
+    } else {
+        ""
+    };
+    let hits: Vec<(i64, Uuid)> = sqlx::query_as(&format!(
+        "SELECT n.i, p.id FROM unnest($2::text[]) WITH ORDINALITY AS n(needle, i)
+         JOIN posts p ON p.id = ANY($1) AND n.needle <> ''
+           AND (strpos(p.content, n.needle) > 0 OR strpos(coalesce(p.cover_image_url, ''), n.needle) > 0 {media_clause})"
+    ))
+    .bind(post_ids)
+    .bind(&needles)
+    .fetch_all(db)
+    .await?;
+    let mut out: Vec<(Uuid, String)> = Vec::new();
+    let mut seen: HashSet<(Uuid, &str)> = HashSet::new();
+    for (i, post) in hits {
+        let Some((_, _, tags)) = usize::try_from(i - 1).ok().and_then(|i| images.get(i)) else { continue };
+        for tag in tags {
+            if seen.insert((post, tag.as_str())) {
+                out.push((post, tag.clone()));
+            }
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::needle;

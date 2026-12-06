@@ -3,9 +3,9 @@ import type { SitemapEntry } from "@/lib/types";
 import { postToFeedItem, type FeedItem, type FeedMeta } from "@/lib/feed";
 import { siteUrl } from "@/lib/site";
 
-/** Feed del blog primario per i percorsi di piattaforma `/feed.xml` e `/atom.xml` in solo: stesso contenuto della
- * home `/`. `null` se non è solo, non c'è un blog primario o il blog non è visibile; la route ricade sul feed di
- * piattaforma. */
+/** Primary blog feed for the platform paths `/feed.xml` and `/atom.xml` in solo mode: same content as the
+ * home `/`. `null` if not in solo mode, there is no primary blog, or the blog is not visible; the route falls back to the platform
+ * feed. */
 export async function getPrimaryBlogFeed(
   feedPath: "/feed.xml" | "/atom.xml",
 ): Promise<{ meta: FeedMeta; items: FeedItem[] } | null> {
@@ -25,11 +25,11 @@ export async function getPrimaryBlogFeed(
   };
 }
 
-/** Percorsi del blog primario che la sitemap globale non contiene: pagine e pubblicazioni, già in root. */
+/** Primary blog paths that the global sitemap does not contain: pages and publications, already at root. */
 const PRIMARY_SITEMAP_PREFIXES = ["/pagina/", "/pub/"];
 
-/** Voci `/pagina/..`, `/pub/..` e, se abilitata, `/mappa` del blog primario per la sitemap root (solo). Vuoto se non è solo, non c'è un
- * primario o la sua sitemap non è disponibile (404/null). Queste voci non sono nel `total` della sitemap globale. */
+/** Entries `/pagina/..`, `/pub/..` and, if enabled, `/mappa` of the primary blog for the root sitemap (solo mode only). Empty if not in solo mode, there is no
+ * primary blog, or its sitemap is not available (404/null). These entries are not in the `total` of the global sitemap. */
 export async function getPrimarySitemapExtras(): Promise<SitemapEntry[]> {
   const slug = await getPrimaryBlogSlug();
   if (!slug) return [];
@@ -42,9 +42,9 @@ export async function getPrimarySitemapExtras(): Promise<SitemapEntry[]> {
   return extras;
 }
 
-/** Pagina `[offset, offset + limit)` della sitemap root: prima le voci globali, poi gli extra del primario.
- * `count` è il totale virtuale (globale + extra), da usare per il chunking. `null` se il backend non risponde.
- * Oltre la fine globale il backend risponde `total: 0`: il totale globale si legge quindi da `offset 0`. */
+/** Page `[offset, offset + limit)` of the root sitemap: global entries first, then the primary blog extras.
+ * `count` is the virtual total (global + extras), to use for chunking. `null` if the backend does not respond.
+ * Beyond the global end the backend responds `total: 0`, so the global total is read from `offset 0`. */
 export async function getRootSitemapPage(
   offset: number,
   limit: number,

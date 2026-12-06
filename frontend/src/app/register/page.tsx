@@ -74,10 +74,10 @@ export default function RegisterPage() {
     return () => window.clearTimeout(timeout);
   }, [username]);
 
-  // Derivato dal render, non da uno stato aggiornato nell'effetto: evita un
-  // setState sincrono nel corpo dell'effetto (react-hooks/set-state-in-effect)
-  // e tiene "checking" coerente da solo finché la verifica per lo username
-  // corrente non è ancora tornata (o lo username è cambiato nel frattempo).
+  // Derived from the render, not from a state updated in the effect. This avoids a
+  // synchronous setState in the effect body (react-hooks/set-state-in-effect).
+  // It also keeps "checking" consistent by itself until the check for the current
+  // username has returned (or the username changed in the meantime).
   const usernameStatus: UsernameStatus =
     !username || username.length < 3
       ? { state: "idle" }
@@ -101,7 +101,7 @@ export default function RegisterPage() {
     setSubmitting(true);
     try {
       await register(username, email, password);
-      // niente login automatico lato backend: lo facciamo qui per comodità
+      // The backend does not log in automatically. We do it here for convenience.
       await login(email, password);
       router.push("/dashboard");
     } catch (err) {

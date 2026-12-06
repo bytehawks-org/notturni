@@ -1,10 +1,10 @@
-/** Lingue dell'interfaccia (etichette, pulsanti, messaggi). Distinte dalla
- * lingua dei contenuti (post/pagine), che ha il proprio modello locale+slug
- * lato backend. Nuova lingua = nuovo file in `src/messages/` + voce qui. */
+/** UI languages (labels, buttons, messages). Separate from the
+ * content language (posts/pages), which has its own locale+slug model
+ * on the backend. New language = new file in `src/messages/` + an entry here. */
 export const LOCALES = ["it", "en"] as const;
 export type Locale = (typeof LOCALES)[number];
-/** Ultimo fallback: l'app oggi è nata in italiano e le stringhe non ancora
- * migrate a next-intl sono italiane — un fallback "en" mischierebbe le lingue. */
+/** Last fallback. The app was born in Italian, and the strings not yet
+ * migrated to next-intl are Italian. An "en" fallback would mix the languages. */
 export const FALLBACK_LOCALE: Locale = "it";
 export const LOCALE_COOKIE = "notturni_ui_locale";
 export const LOCALE_NAMES: Record<Locale, string> = { it: "Italiano", en: "English" };

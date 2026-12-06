@@ -1,20 +1,19 @@
-//! Impostazioni globali salvate dal web (tabella `instance_settings`) e loro sovrapposizione alla
-//! configurazione letta dall'ambiente.
+//! Global settings saved from the web (table `instance_settings`) and their overlay on the
+//! configuration read from the environment.
 //!
-//! Una riga per sezione: `data` contiene i valori non sensibili in JSON, `secrets` quelli sensibili,
-//! cifrati in un unico valore `enc:v2:` con la chiave dedicata ([`Config::web_settings_key`]) e legati al
-//! nome della sezione e ai valori di `data`: modificare la riga a mano li rende illeggibili. Una
-//! sezione presente sostituisce per intero il gruppo corrispondente dell'ambiente (nessuna fusione per
-//! campo, così una password salvata non finisce mai a un server indicato da un'altra fonte); cancellare
-//! la riga riporta ai valori dell'ambiente.
+//! One row per section: `data` holds the non-sensitive values as JSON, `secrets` the sensitive ones,
+//! encrypted in a single `enc:v2:` value with the dedicated key ([`Config::web_settings_key`]) and bound to
+//! the section name and to the values of `data`: editing the row by hand makes them unreadable. A stored
+//! section replaces the whole matching group of the environment (no merge per field, so a saved password
+//! never goes to a server set by another source); deleting the row falls back to the environment values.
 //!
-//! Turnstile, SSO e destinazione dei backup finiscono anche nella configurazione dei moduli
-//! ([`apply_modules`]). Per queste sezioni una riga inutilizzabile disattiva la funzione: non si torna
-//! mai ai valori dell'ambiente.
+//! Turnstile, SSO and the backup destination also flow into the module configuration
+//! ([`apply_modules`]). For these sections an unusable row disables the feature: the environment
+//! values are never used as a fallback.
 //!
-//! [`save`] e [`delete`] lavorano nella transazione del chiamante, che vi aggiunge la riga di audit
-//! (`noct-audit` dipende da questo crate, non viceversa), fa il commit e infine sveglia il processo con
-//! `modules_changed.notify_one()`. Nessun errore di questo modulo contiene valori salvati o chiavi.
+//! [`save`] and [`delete`] work inside the caller's transaction, which adds the audit row
+//! (`noct-audit` depends on this crate, not the other way around), commits, and finally wakes the process
+//! with `modules_changed.notify_one()`. No error of this module contains saved values or keys.
 
 use chrono::{DateTime, Utc};
 use noct_core::{
@@ -32,15 +31,15 @@ use std::{
 };
 use uuid::Uuid;
 
-/// Sezione di impostazioni: la chiave primaria di `instance_settings`.
+/// Settings section: the primary key of `instance_settings`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Section {
     Smtp,
     Storage,
     Turnstile,
-    /// Le credenziali di un provider SSO: una riga per provider.
+    /// The credentials of an SSO provider: one row per provider.
     Sso(SsoProvider),
-    /// Destinazione S3 del backup infrastrutturale.
+    /// S3 destination of the infrastructure backup.
     BackupS3,
 }
 
@@ -74,8 +73,8 @@ impl Section {
     }
 }
 
-/// I provider del modulo `auth_sso`, da cui questo crate non può dipendere: i nomi sono quelli delle
-/// sue chiavi di configurazione (`<nome>_client_id`, `<nome>_client_secret`).
+/// The providers of the `auth_sso` module, on which this crate cannot depend: the names are those of its
+/// configuration keys (`<name>_client_id`, `<name>_client_secret`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SsoProvider {
     Google,
@@ -101,18 +100,18 @@ impl SsoProvider {
     }
 }
 
-/// I valori non sensibili di una riga, con il tipo dei suoi segreti.
+/// The non-sensitive values of a row, with the type of its secrets.
 pub trait SectionData: Serialize + DeserializeOwned {
-    /// Struttura di soli campi opzionali; un campo assente non si salva.
+    /// Structure with optional fields only; a missing field is not saved.
     type Secrets: Serialize + DeserializeOwned + Default;
 }
 
-/// I dati di una sezione con un nome fisso (tutte tranne l'SSO, che ne ha una per provider).
+/// The data of a section with a fixed name (all except SSO, which has one per provider).
 pub trait SettingsSection: SectionData {
     const SECTION: Section;
 }
 
-/// Una struttura con un solo segreto, mai stampato.
+/// A structure with a single secret, never printed.
 macro_rules! secrets {
     ($name:ident, $field:ident) => {
         #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,11 +136,11 @@ pub struct SmtpSettings {
     #[serde(with = "SecurityName")]
     pub security: SmtpSecurity,
     pub user: Option<String>,
-    /// Indirizzo del mittente.
+    /// Sender address.
     pub from: String,
 }
 
-/// Nomi stabili di [`SmtpSecurity`] nel JSON salvato.
+/// Stable names of [`SmtpSecurity`] in the saved JSON.
 #[derive(Serialize, Deserialize)]
 #[serde(remote = "SmtpSecurity", rename_all = "lowercase")]
 enum SecurityName {
@@ -171,12 +170,12 @@ impl SettingsSection for SmtpSettings {
     const SECTION: Section = Section::Smtp;
 }
 
-/// Storage S3-compatible. I percorsi dello storage locale restano solo nell'ambiente.
+/// S3-compatible storage. The local storage paths stay only in the environment.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StorageSettings {
     pub endpoint_url: Option<String>,
     pub region: Option<String>,
-    /// Identificativo della chiave; senza, vale la catena di default dell'SDK.
+    /// Key identifier; without it, the SDK default credential chain applies.
     pub access_key_id: Option<String>,
     pub public_url: Option<String>,
     pub bucket_avatars: String,
@@ -205,7 +204,7 @@ impl SettingsSection for StorageSettings {
     const SECTION: Section = Section::Storage;
 }
 
-/// Cloudflare Turnstile: chiave pubblica del sito e chiave segreta.
+/// Cloudflare Turnstile: site public key and secret key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TurnstileSettings {
     pub site_key: String,
@@ -221,7 +220,7 @@ impl SettingsSection for TurnstileSettings {
     const SECTION: Section = Section::Turnstile;
 }
 
-/// Le credenziali di un provider SSO (sezione [`Section::Sso`]).
+/// The credentials of an SSO provider (section [`Section::Sso`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SsoSettings {
     pub client_id: String,
@@ -233,7 +232,7 @@ impl SectionData for SsoSettings {
     type Secrets = SsoSecrets;
 }
 
-/// Destinazione S3 del backup infrastrutturale. Le chiavi sono sempre esplicite.
+/// S3 destination of the infrastructure backup. The keys are always explicit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BackupS3Settings {
     pub bucket: String,
@@ -252,47 +251,47 @@ impl SettingsSection for BackupS3Settings {
     const SECTION: Section = Section::BackupS3;
 }
 
-/// Perché una sezione salvata non è utilizzabile.
+/// Why a saved section is not usable.
 #[derive(Debug, thiserror::Error)]
 pub enum SectionError {
-    /// `data` non ha la forma attesa.
+    /// `data` does not have the expected shape.
     #[error("impostazioni salvate non valide")]
     InvalidData,
-    /// Ci sono segreti salvati ma la chiave per leggerli non è disponibile.
+    /// Secrets are saved but the key to read them is not available.
     #[error(transparent)]
     Key(#[from] SecretsKeyError),
-    /// Chiave diversa da quella usata per cifrare, oppure valore alterato o non cifrato.
+    /// Key different from the one used to encrypt, or a value that was altered or not encrypted.
     #[error(transparent)]
     Secrets(#[from] SecretError),
 }
 
-/// Una riga di `instance_settings`.
+/// One row of `instance_settings`.
 #[derive(Debug)]
 pub struct Entry<S: SectionData> {
     pub settings: S,
-    /// L'errore riguarda i soli segreti: `settings` resta leggibile (per mostrarlo e reinserirli).
+    /// The error concerns the secrets only: `settings` stays readable (to show it and re-enter them).
     pub secrets: Result<S::Secrets, SectionError>,
     pub updated_at: DateTime<Utc>,
     pub updated_by_id: Option<Uuid>,
 }
 
-/// `None` = nessuna riga (vale l'ambiente); `Err` = riga con `data` non valido.
+/// `None` = no row (the environment applies); `Err` = row with invalid `data`.
 pub type Loaded<S> = Option<Result<Entry<S>, SectionError>>;
 
-/// Tutte le sezioni salvate.
+/// All saved sections.
 #[derive(Debug, Default)]
 pub struct Stored {
     pub smtp: Loaded<SmtpSettings>,
     pub storage: Loaded<StorageSettings>,
     pub turnstile: Loaded<TurnstileSettings>,
-    /// Solo i provider con una riga salvata.
+    /// Only the providers with a saved row.
     pub sso: BTreeMap<SsoProvider, Result<Entry<SsoSettings>, SectionError>>,
     pub backup_s3: Loaded<BackupS3Settings>,
 }
 
 impl Stored {
-    /// Le sezioni presenti ma inutilizzabili, che [`apply`] e [`apply_modules`] non usano: decide il
-    /// chiamante cosa fare.
+    /// The sections that are present but unusable, which [`apply`] and [`apply_modules`] do not use: the
+    /// caller decides what to do.
     pub fn errors(&self) -> Vec<(Section, &SectionError)> {
         fn error<S: SectionData>(entry: &Result<Entry<S>, SectionError>) -> Option<&SectionError> {
             match entry {
@@ -322,13 +321,13 @@ struct Row {
 
 const SELECT: &str = "SELECT section, data, secrets, updated_at, updated_by_id FROM instance_settings";
 
-/// I dati a cui sono legati i segreti di una sezione.
+/// The data the secrets of a section are bound to.
 fn aad(section: Section, data: &Map<String, Value>) -> Vec<u8> {
     secrets::binding("noct:web-settings", &[section.as_str()], data)
 }
 
-/// I segreti salvati. Si accetta solo il formato legato a sezione e `data`: né testo in chiaro né valori
-/// non legati.
+/// The saved secrets. Only the format bound to the section and `data` is accepted: neither plain text
+/// nor unbound values.
 fn open_secrets<T: DeserializeOwned + Default>(
     config: &Config,
     section: Section,
@@ -337,12 +336,12 @@ fn open_secrets<T: DeserializeOwned + Default>(
 ) -> Result<T, SectionError> {
     let Some(stored) = stored else { return Ok(T::default()) };
     let data = data.as_object().ok_or(SectionError::InvalidData)?;
-    // un valore nel formato sbagliato si rifiuta anche senza chiave
+    // a value in the wrong format is rejected even without a key
     if !secrets::is_sealed(stored) {
         return Err(SecretError::Malformed.into());
     }
     let plain = secrets::open_bound(&config.web_settings_open_keys()?, &aad(section, data), stored)?;
-    // l'errore di serde non si propaga: può citare il contenuto
+    // the serde error is not propagated: it may quote the content
     serde_json::from_str(&plain).map_err(|_| SecretError::Malformed.into())
 }
 
@@ -360,12 +359,12 @@ async fn row(conn: &mut PgConnection, section: Section) -> Result<Option<Row>, s
     sqlx::query_as(&format!("{SELECT} WHERE section = $1")).bind(section.as_str()).fetch_optional(conn).await
 }
 
-/// Una sola sezione.
+/// A single section.
 pub async fn load<S: SettingsSection>(conn: &mut PgConnection, config: &Config) -> Result<Loaded<S>, sqlx::Error> {
     load_at(conn, config, S::SECTION).await
 }
 
-/// Come [`load`], per una sezione il cui nome non dipende dal tipo ([`Section::Sso`]).
+/// Like [`load`], for a section whose name does not depend on the type ([`Section::Sso`]).
 pub async fn load_at<S: SectionData>(
     conn: &mut PgConnection,
     config: &Config,
@@ -374,8 +373,8 @@ pub async fn load_at<S: SectionData>(
     Ok(row(conn, section).await?.map(|r| decode(config, section, r)))
 }
 
-/// Tutte le sezioni, lette con una sola query. Le righe di sezioni sconosciute si ignorano. `Err` solo
-/// per un errore del database: quelli di una sezione stanno nel risultato.
+/// All sections, read with a single query. Rows of unknown sections are ignored. `Err` only
+/// for a database error: the errors of a section are in the result.
 pub async fn load_all(conn: &mut PgConnection, config: &Config) -> Result<Stored, sqlx::Error> {
     let rows: Vec<Row> = sqlx::query_as(SELECT).fetch_all(conn).await?;
     let mut stored = Stored::default();
@@ -394,10 +393,10 @@ pub async fn load_all(conn: &mut PgConnection, config: &Config) -> Result<Stored
     Ok(stored)
 }
 
-/// La configurazione effettiva: `env` con ogni sezione utilizzabile al posto del gruppo corrispondente.
-/// Una sezione assente o in errore (vedi [`Stored::errors`]) lascia i valori di `env`; fa eccezione
-/// Turnstile, che in errore non ha chiave del sito. `env` deve essere
-/// la configurazione dell'ambiente, non il risultato di una sovrapposizione precedente.
+/// The effective configuration: `env` with every usable section in place of the matching group.
+/// A section that is missing or in error (see [`Stored::errors`]) keeps the values of `env`; the exception is
+/// Turnstile, which in error has no site key. `env` must be
+/// the environment configuration, not the result of a previous overlay.
 pub fn apply(env: &Config, stored: &Stored) -> Config {
     let mut config = env.clone();
     if let Some(Ok(Entry { settings, secrets: Ok(secrets), .. })) = &stored.smtp {
@@ -437,13 +436,13 @@ pub fn apply(env: &Config, stored: &Stored) -> Config {
     config
 }
 
-/// Configurazione dei moduli: modulo → chiave → valore.
+/// Module configuration: module → key → value.
 pub type ModuleConfig = BTreeMap<String, BTreeMap<String, ConfigValue>>;
 
-/// Sostituisce nella configurazione dei moduli ogni gruppo di chiavi con una sezione salvata: tutte le
-/// chiavi del gruppo si tolgono, poi si scrivono quelle della riga. Una riga inutilizzabile lascia il
-/// gruppo vuoto. I moduli assenti (non attivi) non si aggiungono. `env` deve essere la configurazione
-/// del solo ambiente.
+/// Replaces in the module configuration each key group with a saved section: all the
+/// keys of the group are removed, then those of the row are written. An unusable row leaves the
+/// group empty. Missing (inactive) modules are not added. `env` must be the environment-only
+/// configuration.
 pub fn apply_modules(env: &ModuleConfig, stored: &Stored) -> ModuleConfig {
     let mut config = env.clone();
     let mut replace = |module: &str, keys: &[String], values: Vec<(String, Option<String>)>| {
@@ -493,7 +492,7 @@ pub fn apply_modules(env: &ModuleConfig, stored: &Stored) -> ModuleConfig {
     config
 }
 
-/// I nomi dei campi cambiati da [`save`], senza valori.
+/// The names of the fields changed by [`save`], without values.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Changes {
     pub section: Section,
@@ -506,7 +505,7 @@ impl Changes {
         self.fields.is_empty() && self.secrets.is_empty()
     }
 
-    /// Payload per il registro di audit.
+    /// Payload for the audit log.
     pub fn audit_payload(&self) -> Value {
         let secrets: Map<String, Value> = self.secrets.iter().map(|name| (name.clone(), json!("changed"))).collect();
         json!({"section": self.section.as_str(), "fields": self.fields, "secrets": secrets})
@@ -530,7 +529,7 @@ fn object<T: Serialize>(value: &T) -> Result<Map<String, Value>, SaveError> {
     }
 }
 
-/// I campi con valore diverso tra `old` e `new`; assente e `null` si equivalgono.
+/// The fields whose value differs between `old` and `new`; missing and `null` are equivalent.
 fn changed(old: &Map<String, Value>, new: &Map<String, Value>) -> Vec<String> {
     let names: BTreeSet<&String> = old.keys().chain(new.keys()).collect();
     names
@@ -540,8 +539,8 @@ fn changed(old: &Map<String, Value>, new: &Map<String, Value>) -> Vec<String> {
         .collect()
 }
 
-/// Blocca la riga della versione fino alla fine della transazione: serializza chi scrive, anche quando
-/// la riga della sezione non esiste ancora, sempre nello stesso ordine di blocco.
+/// Locks the version row until the end of the transaction: it serializes the writers, even when
+/// the section row does not exist yet, always in the same lock order.
 async fn lock_version(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
     sqlx::query("INSERT INTO noct_module_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING")
         .execute(&mut *conn)
@@ -550,7 +549,7 @@ async fn lock_version(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
-/// Fa rileggere la configurazione a ogni replica. Come per i moduli, un cambio nuovo supera l'errore
+/// Makes every replica reload the configuration. As for the modules, a new change overrides the error
 /// del precedente.
 async fn bump_version(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE noct_module_state SET version = version + 1, last_error = NULL WHERE id = 1")
@@ -559,8 +558,8 @@ async fn bump_version(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
-/// Crea o sostituisce una sezione e alza la versione. `secrets` è lo stato completo: un campo `None`
-/// cancella il segreto salvato. Richiede la chiave dedicata anche senza segreti. La validazione dei
+/// Creates or replaces a section and raises the version. `secrets` is the complete state: a `None` field
+/// deletes the saved secret. It requires the dedicated key even without secrets. The validation of the
 /// valori spetta al chiamante.
 pub async fn save<S: SettingsSection>(
     tx: &mut Transaction<'_, Postgres>,
@@ -572,7 +571,7 @@ pub async fn save<S: SettingsSection>(
     save_at(tx, config, S::SECTION, settings, secrets, updated_by).await
 }
 
-/// Come [`save`], per una sezione il cui nome non dipende dal tipo ([`Section::Sso`]).
+/// Like [`save`], for a section whose name does not depend on the type ([`Section::Sso`]).
 pub async fn save_at<S: SectionData>(
     tx: &mut Transaction<'_, Postgres>,
     config: &Config,
@@ -601,7 +600,7 @@ pub async fn save_at<S: SectionData>(
     let changes = Changes {
         section,
         fields: changed(&old_data, &data),
-        // segreti precedenti illeggibili: tutto ciò che si salva conta come cambiato
+        // previous secrets unreadable: everything saved counts as changed
         secrets: match old_plain {
             Some(old) => changed(&old, &plain),
             None => plain.keys().cloned().collect(),
@@ -622,8 +621,8 @@ pub async fn save_at<S: SectionData>(
     Ok(changes)
 }
 
-/// Cancella una sezione (si torna all'ambiente) e alza la versione. `false` se non c'era: in quel caso
-/// la versione non cambia. Non richiede la chiave.
+/// Deletes a section (falls back to the environment) and raises the version. `false` if it was not there: in that case
+/// the version does not change. It does not require the key.
 pub async fn delete(tx: &mut Transaction<'_, Postgres>, section: Section) -> Result<bool, sqlx::Error> {
     lock_version(tx).await?;
     let deleted = sqlx::query("DELETE FROM instance_settings WHERE section = $1")
@@ -751,7 +750,7 @@ mod tests {
         let b = StorageSecrets { secret_access_key: Some("synthetic-secret".into()) };
         let printed = format!("{a:?} {b:#?} {:?}", entry(smtp(), Ok(a.clone())));
         assert!(!printed.contains("synthetic-"), "{printed}");
-        // i segreti di una sezione non si leggono come quelli di un'altra
+        // the secrets of a section are not read like those of another one
         assert!(serde_json::from_value::<StorageSecrets>(serde_json::to_value(&a).unwrap()).is_err());
     }
 
