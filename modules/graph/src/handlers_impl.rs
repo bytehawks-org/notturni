@@ -175,6 +175,12 @@ async fn render(
         Vec::new()
     };
 
+    let image_tags: Vec<(Uuid, String)> = if has("media_files").await? {
+        noct_media::image_tags_by_post(&st.db, &blog_ids, &post_ids).await?
+    } else {
+        Vec::new()
+    };
+
     let primary_slug = Permalinks::load(st).await?.primary_slug().map(str::to_string);
     let inputs = Inputs {
         primary_slug,
@@ -192,6 +198,7 @@ async fn render(
             })
             .collect(),
         tags,
+        image_tags,
         categories,
         urls,
         wikilinks,

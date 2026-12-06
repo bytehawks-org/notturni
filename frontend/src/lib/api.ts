@@ -410,6 +410,12 @@ export const api = {
         static_pages_enabled?: boolean;
         /** Public map at `/{slug}/mappa`. */
         public_map_enabled?: boolean;
+        /** Public `/bibliografia` page. */
+        public_bibliography_enabled?: boolean;
+        /** Public `/media` page. */
+        public_media_enabled?: boolean;
+        /** Public `/link` page. */
+        public_links_enabled?: boolean;
         search_indexing_enabled?: boolean;
         ai_crawling_enabled?: boolean;
         /** "" clears it (falls back to the username of the author); absent leaves it unchanged. */

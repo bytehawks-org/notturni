@@ -9,6 +9,21 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-06 (0.3.5)
+
+### Added
+- Per-space switches for the public **Bibliography** (`/bibliografia`), **Media** (`/media`) and **Links** (`/link`) pages. New boolean fields `public_bibliography_enabled`, `public_media_enabled` and `public_links_enabled`, default `true`, settable with `PATCH /api/v1/blogs/{slug}` (owner only) and returned in the blog JSON. With a switch off, its public endpoint answers `404`: `GET /blogs/{slug}/bibliography`, `GET /blogs/{slug}/media-bibliography` and `GET /blogs/{slug}/links-bibliography`. The **Features** card in Settings has the three switches. Migration `blogs` 0007 only adds the three columns. See [docs/API.md](docs/API.md#blog).
+- Link map: `image_tag` edges. A post that uses an image with own tags is linked to each of those tags. The tags are shared with the tag nodes. The edges follow the **Tags** layer and have no layer of their own.
+- Media: field `first_used_at` on the items of `GET /blogs/{slug}/media` and `GET /users/me/media`. It is the earliest `published_at` of a published post (content or cover) that uses the image, or `null`. The period filter and the card date of the dashboard media gallery use it, and fall back to the upload date.
+- Public Media, Bibliography and Link pages: the search and filter controls are in a collapsible section. It opens by itself when a filter is active. The view switch of the media page stays outside it.
+
+### Changed
+- Sitemaps and menus of a space list the public Bibliography, Media and Link pages only when their switch is on.
+- `solo`: the profile section **Verification** and its menu link are hidden. So is the **Custom domain** card in space settings. The API is unchanged, so the `custom_domains` endpoints still answer. Hiding the interface is not access control.
+
+### Fixed
+- Dashboard → Media: the owner of a space can edit the images of that space. Before, the save and edit controls were missing for an owner with no memberships.
+
 ## 2026-12-05 (0.3.4)
 
 ### Security

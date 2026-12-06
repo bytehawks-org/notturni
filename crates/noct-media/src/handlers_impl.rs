@@ -385,6 +385,17 @@ async fn post_tags(st: &AppState, posts: &[Uuid]) -> Result<HashMap<Uuid, Vec<St
     Ok(out)
 }
 
+/// `published_at` of the published posts among `posts`.
+async fn published_at_of(st: &AppState, posts: &[Uuid]) -> Result<HashMap<Uuid, DateTime<Utc>>, ApiError> {
+    let rows: Vec<(Uuid, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT id, published_at FROM posts WHERE id = ANY($1) AND status = 'published' AND published_at <= now()",
+    )
+    .bind(posts)
+    .fetch_all(&st.db)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
 /// API form of each row with all its references; the single source of `used_in` for every view.
 async fn with_usages(st: &AppState, viewer: Uuid, rows: &[MediaRow]) -> Result<Vec<(Value, Vec<Usage>)>, ApiError> {
     let needles: Vec<String> = rows.iter().map(|r| usage::needle(&r.url, r.object_key.as_deref())).collect();
@@ -393,6 +404,10 @@ async fn with_usages(st: &AppState, viewer: Uuid, rows: &[MediaRow]) -> Result<V
     let visible = my_blogs(st, viewer).await?;
     let posts: Vec<Uuid> = found.iter().flatten().filter_map(|u| visible_post(u, &visible)).collect();
     let tags_of = post_tags(st, &posts).await?;
+    // one query for every listed image; the dates of published posts are public
+    let used_posts: Vec<Uuid> =
+        found.iter().flatten().filter(|u| matches!(u.kind, "post" | "post_cover")).filter_map(|u| u.post_id).collect();
+    let published = published_at_of(st, &used_posts).await?;
     Ok(rows
         .iter()
         .zip(found)
@@ -405,12 +420,17 @@ async fn with_usages(st: &AppState, viewer: Uuid, rows: &[MediaRow]) -> Result<V
                 .flatten()
                 .filter(|tag| !r.tags.contains(tag))
                 .collect();
+            let first_used_at = used
+                .iter()
+                .filter(|u| matches!(u.kind, "post" | "post_cover"))
+                .filter_map(|u| u.post_id.and_then(|p| published.get(&p)))
+                .min();
             let item = json!({
                 "id": r.id, "url": r.url, "content_type": r.content_type, "size_bytes": r.size_bytes,
                 "alt_text": r.alt_text, "title": r.title, "caption": r.caption, "categories": r.categories,
                 "is_sensitive": r.is_sensitive, "uploader_username": r.uploader_username,
                 "tags": r.tags, "inherited_tags": inherited,
-                "created_at": r.created_at, "used_in": used_in,
+                "created_at": r.created_at, "first_used_at": first_used_at, "used_in": used_in,
             });
             (item, used)
         })

@@ -26,6 +26,8 @@ inherited_tags = "string[]"
 is_sensitive = "bool"
 uploader_username = { type = "string", nullable = true }
 created_at = "timestamp"
+# earliest published_at among the published posts (content or cover) that use the image; null if none
+first_used_at = { type = "timestamp", nullable = true }
 # [{kind, title, link, post_id, post_slug, post_title, permalink}]: every reference, in any blog.
 # kind: post, post_cover, revision, blog_cover, blog, blog_config, page, publication, note, comment,
 # sandbox, newsletter, branding, legal, site_text, avatar, profile. The post_* fields are null when
@@ -252,6 +254,8 @@ inherited_tags = "string[]"
 is_sensitive = "bool"
 uploader_username = { type = "string", nullable = true }
 created_at = "timestamp"
+# earliest published_at among the published posts (content or cover) that use the image; null if none
+first_used_at = { type = "timestamp", nullable = true }
 used_in = "json"
 blog_slug = "string"
 blog_title = "string"

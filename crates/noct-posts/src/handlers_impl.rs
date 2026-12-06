@@ -747,8 +747,20 @@ pub async fn delete_post(ctx: RouteCtx) -> Result<(), ApiError> {
 
 // ---- bibliographies -------------------------------------------------------------------------------------------------------
 
+/// Whether the owner left a public section of the Space visible. `column` is a trusted constant.
+async fn section_enabled(st: &noct_core::AppState, blog_id: Uuid, column: &str) -> Result<bool, ApiError> {
+    let on: Option<bool> = sqlx::query_scalar(&format!("SELECT {column} FROM blogs WHERE id = $1"))
+        .bind(blog_id)
+        .fetch_optional(&st.db)
+        .await?;
+    Ok(on.unwrap_or(false))
+}
+
 pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEntry>, ApiError> {
     let blog = scoped_blog(&ctx)?;
+    if !section_enabled(&ctx.state, blog.id, "public_media_enabled").await? {
+        return Err(ApiError::not_found(noct_core::tr!("posts.blog_not_found")));
+    }
     #[derive(sqlx::FromRow)]
     struct MediaRow {
         post_id: Uuid,
@@ -834,6 +846,9 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
 
 pub async fn links_bibliography(ctx: RouteCtx) -> Result<Vec<LinkBibliographyEntry>, ApiError> {
     let blog = scoped_blog(&ctx)?;
+    if !section_enabled(&ctx.state, blog.id, "public_links_enabled").await? {
+        return Err(ApiError::not_found(noct_core::tr!("posts.blog_not_found")));
+    }
     #[derive(sqlx::FromRow)]
     struct LinkRow {
         title: String,

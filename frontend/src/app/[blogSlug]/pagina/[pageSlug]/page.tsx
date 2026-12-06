@@ -70,7 +70,7 @@ export default async function PublicBlogPagePage({
   return (
     <BlogPageShell config={config}>
       <LightboxMetadata items={page.image_metadata} />
-      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog?.title ?? blogSlug} hasMap={blog?.public_map_enabled} current="posts" hasPublications={publications.length > 0} />
+      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog?.title ?? blogSlug} hasMap={blog?.public_map_enabled} hasBibliography={blog?.public_bibliography_enabled} hasMedia={blog?.public_media_enabled} hasLinks={blog?.public_links_enabled} current="posts" hasPublications={publications.length > 0} />
       <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-12">
         <h1 className="font-serif text-5xl font-semibold leading-tight text-foreground">{page.title}</h1>
 

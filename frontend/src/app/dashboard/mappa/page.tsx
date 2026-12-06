@@ -298,6 +298,10 @@ export default function GraphPage() {
                   <span aria-hidden="true" className="h-0.5 w-4 bg-primary" />
                   {t("layers.link")}
                 </li>
+                <li className="flex items-center gap-1.5">
+                  <span aria-hidden="true" className="w-4 border-t border-dashed border-muted" />
+                  {t("layers.imageTag")}
+                </li>
               </ul>
             </div>
           </aside>

@@ -23,6 +23,12 @@ export interface BlogNavProps {
   hasPublications?: boolean;
   /** "Map" item (`/{slug}/mappa`). Shown only if the owner enabled the public map. */
   hasMap?: boolean;
+  /** "Bibliography" item (`/{slug}/bibliografia`). Default true. Hidden if the owner disabled it. */
+  hasBibliography?: boolean;
+  /** "Media" item (`/{slug}/media`). Default true. Hidden if the owner disabled it. */
+  hasMedia?: boolean;
+  /** "Links" item (`/{slug}/link`). Default true. Hidden if the owner disabled it. */
+  hasLinks?: boolean;
   actions?: ReactNode;
 }
 
@@ -31,15 +37,27 @@ export interface BlogNavProps {
  * a scrollable row of tabs. "Publications" appears only if hasPublications is set
  * (block B9; no caller passes it today).
  */
-export async function BlogHeader({ blogSlug, basePath, homeHref, name, current, hasPublications, hasMap, actions }: BlogNavProps) {
+export async function BlogHeader({
+  blogSlug,
+  basePath,
+  homeHref,
+  name,
+  current,
+  hasPublications,
+  hasMap,
+  hasBibliography = true,
+  hasMedia = true,
+  hasLinks = true,
+  actions,
+}: BlogNavProps) {
   const t = await getTranslations("BlogNav");
   const home = homeHref ?? (basePath || "/");
   const items: [BlogNavProps["current"], string, string][] = [
     ["posts", t("posts"), home],
     ...(hasPublications ? ([["publications", t("publications"), `${basePath}/pub`]] as [BlogNavProps["current"], string, string][]) : []),
-    ["bibliography", t("bibliography"), `${basePath}/bibliografia`],
-    ["media", t("media"), `${basePath}/media`],
-    ["links", t("links"), `${basePath}/link`],
+    ...(hasBibliography ? ([["bibliography", t("bibliography"), `${basePath}/bibliografia`]] as [BlogNavProps["current"], string, string][]) : []),
+    ...(hasMedia ? ([["media", t("media"), `${basePath}/media`]] as [BlogNavProps["current"], string, string][]) : []),
+    ...(hasLinks ? ([["links", t("links"), `${basePath}/link`]] as [BlogNavProps["current"], string, string][]) : []),
     ...(hasMap ? ([["map", t("map"), `${basePath}/mappa`]] as [BlogNavProps["current"], string, string][]) : []),
     ["search", t("search"), `${basePath}/search`],
   ];

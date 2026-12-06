@@ -125,7 +125,7 @@ Blogs, collaborators and invitations, lifecycle (pause, deletion with grace peri
 | POST | `/blogs/received-invitations/{invitation_id}/accept` | user | Accepts an invitation (creates the membership) |  |
 | POST | `/blogs/received-invitations/{invitation_id}/decline` | user | Declines an invitation |  |
 | GET | `/blogs/{slug}` | public | Blog details (404 if the visibility does not allow access) |  |
-| PATCH | `/blogs/{slug}` | user | Edits the blog (owner only), including `default_locale` |  |
+| PATCH | `/blogs/{slug}` | user | Edits the blog (owner only), including `default_locale`, `public_map_enabled` and the switches `public_bibliography_enabled`, `public_media_enabled`, `public_links_enabled` |  |
 | DELETE | `/blogs/{slug}` | user | Deletion with grace period (requires retyping the slug); `409` for the primary blog in `solo` |  |
 | POST | `/blogs/{slug}/restore` | user | Cancels the deletion within the grace period |  |
 | POST | `/blogs/{slug}/transfer` | user | Transfers ownership to a co-author |  |
@@ -179,8 +179,8 @@ Posts: drafts, review, publishing and scheduling, translations, tags, cited medi
 | GET | `/blogs/{slug}/posts` | public | Blog posts: published ones for everyone, drafts and scheduled ones for users who can write (`?locale=`) |  |
 | GET | `/blogs/{slug}/search` | public | Searches the blog's published posts (`?q=` max 200 characters → 422, `limit`, `offset`) | rate limit 120/1 min per ip |
 | GET | `/blogs/{slug}/posts/{post_slug}` | public | Resolves the public permalink /{blog}/{post} |  |
-| GET | `/blogs/{slug}/media-bibliography` | public | Images cited in published posts, grouped by URL |  |
-| GET | `/blogs/{slug}/links-bibliography` | public | Links cited in published posts, grouped by URL |  |
+| GET | `/blogs/{slug}/media-bibliography` | public | Images cited in published posts, grouped by URL | `404` when `public_media_enabled` is off |
+| GET | `/blogs/{slug}/links-bibliography` | public | Links cited in published posts, grouped by URL | `404` when `public_links_enabled` is off |
 | GET | `/posts/{post_id}` | public | Post details by id (404 if not visible) |  |
 | PATCH | `/posts/{post_id}` | user | Edits a post |  |
 | POST | `/posts/{post_id}/translations` | user | Adds a translation of a post | 201 |
@@ -480,7 +480,7 @@ Footnotes of posts, the blog's notes library (duplicates, merge, BibTeX) and bib
 | PATCH | `/blogs/{slug}/notes/{note_id}` | write on the Space | Edits a note; the text is also updated in the posts that cite it |  |
 | DELETE | `/blogs/{slug}/notes/{note_id}` | write on the Space | Deletes a note not cited by any post (409 otherwise) | 204 |
 | POST | `/blogs/{slug}/notes/{note_id}/merge` | write on the Space | Merges the note into another: citations move to the target |  |
-| GET | `/blogs/{slug}/bibliography` | public | Bibliography of published posts, grouped by identical text |  |
+| GET | `/blogs/{slug}/bibliography` | public | Bibliography of published posts, grouped by identical text | `404` when `public_bibliography_enabled` is off |
 | GET | `/users/me/bibliography` | user | Notes of all posts (any status) across all my blogs |  |
 
 ## pages  (optional)

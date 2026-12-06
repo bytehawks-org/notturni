@@ -86,7 +86,7 @@ The address of a space depends on how the instance is set up:
 - Otherwise the address is `<site address>/<slug>`.
 
 The **Custom domain** card in the **Settings** tab has a disabled field and the note *Disabled until
-subdomain routing lands.* You cannot connect your own domain to a space from the dashboard yet.
+subdomain routing lands.* You cannot connect your own domain to a space from the dashboard yet. On a solo instance this card is hidden.
 
 ## 4.3 Space type
 
@@ -339,13 +339,18 @@ of this site cannot be deleted.* in place of the **Delete…** action. The API a
 
 ## 4.12 Features and comments policy
 
-The **Features** card in the **Settings** tab turns on or off three features for the space:
+The **Features** card in the **Settings** tab turns on or off these features for the space:
 
 | Feature | Label | Effect |
 | --- | --- | --- |
 | Mentions | **@mentions** | Autocomplete and profile links in posts. |
 | Static pages | **Static pages** | Pages under `/pagina/<slug>`, for example an *About* page. See [chapter 7](07-pages-publications-wiki.md). |
 | Public map | **Public map** | Readers see the connection map under `/mappa`. |
+| Bibliography | **Bibliography** | Readers see the footnotes list under `/bibliografia`. |
+| Media | **Media** | Readers see the images of the published posts under `/media`. |
+| Links | **Links** | Readers see the links of the published posts under `/link`. |
+
+When you turn off **Bibliography**, **Media** or **Links**, the menu entry disappears and the page answers *not found* for readers. The public endpoints answer `404` too.
 
 The **Comments** policy in the same tab has three options:
 

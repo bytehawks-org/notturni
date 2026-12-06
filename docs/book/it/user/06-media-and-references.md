@@ -108,6 +108,9 @@ La libreria ha tre modi per restringere l'elenco. Funzionano insieme.
 | Ricerca | **Cerca** (segnaposto *Titolo, testo alternativo o nome file*) | Cerca nel titolo, nel testo alternativo e nel nome del file. |
 | Ordinamento | **Ordina** | **Più recenti** (predefinito), **Più vecchie**, **Più grandi** o **Più piccole**. |
 | Spazio | **Blog** (solo in `/dashboard/media`) | **Tutti i blog** oppure uno dei tuoi spazi. |
+| Periodo | **Anno** e **Mese** | Filtra per data del primo utilizzo: la data del primo post pubblicato che usa l'immagine. Un'immagine che nessun post pubblicato usa viene filtrata con la data di caricamento. |
+
+La card mostra la data come *Usata `<data>`* quando l'immagine è in uso, e come *Caricata `<data>`* negli altri casi.
 
 **Filtri** (chip sopra la griglia, etichetta **Filtra i media**):
 
@@ -162,6 +165,7 @@ Il pannello dei dettagli mostra anche questi dati:
 | --- | --- | --- |
 | Uso | **Usata in** | Gli elementi che usano l'immagine, con il loro tipo e il link. I tipi includono **Post**, **Copertina del post**, **Revisione**, **Copertina del blog**, **Pagina**, **Pubblicazione**, **Nota**, **Commento**, **Newsletter**, **Documento legale**, **Testo del sito**, **Avatar** e **Profilo**. |
 | Blog | **Blog** | Lo spazio che possiede il file. |
+| Primo utilizzo | **Primo utilizzo** | La data del primo post pubblicato che usa l'immagine. Compare solo se l'immagine è in uso. |
 | Caricata | **Caricata** | La data del caricamento. |
 | Dimensione | **Dimensione** | La dimensione del file salvato. |
 | Moderazione automatica | **Moderazione automatica** | **segnalata** oppure **ok**. |
@@ -390,6 +394,10 @@ I lettori sfogliano gli elenchi pubblici di uno spazio a questi indirizzi:
 | Link | `/<slug dello spazio>/link` | Link dei post pubblicati (vedi [6.12.1](#6121-i-link-di-uno-spazio)). |
 
 Solo i post pubblicati alimentano queste pagine. Un post in bozza o in revisione non aggiunge nulla.
+
+Il proprietario può disattivare ogni pagina nella card **Funzionalità** dello spazio (vedi [4.12](04-blogs.md#412-funzionalità-e-politica-dei-commenti)). Una pagina disattivata risponde *non trovata*.
+
+Nelle pagine di bibliografia, link e media, la ricerca e i filtri sono nella sezione **Ricerca e filtri**. La sezione si apre da sola quando un filtro è attivo. Il selettore **Vista** della pagina media resta fuori dalla sezione.
 
 ### 6.14.1 Pagina pubblica dei media
 

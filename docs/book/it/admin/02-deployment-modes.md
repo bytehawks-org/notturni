@@ -115,6 +115,8 @@ modalità platform** sono le sole che differiscono.
 | Frammenti (evidenziazioni dei lettori) | Attivi (modulo `fragments`) | Spenti. |
 | Modifica dei testi del sito | `PUT /api/v1/admin/site-texts/{locale}` funziona | Risponde `403`; la pagina di amministrazione è nascosta. I testi del footer restano modificabili in `/admin/impostazioni`. |
 | Sigilli di verifica ed etichette dei ruoli | Mostrati nell'interfaccia | Nascosti nell'interfaccia. L'API restituisce ancora `verification_tier` e i ruoli. I permessi non cambiano. |
+| Sezione **Verifica** del profilo e card **Dominio personalizzato** dello spazio | Mostrate | Nascoste nell'interfaccia. L'API `custom_domains` non cambia e risponde ancora. Nascondere non è un controllo di accesso. |
+| Pagine pubbliche Bibliografia, Media e Link di uno spazio | Mostrate, salvo disattivazione del proprietario | Uguale. Gli interruttori del proprietario (`public_bibliography_enabled`, `public_media_enabled`, `public_links_enabled`) valgono in entrambe le modalità. |
 | Pannello infrastruttura | Blocco in sola lettura in `/admin/impostazioni` | Stesso blocco. L'interfaccia non modifica mai l'infrastruttura. |
 | Configurazione guidata | Non mostrata | `/admin/setup` per il Super Admin: stampa uno snippet di `.env` e un `values.yaml` di Helm per la configurazione scelta. Non applica nulla. |
 | Account collaboratore | Creati dalla registrazione normale | Creati dal Super Admin (`/admin/utenti/nuovo`, o `noct-ctl user create`). |

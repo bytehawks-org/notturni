@@ -107,6 +107,10 @@ export interface Blog {
   static_pages_enabled: boolean;
   /** Public link map at `/{slug}/mappa` (opt-in, off by default). */
   public_map_enabled: boolean;
+  /** Public Bibliografia / Media / Link sections of the Space (default: true). */
+  public_bibliography_enabled: boolean;
+  public_media_enabled: boolean;
+  public_links_enabled: boolean;
   /** Opt-in for crawlers, on by default.
    * Excluding the blog also excludes all its posts, regardless of any
    * override in Post.search_indexing_enabled/ai_crawling_enabled. */
@@ -570,6 +574,8 @@ export interface MediaFile {
   is_sensitive: boolean;
   uploader_username: string | null;
   created_at: string;
+  /** Earliest published_at of the published posts using the image; null if none. */
+  first_used_at: string | null;
   used_in: MediaUsage[];
 }
 
@@ -1283,6 +1289,8 @@ export interface MyMediaFile {
   is_sensitive: boolean;
   uploader_username: string | null;
   created_at: string;
+  /** Earliest published_at of the published posts using the image; null if none. */
+  first_used_at: string | null;
   used_in: MediaUsage[];
   blog_slug: string;
   blog_title: string;
@@ -1511,8 +1519,8 @@ export interface GraphNode {
 export interface GraphEdge {
   source: string;
   target: string;
-  /** `in`: post → Spazio · `tag` · `category` · `link`: post → post */
-  type: "in" | "tag" | "category" | "link";
+  /** `in`: post → Spazio · `tag` · `image_tag` (tag of an image the post uses) · `category` · `link`: post → post */
+  type: "in" | "tag" | "image_tag" | "category" | "link";
   /** `link` only: `url` (link in the text) or `wiki` (`[[pagina]]`) */
   via?: "url" | "wiki";
 }

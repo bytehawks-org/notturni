@@ -9,6 +9,7 @@ mod handlers_impl;
 pub mod metadata;
 pub mod upload;
 mod usage;
+pub use usage::image_tags_by_post;
 pub mod variants;
 
 pub mod handlers {

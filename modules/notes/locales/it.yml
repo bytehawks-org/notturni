@@ -1,6 +1,7 @@
 notes:
   bibtex_too_long: "Testo BibTeX troppo lungo (massimo 200000 caratteri)."
   bibtex_none: "Nessuna voce BibTeX riconosciuta."
+  blog_not_found: "Blog non trovato."
   blog_member_required: "Serve essere proprietario o collaboratore del blog."
   cited_in_post: "La nota è citata in un post: rimuovila prima dal post o uniscila a un'altra."
   content_empty: "Il testo della nota non può essere vuoto."

@@ -325,7 +325,7 @@ La mappa delle connessioni è un grafo dei contenuti che pubblichi. Ha questi ti
 - **Tag**,
 - **Categoria**.
 
-Ha link tra i nodi, e link tra post che si citano a vicenda. Il titolo della mappa è **Mappa delle connessioni**.
+Ha link tra i nodi, e link tra post che si citano a vicenda. Un post che usa un'immagine con tag è collegato anche a ciascuno di quei tag. Questi link appartengono al livello **Tag**. Il titolo della mappa è **Mappa delle connessioni**.
 
 Apri la mappa dalla dashboard, a `/dashboard/mappa`. Usa i controlli:
 

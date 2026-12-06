@@ -554,6 +554,10 @@ must not allow tracing back to it (see "User profile and follow" below).
 (`""` clears, absent leaves unchanged; `400` if over 64 / 256 characters),
 `public_map_enabled` (boolean, default `false`): publishes the Space's link map at
 `GET /blogs/{slug}/graph` and on the page `/{blog}/mappa` (see "Map of links"),
+`public_bibliography_enabled`, `public_media_enabled` and `public_links_enabled` (boolean,
+default `true`): show or hide the public `/bibliografia`, `/media` and `/link` pages. With `false`,
+the matching public endpoint (`bibliography`, `media-bibliography`, `links-bibliography`, see
+"Bibliography" below) answers `404`. The blog JSON returns the three fields.
 `visibility` (`public` | `members` | `private`), `comments_mode`
 (`everyone` | `members` | `closed`: default who can comment, see the Comments
 section. `everyone` requires `NOCT_TURNSTILE_SITE_KEY`/`_SECRET_KEY`
@@ -792,7 +796,8 @@ contains it (`q` empty → first results by username). `limit` 1–25 (default
 str|null}]`. If the blog has `mentions_enabled=false`, it always returns `[]`.
 
 **`GET /api/v1/blogs/{slug}/bibliography`**: optional token, follows the
-`visibility` of the blog (`404` if not visible). Automatic bibliography:
+`visibility` of the blog (`404` if not visible) and of `public_bibliography_enabled` (`404` when
+it is `false`). Automatic bibliography:
 all the footnotes of the **published** posts,
 grouped by identical text (comparison ignoring case and spacing) and sorted by the recency of the first post that cites them:
 
@@ -815,7 +820,8 @@ The public pages `/bibliografia`, `/link` and `/media`, and the matching dashboa
 filter and paginate in the browser. These endpoints take no query parameters and return the full list.
 
 **`GET /api/v1/blogs/{slug}/media-bibliography`**: same authorization and
-same principle as the bibliography above, for the media (today only images)
+same principle as the bibliography above (also `404` when `public_media_enabled` is `false`),
+for the media (today only images)
 cited in the body of the **published** posts, grouped by identical URL:
 
 ```json
@@ -845,8 +851,8 @@ category) without a category. For this reason `is_sensitive` is a separate field
 in the grid, using the same flag as the rendering of the post. `used_at` is the publication date
 of the post that cites it.
 
-**`GET /api/v1/blogs/{slug}/links-bibliography`**: same principle, for the
-links cited in the body of the published posts:
+**`GET /api/v1/blogs/{slug}/links-bibliography`**: same principle (`404` when
+`public_links_enabled` is `false`), for the links cited in the body of the published posts:
 
 ```json
 [
@@ -1950,7 +1956,7 @@ meant as a legal safety barrier. It is only an automatic aid for the author.
 
 **`GET /api/v1/blogs/{slug}/media`**: owner and collaborators (`403` otherwise).
 Returns `{items: [{id, url, title, alt_text, caption, content_type, size_bytes,
-categories, is_sensitive, tags, inherited_tags, uploader_username, created_at, used_in: [{kind, title,
+categories, is_sensitive, tags, inherited_tags, uploader_username, created_at, first_used_at, used_in: [{kind, title,
 link, post_id, post_slug, post_title, permalink}], used_as_blog_cover}],
 total_bytes}`, newest first. `title` is the library title (max 200 characters, may be
 empty); the UI shows it, with the alt text as fallback.
@@ -1973,6 +1979,13 @@ nobody" and could be deleted while it was still the live cover of the post. This
 fixed. `used_as_blog_cover` is `true` if the image is the current blog cover
 (`Blog.cover_image_url`, see the cover image section above). That is now also
 always recorded here at upload.
+
+**`first_used_at`** (`null` if the image is not used): the earliest `published_at` among the
+published posts (content, `post_media` or cover) that use the image. Scheduled posts, whose
+`published_at` is in the future, are not counted yet. The field counts posts in every Space,
+also in Spaces the viewer does not belong to, because published dates are public. The list
+computes it with one extra query for all the listed items. The dashboard period filter and the
+card date use it, and fall back to `created_at`.
 
 **`POST /api/v1/blogs/{slug}/media/sync`**: requires write access. Imports into the
 library the images cited in posts that do not have a row yet (blogs created before
@@ -2447,7 +2460,7 @@ primary: `/mappa`) renders this response. It has no search and no list view.
 table, no graph database: see ROADMAP).
 - **Nodes**: `blog` (Space), `post`, `tag`, `category`, with `id` (`post:{uuid}`, `blog:{slug}`, `tag:{name}`, `cat:{uuid}`),
   `label` and the fields specific to the type (for `blog` posts: `slug`, `path`, `status`, `published_at`).
-- **Edges**: `in` (post → Space), `tag`, `category` and `link` (post → post, with `via` = `url` for a link in the text that points to a
+- **Edges**: `in` (post → Space), `tag`, `image_tag` (post → tag, one for each own tag of a library image that the post uses in its content, `post_media` or cover; the tag node is the same as for `tag`; the edge follows the Tags layer), `category` and `link` (post → post, with `via` = `url` for a link in the text that points to a
   post on the site, in the form `https://{fqdn}/{blog}/{post}`, `https://{blog}.{fqdn}/{post}` or `/{blog}/{post}`, or `wiki` for a
   `[[page]]` of the same Space). The domain of internal links is `NOCT_INSTANCE_FQDN`: it must match the public domain (and
   `NOCT_SITE_URL`, which the editor uses for links inserted from the search). Duplicate links, self-links, external links and links
