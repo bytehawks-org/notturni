@@ -79,6 +79,18 @@ export async function generatePostMetadata(
   };
 }
 
+/**
+ * Optional post subtitle, shown under the title. It is a deck, not a section heading,
+ * so it is a `<p>`. Plain text: React escapes it, it is never parsed as HTML or Markdown.
+ * Renders nothing when `text` is null or empty.
+ */
+export function PostSubtitle({ text, className = "mt-2" }: { text: string | null | undefined; className?: string }) {
+  if (!text) return null;
+  return (
+    <p className={`${className} font-serif text-[24px] italic leading-snug text-muted md:text-[30px]`}>{text}</p>
+  );
+}
+
 /** Public post page (mockup 1a desktop / 1b mobile). From xl, the grid is
  * `1fr 680px 1fr`, with the index on the left and notes, category and languages on the
  * right. Below xl, it is a single column, and the fragment menu is a bottom sheet. */
@@ -246,6 +258,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
               <h1 className="font-serif text-[34px] font-medium leading-[1.12] tracking-tight text-foreground md:text-[42px]">
                 {post.title}
               </h1>
+              <PostSubtitle text={post.subtitle} />
               <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
                 <span>{post.author_display_name}</span>
                 <span>{t("minRead", { min: minutes })}</span>
@@ -336,6 +349,8 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
               <h1 className="font-serif text-[34px] font-medium leading-[1.12] tracking-tight text-foreground md:text-[44px]">
                 {post.title}
               </h1>
+              {/* Chapter header is a flex column with gap-4: pull the subtitle up to the title. */}
+              <PostSubtitle text={post.subtitle} className="-mt-2" />
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
                 <span className="flex items-center gap-2">
                   {post.author_avatar_url ? (

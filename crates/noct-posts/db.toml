@@ -16,6 +16,8 @@ columns = [
   { name = "locale", type = "varchar(2)", default = "'it'" },
   { name = "translation_group_id", type = "uuid" },
   { name = "title", type = "varchar(255)" },
+  # sottotitolo facoltativo: stringa vuota o solo spazi vengono salvate come NULL
+  { name = "subtitle", type = "varchar(255)", null = true },
   { name = "slug", type = "varchar(255)" },
   # Markdown: il rendering e la sanificazione sono del frontend alla lettura
   { name = "content", type = "text" },

@@ -1260,13 +1260,17 @@
     "revisionSummaryPlaceholder": "Cosa hai cambiato? (facoltativa)",
     "historyTab": "Cronologia",
     "restoreConfirm": "Ripristinare la revisione #{revision}? Le modifiche non salvate nell’editor andranno perse.",
-    "restoreSummary": "Ripristino della revisione #{revision}"
+    "restoreSummary": "Ripristino della revisione #{revision}",
+    "subtitleLabel": "Sottotitolo (facoltativo)",
+    "subtitlePlaceholder": "Sottotitolo (facoltativo)"
   },
   "NewPostPage": {
     "titlePlaceholder": "Titolo",
     "slugPlaceholder": "slug-del-post",
     "postTab": "Post",
-    "tags": "Tag"
+    "tags": "Tag",
+    "subtitleLabel": "Sottotitolo (facoltativo)",
+    "subtitlePlaceholder": "Sottotitolo (facoltativo)"
   },
   "RichTextEditor": {
     "placeholder": "Scrivi qualcosa...",
@@ -1354,7 +1358,9 @@
     "titlePlaceholder": "Titolo",
     "creating": "Creazione…",
     "createTranslation": "Crea traduzione",
-    "cancel": "Annulla"
+    "cancel": "Annulla",
+    "subtitleLabel": "Sottotitolo (facoltativo)",
+    "subtitlePlaceholder": "Sottotitolo (facoltativo)"
   },
   "FaviconUpload": {
     "uploadFailed": "Caricamento immagine non riuscito.",

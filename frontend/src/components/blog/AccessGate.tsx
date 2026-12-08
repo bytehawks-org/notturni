@@ -102,6 +102,9 @@ export function AccessGate(props: AccessGateProps) {
           <h1 className="font-serif text-[34px] font-medium leading-[1.12] tracking-tight text-foreground md:text-[44px]">
             {post.title}
           </h1>
+          {post.subtitle ? (
+            <p className="mt-2 font-serif text-[24px] italic leading-snug text-muted md:text-[30px]">{post.subtitle}</p>
+          ) : null}
           <p className="mt-3 text-sm text-muted">
             {t("author", { name: post.author_display_name })}
             {post.published_at ? ` · ${formatDate(post.published_at, locale)}` : ""}

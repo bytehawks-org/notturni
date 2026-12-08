@@ -267,6 +267,8 @@ export interface Post {
   locale: string;
   translation_group_id: string;
   title: string;
+  /** Optional plain-text subtitle (max 255 characters). */
+  subtitle: string | null;
   slug: string;
   content: string;
   cover_image_url: string | null;

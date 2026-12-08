@@ -42,6 +42,7 @@ export default function NewPostPage() {
   // to unlink it, so a manual edit in progress is not overwritten.
   const [slugTouched, setSlugTouched] = useState(false);
   const [title, setTitle] = useState("");
+  const [subtitle, setSubtitle] = useState("");
   const [content, setContent] = useState("");
   const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null);
   const [coverImageIsSensitive, setCoverImageIsSensitive] = useState(false);
@@ -81,6 +82,8 @@ export default function NewPostPage() {
         api.posts.create(token, params.slug, {
           slug,
           title,
+          // Optional: omitted when empty.
+          ...(subtitle ? { subtitle } : {}),
           content,
           cover_image_url: coverImageUrl,
           cover_image_is_sensitive: coverImageIsSensitive,
@@ -138,6 +141,14 @@ export default function NewPostPage() {
             placeholder={t("titlePlaceholder")}
             required
             className="mb-3 w-full border-0 bg-transparent font-serif text-3xl font-semibold leading-tight text-foreground placeholder:text-muted/70 focus:outline-none sm:text-[42px]"
+          />
+          <input
+            value={subtitle}
+            onChange={(e) => setSubtitle(e.target.value)}
+            maxLength={255}
+            placeholder={t("subtitlePlaceholder")}
+            aria-label={t("subtitleLabel")}
+            className="mb-3 w-full border-0 bg-transparent font-serif text-xl italic leading-snug text-muted placeholder:text-muted/70 focus:outline-none sm:text-[24px]"
           />
 
           <div className="mb-8 flex flex-wrap items-center gap-1 text-sm text-muted">

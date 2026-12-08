@@ -213,6 +213,7 @@ struct NewPost<'a> {
     locale: &'a str,
     slug: &'a str,
     title: &'a str,
+    subtitle: Option<String>,
     content: &'a str,
     cover_url: Option<&'a str>,
     cover_categories: Vec<String>,
@@ -225,9 +226,9 @@ struct NewPost<'a> {
 async fn insert_post(conn: &mut PgConnection, blog: &BlogRef, author: Uuid, p: &NewPost<'_>) -> Result<(), ApiError> {
     let name = author_name(conn, author, blog.id).await?;
     sqlx::query(
-        "INSERT INTO posts (id, blog_id, author_id, author_display_name, locale, translation_group_id, title, slug, content,
+        "INSERT INTO posts (id, blog_id, author_id, author_display_name, locale, translation_group_id, title, subtitle, slug, content,
                             cover_image_url, cover_image_is_sensitive, cover_image_categories, cover_image_alt_text, manual_tags)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
     )
     .bind(p.id)
     .bind(blog.id)
@@ -236,6 +237,7 @@ async fn insert_post(conn: &mut PgConnection, blog: &BlogRef, author: Uuid, p: &
     .bind(p.locale)
     .bind(p.group)
     .bind(p.title)
+    .bind(&p.subtitle)
     .bind(p.slug)
     .bind(p.content)
     .bind(p.cover_url)
@@ -279,6 +281,7 @@ pub async fn create_post(ctx: RouteCtx, body: PostCreate) -> Result<Value, ApiEr
             locale: &locale,
             slug: &body.slug,
             title: &body.title,
+            subtitle: rules::normalize_subtitle(body.subtitle.as_deref()),
             content: &body.content,
             cover_url: body.cover_image_url.as_deref().filter(|u| !u.is_empty()),
             cover_sensitive: body.cover_image_is_sensitive.unwrap_or(false) || !cover_categories.is_empty(),
@@ -334,6 +337,7 @@ pub async fn add_translation(ctx: RouteCtx, body: PostTranslation) -> Result<Val
             locale: &body.locale,
             slug: &body.slug,
             title: &body.title,
+            subtitle: rules::normalize_subtitle(body.subtitle.as_deref()),
             content: &body.content,
             cover_url: body.cover_image_url.as_deref().filter(|u| !u.is_empty()),
             cover_sensitive: body.cover_image_is_sensitive.unwrap_or(false) || !cover_categories.is_empty(),
@@ -530,6 +534,10 @@ pub async fn update_post(ctx: RouteCtx, body: PostUpdate) -> Result<Value, ApiEr
     let mut qb = QueryBuilder::<Postgres>::new("UPDATE posts SET updated_at = now()");
     if let Some(t) = &body.title {
         qb.push(", title = ").push_bind(t);
+    }
+    // tri-state: absent = unchanged; `null`, `""` or blanks = removed (see `rules::normalize_subtitle`)
+    if raw.contains_key("subtitle") {
+        qb.push(", subtitle = ").push_bind(rules::normalize_subtitle(body.subtitle.as_deref()));
     }
     if body.content.is_some() {
         qb.push(", content = ").push_bind(&content);

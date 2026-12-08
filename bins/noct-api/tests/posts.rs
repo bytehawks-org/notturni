@@ -771,3 +771,48 @@ async fn gallery_over_ten_images_is_rejected_on_create_and_update() {
     assert_eq!(stored, ten, "il contenuto precedente resta");
     w.env.teardown().await;
 }
+
+#[tokio::test]
+async fn post_subtitle_is_optional_nullable_and_tristate_on_patch() {
+    let w = world().await;
+    let env = &w.env;
+
+    // create: with a value it is returned; without it is null; blank is stored as null
+    let with =
+        created(&w, w.anna, json!({"slug": "sottotitolo", "title": "T", "content": "x", "subtitle": " Sotto "})).await;
+    assert_eq!(with["subtitle"], "Sotto");
+    let without = created(&w, w.anna, json!({"slug": "senza", "title": "T", "content": "x"})).await;
+    assert_eq!(without["subtitle"], Value::Null);
+    let blank = created(&w, w.anna, json!({"slug": "vuoto", "title": "T", "content": "x", "subtitle": "   "})).await;
+    assert_eq!(blank["subtitle"], Value::Null);
+    let too_long = json!({"slug": "lungo", "title": "T", "content": "x", "subtitle": "a".repeat(256)});
+    assert_eq!(env.post("/blogs/diario/posts", Some(w.anna), too_long).await.0, StatusCode::BAD_REQUEST);
+
+    // PATCH: absent = unchanged; value = changed; "" = removed; null = removed; 256 chars = 400
+    let url = format!("/posts/{}", id(&with));
+    let (s, u) = env.patch(&url, Some(w.anna), json!({"title": "T2"})).await;
+    assert_eq!(s, StatusCode::OK, "{u}");
+    assert_eq!(u["subtitle"], "Sotto", "assente = invariato");
+    let (_, u) = env.patch(&url, Some(w.anna), json!({"subtitle": "Nuovo"})).await;
+    assert_eq!(u["subtitle"], "Nuovo");
+    let (_, u) = env.patch(&url, Some(w.anna), json!({"subtitle": ""})).await;
+    assert_eq!(u["subtitle"], Value::Null);
+    let (_, u) = env.patch(&url, Some(w.anna), json!({"subtitle": "Di nuovo"})).await;
+    assert_eq!(u["subtitle"], "Di nuovo");
+    let (_, u) = env.patch(&url, Some(w.anna), json!({"subtitle": null})).await;
+    assert_eq!(u["subtitle"], Value::Null);
+    let (s, b) = env.patch(&url, Some(w.anna), json!({"subtitle": "a".repeat(256)})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{b}");
+
+    // translation: the subtitle is stored on the translation, not on the source post
+    let base = format!("/posts/{}/translations", id(&with));
+    let (s, en) = env
+        .post(
+            &base,
+            Some(w.anna),
+            json!({"slug": "hello", "locale": "en", "title": "Hello", "content": "x", "subtitle": "Sub"}),
+        )
+        .await;
+    assert_eq!(s, StatusCode::CREATED, "{en}");
+    assert_eq!(en["subtitle"], "Sub");
+}

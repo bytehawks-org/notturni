@@ -263,6 +263,12 @@ pub struct UserNames {
     pub verified_domain: Option<String>,
 }
 
+/// Optional subtitle: trimmed; empty or blank becomes `None` (stored as NULL). The length limit
+/// (255 characters) is checked by the generated request validation, not here.
+pub fn normalize_subtitle(s: Option<&str>) -> Option<String> {
+    s.map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)
+}
+
 fn non_empty(s: &Option<String>) -> Option<&str> {
     s.as_deref().map(str::trim).filter(|s| !s.is_empty())
 }
@@ -504,5 +510,19 @@ poi ![auto](https://x.org/c.webp "sensitive") e ![](https://x.org/d.gif)
         assert!(effective_flag(true, Some(true)));
         assert!(!effective_flag(false, Some(true)), "l'override del post non riapre un blog escluso");
         assert!(!effective_flag(false, None));
+    }
+
+    #[test]
+    fn subtitle_is_trimmed_and_blank_means_none() {
+        assert_eq!(normalize_subtitle(None), None);
+        assert_eq!(normalize_subtitle(Some("  ")), None);
+        assert_eq!(normalize_subtitle(Some("")), None);
+        assert_eq!(normalize_subtitle(Some(" Foo ")), Some("Foo".to_string()));
+    }
+
+    #[test]
+    fn subtitle_length_limit_counts_chars() {
+        let ok = "è".repeat(255);
+        assert_eq!(normalize_subtitle(Some(&ok)).map(|v| v.chars().count()), Some(255));
     }
 }

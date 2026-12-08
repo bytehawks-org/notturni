@@ -2,6 +2,8 @@
 export interface GatedPost {
   id: string;
   title: string;
+  /** Optional plain-text subtitle, or null. */
+  subtitle: string | null;
   author_display_name: string;
   published_at: string | null;
   /** Sanitized HTML (same renderer as the public post page). */
