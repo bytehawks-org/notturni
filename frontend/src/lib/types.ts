@@ -236,6 +236,10 @@ export interface BlogConfig {
   palette_dark?: Record<string, string>;
   typography?: Record<string, string>;
   layout?: string;
+  /** Home view of the space: list, masonry, stream, featured or index. See `HomeView` in BlogPageShell. */
+  home_view?: string;
+  /** Full articles shown in the `stream` view (5 or 10). */
+  stream_count?: number;
   /** Override for this blog of the platform footer columns 1/2 only
    * (free Markdown). Never column 3 or the bottom bar, which are always platform-only.
    * Missing or empty: inherits the default. */
@@ -267,6 +271,8 @@ export interface Post {
   locale: string;
   translation_group_id: string;
   title: string;
+  /** Optional plain-text subtitle (max 255 characters). */
+  subtitle: string | null;
   slug: string;
   content: string;
   cover_image_url: string | null;

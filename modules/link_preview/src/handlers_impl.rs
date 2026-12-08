@@ -1,11 +1,12 @@
 //! `GET /link-preview?url=`: warm cache (Redis) → persistent table → live fetch.
 
 use crate::{LinkPreview, fetch};
-use chrono::{DateTime, Duration, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, RouteCtx};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::time::Duration as StdDuration;
+use time::Duration;
 
 const HOT_TTL: StdDuration = StdDuration::from_secs(6 * 3600);
 /// A preview with real data stays valid for one week; a failure much less, so as not to
@@ -14,7 +15,7 @@ const STALE_AFTER_OK: Duration = Duration::days(7);
 const STALE_AFTER_EMPTY: Duration = Duration::hours(6);
 
 /// (title, description, image, fetch_ok, updated_at)
-type CachedRow = (Option<String>, Option<String>, Option<String>, bool, DateTime<Utc>);
+type CachedRow = (Option<String>, Option<String>, Option<String>, bool, Timestamp);
 
 fn url_hash(url: &str) -> String {
     hex::encode(Sha256::digest(url.trim().as_bytes()))
@@ -59,7 +60,7 @@ pub async fn get_link_preview(ctx: RouteCtx) -> Result<LinkPreview, ApiError> {
     .fetch_optional(&st.db)
     .await?;
     if let Some((title, description, image, ok, updated_at)) = row {
-        let fresh = Utc::now() - updated_at < if ok { STALE_AFTER_OK } else { STALE_AFTER_EMPTY };
+        let fresh = Timestamp::now() - updated_at < if ok { STALE_AFTER_OK } else { STALE_AFTER_EMPTY };
         if fresh {
             let preview = LinkPreview { url: raw.to_string(), title, description, image };
             warm(&ctx, &cache_key, &preview).await;

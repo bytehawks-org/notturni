@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { needsPrimarySlug, soloRoute } from "@/lib/solo-routing";
 
-const PAGES = ["/search", "/media", "/link", "/bibliografia", "/pub", "/pub/bar", "/pagina/bar"];
+const PAGES = ["/search", "/media", "/link", "/bibliografia", "/archivio", "/pub", "/pub/bar", "/pagina/bar"];
 const FILES = ["/feed.xml", "/atom.xml", "/sitemap.xml", "/robots.txt"];
 
 describe("soloRoute", () => {
@@ -45,7 +45,7 @@ describe("soloRoute", () => {
     for (const path of [...PAGES, "/foo/media"]) expect(soloRoute(path, null)).toEqual({ type: "none" });
   });
 
-  it.each(["search", "media", "link", "bibliografia", "pub", "pagina"])(
+  it.each(["search", "media", "link", "bibliografia", "archivio", "pub", "pagina"])(
     "cannot loop when the primary slug is %s",
     (primary) => {
       for (const start of [...PAGES, ...PAGES.map((p) => `/${primary}${p}`)]) {

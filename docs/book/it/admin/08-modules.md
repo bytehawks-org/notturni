@@ -47,7 +47,7 @@ con il messaggio `Un modulo core è sempre attivo e non si può disattivare.`
 | `profiles` | Profili pubblici |
 | `users` | Account e ruoli |
 
-I **moduli opzionali** si trovano sotto `modules/`. Sono 25, tutti alla versione 0.3.5. Ognuno ha un file
+I **moduli opzionali** si trovano sotto `modules/`. Sono 25, tutti alla versione 0.3.10. Ognuno ha un file
 `module.toml`. Il file dichiara il nome del modulo, `kind = "optional"`, `default_enabled`, la lista `requires`,
 le chiavi di configurazione (con le loro variabili d'ambiente), i job, gli eventi e gli hook di ciclo di vita. Il modulo
 `modules/sandbox` è un banco di prova e non è una funzione del prodotto.

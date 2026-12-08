@@ -155,7 +155,7 @@ follow come from the code (`crates/noct-blogs/src/primary.rs` and the permalink 
 - **Where content lives.**
   - The site root `/` shows the primary blog.
   - Posts are at `/post/<slug>`.
-  - Sub-pages are at the root: `/pagina/...`, `/pub/...`, `/bibliografia`, `/media`, `/link` and `/search`.
+  - Sub-pages are at the root: `/pagina/...`, `/pub/...`, `/bibliografia`, `/media`, `/link`, `/archivio` and `/search`.
   - The feed files `/feed.xml` and `/atom.xml` are at the root.
   - Other blogs, if they exist, are at `/<slug>/`.
 - **Name change.** Changing `NOCT_SITE_NAME` after the primary blog exists does not rename it. The

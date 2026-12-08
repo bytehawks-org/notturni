@@ -1,7 +1,7 @@
 //! Custom handlers of the module: CRUD of publications, chapter index and order.
 
 use crate::{PublicationCreate, PublicationOrder, PublicationUpdate};
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, BlogRef, RouteCtx, can_write_blog, map_db_error, parse_uuid, revalidate};
 use noct_posts::{VISIBLE_SQL, permalink::Permalinks};
 use serde_json::{Value, json};
@@ -41,7 +41,7 @@ struct PubRow {
     name: String,
     title: String,
     description: Option<String>,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
 }
 
 /// `ref` is the id or the name (URL segment).
@@ -122,7 +122,7 @@ struct ChapterRow {
     title: String,
     locale: String,
     status: String,
-    published_at: Option<DateTime<Utc>>,
+    published_at: Option<Timestamp>,
     words: i32,
     is_public: bool,
 }

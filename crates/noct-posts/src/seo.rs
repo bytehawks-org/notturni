@@ -6,7 +6,7 @@
 //! `members` or `private` blog is anyway not reachable by an anonymous crawler.
 
 use crate::VISIBLE_SQL;
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState, RouteCtx};
 use serde_json::{Value, json};
 use sqlx::FromRow;
@@ -48,6 +48,8 @@ const PRIMARY_ROOT_DISALLOW: &[&str] = &[
     "/pub$",
     "/pub?",
     "/pub/",
+    "/archivio$",
+    "/archivio?",
     "/bibliografia$",
     "/bibliografia?",
     "/link$",
@@ -76,7 +78,7 @@ struct PostRow {
     blog_ai: bool,
     post_search: Option<bool>,
     post_ai: Option<bool>,
-    updated_at: DateTime<Utc>,
+    updated_at: Timestamp,
 }
 
 async fn visible_posts(ctx: &RouteCtx) -> Result<Vec<PostRow>, ApiError> {
@@ -134,7 +136,7 @@ pub async fn crawl_directives(ctx: RouteCtx) -> Result<Value, ApiError> {
 }
 
 pub async fn sitemap_entries(ctx: RouteCtx) -> Result<Value, ApiError> {
-    let blogs: Vec<(String, DateTime<Utc>)> = sqlx::query_as(&format!(
+    let blogs: Vec<(String, Timestamp)> = sqlx::query_as(&format!(
         "SELECT b.slug, b.updated_at FROM blogs b WHERE {LISTABLE_BLOG} AND b.search_indexing_enabled ORDER BY b.slug"
     ))
     .fetch_all(&ctx.state.db)
@@ -161,7 +163,7 @@ pub const POST_INDEXABLE: &str = "b.search_indexing_enabled AND COALESCE(p.searc
 #[derive(FromRow)]
 struct EntryRow {
     path: String,
-    updated_at: Option<DateTime<Utc>>,
+    updated_at: Option<Timestamp>,
     grp: Option<uuid::Uuid>,
     total: i64,
 }
@@ -205,7 +207,7 @@ async fn post_alternates(
     Ok(map)
 }
 
-fn entry(path: &str, updated_at: Option<DateTime<Utc>>, alternates: Vec<Value>) -> Value {
+fn entry(path: &str, updated_at: Option<Timestamp>, alternates: Vec<Value>) -> Value {
     json!({"path": path, "updated_at": updated_at.map(|d| d.to_rfc3339()), "alternates": alternates})
 }
 
@@ -305,7 +307,7 @@ pub async fn space_sitemap(ctx: RouteCtx) -> Result<Value, ApiError> {
     if portal_noindex(&ctx.state).await? {
         return Err(ApiError::not_found(noct_core::tr!("posts.space_not_found")));
     }
-    let blog: Option<(uuid::Uuid, DateTime<Utc>)> = sqlx::query_as(&format!(
+    let blog: Option<(uuid::Uuid, Timestamp)> = sqlx::query_as(&format!(
         "SELECT b.id, b.updated_at FROM blogs b WHERE b.slug = $1 AND {LISTABLE_BLOG} AND b.search_indexing_enabled"
     ))
     .bind(&slug)
@@ -332,7 +334,7 @@ pub async fn space_sitemap(ctx: RouteCtx) -> Result<Value, ApiError> {
         entries.push(entry(&r.path, r.updated_at, r.grp.and_then(|g| alts.get(&g).cloned()).unwrap_or_default()));
     }
     if table_exists(&ctx.state, "blog_pages").await? {
-        let pages: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
+        let pages: Vec<(String, Timestamp)> = sqlx::query_as(
             "SELECT slug, max(updated_at) FROM blog_pages WHERE blog_id = $1 AND is_published GROUP BY slug ORDER BY slug",
         )
         .bind(blog_id)
@@ -343,7 +345,7 @@ pub async fn space_sitemap(ctx: RouteCtx) -> Result<Value, ApiError> {
         );
     }
     if table_exists(&ctx.state, "publications").await? {
-        let pubs: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
+        let pubs: Vec<(String, Timestamp)> = sqlx::query_as(
             "SELECT pu.name, pu.updated_at FROM publications pu WHERE pu.blog_id = $1
                AND EXISTS (SELECT 1 FROM post_publications pp JOIN posts p ON p.id = pp.post_id
                            WHERE pp.publication_id = pu.id AND p.status = 'published' AND p.published_at <= now())

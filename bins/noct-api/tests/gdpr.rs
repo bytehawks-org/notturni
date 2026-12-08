@@ -369,8 +369,8 @@ async fn admin_queue_needs_a_second_admin_for_deletions() {
         (Some("open"), Some("root"), Some("anna"))
     );
     let id = req["id"].as_str().unwrap().to_string();
-    let deadline = chrono::DateTime::parse_from_rfc3339(req["deadline_at"].as_str().unwrap()).unwrap();
-    assert!((deadline.to_utc() - chrono::Utc::now()).num_days() >= 29, "scadenza a 30 giorni");
+    let deadline = req["deadline_at"].as_str().unwrap().parse::<noct_core::Timestamp>().unwrap();
+    assert!((deadline - noct_core::Timestamp::now()).whole_days() >= 29, "scadenza a 30 giorni");
 
     // the deletion does not start without approval, nor is it approved by whoever entered it
     let exec = format!("/admin/gdpr/{id}/execute");

@@ -763,6 +763,8 @@ export const api = {
       payload: {
         slug: string;
         title: string;
+        /** Optional plain text, max 255 characters. */
+        subtitle?: string;
         content: string;
         locale?: string;
         cover_image_url?: string | null;
@@ -782,6 +784,8 @@ export const api = {
       postId: string,
       payload: {
         title?: string;
+        /** Absent: does not touch; "" or null: removes the subtitle. */
+        subtitle?: string | null;
         content?: string;
         cover_image_url?: string | null;
         cover_image_is_sensitive?: boolean;
@@ -839,6 +843,8 @@ export const api = {
         slug: string;
         locale: string;
         title: string;
+        /** Optional plain text, max 255 characters. */
+        subtitle?: string;
         content: string;
         cover_image_url?: string | null;
         cover_image_categories?: SensitivityCategory[];

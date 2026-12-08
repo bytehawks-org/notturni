@@ -1,12 +1,13 @@
 //! Custom handlers of the module.
 
 use crate::FollowListsUpdate;
-use chrono::{DateTime, Duration, NaiveDate, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, BlogRef, RouteCtx, can_view_blog, load_blog, membership_role, revalidate};
 use noct_posts::{PostRow, VISIBLE_SQL, render};
 use serde_json::{Value, json};
 use sqlx::{Postgres, QueryBuilder};
 use std::collections::HashMap;
+use time::{Date, Duration};
 use uuid::Uuid;
 
 /// A blog appears in public lists only if it is public, not suspended, not paused and not
@@ -130,7 +131,7 @@ pub async fn list_feed_locales(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
 pub async fn list_trending_tags(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let days = int_param(&ctx, "days", 7, 1, MAX_TRENDING_DAYS)?;
     let limit = int_param(&ctx, "limit", 10, 1, MAX_TRENDING_LIMIT)?;
-    let since = Utc::now() - Duration::days(days);
+    let since = Timestamp::now() - Duration::days(days);
     let rows: Vec<(String, i64)> = sqlx::query_as(&format!(
         "SELECT t.name, count(*) AS n FROM tags t
          JOIN post_tags pt ON pt.tag_id = t.id JOIN posts p ON p.id = pt.post_id JOIN blogs b ON b.id = p.blog_id
@@ -203,7 +204,7 @@ pub async fn list_public_blogs(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
         _ => " ORDER BY last_published DESC NULLS LAST, b.created_at DESC, b.id",
     });
     qb.push(" LIMIT ").push_bind(limit).push(" OFFSET ").push_bind(offset);
-    let rows: Vec<(Uuid, i64, i64, Option<DateTime<Utc>>)> = qb.build_query_as().fetch_all(&st.db).await?;
+    let rows: Vec<(Uuid, i64, i64, Option<Timestamp>)> = qb.build_query_as().fetch_all(&st.db).await?;
 
     let ids: Vec<Uuid> = rows.iter().map(|r| r.0).collect();
     let blogs = noct_blogs::view::fetch(st, &ids).await?;
@@ -441,7 +442,7 @@ pub async fn blog_overview(ctx: RouteCtx) -> Result<Value, ApiError> {
     if blog.owner_id != me && membership_role(st, me, blog.id).await?.is_none() {
         return Err(ApiError::forbidden(noct_core::tr!("discovery.blog_member_required")));
     }
-    let (total, published, scheduled, draft, in_review, last): (i64, i64, i64, i64, i64, Option<DateTime<Utc>>) =
+    let (total, published, scheduled, draft, in_review, last): (i64, i64, i64, i64, i64, Option<Timestamp>) =
         sqlx::query_as(
             "SELECT count(*),
                     count(*) FILTER (WHERE status = 'published' AND published_at <= now()),
@@ -455,9 +456,9 @@ pub async fn blog_overview(ctx: RouteCtx) -> Result<Value, ApiError> {
         .fetch_one(&st.db)
         .await?;
 
-    let today = Utc::now().date_naive();
-    let since: NaiveDate = today - Duration::days(29);
-    let by_day: HashMap<NaiveDate, i64> = sqlx::query_as::<_, (NaiveDate, i64)>(
+    let today = Timestamp::now().date();
+    let since: Date = today - Duration::days(29);
+    let by_day: HashMap<Date, i64> = sqlx::query_as::<_, (Date, i64)>(
         "SELECT r.day, sum(r.reads)::bigint FROM post_reads_daily r JOIN posts p ON p.id = r.post_id
          WHERE p.blog_id = $1 AND r.day >= $2 GROUP BY r.day",
     )
@@ -467,7 +468,7 @@ pub async fn blog_overview(ctx: RouteCtx) -> Result<Value, ApiError> {
     .await?
     .into_iter()
     .collect();
-    let reads: Vec<(NaiveDate, i64)> =
+    let reads: Vec<(Date, i64)> =
         (0..30).map(|i| since + Duration::days(i)).map(|d| (d, by_day.get(&d).copied().unwrap_or(0))).collect();
 
     let followers: i64 = sqlx::query_scalar("SELECT count(*) FROM blog_follows WHERE blog_id = $1")

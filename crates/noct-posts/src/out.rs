@@ -2,7 +2,7 @@
 //! extension fields), never one per row.
 
 use crate::rules::{self, UserNames};
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState, Entity};
 use serde_json::{Value, json};
 use sqlx::FromRow;
@@ -19,6 +19,7 @@ pub struct PostRow {
     pub locale: String,
     pub translation_group_id: Uuid,
     pub title: String,
+    pub subtitle: Option<String>,
     pub slug: String,
     pub content: String,
     pub cover_image_url: Option<String>,
@@ -27,8 +28,8 @@ pub struct PostRow {
     pub cover_image_alt_text: String,
     pub manual_tags: Vec<String>,
     pub status: String,
-    pub published_at: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
+    pub published_at: Option<Timestamp>,
+    pub created_at: Timestamp,
     pub is_hidden: bool,
     pub search_indexing_enabled: Option<bool>,
     pub ai_crawling_enabled: Option<bool>,
@@ -44,7 +45,7 @@ pub struct PostRow {
 impl PostRow {
     /// Columns of `PostRow` (alias `p` for the post, `b` for the blog).
     pub const SELECT: &str = "SELECT p.id, p.blog_id, p.author_id, p.author_display_name, p.locale, \
-        p.translation_group_id, p.title, p.slug, p.content, p.cover_image_url, p.cover_image_is_sensitive, \
+        p.translation_group_id, p.title, p.subtitle, p.slug, p.content, p.cover_image_url, p.cover_image_is_sensitive, \
         p.cover_image_categories, p.cover_image_alt_text, p.manual_tags, p.status::text AS status, p.published_at, \
         p.created_at, p.is_hidden, p.search_indexing_enabled, p.ai_crawling_enabled, \
         b.slug AS blog_slug, b.default_locale AS blog_default_locale, b.owner_id AS blog_owner_id, \
@@ -54,7 +55,7 @@ impl PostRow {
 
     /// Published, not scheduled in the future, not hidden by an admin.
     pub fn is_publicly_visible(&self) -> bool {
-        !self.is_hidden && self.status == "published" && self.published_at.is_none_or(|t| t <= Utc::now())
+        !self.is_hidden && self.status == "published" && self.published_at.is_none_or(|t| t <= Timestamp::now())
     }
 }
 
@@ -139,6 +140,7 @@ pub async fn render(st: &AppState, rows: Vec<PostRow>) -> Result<Vec<Value>, Api
             "locale": r.locale,
             "translation_group_id": r.translation_group_id,
             "title": r.title,
+            "subtitle": r.subtitle,
             "slug": r.slug,
             "content": r.content,
             "cover_image_url": r.cover_image_url,

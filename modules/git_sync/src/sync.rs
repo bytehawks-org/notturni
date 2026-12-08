@@ -7,8 +7,8 @@ use crate::{
     rules,
     scratch::Scratch,
 };
-use chrono::{DateTime, Utc};
 use noct_audit::{AuditActor, Entry};
+use noct_core::Timestamp;
 use noct_core::{AppState, RequestMeta};
 use noct_security::{net, secrets};
 use serde_json::json;
@@ -73,8 +73,8 @@ struct PostRow {
     title: String,
     content: String,
     status: String,
-    published_at: Option<DateTime<Utc>>,
-    updated_at: DateTime<Utc>,
+    published_at: Option<Timestamp>,
+    updated_at: Timestamp,
     author_display_name: String,
     tags: Vec<String>,
     parent_id: Option<Uuid>,

@@ -44,13 +44,20 @@ export interface FeedItem {
   author: string | null;
 }
 
+/** Short plain-text summary of a post: the trimmed subtitle when present, otherwise the
+ * excerpt of the content. Used for feed descriptions, meta description, Open Graph and JSON-LD. */
+export function postSummary(post: Pick<Post, "subtitle" | "content">, limit = 160): string {
+  const subtitle = post.subtitle?.trim();
+  return subtitle ? subtitle : excerpt(post.content, limit);
+}
+
 /** A post to a feed entry: only title and excerpt, never the full Markdown.
  * See the note at the top of the file for the reason. */
 export function postToFeedItem(post: Post): FeedItem {
   return {
     title: post.title,
     link: `${siteUrl()}${post.permalink}`,
-    description: excerpt(post.content, FEED_ITEM_LIMIT_CHARS),
+    description: postSummary(post, FEED_ITEM_LIMIT_CHARS),
     guid: `${siteUrl()}${post.permalink}`,
     pubDate: post.published_at,
     author: post.author_display_name,

@@ -254,9 +254,11 @@ space. It has a live preview, *Live preview · reader view*, that updates as you
 | **Typography** | **Heading font**, **Body font** and **Monospace font (code)**. The space can use at most **3 different fonts**. |
 | **Body size** | **17**, **18** or **19** pixels. |
 | **Measure** | **Narrow** or **Normal**. The measure is the line length. |
-| **Layout** | **Standard**, **Magazine** or **Minimal**. |
+| **Space home** | The view of the public home page: **List** (the default), **Masonry**, **Stream**, **Featured** or **Chronological index**. Each option has a preview. **List** has the card style **Standard** or **Minimal**. **Stream** shows the latest **5** or **10** articles in full. |
 | **Space footer** | Optional Markdown that replaces columns 1 and 2 of the platform footer for this space only. Column 3 and the bottom bar stay the platform's. |
 | **Dark variant** | **Generate dark variant** creates a dark palette from the light palette. **Regenerate dark variant** rebuilds it and **Remove dark variant** deletes it. The dark variant is used when a reader chooses the dark theme. |
+
+The home page of the space also has an **Archive** box in the side column, in every view. It lists the years with the number of posts, and the months of the latest year. Each entry opens the archive page of the space (`/<space>/archivio`, or `/archivio` for the primary space). That page searches the posts by text and filters them by year and month. A space saved with the former **Magazine** layout now shows the **Masonry** view. Other saved spaces keep the **List** view and their card style.
 
 The heading font must be a serif font. The body font must be a sans-serif font. The monospace font must be a
 monospace font. The font lists are fixed:

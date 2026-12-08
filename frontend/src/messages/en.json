@@ -1087,7 +1087,13 @@
     "publicationsLink": "See the publications →",
     "revealCover": "Reveal the cover image",
     "sensitiveCover": "Sensitive content — click to reveal",
-    "expandImage": "Enlarge"
+    "expandImage": "Enlarge",
+    "archiveLabel": "Archive",
+    "archiveAll": "All articles →",
+    "streamOpen": "Open the article →",
+    "streamArchive": "Full archive →",
+    "latestPostsLabel": "Latest posts",
+    "readMore": "Read →"
   },
   "SocialPlatforms": {
     "website": "Website"
@@ -1169,6 +1175,12 @@
     "byPost": "By post",
     "empty": "No images yet.",
     "expandImage": "Expand"
+  },
+  "ArchivePage": {
+    "title": "Archive",
+    "subtitle": "All the posts of this space, newest first. Search by word or filter by year and month.",
+    "count": "{count, plural, one {# post} other {# posts}}",
+    "empty": "No posts yet."
   },
   "LinksPage": {
     "title": "Links",
@@ -1260,13 +1272,17 @@
     "revisionSummaryPlaceholder": "What did you change? (optional)",
     "historyTab": "History",
     "restoreConfirm": "Restore revision #{revision}? Unsaved changes in the editor will be lost.",
-    "restoreSummary": "Restored revision #{revision}"
+    "restoreSummary": "Restored revision #{revision}",
+    "subtitleLabel": "Subtitle (optional)",
+    "subtitlePlaceholder": "Subtitle (optional)"
   },
   "NewPostPage": {
     "titlePlaceholder": "Title",
     "slugPlaceholder": "post-slug",
     "postTab": "Post",
-    "tags": "Tags"
+    "tags": "Tags",
+    "subtitleLabel": "Subtitle (optional)",
+    "subtitlePlaceholder": "Subtitle (optional)"
   },
   "RichTextEditor": {
     "placeholder": "Write something...",
@@ -1354,7 +1370,9 @@
     "titlePlaceholder": "Title",
     "creating": "Creating…",
     "createTranslation": "Create translation",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "subtitleLabel": "Subtitle (optional)",
+    "subtitlePlaceholder": "Subtitle (optional)"
   },
   "FaviconUpload": {
     "uploadFailed": "Image upload failed.",
@@ -1562,11 +1580,12 @@
       "narrow": "Narrow",
       "normal": "Normal"
     },
-    "layout": {
+    "cardStyle": {
       "standard": "Standard",
-      "magazine": "Magazine",
       "minimal": "Minimal"
     },
+    "cardStyleLabel": "Card style",
+    "streamCountLabel": "Articles in the stream",
     "saved": "Saved.",
     "save": "Save appearance",
     "preview": "Live preview · reader view",
@@ -1580,7 +1599,21 @@
     "previewCode": "const note = \"footnote\";",
     "previewHint": "Readers can still switch to dark: your palette defines the light theme, the dark theme uses the platform palette.",
     "measureLabel": "Measure",
-    "layoutLabel": "Layout",
+    "homeViewTitle": "Space home",
+    "homeView": {
+      "list": "List",
+      "masonry": "Masonry",
+      "stream": "Stream",
+      "featured": "Featured",
+      "index": "Chronological index"
+    },
+    "homeViewDesc": {
+      "list": "Cards in a list, one below the other",
+      "masonry": "Cards in columns, with different heights",
+      "stream": "The latest full articles, one after another",
+      "featured": "One large featured article, then the titles",
+      "index": "Titles with dates, grouped by year"
+    },
     "generateDark": "Generate dark variant",
     "regenerateDark": "Regenerate dark variant",
     "removeDark": "Remove dark variant",

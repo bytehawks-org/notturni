@@ -2,8 +2,8 @@
 //! two tables: the logic is shared and depends only on the scope (`Scope`).
 
 use crate::{PageCreate, PageTranslation, PageUpdate};
-use chrono::{DateTime, Utc};
 use noct_audit::{Entry, user_actor};
+use noct_core::Timestamp;
 use noct_core::{
     ApiError, BlogRef, RouteCtx, can_write_blog, map_db_error, parse_uuid, permalink::Permalinks, revalidate,
 };
@@ -81,7 +81,7 @@ struct PageRow {
     title: String,
     content: String,
     is_published: bool,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
 }
 
 fn columns(scope: Scope) -> String {

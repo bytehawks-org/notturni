@@ -2,8 +2,8 @@
 //! diffs, backlinks of the internal links.
 
 use crate::{OutlineUpdate, extensions::parent_map, rules};
-use chrono::{DateTime, Utc};
 use noct_audit::{Entry, user_actor};
+use noct_core::Timestamp;
 use noct_core::{
     Actor, ApiError, AppState, BlogRef, RouteCtx, can_view_blog, can_write_blog, load_blog, parse_uuid, revalidate,
 };
@@ -226,7 +226,7 @@ struct RevisionRow {
     editor: Option<String>,
     summary: Option<String>,
     size: i32,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
 }
 
 pub async fn list_revisions(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
@@ -270,7 +270,7 @@ struct FullRevision {
     content: String,
     editor: Option<String>,
     summary: Option<String>,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
 }
 
 pub async fn get_revision(ctx: RouteCtx) -> Result<Value, ApiError> {

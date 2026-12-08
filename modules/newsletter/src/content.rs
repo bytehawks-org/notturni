@@ -1,6 +1,6 @@
 //! Building the email text: excerpt, footer and HTML body.
 
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 
 /// Excerpt of the post content in the notification email (the post has no dedicated field:
 /// the raw Markdown is truncated at a word boundary).
@@ -20,11 +20,11 @@ pub fn escape_html(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#x27;")
 }
 
-fn confirmed_label(at: Option<DateTime<Utc>>) -> String {
-    at.map(|t| t.format("%d/%m/%Y").to_string()).unwrap_or_else(|| "recentemente".to_string())
+fn confirmed_label(at: Option<Timestamp>) -> String {
+    at.map(|t| t.format_dmy()).unwrap_or_else(|| "recentemente".to_string())
 }
 
-pub fn text_footer(list_label: &str, confirmed_at: Option<DateTime<Utc>>, unsubscribe_link: &str) -> String {
+pub fn text_footer(list_label: &str, confirmed_at: Option<Timestamp>, unsubscribe_link: &str) -> String {
     format!(
         "\n\n---\nStai ricevendo questa email perché ti sei iscritto/a alla newsletter di {list_label} il {}.\n\
          Per non ricevere più queste email, disiscriviti qui: {unsubscribe_link}",
@@ -32,7 +32,7 @@ pub fn text_footer(list_label: &str, confirmed_at: Option<DateTime<Utc>>, unsubs
     )
 }
 
-fn html_footer(list_label: &str, confirmed_at: Option<DateTime<Utc>>, unsubscribe_link: &str) -> String {
+fn html_footer(list_label: &str, confirmed_at: Option<Timestamp>, unsubscribe_link: &str) -> String {
     format!(
         "<hr style=\"border:none;border-top:1px solid #ddd;margin:24px 0;\">\
          <p style=\"font-size:12px;color:#666;\">Stai ricevendo questa email perché ti sei iscritto/a alla newsletter di {} il {}.<br>\
@@ -49,7 +49,7 @@ pub fn html_body(
     banner_url: Option<&str>,
     banner_alt: &str,
     list_label: &str,
-    confirmed_at: Option<DateTime<Utc>>,
+    confirmed_at: Option<Timestamp>,
     unsubscribe_link: &str,
 ) -> String {
     let banner = banner_url
@@ -96,5 +96,22 @@ mod tests {
         assert!(!html.contains("onerror=\"alert") && !html.contains("<script>") && !html.contains("<b>"), "{html}");
         assert!(html.contains("&amp;x=2") && html.contains("recentemente") && html.contains("<p>ciao</p>"), "{html}");
         assert!(!html_body("", None, "", "x", None, "u").contains("<img"));
+    }
+}
+
+#[cfg(test)]
+mod date_format_tests {
+    use super::*;
+    use time::{Date, Month};
+
+    #[test]
+    fn confirmed_label_format() {
+        assert_eq!(
+            confirmed_label(Some(Timestamp::from(
+                Date::from_calendar_date(2026, Month::March, 4).unwrap().with_hms(23, 59, 59).unwrap().assume_utc()
+            ))),
+            "04/03/2026"
+        );
+        assert_eq!(confirmed_label(None), "recentemente");
     }
 }

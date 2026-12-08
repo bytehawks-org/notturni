@@ -7,7 +7,7 @@ use crate::{
     mailer::{ResolveError, Resolved, plaintext_still_allowed, resolve_mailer},
     tokens,
 };
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{
     AppState,
     bus::{HandlerError, Kind, Message, outbox},
@@ -289,7 +289,7 @@ async fn deliver(
     let (mut last, mut failed) = (Uuid::nil(), 0);
     loop {
         // The subscribers are read again for each block: whoever unsubscribes during the send does not receive the rest
-        let batch: Vec<(Uuid, String, Option<DateTime<Utc>>)> = sqlx::query_as(
+        let batch: Vec<(Uuid, String, Option<Timestamp>)> = sqlx::query_as(
             "SELECT s.id, s.email, s.confirmed_at FROM newsletter_subscribers s
              WHERE s.list_key = $1 AND s.status = 'confirmed' AND s.id > $2
                AND NOT EXISTS (SELECT 1 FROM newsletter_deliveries d WHERE d.campaign_id = $3 AND d.subscriber_id = s.id)

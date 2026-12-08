@@ -1,10 +1,11 @@
 //! Reading and serialization of the profile.
 
 use crate::rules::{self, VerificationLists};
-use chrono::{DateTime, Duration, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState, Entity};
 use serde_json::{Value, json};
 use sqlx::FromRow;
+use time::Duration;
 use uuid::Uuid;
 
 /// Columns of [`UserRow`] (alias `u`).
@@ -27,10 +28,10 @@ pub struct UserRow {
     pub fallback_languages: Vec<String>,
     pub interests: Vec<String>,
     pub avatar_object_key: Option<String>,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     pub verified_domain: Option<String>,
     pub directory_listed: bool,
-    pub username_changed_at: Option<DateTime<Utc>>,
+    pub username_changed_at: Option<Timestamp>,
 }
 
 pub fn instance_fqdn(st: &AppState) -> String {

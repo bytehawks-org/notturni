@@ -1,6 +1,7 @@
 posts:
   content_too_long: "Il contenuto supera la lunghezza massima consentita."
   title_invalid: "Il titolo del post non può essere vuoto (max 255 caratteri)."
+  subtitle_too_long: "Il sottotitolo del post può avere al massimo 255 caratteri."
   auth_required: "Autenticazione richiesta."
   export_owner_only: "Solo il proprietario può esportare il blog."
   not_authenticated: "Not authenticated"

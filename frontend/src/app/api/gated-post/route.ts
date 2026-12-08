@@ -77,6 +77,7 @@ export async function GET(request: Request): Promise<Response> {
   const body: GatedPost = {
     id: data.id,
     title: data.title,
+    subtitle: data.subtitle ?? null,
     author_display_name: data.author_display_name,
     published_at: data.published_at,
     html,

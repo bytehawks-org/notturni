@@ -2,8 +2,8 @@ use crate::{
     BLOG_DELETE_GRACE_DAYS, BlogConfig, BlogCreate, BlogDelete, BlogOut, BlogTransfer, BlogUpdate, INVITABLE_ROLES,
     InvitationCreate, InvitationOut, MemberOut, MemberRoleUpdate, MembershipBlogOut, MyMembershipUpdate, rules, view,
 };
-use chrono::{Duration, Utc};
 use noct_audit::{Entry, user_actor};
+use noct_core::Timestamp;
 use noct_core::{
     Actor, ApiError, AppState, BlogRef, Entity, ExtCtx, Op, RouteCtx, access_gate, body_map, can_view_blog, load_blog,
     map_db_error, parse_uuid, revalidate, security::validate::normalize_email,
@@ -11,6 +11,7 @@ use noct_core::{
 use noct_platform::PlatformConfig;
 use serde_json::{Map, Value, json};
 use sqlx::{PgConnection, Postgres, QueryBuilder};
+use time::Duration;
 use uuid::Uuid;
 
 /// Wiki and docs are experimental features to enable with `NOCT_EXPERIMENTAL_FEATURES`: when off, nothing
@@ -409,7 +410,7 @@ pub async fn delete_blog(ctx: RouteCtx, body: BlogDelete) -> Result<Value, ApiEr
     }
     if blog.deleted_at.is_none() {
         let mut tx = st.db.begin().await?;
-        let deleted_at = Utc::now();
+        let deleted_at = Timestamp::now();
         // idempotent even with two concurrent requests: only the first one writes and checks
         let done =
             sqlx::query("UPDATE blogs SET deleted_at = $2, updated_at = now() WHERE id = $1 AND deleted_at IS NULL")

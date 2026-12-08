@@ -5,7 +5,7 @@
 
 use crate::peers::{self, PeerError, PeerKind};
 use axum::http::{HeaderMap, Method, Uri};
-use chrono::Utc;
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState, RouteCtx};
 use noct_security::{
     fedkey::PublicKey,
@@ -133,7 +133,7 @@ pub async fn verify_request(st: &AppState, request: InboundRequest<'_>) -> Resul
     if !digest_matches {
         return Err(unauthorized());
     }
-    parsed.precheck(&signed, Utc::now().timestamp()).map_err(|_| unauthorized())?;
+    parsed.precheck(&signed, Timestamp::now().unix()).map_err(|_| unauthorized())?;
     if peers::is_blocked(st, &fqdn).await? {
         return Err(forbidden());
     }
@@ -142,7 +142,7 @@ pub async fn verify_request(st: &AppState, request: InboundRequest<'_>) -> Resul
     let key = peer.keys.iter().find(|k| k.kid == key_id.kid).ok_or_else(unauthorized)?;
     let key = PublicKey::from_base64url(&key.r#pub).map_err(|_| unauthorized())?;
     // a new clock reading: the key lookup can take seconds, and the nonce lifetime counts from here
-    let verified = parsed.verify(&signed, digest, &key, Utc::now().timestamp()).map_err(|_| unauthorized())?;
+    let verified = parsed.verify(&signed, digest, &key, Timestamp::now().unix()).map_err(|_| unauthorized())?;
 
     // recorded only now, so that an unsigned request cannot consume a nonce; never released
     let nonce = format!("fed:nonce:{fqdn}:{}:{}", key_id.kid, verified.nonce);

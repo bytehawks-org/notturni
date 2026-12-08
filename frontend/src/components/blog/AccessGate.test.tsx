@@ -79,6 +79,29 @@ describe("AccessGate", () => {
     expect((init as RequestInit).cache).toBe("no-store");
   });
 
+  it("renders the subtitle under the title, and nothing when it is null", async () => {
+    auth.value.user = { id: "u1" };
+    fetchMock.mockResolvedValue(
+      Response.json({ id: "p1", title: "Titolo", subtitle: "Un sottotitolo", author_display_name: "Ada", published_at: null, html: "" }),
+    );
+
+    const { unmount } = render(<AccessGate {...post} />);
+
+    const subtitle = await screen.findByText("Un sottotitolo");
+    expect(subtitle.tagName).toBe("P");
+    expect(subtitle.className).toContain("italic");
+    expect(subtitle.previousElementSibling?.tagName).toBe("H1");
+    unmount();
+
+    fetchMock.mockResolvedValue(
+      Response.json({ id: "p1", title: "Titolo", subtitle: null, author_display_name: "Ada", published_at: null, html: "" }),
+    );
+    render(<AccessGate {...post} />);
+    await waitFor(() => expect(screen.getByText("Titolo")).toBeTruthy());
+    expect(screen.queryByText("Un sottotitolo")).toBeNull();
+    expect(screen.getByText("Titolo").parentElement?.querySelectorAll("p.italic").length).toBe(0);
+  });
+
   it("shows an error, not the notice, when a signed-in reader cannot load the post", async () => {
     auth.value.user = { id: "u1" };
     fetchMock.mockResolvedValue(Response.json({ code: "not_found" }, { status: 404 }));

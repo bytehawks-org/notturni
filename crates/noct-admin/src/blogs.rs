@@ -1,5 +1,5 @@
 use crate::handlers_impl::{Target, audit, path_uuid, require_note, text_filter};
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState, RouteCtx, revalidate};
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection};
@@ -19,8 +19,8 @@ struct BlogRow {
     visibility: String,
     is_suspended: bool,
     is_paused: bool,
-    deleted_at: Option<DateTime<Utc>>,
-    created_at: DateTime<Utc>,
+    deleted_at: Option<Timestamp>,
+    created_at: Timestamp,
     posts_count: i64,
     reports_open: i64,
 }
@@ -171,8 +171,8 @@ struct PostRow {
     author_username: String,
     status: String,
     is_hidden: bool,
-    published_at: Option<DateTime<Utc>>,
-    created_at: DateTime<Utc>,
+    published_at: Option<Timestamp>,
+    created_at: Timestamp,
     reports_open: i64,
 }
 

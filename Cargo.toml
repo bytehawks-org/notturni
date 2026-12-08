@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "modules/*", "bins/*"]
 
 [workspace.package]
-version = "0.3.5"
+version = "0.3.10"
 edition = "2024"
 rust-version = "1.99"
 license = "AGPL-3.0-only"
@@ -94,11 +94,11 @@ psl = "2"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 percent-encoding = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
-chrono = { version = "0.4", features = ["serde"] }
+time = { version = "0.3", features = ["formatting", "parsing", "macros", "serde"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "process"] }
 axum = "0.8"
 tower = { version = "0.5", features = ["util"] }
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json", "macros"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "time", "json", "macros"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 clap = { version = "4", features = ["derive", "env"] }

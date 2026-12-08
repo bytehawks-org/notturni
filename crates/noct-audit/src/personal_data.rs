@@ -25,7 +25,7 @@ impl PersonalData for Provider {
 
     /// The latest events where the user is the actor. A very old account does not produce an unbounded export.
     async fn export(&self, st: &AppState, user: Uuid) -> Result<JsonMap, ApiError> {
-        let rows: Vec<(chrono::DateTime<chrono::Utc>, String, Option<String>, Option<String>)> = sqlx::query_as(
+        let rows: Vec<(noct_core::Timestamp, String, Option<String>, Option<String>)> = sqlx::query_as(
             "SELECT occurred_at, action, ip, user_agent FROM audit_log WHERE actor_id = $1 ORDER BY occurred_at DESC LIMIT 1000",
         )
         .bind(user)

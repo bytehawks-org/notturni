@@ -1,7 +1,7 @@
 //! Custom handlers of the module.
 
 use crate::ReportRequest;
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState, RouteCtx, can_view_blog, load_blog, parse_uuid, require_step_up};
 use noct_posts::VISIBLE_SQL;
 use serde_json::{Value, json};
@@ -24,7 +24,7 @@ async fn create_report(
     body: &ReportRequest,
 ) -> Result<Value, ApiError> {
     let note: String = body.note.as_deref().unwrap_or_default().trim().chars().take(MAX_NOTE_CHARS).collect();
-    let inserted: Option<(Uuid, DateTime<Utc>)> = sqlx::query_as(
+    let inserted: Option<(Uuid, Timestamp)> = sqlx::query_as(
         "INSERT INTO content_reports (reporter_id, target_type, target_id, blog_id, reason, note)
          VALUES ($1, $2::report_target_type, $3, $4, $5::report_reason, $6)
          ON CONFLICT ON CONSTRAINT uq_content_report_per_reporter DO NOTHING RETURNING id, created_at",
@@ -48,7 +48,7 @@ async fn create_report(
         .fetch_one(&st.db)
         .await?,
     };
-    let (reason, note, status, created_at): (String, Option<String>, String, DateTime<Utc>) =
+    let (reason, note, status, created_at): (String, Option<String>, String, Timestamp) =
         sqlx::query_as("SELECT reason::text, note, status::text, created_at FROM content_reports WHERE id = $1")
             .bind(id)
             .fetch_one(&st.db)
@@ -112,8 +112,8 @@ struct BlogRow {
     visibility: String,
     is_suspended: bool,
     is_paused: bool,
-    deleted_at: Option<DateTime<Utc>>,
-    created_at: DateTime<Utc>,
+    deleted_at: Option<Timestamp>,
+    created_at: Timestamp,
     posts_count: i64,
     reports_open: i64,
 }
@@ -153,7 +153,7 @@ pub async fn blog_reports(ctx: RouteCtx) -> Result<Value, ApiError> {
         reporter_username: String,
         post_slug: Option<String>,
         post_title: Option<String>,
-        created_at: DateTime<Utc>,
+        created_at: Timestamp,
     }
     let rows: Vec<Detail> = sqlx::query_as(
         "SELECT r.id, r.target_type::text AS target_type, r.target_id, r.reason::text AS reason, r.note,

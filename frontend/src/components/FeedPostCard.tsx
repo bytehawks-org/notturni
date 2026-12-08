@@ -78,6 +78,10 @@ export async function FeedPostCard({
       </Link>
     </h3>
   );
+  // Optional subtitle under the title (~70% of the title size). Plain text, rendered only when non-blank.
+  const subtitle = post.subtitle?.trim() ? (
+    <p className="m-0 font-serif text-[15px] italic leading-snug text-muted md:text-[17px]">{post.subtitle.trim()}</p>
+  ) : null;
   const footer = (
     <div className="mt-1 flex flex-wrap items-center gap-3.5 text-[13px] text-muted">
       {post.category && (
@@ -100,6 +104,7 @@ export async function FeedPostCard({
       <article className="flex flex-col gap-1.5 border-b border-border py-3.5 last:border-0">
         {meta}
         {title}
+        {subtitle}
         {footer}
       </article>
     );
@@ -119,6 +124,7 @@ export async function FeedPostCard({
         )}
         {meta}
         {title}
+        {subtitle}
         <p className="m-0 text-[15px] leading-relaxed text-muted line-clamp-3">{excerpt(post.content, 220)}</p>
         {footer}
       </article>
@@ -130,6 +136,7 @@ export async function FeedPostCard({
       <div className="flex min-w-0 flex-col gap-2">
         {meta}
         {title}
+        {subtitle}
         <p className="m-0 text-[15px] leading-relaxed text-muted md:line-clamp-2">{excerpt(post.content, 180)}</p>
         {footer}
       </div>

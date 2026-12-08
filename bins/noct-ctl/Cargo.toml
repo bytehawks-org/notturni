@@ -22,7 +22,6 @@ noct-audit.workspace = true
 noct-auth.workspace = true
 noct-platform.workspace = true
 reqwest.workspace = true
-chrono.workspace = true
 uuid.workspace = true
 anyhow.workspace = true
 clap.workspace = true

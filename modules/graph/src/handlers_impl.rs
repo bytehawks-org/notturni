@@ -1,7 +1,7 @@
 //! Custom handlers of the module: `GET /graph` and `GET /blogs/{slug}/graph`.
 
 use crate::rules::{BlogIn, Inputs, PostIn, build};
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState, RouteCtx, permalink::Permalinks};
 use serde_json::{Value, json};
 use sqlx::FromRow;
@@ -30,7 +30,7 @@ struct PostRow {
     title: String,
     locale: String,
     status: String,
-    published_at: Option<DateTime<Utc>>,
+    published_at: Option<Timestamp>,
 }
 
 fn flag(ctx: &RouteCtx, name: &str) -> bool {

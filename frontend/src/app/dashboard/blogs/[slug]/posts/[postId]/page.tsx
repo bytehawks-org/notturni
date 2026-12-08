@@ -46,6 +46,7 @@ export default function PostEditorPage() {
 
   const [post, setPost] = useState<Post | null>(null);
   const [title, setTitle] = useState("");
+  const [subtitle, setSubtitle] = useState("");
   const [content, setContent] = useState("");
   const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null);
   const [coverImageIsSensitive, setCoverImageIsSensitive] = useState(false);
@@ -77,6 +78,7 @@ export default function PostEditorPage() {
       .then((p) => {
         setPost(p);
         setTitle(p.title);
+        setSubtitle(p.subtitle ?? "");
         setContent(p.content);
         setCoverImageUrl(p.cover_image_url);
         setCoverImageIsSensitive(p.cover_image_is_sensitive);
@@ -119,6 +121,8 @@ export default function PostEditorPage() {
       const updated = await authFetch((token) =>
         api.posts.update(token, params.postId, {
           title,
+          // Always sent: an empty string clears the subtitle on the backend.
+          subtitle,
           content,
           cover_image_url: coverImageUrl ?? "",
           cover_image_is_sensitive: coverImageIsSensitive,
@@ -189,6 +193,7 @@ export default function PostEditorPage() {
     slug: string;
     locale: string;
     title: string;
+    subtitle?: string;
     content: string;
     notes?: PostNote[];
   }) {
@@ -231,6 +236,14 @@ export default function PostEditorPage() {
             onChange={(e) => setTitle(e.target.value)}
             required
             className="mb-6 w-full border-0 bg-transparent font-serif text-3xl font-semibold leading-tight text-foreground placeholder:text-muted/70 focus:outline-none sm:text-[42px]"
+          />
+          <input
+            value={subtitle}
+            onChange={(e) => setSubtitle(e.target.value)}
+            maxLength={255}
+            placeholder={t("subtitlePlaceholder")}
+            aria-label={t("subtitleLabel")}
+            className="mb-6 w-full border-0 bg-transparent font-serif text-xl italic leading-snug text-muted placeholder:text-muted/70 focus:outline-none sm:text-[24px]"
           />
 
           <div className="mb-8">
@@ -339,6 +352,7 @@ export default function PostEditorPage() {
                   currentId={post.id}
                   currentLocale={post.locale}
                   blogSlug={params.slug}
+                  withSubtitle
                   translations={translations}
                   hrefFor={(id) => `/dashboard/blogs/${params.slug}/posts/${id}`}
                   suggestedLocales={fallbackLanguages}

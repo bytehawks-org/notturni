@@ -222,7 +222,7 @@ async fn build(st: &AppState) -> Report {
         "mode": if st.is_solo() { "solo" } else { "platform" },
         "uptime_seconds": STARTED.get_or_init(Instant::now).elapsed().as_secs(),
         "status": status,
-        "checked_at": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        "checked_at": noct_core::Timestamp::now().trunc_subsecs(),
         "components": comps,
         "backlog": {
             "outbox_pending": backlog.outbox_pending,

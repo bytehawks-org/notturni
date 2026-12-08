@@ -1,8 +1,8 @@
 //! Step-up: sensitive operations require, in addition to the session, a short-lived token issued
 //! after a new password check and second factor (`POST /admin/step-up`).
 
+use crate::Timestamp;
 use crate::{ApiError, RouteCtx};
-use chrono::{DateTime, Utc};
 use noct_security::jwt;
 use serde_json::Value;
 use uuid::Uuid;
@@ -19,8 +19,8 @@ const CLAIM_CREDENTIALS: &str = "cred";
 /// The issue verified a second factor.
 const CLAIM_SECOND_FACTOR: &str = "mfa";
 
-fn stamp(changed: Option<DateTime<Utc>>) -> i64 {
-    changed.map_or(0, |t| t.timestamp_micros())
+fn stamp(changed: Option<Timestamp>) -> i64 {
+    changed.map_or(0, |t| t.unix_micros())
 }
 
 /// Issues the token for `user`. `credentials_changed_at` is the value read **before** checking the
@@ -28,7 +28,7 @@ fn stamp(changed: Option<DateTime<Utc>>) -> i64 {
 pub fn issue_step_up_token(
     secret: &[u8],
     user: Uuid,
-    credentials_changed_at: Option<DateTime<Utc>>,
+    credentials_changed_at: Option<Timestamp>,
     second_factor: bool,
     now: i64,
 ) -> String {
@@ -50,12 +50,12 @@ pub async fn require_step_up(ctx: &RouteCtx) -> Result<(), ApiError> {
     let mut values = ctx.headers.get_all(STEP_UP_HEADER).iter();
     let (Some(value), None) = (values.next(), values.next()) else { return Err(required()) };
     let token = value.to_str().map_err(|_| required())?;
-    let claims = jwt::decode(ctx.state.config.jwt_secret.as_bytes(), token, TOKEN_TYPE, Utc::now().timestamp())
+    let claims = jwt::decode(ctx.state.config.jwt_secret.as_bytes(), token, TOKEN_TYPE, Timestamp::now().unix())
         .map_err(|_| required())?;
     if claims.sub != user {
         return Err(required());
     }
-    let row: Option<(Option<DateTime<Utc>>, bool)> =
+    let row: Option<(Option<Timestamp>, bool)> =
         sqlx::query_as("SELECT credentials_changed_at, mfa_enabled FROM users WHERE id = $1 AND is_active")
             .bind(user)
             .fetch_optional(&ctx.state.db)

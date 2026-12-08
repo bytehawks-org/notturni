@@ -13,8 +13,8 @@ use axum::{
     http::{Method, Request, StatusCode, header},
     routing::get,
 };
-use chrono::{SubsecRound, TimeDelta, Utc};
 use common::*;
+use noct_core::Timestamp;
 use noct_core::{AppState, ConfigValue, bus::Message};
 use noct_directory::{jobs, snapshot, store};
 use noct_federation::{
@@ -428,7 +428,7 @@ async fn snapshots_are_signed_numbered_and_pruned() {
     // published at startup or now; unchanged entries publish nothing
     let first = hub.snapshot().await;
     assert_eq!((first.previous_authority.as_deref(), first.entries.len()), (None, 0));
-    assert_eq!((first.expires_at - first.generated_at).num_days(), 7);
+    assert_eq!((first.expires_at - first.generated_at).whole_days(), 7);
     assert_eq!(snapshot::publish(&hub.env.state).await.unwrap(), None);
 
     let body: String = sqlx::query_scalar("SELECT body FROM directory_snapshots ORDER BY seq DESC LIMIT 1")
@@ -644,13 +644,13 @@ async fn fake_authority(dns: &Dns) -> FakeAuthority {
 impl FakeAuthority {
     /// A valid snapshot of this authority.
     fn document(&self, seq: i64) -> Snapshot {
-        let now = Utc::now().trunc_subsecs(0);
+        let now = Timestamp::now().trunc_subsecs();
         Snapshot {
             v: 1,
             authority: self.fqdn.clone(),
             seq,
             generated_at: now,
-            expires_at: now + TimeDelta::days(7),
+            expires_at: now + time::Duration::days(7),
             previous_authority: None,
             previous_sha256: None,
             entries: vec![entry("a.example.com")],
@@ -793,8 +793,8 @@ async fn the_copy_accepts_only_newer_snapshots_signed_by_the_authority() {
     let mut changed = fake.document(5);
     changed.entries.clear();
     let mut expired = fake.document(9);
-    expired.generated_at -= TimeDelta::days(8);
-    expired.expires_at -= TimeDelta::days(8);
+    expired.generated_at -= time::Duration::days(8);
+    expired.expires_at -= time::Duration::days(8);
     let mut foreign = fake.document(9);
     foreign.authority = "other.example.com".into();
     for (document, reason) in [
@@ -833,8 +833,8 @@ async fn the_copy_accepts_only_newer_snapshots_signed_by_the_authority() {
 
     // an expired copy is served as stale
     let mut old = fake.document(9);
-    old.generated_at -= TimeDelta::days(8);
-    old.expires_at -= TimeDelta::days(8);
+    old.generated_at -= time::Duration::days(8);
+    old.expires_at -= time::Duration::days(8);
     sqlx::query("UPDATE federation_directory_replica SET body = $1")
         .bind(serde_json::to_string(&old).unwrap())
         .execute(&a.env.pool)

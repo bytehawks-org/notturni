@@ -221,6 +221,23 @@ Storage objects of an erased account are deleted after the database transaction.
 `gdpr_pending_object_deletions` and retried by `gdpr.retry_objects` (see the Operations table). The job claims rows
 with `FOR UPDATE SKIP LOCKED`, so several replicas do not process the same row. A missing object counts as deleted.
 
+## Dates and times
+
+- Use `noct_core::Timestamp` for every UTC instant, in handlers, models and API types. Do not use `chrono` (removed)
+  or a bare `time::OffsetDateTime` in API types.
+- Do not add serde attributes to timestamp fields. The `Serialize` impl of `Timestamp` writes RFC 3339 with `Z` and
+  0, 3, 6 or 9 sub-second digits. A bare `OffsetDateTime` would need `#[serde(with = ...)]` on each field.
+- Parsing (`s.parse::<Timestamp>()`) accepts RFC 3339 with any offset, converted to UTC, and a space instead of `T`.
+  Date-only strings are rejected.
+- Use the helpers for fixed formats instead of `format` strings: `format_dmy` (`dd/mm/yyyy`), `format_ymd`
+  (`yyyy-mm-dd`), `format_compact` (`yyyymmddThhmmssZ`), `format_cli` (`yyyy-mm-dd hh:mm:ss UTC`). `to_rfc3339`
+  writes `+00:00` instead of `Z`. `date()` returns the UTC day as `time::Date`.
+- Use `time::Duration` for durations and `time::Date` for calendar dates. `format_date_ymd` formats a `time::Date`.
+- In `api.toml`, the `timestamp` field type maps to `noct_core::Timestamp` (`crates/noct-codegen/src/types.rs`).
+  Changing that mapping changes every generated timestamp field.
+- The wire format is pinned by `crates/noct-core/tests/timestamp_wire_format.rs`. Update its expected strings only
+  when the API format changes on purpose.
+
 ## Worker and dead letters
 
 - **Supervisor failure.** If the consumer supervisor of `noct-worker` stops before a shutdown signal (for example

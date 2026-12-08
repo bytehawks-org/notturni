@@ -152,7 +152,7 @@ principale. Le regole seguenti derivano dal codice (`crates/noct-blogs/src/prima
 - **Dove vive il contenuto.**
   - La radice del sito `/` mostra il blog principale.
   - I post si trovano su `/post/<slug>`.
-  - Le sottopagine si trovano alla radice: `/pagina/...`, `/pub/...`, `/bibliografia`, `/media`, `/link` e `/search`.
+  - Le sottopagine si trovano alla radice: `/pagina/...`, `/pub/...`, `/bibliografia`, `/media`, `/link`, `/archivio` e `/search`.
   - I file del feed `/feed.xml` e `/atom.xml` si trovano alla radice.
   - Gli altri blog, se esistono, si trovano su `/<slug>/`.
 - **Cambio del nome.** Cambiare `NOCT_SITE_NAME` dopo che il blog principale esiste non lo rinomina. Il backend non

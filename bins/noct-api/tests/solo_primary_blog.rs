@@ -287,7 +287,7 @@ async fn solo_primary_blog_cannot_be_deleted() {
     let (s, b, _) = env.call(Method::DELETE, "/blogs/anna", Some(anna), Some(json!({"confirm_slug": "anna"}))).await;
     assert_eq!(s, StatusCode::CONFLICT, "{b}");
     assert!(detail(&b).contains("blog primario"), "{b}");
-    let deleted: Option<chrono::DateTime<chrono::Utc>> =
+    let deleted: Option<noct_core::Timestamp> =
         sqlx::query_scalar("SELECT deleted_at FROM blogs WHERE slug = 'anna'").fetch_one(&env.pool).await.unwrap();
     assert!(deleted.is_none(), "il blog primario non deve essere cancellato");
     assert!(marker(&env.pool).await.is_some());

@@ -20,7 +20,6 @@ serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 uuid.workspace = true
-chrono.workspace = true
 regex.workspace = true
 tokio.workspace = true
 reqwest.workspace = true

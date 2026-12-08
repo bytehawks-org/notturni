@@ -109,7 +109,7 @@ impl Fake {
             "id": format!("{base}/posts/{}", Uuid::new_v4()),
             "space": { "id": format!("{base}/spaces/{}", Uuid::new_v4()), "slug": "s", "title": "S", "kind": "blog" },
             "title": slug, "excerpt": "", "author_display_name": "A", "locale": "en",
-            "published_at": chrono::Utc::now() - chrono::TimeDelta::hours(age_hours),
+            "published_at": noct_core::Timestamp::now() - time::Duration::hours(age_hours),
             "url": format!("http://{}/s/{slug}", self.fqdn),
         })
     }
@@ -334,7 +334,7 @@ async fn real_instances_page_one_way_without_transitivity_and_forget_on_revoke_a
     assert_eq!(all.len(), 50);
     let ids: std::collections::HashSet<&str> = all.iter().map(|i| i["id"].as_str().unwrap()).collect();
     assert_eq!(ids.len(), 50);
-    let dates: Vec<chrono::DateTime<chrono::Utc>> =
+    let dates: Vec<noct_core::Timestamp> =
         all.iter().map(|i| serde_json::from_value(i["published_at"].clone()).unwrap()).collect();
     assert!(dates.windows(2).all(|w| w[0] >= w[1]));
 

@@ -1,8 +1,8 @@
 //! Infrastructure backup: `pg_dump` in custom format plus a copy of all application buckets to
 //! the configured external storage (`NOCT_BACKUP_S3_*`).
 
-use chrono::Utc;
 use noct_core::AppState;
+use noct_core::Timestamp;
 use noct_storage::{S3Config, S3Storage, Storage};
 use tokio::process::Command;
 
@@ -104,7 +104,7 @@ pub async fn run_once(st: &AppState) -> Result<Option<Report>, String> {
         tracing::warn!(error = %e, bucket = %d.bucket, "bucket di backup non verificato: proseguo");
     }
     let (database, dump) = dump_postgres(st).await?;
-    let dump_key = format!("postgres/{database}-{}.dump", Utc::now().format("%Y%m%dT%H%M%SZ"));
+    let dump_key = format!("postgres/{database}-{}.dump", Timestamp::now().format_compact());
     let size = dump.len();
     dest.put(&d.bucket, &dump_key, dump.into(), "application/octet-stream").await.map_err(|e| e.to_string())?;
     tracing::info!(key = %dump_key, bytes = size, "dump di Postgres scritto");

@@ -2,8 +2,8 @@
 //! owner; the token is encrypted at rest and is never returned.
 
 use crate::{GitSyncIn, KnownHostIn, SUBJECT_RUN, rules, ssh, sync};
-use chrono::{DateTime, Utc};
 use noct_audit::{Entry, user_actor};
+use noct_core::Timestamp;
 use noct_core::{
     Actor, ApiError, BlogRef, RouteCtx,
     bus::{Kind, outbox},
@@ -43,7 +43,7 @@ struct Row {
     include_drafts: bool,
     enabled: bool,
     last_status: Option<String>,
-    last_run_at: Option<DateTime<Utc>>,
+    last_run_at: Option<Timestamp>,
     last_error: Option<String>,
     last_commit: Option<String>,
     last_pages: Option<i32>,
@@ -325,7 +325,7 @@ struct KnownHostRow {
     port: i32,
     fingerprints: String,
     note: Option<String>,
-    updated_at: DateTime<Utc>,
+    updated_at: Timestamp,
 }
 
 fn render_known(r: KnownHostRow) -> Value {

@@ -39,7 +39,7 @@ async fn reset_changes_the_password_revokes_sessions_and_audits_without_the_pass
         env.state.config.jwt_secret.as_bytes(),
         "access",
         anna,
-        chrono::Utc::now().timestamp() - 60,
+        noct_core::Timestamp::now().unix() - 60,
         900,
     );
     sqlx::query(

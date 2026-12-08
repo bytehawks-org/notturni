@@ -453,8 +453,8 @@ appear in `openapi.json`).
 `blog` uses only `feed`. `wiki` and `docs` choose between `wiki` (page tree, breadcrumbs, backlinks) and
 `docs` (sidebar, page table of contents on the right, previous/next). If absent, the default of the
 type applies. It can be changed with `PATCH /blogs/{slug}`. A value not allowed for the type → `400`. It is distinct from
-`layout` in the presentation configuration (`/blogs/{slug}/config`), which only concerns the arrangement
-of the cards in the feed. For the tree, the revisions and the internal links of wiki/docs Spaces, see
+`home_view` and `layout` in the presentation configuration (`/blogs/{slug}/config`), which only concern
+the public home of a `blog` Space (see the configuration section below). For the tree, the revisions and the internal links of wiki/docs Spaces, see
 the section "Wiki and documentation spaces".
 
 → `201`. Applies the domain rules (see
@@ -641,7 +641,11 @@ to all public pages of the blog (`BlogPageShell`). The palette becomes CSS varia
 self-hosted at build time, no request to Google at runtime. The latter is
 used for code blocks, the "syntax highlighting" block).
 `body_size`/`measure` set the body size and the width of the reading column
-of the post. `layout` sets the arrangement of the blog's home feed.
+of the post. `home_view` (`list` | `masonry` | `stream` | `featured` | `index`) chooses the public
+home of the space; a missing or unknown value is shown as `list`, except the legacy `layout: "magazine"`,
+which is shown as `masonry`. `layout` (`standard` | `minimal`) is the card style of the `list` view. `stream_count`
+(`5` or `10`, default `5`) is the number of full articles of the `stream` view. The backend stores these
+keys as free JSON and does not validate them.
 Free JSON. If the owner has not saved anything yet, it returns the
 platform default (identical to the non-customized shell):
 
@@ -1086,7 +1090,7 @@ Posts of every other blog keep `/<blog-slug>/<post-slug>`. The `permalink` field
 | `/<primary-slug>/<post-slug>` | `308` to `/post/<post-slug>` |
 | `/<primary-slug>/<sub-page>` and `/<primary-slug>/feed.xml`, `/<primary-slug>/atom.xml` | `308` to the same path without `/<primary-slug>` (for example `/<primary-slug>/pagina/x` to `/pagina/x`). The query string is kept. |
 | `/pagina/<slug>`, `/pub/<name>` | Primary blog page or publication, served at the root (the URL does not change) |
-| `/bibliografia`, `/media`, `/link`, `/search`, `/mappa` | Primary blog page, served at the root (the URL does not change). `/mappa` answers `404` while `public_map_enabled` is off |
+| `/bibliografia`, `/media`, `/link`, `/archivio`, `/search`, `/mappa` | Primary blog page, served at the root (the URL does not change). `/mappa` answers `404` while `public_map_enabled` is off |
 | `/feed.xml`, `/atom.xml` | Feed of the primary blog |
 
 The sub-pages listed in the last two rows are root paths. `proxy.ts` rewrites them to the
@@ -1111,7 +1115,7 @@ subdomain addresses are off (`NOCT_SUBDOMAINS_ENABLED=false`).
 
 **Robots and sitemaps.** When the primary blog opts out of search or AI crawling, its
 `Disallow` lines list its root routes one by one: the home (`/$`, `/?`), `/post/`, `/pagina/`,
-`/pub/`, and the exact pages `/pub`, `/bibliografia`, `/link`, `/media`, `/search`, `/feed.xml`,
+`/pub/`, and the exact pages `/pub`, `/archivio`, `/bibliografia`, `/link`, `/media`, `/search`, `/feed.xml`,
 `/atom.xml`, and `/mappa` (when the primary blog opts out). The `$` and `?` suffixes keep other Spaces with a similar slug, such as `/media-lab`,
 unblocked. It never emits `Disallow: /`, which would close the whole site. Sitemaps (global and per-Space) list the primary blog's
 `/pagina/...` and `/pub/...` entries at their root paths, for example `/pagina/<slug>`.
@@ -1126,9 +1130,9 @@ through the `308` redirect. See the postponed requests in [ROADMAP.md](../ROADMA
 
 **Slug rules for `POST /api/v1/blogs` in `solo`.** The slug must match the usual format
 (lowercase letters, digits and hyphens, at most 63 characters) and must not equal a
-site route: `admin`, `api`, `bibliografia`, `blogs`, `dashboard`, `forgot-password`, `link`, `login`,
+site route: `admin`, `api`, `archivio`, `bibliografia`, `blogs`, `dashboard`, `forgot-password`, `link`, `login`,
 `media`, `newsletter`, `p`, `pagina`, `post`, `pub`, `register`, `search`, `sitemaps`, `tag`, `u`, `users`,
-`_next`, `storage`. The primary blog's sub-page names (`bibliografia`, `link`, `media`, `pagina`, `pub`,
+`_next`, `storage`. The primary blog's sub-page names (`archivio`, `bibliografia`, `link`, `media`, `pagina`, `pub`,
 `search`) are in this list, so a Space cannot take them.
 There is no minimum length and no list of reserved names. A failed check returns `400`.
 In `platform`, the rules are the ones described in the Blog section (minimum of 4 characters,
@@ -1239,8 +1243,12 @@ new translation "family" (`translation_group_id` = a new UUID). It also
 queues a backup to S3 (see the "Media and backup" section below).
 
 ```json
-{"slug": "primo-post", "title": "...", "content": "# Markdown...", "locale": null, "cover_image_url": null, "tags": null, "category_id": null, "notes": null}
+{"slug": "primo-post", "title": "...", "subtitle": null, "content": "# Markdown...", "locale": null, "cover_image_url": null, "tags": null, "category_id": null, "notes": null}
 ```
+
+`subtitle` is optional (string, max 255 characters, `null` by default). It is a
+short deck under the title. Blank values (`""`, spaces only) are stored as `null`,
+and the value is trimmed. Output: `PostOut.subtitle` (`string` or `null`).
 
 The client does **not** set the public author name. It is computed as the
 first applicable value in this order:
@@ -1320,8 +1328,10 @@ creation. Adds a translation to the same family as the given post
 post with its own slug:
 
 ```json
-{"slug": "my-post", "locale": "en", "title": "...", "content": "...", "category_id": null, "notes": null}
+{"slug": "my-post", "locale": "en", "title": "...", "subtitle": null, "content": "...", "category_id": null, "notes": null}
 ```
+
+`subtitle` is optional, with the same rules as on creation. It is not inherited from the original post.
 
 It returns `409` if a translation for that language already exists in the
 family, or if the slug is already used on that blog for that language.
@@ -1366,8 +1376,13 @@ published post returns `401 access_required` (see
 [Members blogs](#members-blogs-access_required)).
 
 **`PATCH /api/v1/posts/{post_id}`**: same authorization as creation. Updates
-`title`/`content`/`cover_image_url`/`cover_image_is_sensitive`/`cover_image_categories`/`cover_image_alt_text`/`tags`/`category_id`/`notes`
+`title`/`subtitle`/`content`/`cover_image_url`/`cover_image_is_sensitive`/`cover_image_categories`/`cover_image_alt_text`/`tags`/`category_id`/`notes`
 (all optional).
+
+- `subtitle`: an absent field leaves the subtitle unchanged. `null`, `""` or
+  blanks remove it. A string replaces it. The 255-character limit applies to
+  the value as sent, before trimming, so a padded value of 255 characters plus
+  spaces is rejected with `400`.
 
 - `cover_image_alt_text` is independent of `cover_image_url`, the same
   principle as `cover_image_categories` below. An absent field leaves the alt

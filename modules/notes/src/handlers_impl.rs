@@ -6,7 +6,7 @@ use axum::{
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, BlogRef, RouteCtx, membership_role, parse_uuid, revalidate};
 use noct_posts::{VISIBLE_SQL, permalink::Permalinks};
 use serde_json::{Value, json};
@@ -58,8 +58,8 @@ struct NoteRow {
     isbn: Option<String>,
     doi: Option<String>,
     page: Option<String>,
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
+    created_at: Timestamp,
+    updated_at: Timestamp,
 }
 
 const NOTE_COLS: &str =
@@ -362,7 +362,7 @@ struct CitationRow {
     locale: String,
     blog_slug: String,
     blog_title: String,
-    published_at: Option<DateTime<Utc>>,
+    published_at: Option<Timestamp>,
     idx: i32,
     content: String,
     title: Option<String>,

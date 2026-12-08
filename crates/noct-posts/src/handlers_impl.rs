@@ -3,7 +3,7 @@ use crate::{
     PublishRequest, TranslationSummary, VISIBLE_SQL, render,
     rules::{self, UserNames},
 };
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{
     Actor, ApiError, AppState, BlogRef, Entity, ExtCtx, Op, RouteCtx, access_gate, body_map,
     bus::{Kind, outbox},
@@ -213,6 +213,7 @@ struct NewPost<'a> {
     locale: &'a str,
     slug: &'a str,
     title: &'a str,
+    subtitle: Option<String>,
     content: &'a str,
     cover_url: Option<&'a str>,
     cover_categories: Vec<String>,
@@ -225,9 +226,9 @@ struct NewPost<'a> {
 async fn insert_post(conn: &mut PgConnection, blog: &BlogRef, author: Uuid, p: &NewPost<'_>) -> Result<(), ApiError> {
     let name = author_name(conn, author, blog.id).await?;
     sqlx::query(
-        "INSERT INTO posts (id, blog_id, author_id, author_display_name, locale, translation_group_id, title, slug, content,
+        "INSERT INTO posts (id, blog_id, author_id, author_display_name, locale, translation_group_id, title, subtitle, slug, content,
                             cover_image_url, cover_image_is_sensitive, cover_image_categories, cover_image_alt_text, manual_tags)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
     )
     .bind(p.id)
     .bind(blog.id)
@@ -236,6 +237,7 @@ async fn insert_post(conn: &mut PgConnection, blog: &BlogRef, author: Uuid, p: &
     .bind(p.locale)
     .bind(p.group)
     .bind(p.title)
+    .bind(&p.subtitle)
     .bind(p.slug)
     .bind(p.content)
     .bind(p.cover_url)
@@ -279,6 +281,7 @@ pub async fn create_post(ctx: RouteCtx, body: PostCreate) -> Result<Value, ApiEr
             locale: &locale,
             slug: &body.slug,
             title: &body.title,
+            subtitle: rules::normalize_subtitle(body.subtitle.as_deref()),
             content: &body.content,
             cover_url: body.cover_image_url.as_deref().filter(|u| !u.is_empty()),
             cover_sensitive: body.cover_image_is_sensitive.unwrap_or(false) || !cover_categories.is_empty(),
@@ -334,6 +337,7 @@ pub async fn add_translation(ctx: RouteCtx, body: PostTranslation) -> Result<Val
             locale: &body.locale,
             slug: &body.slug,
             title: &body.title,
+            subtitle: rules::normalize_subtitle(body.subtitle.as_deref()),
             content: &body.content,
             cover_url: body.cover_image_url.as_deref().filter(|u| !u.is_empty()),
             cover_sensitive: body.cover_image_is_sensitive.unwrap_or(false) || !cover_categories.is_empty(),
@@ -531,6 +535,10 @@ pub async fn update_post(ctx: RouteCtx, body: PostUpdate) -> Result<Value, ApiEr
     if let Some(t) = &body.title {
         qb.push(", title = ").push_bind(t);
     }
+    // tri-state: absent = unchanged; `null`, `""` or blanks = removed (see `rules::normalize_subtitle`)
+    if raw.contains_key("subtitle") {
+        qb.push(", subtitle = ").push_bind(rules::normalize_subtitle(body.subtitle.as_deref()));
+    }
     if body.content.is_some() {
         qb.push(", content = ").push_bind(&content);
     }
@@ -653,7 +661,7 @@ pub async fn publish_post(ctx: RouteCtx, body: PublishRequest) -> Result<Value, 
             return Err(ApiError::forbidden(noct_core::tr!("posts.approve_forbidden")));
         }
     }
-    let scheduled: Option<DateTime<Utc>> = body.published_at;
+    let scheduled: Option<Timestamp> = body.published_at;
     let mut tx = st.db.begin().await?;
     let row = fetch_row(&mut tx, found.id, true).await?.ok_or_else(not_found)?;
     if row.status == "published" && scheduled.is_none() {
@@ -661,7 +669,7 @@ pub async fn publish_post(ctx: RouteCtx, body: PublishRequest) -> Result<Value, 
         tx.commit().await?;
         return render_one(st, row).await;
     }
-    let published_at = scheduled.unwrap_or_else(Utc::now);
+    let published_at = scheduled.unwrap_or_else(Timestamp::now);
     sqlx::query("UPDATE posts SET status = 'published', published_at = $2, updated_at = now() WHERE id = $1")
         .bind(row.id)
         .bind(published_at)
@@ -767,7 +775,7 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
         title: String,
         slug: String,
         locale: String,
-        published_at: Option<DateTime<Utc>>,
+        published_at: Option<Timestamp>,
         alt_text: String,
         categories: Vec<String>,
         is_sensitive: bool,
@@ -854,7 +862,7 @@ pub async fn links_bibliography(ctx: RouteCtx) -> Result<Vec<LinkBibliographyEnt
         title: String,
         slug: String,
         locale: String,
-        published_at: Option<DateTime<Utc>>,
+        published_at: Option<Timestamp>,
         link_text: String,
         url: String,
     }
@@ -909,7 +917,7 @@ pub async fn my_links(ctx: RouteCtx) -> Result<Vec<MyLinkEntry>, ApiError> {
         title: String,
         slug: String,
         locale: String,
-        published_at: Option<DateTime<Utc>>,
+        published_at: Option<Timestamp>,
         link_text: String,
         url: String,
         blog_slug: String,

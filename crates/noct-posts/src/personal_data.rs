@@ -29,22 +29,23 @@ impl PersonalData for Provider {
             Uuid,
             Uuid,
             String,
+            Option<String>,
             String,
             String,
             String,
             String,
-            chrono::DateTime<chrono::Utc>,
-            Option<chrono::DateTime<chrono::Utc>>,
+            noct_core::Timestamp,
+            Option<noct_core::Timestamp>,
         )> = sqlx::query_as(
-            "SELECT id, blog_id, title, slug, locale, status::text, content, created_at, published_at
+            "SELECT id, blog_id, title, subtitle, slug, locale, status::text, content, created_at, published_at
                  FROM posts WHERE author_id = $1 ORDER BY created_at",
         )
         .bind(user)
         .fetch_all(&st.db)
         .await?;
         Ok(sections(json!({
-            "posts_authored": rows.into_iter().map(|(id, blog_id, title, slug, locale, status, content, created_at, published_at)| {
-                json!({"id": id, "blog_id": blog_id, "title": title, "slug": slug, "locale": locale, "status": status,
+            "posts_authored": rows.into_iter().map(|(id, blog_id, title, subtitle, slug, locale, status, content, created_at, published_at)| {
+                json!({"id": id, "blog_id": blog_id, "title": title, "subtitle": subtitle, "slug": slug, "locale": locale, "status": status,
                        "content": content, "created_at": created_at, "published_at": published_at})
             }).collect::<Vec<_>>(),
         })))

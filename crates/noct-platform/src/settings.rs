@@ -15,7 +15,7 @@
 //! (`noct-audit` depends on this crate, not the other way around), commits, and finally wakes the process
 //! with `modules_changed.notify_one()`. No error of this module contains saved values or keys.
 
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{
     Config, ConfigValue, SecretsKeyError, StorageBackend,
     mail::{SmtpConfig, SmtpSecurity},
@@ -271,7 +271,7 @@ pub struct Entry<S: SectionData> {
     pub settings: S,
     /// The error concerns the secrets only: `settings` stays readable (to show it and re-enter them).
     pub secrets: Result<S::Secrets, SectionError>,
-    pub updated_at: DateTime<Utc>,
+    pub updated_at: Timestamp,
     pub updated_by_id: Option<Uuid>,
 }
 
@@ -315,7 +315,7 @@ struct Row {
     section: String,
     data: Json<Value>,
     secrets: Option<String>,
-    updated_at: DateTime<Utc>,
+    updated_at: Timestamp,
     updated_by_id: Option<Uuid>,
 }
 
@@ -661,7 +661,7 @@ mod tests {
     }
 
     fn entry<S: SectionData>(settings: S, secrets: Result<S::Secrets, SectionError>) -> Loaded<S> {
-        Some(Ok(Entry { settings, secrets, updated_at: Utc::now(), updated_by_id: None }))
+        Some(Ok(Entry { settings, secrets, updated_at: Timestamp::now(), updated_by_id: None }))
     }
 
     fn smtp() -> SmtpSettings {

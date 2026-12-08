@@ -172,14 +172,14 @@ impl Env {
             self.state.config.jwt_secret.as_bytes(),
             "access",
             user,
-            chrono::Utc::now().timestamp(),
+            noct_core::Timestamp::now().unix(),
             900,
         )
     }
 
     /// Valid step-up token for `user` (as `/admin/step-up` would issue it after each check).
     pub async fn step_up_token(&self, user: Uuid) -> Option<String> {
-        let changed: Option<chrono::DateTime<chrono::Utc>> =
+        let changed: Option<noct_core::Timestamp> =
             sqlx::query_scalar("SELECT credentials_changed_at FROM users WHERE id = $1")
                 .bind(user)
                 .fetch_optional(&self.pool)
@@ -190,7 +190,7 @@ impl Env {
             user,
             changed,
             true,
-            chrono::Utc::now().timestamp(),
+            noct_core::Timestamp::now().unix(),
         ))
     }
 

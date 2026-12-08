@@ -520,7 +520,7 @@ async fn scheduled_campaigns_can_be_edited_cancelled_and_dispatched_when_due() {
     let background = env.registry.start_background(&env.enabled, &env.state).await.unwrap();
     newsletter::confirmed(&env, "uno@example.com", Some("diario")).await;
     let base = "/blogs/diario/newsletter/campaigns";
-    let future = (chrono::Utc::now() + chrono::Duration::days(1)).to_rfc3339();
+    let future = (noct_core::Timestamp::now() + time::Duration::days(1)).to_rfc3339();
 
     let (s, c) = env
         .post(base, Some(anna), json!({"subject": "Domani", "body_markdown": "testo", "scheduled_at": future}))
@@ -660,7 +660,7 @@ async fn publishing_a_post_notifies_subscribers_once_unless_disabled() {
     newsletter::settle(&env, 3).await;
 
     // a post scheduled in the future gives a scheduled campaign at the same time
-    let future = (chrono::Utc::now() + chrono::Duration::days(2)).to_rfc3339();
+    let future = (noct_core::Timestamp::now() + time::Duration::days(2)).to_rfc3339();
     let (_, r) =
         env.post("/blogs/diario/posts", Some(anna), json!({"slug": "dopo", "title": "Dopo", "content": "x"})).await;
     let (s, b) = env
@@ -668,7 +668,7 @@ async fn publishing_a_post_notifies_subscribers_once_unless_disabled() {
         .await;
     assert_eq!(s, StatusCode::OK, "{b}");
     newsletter::settle(&env, 3).await;
-    let (st, at): (String, Option<chrono::DateTime<chrono::Utc>>) =
+    let (st, at): (String, Option<noct_core::Timestamp>) =
         sqlx::query_as("SELECT status::text, scheduled_at FROM newsletter_campaigns WHERE subject LIKE '%Dopo'")
             .fetch_one(&env.pool)
             .await

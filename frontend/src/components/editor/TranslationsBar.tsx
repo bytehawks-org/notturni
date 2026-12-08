@@ -32,10 +32,13 @@ interface TranslationsBarProps {
   /** Footnotes (CLAUDE.md #1). Only for posts, never for static pages. When absent,
    * the form turns off the note handling. */
   withNotes?: boolean;
+  /** Optional subtitle field (posts only). When absent, the form hides it. */
+  withSubtitle?: boolean;
   onAddTranslation: (payload: {
     slug: string;
     locale: string;
     title: string;
+    subtitle?: string;
     content: string;
     notes?: PostNote[];
   }) => Promise<void>;
@@ -53,6 +56,7 @@ export function TranslationsBar({
   suggestedLocales,
   authFetch,
   withNotes = true,
+  withSubtitle = false,
   onAddTranslation,
 }: TranslationsBarProps) {
   const t = useTranslations("TranslationsBar");
@@ -65,6 +69,7 @@ export function TranslationsBar({
   const [trLocale, setTrLocale] = useState("");
   const [trSlug, setTrSlug] = useState("");
   const [trTitle, setTrTitle] = useState("");
+  const [trSubtitle, setTrSubtitle] = useState("");
   const [trContent, setTrContent] = useState("");
   const [trNotes, setTrNotes] = useState<PostNote[]>([]);
   const [trError, setTrError] = useState<string | null>(null);
@@ -81,6 +86,8 @@ export function TranslationsBar({
         slug: trSlug,
         locale: trLocale,
         title: trTitle,
+        // Optional: omitted when empty.
+        ...(withSubtitle && trSubtitle ? { subtitle: trSubtitle } : {}),
         content: trContent,
         ...(withNotes ? { notes: trNotes } : {}),
       });
@@ -162,6 +169,16 @@ export function TranslationsBar({
             onChange={(e) => setTrTitle(e.target.value)}
             className="mb-4 w-full border-0 bg-transparent font-serif text-2xl font-semibold text-foreground placeholder:text-muted focus:outline-none"
           />
+          {withSubtitle && (
+            <input
+              value={trSubtitle}
+              onChange={(e) => setTrSubtitle(e.target.value)}
+              maxLength={255}
+              placeholder={t("subtitlePlaceholder")}
+              aria-label={t("subtitleLabel")}
+              className="mb-4 w-full border-0 bg-transparent font-serif text-lg italic text-muted placeholder:text-muted focus:outline-none"
+            />
+          )}
           <RichTextEditor
             value={trContent}
             onChange={setTrContent}

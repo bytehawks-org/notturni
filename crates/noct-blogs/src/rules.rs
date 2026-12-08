@@ -43,6 +43,7 @@ pub fn validate_slug(slug: &str, extra_reserved: &[String]) -> Result<(), String
 pub const SOLO_ROUTE_COLLISIONS: &[&str] = &[
     "admin",
     "api",
+    "archivio",
     "bibliografia",
     "blogs",
     "dashboard",
@@ -327,7 +328,7 @@ mod tests {
         }
         assert!(validate_slug_solo("_next").is_err());
         // root pages of the primary blog: they cannot become the slug of a space
-        for root in ["media", "link", "bibliografia", "pub", "pagina"] {
+        for root in ["media", "link", "archivio", "bibliografia", "pub", "pagina"] {
             assert!(validate_slug_solo(root).unwrap_err().contains("collides with a site page"), "{root}");
         }
         for bad in ["Blog-Mio", "-ab", "ab-", "ab--cd", "ab_cd", ""] {

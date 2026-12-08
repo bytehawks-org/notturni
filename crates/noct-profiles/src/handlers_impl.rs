@@ -7,8 +7,8 @@ use crate::{
     view::{self, USER_COLUMNS, UserRow},
 };
 use axum::http::header::CONTENT_TYPE;
-use chrono::{DateTime, Duration, Utc};
 use noct_audit::{Entry, user_actor};
+use noct_core::Timestamp;
 use noct_core::{
     ApiError, AppState, RouteCtx,
     bus::{Kind, outbox},
@@ -23,6 +23,7 @@ use noct_media::upload;
 use noct_posts::{PostRow, VISIBLE_SQL, render};
 use serde_json::{Value, json};
 use sqlx::{PgConnection, Postgres, QueryBuilder};
+use time::Duration;
 use uuid::Uuid;
 
 /// A blog appears in the public lists only if it is public, not suspended, not paused and not
@@ -123,7 +124,7 @@ pub async fn update_my_profile(ctx: RouteCtx, body: ProfileUpdate) -> Result<Val
     };
 
     let mut tx = st.db.begin().await?;
-    let (current, changed_at): (String, Option<DateTime<Utc>>) =
+    let (current, changed_at): (String, Option<Timestamp>) =
         sqlx::query_as("SELECT username, username_changed_at FROM users WHERE id = $1 FOR UPDATE")
             .bind(me)
             .fetch_one(&mut *tx)
@@ -136,11 +137,11 @@ pub async fn update_my_profile(ctx: RouteCtx, body: ProfileUpdate) -> Result<Val
         if new != current {
             if let Some(at) = changed_at {
                 let ends = at + Duration::days(USERNAME_COOLDOWN_DAYS);
-                if Utc::now() < ends {
+                if Timestamp::now() < ends {
                     return Err(ApiError::conflict(noct_core::tr!(
                         "profiles.username_cooldown",
                         days = USERNAME_COOLDOWN_DAYS,
-                        date = ends.format("%d/%m/%Y")
+                        date = ends.format_dmy()
                     )));
                 }
             }
@@ -313,12 +314,12 @@ fn msg_in_use() -> String {
 struct Pending {
     id: Uuid,
     new_email: String,
-    old_expires_at: DateTime<Utc>,
-    old_consumed_at: Option<DateTime<Utc>>,
-    new_expires_at: Option<DateTime<Utc>>,
+    old_expires_at: Timestamp,
+    old_consumed_at: Option<Timestamp>,
+    new_expires_at: Option<Timestamp>,
 }
 
-type PendingRow = (Uuid, String, DateTime<Utc>, Option<DateTime<Utc>>, Option<DateTime<Utc>>);
+type PendingRow = (Uuid, String, Timestamp, Option<Timestamp>, Option<Timestamp>);
 
 async fn pending(conn: &mut PgConnection, user: Uuid) -> Result<Option<Pending>, ApiError> {
     let row: Option<PendingRow> = sqlx::query_as(
@@ -391,7 +392,7 @@ pub async fn verify_current_email(ctx: RouteCtx, body: EmailChangeCode) -> Resul
     if p.old_consumed_at.is_some() {
         return Err(ApiError::bad_request(noct_core::tr!("profiles.step_already_done")));
     }
-    if p.old_expires_at <= Utc::now() || !code_matches(st, PURPOSE_EMAIL_OLD, p.id, &body.code) {
+    if p.old_expires_at <= Timestamp::now() || !code_matches(st, PURPOSE_EMAIL_OLD, p.id, &body.code) {
         return Err(ApiError::bad_request(msg_bad_code()));
     }
     if email_in_use(&mut tx, &p.new_email, me).await? {
@@ -428,7 +429,8 @@ pub async fn verify_new_email(ctx: RouteCtx, body: EmailChangeCode) -> Result<Va
         .await?
         .filter(|p| p.old_consumed_at.is_some())
         .ok_or_else(|| ApiError::bad_request(noct_core::tr!("profiles.email_change_not_ready")))?;
-    if p.new_expires_at.is_none_or(|t| t <= Utc::now()) || !code_matches(st, PURPOSE_EMAIL_NEW, p.id, &body.code) {
+    if p.new_expires_at.is_none_or(|t| t <= Timestamp::now()) || !code_matches(st, PURPOSE_EMAIL_NEW, p.id, &body.code)
+    {
         return Err(ApiError::bad_request(msg_bad_code()));
     }
     if email_in_use(&mut tx, &p.new_email, me).await? {
