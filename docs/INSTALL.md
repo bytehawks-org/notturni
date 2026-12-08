@@ -236,7 +236,7 @@ kubectl -n cert-manager rollout status deploy/cert-manager-webhook
 
 ### 3.4 Images
 
-The manifests point to `ghcr.io/bytehawks-org/notturni-{backend,frontend,moderation}` with the tag `0.3.6`
+The manifests point to `ghcr.io/bytehawks-org/notturni-{backend,frontend,moderation}` with the tag `0.3.7`
 (`images:` in `k8s/kustomization.yaml`), published by the release pipeline (`release.yml`) when a pull request from `develop` is merged into `main` and every check is green: tags `X.Y.Z`, `X.Y`, `latest` and `sha-<commit>`. The develop pipeline (`develop.yml`) publishes `X.Y.Z-develop` and `sha-<commit>` after each merge into `develop`. See [CI and security](../README.md#ci-and-security) in the README. The earlier images (tags `sha-…` from before the Rust rewrite) are the Python ones and must not be used.
 
 **A. GitHub CI** (recommended): the frontend image does not depend on the domain (URL and name are set at runtime

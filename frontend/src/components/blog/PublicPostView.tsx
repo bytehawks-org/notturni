@@ -25,7 +25,8 @@ import { formatDate, readingMinutes } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { AccessGate } from "@/components/blog/AccessGate";
 import { AccessRequiredError } from "@/lib/access-required";
-import { excerpt, renderPost } from "@/lib/markdown";
+import { renderPost } from "@/lib/markdown";
+import { postSummary } from "@/lib/feed";
 import { getPrimaryBlogSlug, getPublicBacklinks, getPublicBlog, getPublicOutline, getPublicBlogConfig, getPublicPostByPermalink, getPublicPostTranslations, getPublicPublication, getPublicPublications } from "@/lib/server-api";
 import { siteUrl, spaceHref } from "@/lib/site";
 import { blogLinks } from "@/lib/blog-path";
@@ -56,7 +57,7 @@ export async function generatePostMetadata(
     throw e;
   }
   if (!post) return {};
-  const description = excerpt(post.content);
+  const description = postSummary(post);
   return {
     title: await spaceTitleOf(blog ? { page: post.title, title: blog.title, subtitle: blog.subtitle } : { page: post.title }),
     ...(root ? { icons: spaceIcons(blog?.favicon_url) } : {}),
@@ -156,7 +157,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
     "@context": "https://schema.org",
     "@type": "BlogPosting",
     headline: post.title,
-    description: excerpt(post.content),
+    description: postSummary(post),
     url: `${siteUrl()}${post.permalink}`,
     mainEntityOfPage: `${siteUrl()}${post.permalink}`,
     datePublished: post.published_at ?? undefined,

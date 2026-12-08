@@ -53,3 +53,17 @@ describe("FeedPostCardClient with optional modules disabled", () => {
     expect(screen.getByRole("link", { name: "Titolo client" })).toBeInTheDocument();
   });
 });
+
+describe("FeedPostCardClient subtitle", () => {
+  it("renders the subtitle in italic under the title when present", () => {
+    renderWithIntl(<FeedPostCardClient post={{ ...post, subtitle: "Sottotitolo client" } as unknown as Post} blogTitle="Blog di prova" />);
+    const text = screen.getByText("Sottotitolo client");
+    expect(text.tagName).toBe("P");
+    expect(text).toHaveClass("italic");
+  });
+
+  it.each([null, ""])("does not render a subtitle when it is %j", (subtitle) => {
+    renderWithIntl(<FeedPostCardClient post={{ ...post, subtitle } as unknown as Post} blogTitle="Blog di prova" />);
+    expect(document.querySelector("p.italic")).toBeNull();
+  });
+});

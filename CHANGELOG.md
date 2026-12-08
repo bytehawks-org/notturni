@@ -9,6 +9,12 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-08 (0.3.7)
+
+### Added
+- Post subtitle on post cards (home feed, following feed, tag, search, profile, space home): under the title, serif italic, about 70% of the title size.
+- Post summary rule for RSS/Atom items, meta description, Open Graph description and JSON-LD `description`: the subtitle when present, otherwise the content excerpt as before.
+
 ## 2026-12-08 (0.3.6)
 
 ### Added
