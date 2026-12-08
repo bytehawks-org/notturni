@@ -1,8 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { HOME_VIEWS, blogCardStyle, blogHomeView, blogStreamCount, type HomeView } from "@/lib/blog-home-view";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle, SectionLabel } from "@/components/ui/Card";
@@ -32,7 +33,8 @@ const PRESETS: { id: string; palette: Record<string, string> }[] = [
 
 const BODY_SIZES = ["17", "18", "19"] as const;
 const MEASURES = ["narrow", "normal"] as const;
-const LAYOUTS = ["standard", "magazine", "minimal"] as const;
+const CARD_STYLES = ["standard", "minimal"] as const;
+const STREAM_COUNTS = [5, 10] as const;
 
 /** Appearance tab (mockup 2e). It has a 5-color palette with presets and an AA check,
  * typography from the curated lists, body size, measure and layout, and a live preview.
@@ -96,6 +98,23 @@ export function AppearanceTab({ blogSlug, canEdit }: { blogSlug: string; canEdit
   const aaOk = (textRatio ?? 0) >= 4.5 && (primaryRatio ?? 0) >= 3 && (mutedRatio ?? 0) >= 3;
   const bodySize = (typography.body_size as string) ?? "18";
   const measure = (typography.measure as string) ?? "normal";
+  const homeView = blogHomeView(config);
+
+  /** Writes only `home_view`; `layout` changes only through the list card style. */
+  function selectHomeView(view: HomeView) {
+    if (canEdit) patch((p) => ({ ...p, home_view: view }));
+  }
+
+  /** Radio group keys: arrows move and select, focus follows the selected tile. */
+  function handleHomeViewKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let next: number | null = null;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (index + 1) % HOME_VIEWS.length;
+    if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (index - 1 + HOME_VIEWS.length) % HOME_VIEWS.length;
+    if (next === null) return;
+    e.preventDefault();
+    selectHomeView(HOME_VIEWS[next]);
+    document.getElementById(`home-view-${HOME_VIEWS[next]}`)?.focus();
+  }
 
   const previewStyle = {
     background: bg,
@@ -215,15 +234,53 @@ export function AppearanceTab({ blogSlug, canEdit }: { blogSlug: string; canEdit
           </div>
         </Card>
 
-        <Card className="flex flex-col gap-3">
-          <CardTitle>{t("layoutLabel")}</CardTitle>
-          <div className="max-w-sm">
-            <SegmentedControl
-              value={(config.layout as (typeof LAYOUTS)[number]) ?? "standard"}
-              options={LAYOUTS.map((l) => ({ value: l, label: t(`layout.${l}`) }))}
-              onChange={(v) => canEdit && patch((p) => ({ ...p, layout: v }))}
-            />
+        <Card className="flex flex-col gap-4">
+          <CardTitle>{t("homeViewTitle")}</CardTitle>
+          <div role="radiogroup" aria-label={t("homeViewTitle")} className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {HOME_VIEWS.map((view, index) => {
+              const checked = view === homeView;
+              return (
+                <button
+                  key={view}
+                  id={`home-view-${view}`}
+                  type="button"
+                  role="radio"
+                  aria-checked={checked}
+                  tabIndex={checked ? 0 : -1}
+                  disabled={!canEdit}
+                  onClick={() => selectHomeView(view)}
+                  onKeyDown={(e) => handleHomeViewKeyDown(e, index)}
+                  className={`flex flex-col gap-2 rounded-lg border bg-surface p-2.5 text-left focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/20 disabled:opacity-50 ${
+                    checked ? "border-primary ring-1 ring-primary" : "border-border hover:border-muted"
+                  }`}
+                >
+                  <HomeViewPreview view={view} bg={bg} border={previewStyle.borderColor} primary={primary} muted={muted} />
+                  <span className="block text-[13px] font-medium text-foreground">{t(`homeView.${view}`)}</span>
+                  <span className="block text-xs text-muted">{t(`homeViewDesc.${view}`)}</span>
+                </button>
+              );
+            })}
           </div>
+          {homeView === "list" && (
+            <div className="flex max-w-sm flex-col gap-1.5">
+              <SectionLabel>{t("cardStyleLabel")}</SectionLabel>
+              <SegmentedControl
+                value={blogCardStyle(config)}
+                options={CARD_STYLES.map((s) => ({ value: s, label: t(`cardStyle.${s}`) }))}
+                onChange={(v) => canEdit && patch((p) => ({ ...p, layout: v }))}
+              />
+            </div>
+          )}
+          {homeView === "stream" && (
+            <div className="flex max-w-sm flex-col gap-1.5">
+              <SectionLabel>{t("streamCountLabel")}</SectionLabel>
+              <SegmentedControl
+                value={String(blogStreamCount(config))}
+                options={STREAM_COUNTS.map((n) => ({ value: String(n), label: String(n) }))}
+                onChange={(v) => canEdit && patch((p) => ({ ...p, stream_count: Number(v) }))}
+              />
+            </div>
+          )}
         </Card>
 
         <Card className="flex flex-col gap-4">
@@ -314,5 +371,114 @@ export function AppearanceTab({ blogSlug, canEdit }: { blogSlug: string; canEdit
         <span className="text-xs text-muted">{darkPalette ? t("previewHintDark") : t("previewHint")}</span>
       </aside>
     </div>
+  );
+}
+
+/** Schematic preview of a home view for the tile in the "Home dello spazio" card.
+ * Pure boxes, no images. Colors come from the live preview (`bg`, `border`,
+ * `primary`, `muted`). The sidebar strip on the right is part of every view. */
+function HomeViewPreview({
+  view,
+  bg,
+  border,
+  primary,
+  muted,
+}: {
+  view: HomeView;
+  bg: string;
+  border: string;
+  primary: string;
+  muted: string;
+}) {
+  const bar = (key: string, w: string, h: string, color: string) => (
+    <span key={key} className={`block rounded-sm ${w} ${h}`} style={{ background: color }} />
+  );
+  const thumb = (key: string, h: string) => (
+    <span key={key} className={`block shrink-0 rounded-sm ${h}`} style={{ background: muted, opacity: 0.25 }} />
+  );
+
+  let main: ReactNode;
+  if (view === "list") {
+    main = (
+      <span className="flex flex-1 flex-col justify-between">
+        {[0, 1, 2].map((i) => (
+          <span key={i} className="flex gap-1.5">
+            {thumb(`th${i}`, "h-6 w-6")}
+            <span className="flex flex-1 flex-col gap-0.5 pt-0.5">
+              {bar("t", "w-3/4", "h-1", primary)}
+              {bar("a", "w-full", "h-0.5", muted)}
+              {bar("b", "w-5/6", "h-0.5", muted)}
+            </span>
+          </span>
+        ))}
+      </span>
+    );
+  } else if (view === "masonry") {
+    const columns = [
+      ["h-10", "h-6"],
+      ["h-6", "h-10"],
+      ["h-8", "h-7"],
+    ];
+    main = (
+      <span className="flex flex-1 gap-1">
+        {columns.map((col, c) => (
+          <span key={c} className="flex flex-1 flex-col gap-1">
+            {col.map((h, i) => (
+              <span key={i} className={`flex flex-col gap-0.5 rounded-sm border p-1 ${h}`} style={{ borderColor: border }}>
+                {bar("t", "w-3/4", "h-0.5", primary)}
+                {bar("a", "w-full", "h-0.5", muted)}
+              </span>
+            ))}
+          </span>
+        ))}
+      </span>
+    );
+  } else if (view === "stream") {
+    const lines = ["w-full", "w-full", "w-5/6", "w-full", "w-11/12", "w-full", "w-4/5", "w-full", "w-3/4"];
+    main = (
+      <span className="flex flex-1 flex-col gap-1 rounded-sm border p-1.5" style={{ borderColor: border }}>
+        {bar("t", "w-3/4", "h-1", primary)}
+        {lines.map((w, i) => bar(`l${i}`, w, "h-0.5", muted))}
+      </span>
+    );
+  } else if (view === "featured") {
+    main = (
+      <span className="flex flex-1 flex-col gap-1">
+        <span className="flex flex-col gap-1 rounded-sm border p-1" style={{ borderColor: border }}>
+          {thumb("hero", "h-6 w-full")}
+          {bar("t", "w-2/3", "h-1", primary)}
+        </span>
+        {["w-full", "w-4/5", "w-3/5"].map((w, i) => bar(`r${i}`, w, "h-0.5", muted))}
+      </span>
+    );
+  } else {
+    main = (
+      <span className="flex flex-1 flex-col gap-1">
+        {bar("y1", "w-1/4", "h-1", primary)}
+        {[0, 1, 2, 3].map((i) => (
+          <span key={i} className="flex items-center justify-between gap-1">
+            {bar(`t${i}`, "w-2/3", "h-0.5", muted)}
+            {bar(`d${i}`, "w-1/6", "h-0.5", muted)}
+          </span>
+        ))}
+        {bar("y2", "w-1/4", "h-1", primary)}
+      </span>
+    );
+  }
+
+  const aside =
+    view === "stream" ? (
+      <span className="flex w-[24%] shrink-0 flex-col gap-1 border-l pl-1.5 pt-0.5" style={{ borderColor: border }}>
+        {["w-full", "w-3/4", "w-full", "w-1/2"].map((w, i) => bar(`s${i}`, w, "h-0.5", muted))}
+      </span>
+    ) : (
+      <span className="w-[10%] shrink-0 border-l" style={{ borderColor: border }} />
+    );
+
+  return (
+    <span className="flex h-[90px] w-full gap-1.5 overflow-hidden rounded-md border p-1.5" style={{ background: bg, borderColor: border }}>
+      {main}
+      {aside}
+    </span>
   );
 }

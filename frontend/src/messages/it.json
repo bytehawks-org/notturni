@@ -1087,7 +1087,13 @@
     "publicationsLink": "Vedi le pubblicazioni →",
     "revealCover": "Rivela l'immagine di copertina",
     "sensitiveCover": "Contenuto sensibile — clicca per vedere",
-    "expandImage": "Ingrandisci"
+    "expandImage": "Ingrandisci",
+    "archiveLabel": "Archivio",
+    "archiveAll": "Tutti gli articoli →",
+    "streamOpen": "Apri l'articolo →",
+    "streamArchive": "Archivio completo →",
+    "latestPostsLabel": "Ultimi articoli",
+    "readMore": "Leggi →"
   },
   "SocialPlatforms": {
     "website": "Sito web"
@@ -1169,6 +1175,12 @@
     "byPost": "Per post",
     "empty": "Nessuna immagine, per ora.",
     "expandImage": "Ingrandisci"
+  },
+  "ArchivePage": {
+    "title": "Archivio",
+    "subtitle": "Tutti i post di questo spazio, dal più recente. Cerca per parola o filtra per anno e mese.",
+    "count": "{count, plural, one {# post} other {# post}}",
+    "empty": "Nessun post, per ora."
   },
   "LinksPage": {
     "title": "Link",
@@ -1568,11 +1580,12 @@
       "narrow": "Stretta",
       "normal": "Normale"
     },
-    "layout": {
+    "cardStyle": {
       "standard": "Standard",
-      "magazine": "Magazine",
       "minimal": "Minimale"
     },
+    "cardStyleLabel": "Stile delle schede",
+    "streamCountLabel": "Articoli nel flusso",
     "saved": "Salvato.",
     "save": "Salva aspetto",
     "preview": "Anteprima live · vista lettore",
@@ -1586,7 +1599,21 @@
     "previewCode": "const nota = \"a piè di pagina\";",
     "previewHint": "I lettori possono comunque passare al tema scuro: la palette definisce il tema chiaro, in quello scuro si usa la palette di piattaforma.",
     "measureLabel": "Misura",
-    "layoutLabel": "Layout",
+    "homeViewTitle": "Home dello spazio",
+    "homeView": {
+      "list": "Elenco",
+      "masonry": "Masonry",
+      "stream": "Flusso",
+      "featured": "In evidenza",
+      "index": "Indice cronologico"
+    },
+    "homeViewDesc": {
+      "list": "Schede in elenco, una sotto l'altra",
+      "masonry": "Schede in colonne, di altezze diverse",
+      "stream": "Gli ultimi articoli completi, uno dopo l'altro",
+      "featured": "Un articolo grande in evidenza, poi i titoli",
+      "index": "Titoli con data, raggruppati per anno"
+    },
     "generateDark": "Genera variante scura",
     "regenerateDark": "Rigenera variante scura",
     "removeDark": "Rimuovi variante scura",

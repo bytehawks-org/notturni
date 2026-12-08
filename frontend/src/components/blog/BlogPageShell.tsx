@@ -83,6 +83,8 @@ export function blogLayout(config: BlogConfig | null): "standard" | "magazine" |
   return value === "magazine" || value === "minimal" ? value : "standard";
 }
 
+export { HOME_VIEWS, blogCardStyle, blogHomeView, blogStreamCount, type HomeView } from "@/lib/blog-home-view";
+
 /** Heading, body and monospace fonts (mockup 2e) as CSS variables
  * `--font-heading`/`--font-body`/`--font-monospace`. They point to the chosen font
  * from the curated set (`SERIF_FONTS`/`SANS_SERIF_FONTS`/`MONOSPACE_FONTS`,

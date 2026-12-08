@@ -7,16 +7,18 @@ import { notFound } from "next/navigation";
 
 import { AccessGate } from "@/components/blog/AccessGate";
 import { AccessRequiredError } from "@/lib/access-required";
-import { BlogPageShell, blogLayout } from "@/components/blog/BlogPageShell";
+import { ArchiveWidget, FeaturedView, IndexView, LatestPostsWidget, ListView, MasonryView, StreamView } from "@/components/blog/HomeViews";
+import { BlogPageShell } from "@/components/blog/BlogPageShell";
 import { BlogStateNotice, blogIsOffline } from "@/components/blog/BlogStateNotice";
 import { BlogHeaderActions } from "@/components/blog/PostHeaderActions";
-import { FeedPostCard } from "@/components/FeedPostCard";
 import { NewsletterSignup } from "@/components/NewsletterSignup";
 import { SensitiveImage } from "@/components/blog/SensitiveImage";
 import { BlogHeader } from "@/components/shell/BlogHeader";
 import { FilterChip } from "@/components/ui/Pill";
 import { blogAddress, isPrimaryBlog, siteHost, siteUrl, subdomainsEnabled } from "@/lib/site";
 import { currentBlogLinks } from "@/lib/blog-links";
+import { blogCardStyle, blogHomeView, blogStreamCount } from "@/lib/blog-home-view";
+import { sortPostsByDate } from "@/lib/blog-home-posts";
 import { coverFrameClass, coverObjectPosition } from "@/lib/cover-image";
 import { childrenOf } from "@/lib/outline-tree";
 import { effectiveDisplayMode } from "@/lib/space-mode";
@@ -138,8 +140,13 @@ export async function BlogHome({ blogSlug, category }: BlogHomeProps) {
     );
   }
   if (!posts) notFound();
-  const visible = category ? posts.filter((p) => p.category?.slug === category) : posts;
-  const layout = blogLayout(config);
+  // Newest first (published_at, falling back to created_at), then the optional category filter.
+  const sorted = sortPostsByDate(posts);
+  const visible = category ? sorted.filter((p) => p.category?.slug === category) : sorted;
+  const view = blogHomeView(config);
+  const cardStyle = blogCardStyle(config);
+  const streamCount = blogStreamCount(config);
+  const viewProps = { posts: visible, resolvePermalink: links.fromPermalink };
 
   return (
     <BlogPageShell config={config}>
@@ -207,16 +214,16 @@ export async function BlogHome({ blogSlug, category }: BlogHomeProps) {
             </div>
             {visible.length === 0 ? (
               <p className="py-10 text-center text-sm text-muted">{t("noPosts")}</p>
-            ) : layout === "magazine" ? (
-              <div className="grid gap-6 sm:grid-cols-2">
-                {visible.map((post) => (
-                  <FeedPostCard key={post.id} post={post} showBlog={false} variant="magazine" resolvePermalink={links.fromPermalink} />
-                ))}
-              </div>
+            ) : view === "masonry" ? (
+              <MasonryView {...viewProps} />
+            ) : view === "featured" ? (
+              <FeaturedView {...viewProps} />
+            ) : view === "index" ? (
+              <IndexView {...viewProps} />
+            ) : view === "stream" ? (
+              <StreamView {...viewProps} posts={visible.slice(0, streamCount)} basePath={basePath} />
             ) : (
-              visible.map((post) => (
-                <FeedPostCard key={post.id} post={post} showBlog={false} variant={layout} resolvePermalink={links.fromPermalink} />
-              ))
+              <ListView {...viewProps} variant={cardStyle} />
             )}
           </section>
           <aside className="flex flex-col gap-6 text-sm">
@@ -228,6 +235,8 @@ export async function BlogHome({ blogSlug, category }: BlogHomeProps) {
                 </Link>
               </div>
             )}
+            {view === "stream" && <LatestPostsWidget posts={visible.slice(streamCount, streamCount + 5)} resolvePermalink={links.fromPermalink} />}
+            {sorted.length > 0 && <ArchiveWidget posts={sorted} basePath={basePath} />}
             <div className="flex flex-col gap-2 rounded-xl border border-border bg-surface px-[18px] py-4">
               <span className="font-mono text-[11px] uppercase tracking-[.08em] text-muted">{t("aboutBlog")}</span>
               <span className="text-[13px] leading-relaxed text-muted">

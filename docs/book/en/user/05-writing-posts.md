@@ -83,7 +83,7 @@ example `/my-journal/first-steps`. The rules are:
 | Allowed characters | Letters, digits, and the characters `.`, `_`, `~` and `-`. The first character must be a letter or a digit. |
 | Maximum length | 255 characters. |
 | Uniqueness | The slug must be unique on the space for each language. Two posts on the same space can share a slug only when their languages differ. |
-| Reserved slugs | `bibliografia`, `link`, `mappa`, `media`, `pagina`, `pub`, `search`, `feed.xml` and `atom.xml`. These are routes of the public site. A post with one of these slugs is refused with the message *'<slug>' is reserved by the frontend (bibliography/map/media/link/page) and cannot be used as a post slug.* |
+| Reserved slugs | `archivio`, `bibliografia`, `link`, `mappa`, `media`, `pagina`, `pub`, `search`, `feed.xml` and `atom.xml`. These are routes of the public site. A post with one of these slugs is refused with the message *'<slug>' is reserved by the frontend (bibliography/map/media/link/page) and cannot be used as a post slug.* |
 
 > **Note:** The slug of a published post is part of its public address. Changing the slug changes the link.
 > The editor shows the slug in the rail under **Slug**, but the slug field is editable only when you create the post.

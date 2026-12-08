@@ -250,9 +250,11 @@ un'anteprima dal vivo, *Anteprima live · vista lettore*, che si aggiorna quando
 | **Tipografia** | **Font dei titoli**, **Font del corpo** e **Font a spaziatura fissa (codice)**. Lo spazio può usare al massimo **3 font diversi**. |
 | **Corpo del testo** | **17**, **18** o **19** pixel. |
 | **Misura** | **Stretta** o **Normale**. La misura è la lunghezza della riga. |
-| **Layout** | **Standard**, **Magazine** o **Minimale**. |
+| **Home dello spazio** | La vista della home pubblica: **Elenco** (predefinita), **Masonry**, **Flusso**, **In evidenza** o **Indice cronologico**. Ogni opzione ha un'anteprima. **Elenco** ha lo stile delle schede **Standard** o **Minimale**. **Flusso** mostra gli ultimi **5** o **10** articoli per intero. |
 | **Footer dello spazio** | Markdown facoltativo che sostituisce le colonne 1 e 2 del footer della piattaforma solo per questo spazio. La colonna 3 e la barra inferiore restano quelle della piattaforma. |
 | **Variante scura** | **Genera variante scura** crea una palette scura dalla palette chiara. **Rigenera variante scura** la ricostruisce e **Rimuovi variante scura** la elimina. La variante scura è usata quando un lettore sceglie il tema scuro. |
+
+La home dello spazio ha anche un box **Archivio** nella colonna laterale, in ogni vista. Elenca gli anni con il numero di post e i mesi dell'anno più recente. Ogni voce apre la pagina di archivio dello spazio (`/<spazio>/archivio`, o `/archivio` per lo spazio principale). Quella pagina cerca i post per testo e li filtra per anno e mese. Uno spazio salvato con il vecchio layout **Magazine** ora mostra la vista **Masonry**. Gli altri spazi salvati mantengono la vista **Elenco** e lo stile delle schede.
 
 Il font dei titoli deve essere un font serif. Il font del corpo deve essere un font sans-serif. Il font a spaziatura fissa
 deve essere un font monospazio. Gli elenchi dei font sono fissi:

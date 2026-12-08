@@ -48,6 +48,8 @@ const PRIMARY_ROOT_DISALLOW: &[&str] = &[
     "/pub$",
     "/pub?",
     "/pub/",
+    "/archivio$",
+    "/archivio?",
     "/bibliografia$",
     "/bibliografia?",
     "/link$",
