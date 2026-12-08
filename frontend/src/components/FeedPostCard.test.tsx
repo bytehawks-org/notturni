@@ -75,3 +75,21 @@ describe("FeedPostCard blog link", () => {
     expect(screen.getByRole("link", { name: "Blog di prova" })).toHaveAttribute("href", "/notturni");
   });
 });
+
+describe("FeedPostCard subtitle", () => {
+  it("renders the subtitle in italic under the title when present", async () => {
+    const subtitled = { ...post, subtitle: "Sottotitolo di prova" } as unknown as Post;
+    const element = await FeedPostCard({ post: subtitled, blogTitle: "Blog di prova", variant: "minimal" });
+    renderWithIntl(element);
+    const text = screen.getByText("Sottotitolo di prova");
+    expect(text.tagName).toBe("P");
+    expect(text).toHaveClass("italic");
+  });
+
+  it.each([null, ""])("does not render a subtitle when it is %j", async (subtitle) => {
+    const element = await FeedPostCard({ post: { ...post, subtitle } as unknown as Post, blogTitle: "Blog di prova" });
+    renderWithIntl(element);
+    expect(screen.queryByText("Sottotitolo di prova")).not.toBeInTheDocument();
+    expect(document.querySelector("p.italic")).toBeNull();
+  });
+});

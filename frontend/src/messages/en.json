@@ -1260,13 +1260,17 @@
     "revisionSummaryPlaceholder": "What did you change? (optional)",
     "historyTab": "History",
     "restoreConfirm": "Restore revision #{revision}? Unsaved changes in the editor will be lost.",
-    "restoreSummary": "Restored revision #{revision}"
+    "restoreSummary": "Restored revision #{revision}",
+    "subtitleLabel": "Subtitle (optional)",
+    "subtitlePlaceholder": "Subtitle (optional)"
   },
   "NewPostPage": {
     "titlePlaceholder": "Title",
     "slugPlaceholder": "post-slug",
     "postTab": "Post",
-    "tags": "Tags"
+    "tags": "Tags",
+    "subtitleLabel": "Subtitle (optional)",
+    "subtitlePlaceholder": "Subtitle (optional)"
   },
   "RichTextEditor": {
     "placeholder": "Write something...",
@@ -1354,7 +1358,9 @@
     "titlePlaceholder": "Title",
     "creating": "Creating…",
     "createTranslation": "Create translation",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "subtitleLabel": "Subtitle (optional)",
+    "subtitlePlaceholder": "Subtitle (optional)"
   },
   "FaviconUpload": {
     "uploadFailed": "Image upload failed.",

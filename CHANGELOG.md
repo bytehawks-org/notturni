@@ -9,6 +9,18 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-08 (0.3.7)
+
+### Added
+- Post subtitle on post cards (home feed, following feed, tag, search, profile, space home): under the title, serif italic, about 70% of the title size.
+- Post summary rule for RSS/Atom items, meta description, Open Graph description and JSON-LD `description`: the subtitle when present, otherwise the content excerpt as before.
+
+## 2026-12-08 (0.3.6)
+
+### Added
+- Optional post **subtitle**: a short line under the title, up to 255 characters, nullable. New field `subtitle` in `POST /api/v1/blogs/{blog_slug}/posts`, `POST /api/v1/posts/{post_id}/translations`, `PATCH /api/v1/posts/{post_id}` and in the post output (`PostOut.subtitle`). Blank values are stored as `null` and the value is trimmed. On PATCH, an absent field leaves the subtitle unchanged, and `null` or `""` removes it. Translations do not inherit the subtitle of the original post. The subtitle is included in the space export and in the GDPR export. Migration `noct-posts` 0002 only adds the column. See [docs/API.md](docs/API.md) (Post section).
+- Frontend: the subtitle field in the new-post, edit-post and add-translation forms. The public post page shows it under the title in serif italic, at about 70% of the title size, in both layouts.
+
 ## 2026-12-06 (0.3.5)
 
 ### Added

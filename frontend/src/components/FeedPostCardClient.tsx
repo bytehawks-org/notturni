@@ -58,6 +58,9 @@ export function FeedPostCardClient({ post, blogTitle, showBlog = true }: { post:
             {post.title}
           </Link>
         </h3>
+        {post.subtitle?.trim() && (
+          <p className="m-0 font-serif text-[15px] italic leading-snug text-muted md:text-[17px]">{post.subtitle.trim()}</p>
+        )}
         <p className="m-0 text-[15px] leading-relaxed text-muted md:line-clamp-2">{excerptClient(post.content, 180)}</p>
         <div className="mt-1 flex flex-wrap items-center gap-3.5 text-[13px] text-muted">
           {post.category && <span className="font-medium">{post.category.name}</span>}

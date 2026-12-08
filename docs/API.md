@@ -1239,8 +1239,12 @@ new translation "family" (`translation_group_id` = a new UUID). It also
 queues a backup to S3 (see the "Media and backup" section below).
 
 ```json
-{"slug": "primo-post", "title": "...", "content": "# Markdown...", "locale": null, "cover_image_url": null, "tags": null, "category_id": null, "notes": null}
+{"slug": "primo-post", "title": "...", "subtitle": null, "content": "# Markdown...", "locale": null, "cover_image_url": null, "tags": null, "category_id": null, "notes": null}
 ```
+
+`subtitle` is optional (string, max 255 characters, `null` by default). It is a
+short deck under the title. Blank values (`""`, spaces only) are stored as `null`,
+and the value is trimmed. Output: `PostOut.subtitle` (`string` or `null`).
 
 The client does **not** set the public author name. It is computed as the
 first applicable value in this order:
@@ -1320,8 +1324,10 @@ creation. Adds a translation to the same family as the given post
 post with its own slug:
 
 ```json
-{"slug": "my-post", "locale": "en", "title": "...", "content": "...", "category_id": null, "notes": null}
+{"slug": "my-post", "locale": "en", "title": "...", "subtitle": null, "content": "...", "category_id": null, "notes": null}
 ```
+
+`subtitle` is optional, with the same rules as on creation. It is not inherited from the original post.
 
 It returns `409` if a translation for that language already exists in the
 family, or if the slug is already used on that blog for that language.
@@ -1366,8 +1372,13 @@ published post returns `401 access_required` (see
 [Members blogs](#members-blogs-access_required)).
 
 **`PATCH /api/v1/posts/{post_id}`**: same authorization as creation. Updates
-`title`/`content`/`cover_image_url`/`cover_image_is_sensitive`/`cover_image_categories`/`cover_image_alt_text`/`tags`/`category_id`/`notes`
+`title`/`subtitle`/`content`/`cover_image_url`/`cover_image_is_sensitive`/`cover_image_categories`/`cover_image_alt_text`/`tags`/`category_id`/`notes`
 (all optional).
+
+- `subtitle`: an absent field leaves the subtitle unchanged. `null`, `""` or
+  blanks remove it. A string replaces it. The 255-character limit applies to
+  the value as sent, before trimming, so a padded value of 255 characters plus
+  spaces is rejected with `400`.
 
 - `cover_image_alt_text` is independent of `cover_image_url`, the same
   principle as `cover_image_categories` below. An absent field leaves the alt

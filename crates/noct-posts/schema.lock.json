@@ -239,6 +239,14 @@
           "renamed_from": null
         },
         {
+          "name": "subtitle",
+          "type": "varchar(255)",
+          "null": true,
+          "default": null,
+          "references": null,
+          "renamed_from": null
+        },
+        {
           "name": "slug",
           "type": "varchar(255)",
           "null": false,
