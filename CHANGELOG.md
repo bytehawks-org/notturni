@@ -9,6 +9,21 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-08 (0.3.8)
+
+### Added
+- Space home views, chosen in **Appearance** under "Space home" (owner only): **List**, **Masonry**, **Stream**, **Featured** and **Chronological index**. Stored in `blog_configs` as `home_view` (see [docs/API.md](docs/API.md), `GET`/`PUT /api/v1/blogs/{slug}/config`).
+- **Stream** view: the latest 5 or 10 posts (`stream_count`, default 5) shown in full, one after the other, with a "Latest posts" widget in the side column and a link to the archive.
+- **Archive page** `/{space}/archivio` (`/archivio` for the primary space): text search, year and month filters and pagination, newest first.
+- Archive widget in the side column of every space home view: years with post counts, the most recent year expanded by month, and a link to the archive page.
+- Reserved slug `archivio`: refused as post slug (`RESERVED_POST_SLUGS`) and as solo space slug (`SOLO_ROUTE_COLLISIONS`).
+- robots.txt: when the primary space opts out of search or AI crawling, `/archivio` is disallowed with the other root pages (`/archivio$`, `/archivio?`).
+
+### Changed
+- Appearance: the "Layout" control is replaced by "Space home". The card style (Standard or Minimal) applies to the List view only. The Stream view has its own size setting.
+- A space saved with `layout: "magazine"` and no `home_view` now shows the **Masonry** view, which replaces the former magazine grid. Spaces saved with `layout: "standard"` or `"minimal"` keep the List view with the same card style.
+- `layout` is written only from the List card style (`standard` or `minimal`).
+
 ## 2026-12-08 (0.3.7)
 
 ### Added

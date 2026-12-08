@@ -1,6 +1,6 @@
 [module]
 name = "auth"
-version = "0.3.7"
+version = "0.3.8"
 kind = "core"
 requires = ["users", "events", "audit", "platform", "blogs"]
 description = "Registrazione, login con sessione (access JWT + refresh con rotation), password dimenticata, cambio password, API token"

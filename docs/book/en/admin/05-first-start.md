@@ -300,7 +300,7 @@ The built-in list is in `crates/noct-blogs/src/rules.rs`:
   No one can create a space with these names, in any mode.
 - **Platform names** (`RESERVED_BLOG_SLUGS`, used for self-service): `blog`, `www`, `mail`, `journal`,
   `api`, `admin`, `monitor`, `stats`, `status`, `search`, `users`, `s3`.
-- **Route names** (`SOLO_ROUTE_COLLISIONS`, in `solo` mode): `admin`, `api`, `bibliografia`, `blogs`,
+- **Route names** (`SOLO_ROUTE_COLLISIONS`, in `solo` mode): `admin`, `api`, `archivio`, `bibliografia`, `blogs`,
   `dashboard`, `forgot-password`, `link`, `login`, `mappa`, `media`, `newsletter`, `p`, `pagina`, `post`,
   `pub`, `register`, `search`, `sitemaps`, `tag`, `u`, `users`, `_next`, `storage`. A solo space cannot use
   one of these names, because the name would hide a site route.

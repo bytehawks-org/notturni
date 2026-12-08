@@ -6,7 +6,7 @@ vi.mock("./shiki-highlighter", () => ({
   highlightCode: (_h: unknown, code: string) => `<pre><code>${code}</code></pre>`,
 }));
 
-import { renderMarkdown } from "./markdown";
+import { renderMarkdown, renderPost } from "./markdown";
 
 const lines = (n: number, extra: (i: number) => string = () => "") =>
   Array.from({ length: n }, (_, i) => `![a${i}](/m/${i}.jpg${extra(i)})`).join("\n");
@@ -92,5 +92,36 @@ describe("gallery fence", () => {
     const c = await parse("```js\nlet a = 1;\n```");
     expect(c.querySelector("pre")).not.toBeNull();
     expect(c.querySelector(".post-gallery")).toBeNull();
+  });
+});
+
+describe("idPrefix", () => {
+  const md = "## Intro\n\nText [1](#nota-1).\n\n" + gal(2);
+  const notes = [{ idx: 1, content: "A note" }] as never;
+  const ids = (html: string) => [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+
+  it("keeps the ids unchanged without a prefix", async () => {
+    const { html, headings } = await renderPost(md, { notes });
+    expect(ids(html)).toEqual(["intro", "fnref-1", "fn-1"]);
+    expect(html).toContain('href="#fn-1"');
+    expect(html).toContain('href="#fnref-1"');
+    expect(html).toContain('data-gallery="g1"');
+    expect(headings[0].id).toBe("intro");
+  });
+
+  it("prefixes ids, in-document links and gallery groups", async () => {
+    const { html, headings } = await renderPost(md, { notes, idPrefix: "p1-" });
+    expect(ids(html)).toEqual(["p1-intro", "p1-fnref-1", "p1-fn-1"]);
+    expect(html).toContain('href="#p1-fn-1"');
+    expect(html).toContain('href="#p1-fnref-1"');
+    expect(html).toContain('data-gallery="p1-g1"');
+    expect(headings[0].id).toBe("p1-intro");
+  });
+
+  it("yields no duplicate ids across two prefixed posts", async () => {
+    const a = await renderPost(md, { notes, idPrefix: "a-" });
+    const b = await renderPost(md, { notes, idPrefix: "b-" });
+    const all = [...ids(a.html), ...ids(b.html)];
+    expect(new Set(all).size).toBe(all.length);
   });
 });

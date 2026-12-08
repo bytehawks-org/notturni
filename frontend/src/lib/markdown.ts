@@ -37,6 +37,7 @@ const renderer = new MarkdownIt({ html: false, linkify: true, breaks: false })
 interface GalleryEnv {
   galleryCount?: number;
   galleryLabel?: string;
+  galleryIdPrefix?: string;
 }
 
 // ```gallery block: one image line per tile (see lib/gallery.ts). It emits
@@ -55,7 +56,7 @@ renderer.renderer.rules.fence = (tokens, idx, options, env, slf) => {
   const items = parseGalleryBody(token.content).filter((it) => renderer.validateLink(it.url));
   if (items.length === 0) return "";
   e.galleryCount = (e.galleryCount ?? 0) + 1;
-  const id = `g${e.galleryCount}`;
+  const id = `${e.galleryIdPrefix ?? ""}g${e.galleryCount}`;
   const layout = galleryLayout(items.length);
   const tiles = items.map((it, i) => {
     const src = esc(renderer.normalizeLink(it.url));
@@ -467,7 +468,7 @@ function buildNoteCitationElement(
  * footer. The source is the structured `notes` list, not the body.
  *
  * Mutates `document` in place (see `wrapSensitiveImages`). */
-function renderFootnotes(document: Document, notes: PostNote[], labels: FootnoteLabels): void {
+function renderFootnotes(document: Document, notes: PostNote[], labels: FootnoteLabels, idPrefix = ""): void {
   if (notes.length === 0) return;
   const view = document.defaultView;
   if (!view) return;
@@ -481,10 +482,10 @@ function renderFootnotes(document: Document, notes: PostNote[], labels: Footnote
     const known = byIdx.has(idx);
     sup.className = known ? "footnote-ref" : "footnote-ref footnote-ref--missing";
     if (known) {
-      sup.id = `fnref-${idx}`;
+      sup.id = `${idPrefix}fnref-${idx}`;
       sup.setAttribute("title", titleOf(idx));
       const a = document.createElement("a");
-      a.setAttribute("href", `#fn-${idx}`);
+      a.setAttribute("href", `#${idPrefix}fn-${idx}`);
       a.textContent = String(idx);
       sup.append(a);
     } else {
@@ -538,8 +539,8 @@ function renderFootnotes(document: Document, notes: PostNote[], labels: Footnote
   const ol = document.createElement("ol");
   for (const note of [...notes].sort((a, b) => a.idx - b.idx)) {
     const li = document.createElement("li");
-    li.id = `fn-${note.idx}`;
-    li.innerHTML = `${renderNoteInline(note.content)} <a class="footnote-backref" href="#fnref-${note.idx}" aria-label="${labels.backToText}">↩</a>`;
+    li.id = `${idPrefix}fn-${note.idx}`;
+    li.innerHTML = `${renderNoteInline(note.content)} <a class="footnote-backref" href="#${idPrefix}fnref-${note.idx}" aria-label="${labels.backToText}">↩</a>`;
     const citation = buildNoteCitationElement(document, note);
     if (citation) li.append(citation);
     ol.append(li);
@@ -574,7 +575,7 @@ const slugifyHeading = (text: string): string =>
  * (separate from the post title, an element in the page header,
  * not in the Markdown rendered here) and returns the list
  * for the side index. Mutates `document` in place. */
-function anchorHeadings(document: Document): PostHeading[] {
+function anchorHeadings(document: Document, idPrefix = ""): PostHeading[] {
   const seen = new Map<string, number>();
   const headings: PostHeading[] = [];
   const levelByTag: Record<string, 1 | 2 | 3> = { H1: 1, H2: 2, H3: 3 };
@@ -585,7 +586,7 @@ function anchorHeadings(document: Document): PostHeading[] {
     const base = slugifyHeading(text);
     const n = (seen.get(base) ?? 0) + 1;
     seen.set(base, n);
-    const id = n === 1 ? base : `${base}-${n}`;
+    const id = `${idPrefix}${n === 1 ? base : `${base}-${n}`}`;
     el.id = id;
     headings.push({ id, text, level: levelByTag[el.tagName] });
   });
@@ -617,6 +618,9 @@ export interface RenderOptions {
   copiedCodeLabel?: string;
   /** aria-label of the `gallery` groups (default "Gallery"). */
   galleryLabel?: string;
+  /** Prefix for every generated id (headings, footnotes, gallery groups) and the matching in-document
+   * `#...` links. Needed when several posts share one page (stream view). Default: no prefix. */
+  idPrefix?: string;
 }
 
 export interface RenderedPost {
@@ -667,7 +671,7 @@ async function renderPipeline(markdown: string, options: RenderOptions, withHead
   // language already loaded by another request).
   const highlighter = await ensureLanguagesLoaded(markdown);
   renderer.set({ highlight: (code: string, lang: string) => highlightCode(highlighter, code, lang) });
-  const rawHtml = renderer.render(markdown, { galleryLabel: options.galleryLabel });
+  const rawHtml = renderer.render(markdown, { galleryLabel: options.galleryLabel, galleryIdPrefix: options.idPrefix });
   const cleanHtml = DOMPurify.sanitize(rawHtml);
 
   // One DOM parse for the whole pipeline: before, each step did
@@ -732,9 +736,9 @@ async function renderPipeline(markdown: string, options: RenderOptions, withHead
   if (options.mentions !== false) linkifyMentions(document);
   if (options.wikiLinks) linkifyWikiLinks(document, options.wikiLinks.hrefFor);
   linkifyHashtags(document, options.tags ?? []);
-  const headings = withHeadings ? anchorHeadings(document) : [];
+  const headings = withHeadings ? anchorHeadings(document, options.idPrefix) : [];
   if (options.notes && options.notes.length > 0) {
-    renderFootnotes(document, options.notes, options.footnoteLabels ?? DEFAULT_FOOTNOTE_LABELS);
+    renderFootnotes(document, options.notes, options.footnoteLabels ?? DEFAULT_FOOTNOTE_LABELS, options.idPrefix);
   }
 
   return { html: document.body.innerHTML, headings };
