@@ -1,6 +1,6 @@
 [module]
 name = "branding"
-version = "0.3.8"
+version = "0.3.9"
 kind = "optional"
 default_enabled = true
 requires = ["users", "audit", "platform", "media"]

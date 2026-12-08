@@ -9,6 +9,11 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-08 (0.3.9)
+
+### Security
+- `serde_json` 1.0.154 → 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659), which unblocks the `cargo-audit` CI gate. `pin-project-lite` 0.2.17 (yanked) → 0.2.19.
+
 ## 2026-12-08 (0.3.8)
 
 ### Added

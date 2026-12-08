@@ -23,7 +23,7 @@ spec:
       # repliche, attende da sé che Garage sia raggiungibile.
       initContainers:
         - name: garage-bootstrap
-          image: ghcr.io/bytehawks-org/notturni-backend:0.3.8
+          image: ghcr.io/bytehawks-org/notturni-backend:0.3.9
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -34,7 +34,7 @@ spec:
             - secretRef: {name: notturni-secrets}
       containers:
         - name: backend
-          image: ghcr.io/bytehawks-org/notturni-backend:0.3.8
+          image: ghcr.io/bytehawks-org/notturni-backend:0.3.9
           imagePullPolicy: Always
           securityContext:
             allowPrivilegeEscalation: false
