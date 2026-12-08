@@ -1,7 +1,7 @@
 //! What the templates must know about the installation: the controller data entered by the administrator and the
 //! active features and the values derived from the configuration (so the text describes what the Service really does).
 
-use chrono::Utc;
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState};
 use noct_manifest::ConfigValue;
 use sqlx::FromRow;
@@ -278,7 +278,7 @@ pub async fn compute(st: &AppState, settings: &Settings) -> Result<Facts, ApiErr
 
 /// Update date to write in the text: the publication date, or today for the preview.
 pub fn today() -> String {
-    Utc::now().format("%Y-%m-%d").to_string()
+    Timestamp::now().format_ymd()
 }
 
 #[cfg(test)]

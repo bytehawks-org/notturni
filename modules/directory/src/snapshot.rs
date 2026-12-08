@@ -1,7 +1,7 @@
 //! Generation of the signed snapshot.
 
 use crate::store;
-use chrono::{DateTime, SubsecRound, TimeDelta, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState};
 use noct_federation::{
     client,
@@ -28,7 +28,7 @@ struct Row {
     dnssec: Option<bool>,
     software_version: String,
     status: String,
-    last_verified_at: DateTime<Utc>,
+    last_verified_at: Timestamp,
 }
 
 impl From<Row> for Entry {
@@ -144,7 +144,7 @@ pub(crate) async fn build(
     seq: i64,
 ) -> Result<Snapshot, ApiError> {
     let authority = st.config.instance_fqdn.clone();
-    let generated_at = Utc::now().trunc_subsecs(0);
+    let generated_at = Timestamp::now().trunc_subsecs();
     let mut next = Snapshot {
         v: format::VERSION,
         previous_authority: predecessor.and_then(|(_, p)| {
@@ -154,7 +154,7 @@ pub(crate) async fn build(
         authority,
         seq,
         generated_at,
-        expires_at: generated_at + TimeDelta::days(format::VALIDITY_DAYS),
+        expires_at: generated_at + time::Duration::days(format::VALIDITY_DAYS),
         entries: Vec::new(),
     };
     let all = entries(conn, peers::allow_private(st)).await?;

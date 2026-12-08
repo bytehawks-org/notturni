@@ -4,7 +4,7 @@ use crate::{
     AdminFederationKey, InstanceDocument, InstanceKeyDoc, fqdn,
     keys::{self, ensure_first_key},
 };
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState, RouteCtx};
 use noct_security::fedkey::PublicKey;
 use serde_json::json;
@@ -20,8 +20,8 @@ struct KeyRow {
     kid: String,
     public_key: String,
     state: String,
-    created_at: DateTime<Utc>,
-    not_after: Option<DateTime<Utc>>,
+    created_at: Timestamp,
+    not_after: Option<Timestamp>,
 }
 
 pub async fn instance_document(ctx: RouteCtx) -> Result<InstanceDocument, ApiError> {

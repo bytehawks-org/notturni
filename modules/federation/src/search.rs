@@ -12,7 +12,7 @@ use crate::{
     store,
     wire::*,
 };
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState, RouteCtx, http::outbound::Url, permalink::Permalinks};
 use noct_posts::rules::{UserNames, pick_display_name};
 use sqlx::{FromRow, Postgres, Transaction};
@@ -188,7 +188,7 @@ struct PostRow {
     slug: String,
     source: String,
     locale: String,
-    published_at: DateTime<Utc>,
+    published_at: Timestamp,
     stored_author: String,
     membership_alias: Option<String>,
     blog_author: Option<String>,
@@ -348,7 +348,7 @@ mod tests {
             excerpt: long(MAX_EXCERPT_CHARS),
             author_display_name: long(MAX_AUTHOR_CHARS),
             locale: long(MAX_LOCALE_CHARS),
-            published_at: Utc::now(),
+            published_at: Timestamp::now(),
             url: "u".repeat(MAX_URL_BYTES),
         };
         let size = |v: serde_json::Result<Vec<u8>>| v.unwrap().len();

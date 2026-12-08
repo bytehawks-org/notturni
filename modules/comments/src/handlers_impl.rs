@@ -3,8 +3,8 @@
 
 use crate::rules;
 use crate::{BlockRequest, CommentCreate, ReportRequest};
-use chrono::{DateTime, Utc};
 use noct_audit::{Entry, user_actor};
+use noct_core::Timestamp;
 use noct_core::{
     Actor, ApiError, AppState, BlogRef, RouteCtx, can_view_blog, http::turnstile, load_blog, membership_role,
     parse_uuid, permalink::Permalinks, revalidate,
@@ -52,13 +52,13 @@ struct PostInfo {
     id: Uuid,
     slug: String,
     visible: bool,
-    published_at: Option<DateTime<Utc>>,
+    published_at: Option<Timestamp>,
     blog: BlogRef,
 }
 
 async fn load_post(st: &AppState, id: Uuid) -> Result<PostInfo, ApiError> {
     let not_found = || ApiError::not_found(noct_core::tr!("comments.post_not_found"));
-    let (slug, blog_slug, published_at, visible): (String, String, Option<DateTime<Utc>>, bool) = sqlx::query_as(&format!(
+    let (slug, blog_slug, published_at, visible): (String, String, Option<Timestamp>, bool) = sqlx::query_as(&format!(
         "SELECT p.slug, b.slug, p.published_at, ({VISIBLE_SQL}) FROM posts p JOIN blogs b ON b.id = p.blog_id WHERE p.id = $1"
     ))
     .bind(id)
@@ -89,7 +89,7 @@ async fn effective_mode(st: &AppState, post: &PostInfo) -> Result<String, ApiErr
     .bind(post.blog.id)
     .fetch_one(&st.db)
     .await?;
-    Ok(rules::effective_mode(override_mode.as_deref(), blog_mode.as_deref(), days, post.published_at, Utc::now()))
+    Ok(rules::effective_mode(override_mode.as_deref(), blog_mode.as_deref(), days, post.published_at, Timestamp::now()))
 }
 
 // ---- comments ---------------------------------------------------------------------------------------------------------
@@ -104,7 +104,7 @@ struct CommentRow {
     author_email_hash: Option<String>,
     content: String,
     status: String,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
     reported_to_platform: bool,
     report_note: Option<String>,
     post_title: Option<String>,
@@ -506,7 +506,7 @@ pub async fn report_comment(ctx: RouteCtx, body: ReportRequest) -> Result<Value,
     Ok(comments_out(&ctx.state, &[row], moderator).await?.remove(0))
 }
 
-fn blocked_out(id: Uuid, label: &str, is_anonymous: bool, note: &Option<String>, created_at: DateTime<Utc>) -> Value {
+fn blocked_out(id: Uuid, label: &str, is_anonymous: bool, note: &Option<String>, created_at: Timestamp) -> Value {
     json!({"id": id, "label": label, "is_anonymous": is_anonymous, "note": note, "created_at": created_at})
 }
 
@@ -540,7 +540,7 @@ pub async fn block_comment_author(ctx: RouteCtx, body: BlockRequest) -> Result<V
         .bind(format!("blocked:{}", post.blog.id))
         .execute(&mut *tx)
         .await?;
-    let existing: Option<(Uuid, String, Option<String>, DateTime<Utc>)> = sqlx::query_as(
+    let existing: Option<(Uuid, String, Option<String>, Timestamp)> = sqlx::query_as(
         "SELECT id, label, note, created_at FROM blog_blocked_authors
          WHERE blog_id = $1 AND (($2::uuid IS NOT NULL AND user_id = $2) OR ($3::text IS NOT NULL AND email_hash = $3))",
     )
@@ -562,7 +562,7 @@ pub async fn block_comment_author(ctx: RouteCtx, body: BlockRequest) -> Result<V
                 }
                 None => comment.author_display_name.clone(),
             };
-            let (id, created_at): (Uuid, DateTime<Utc>) = sqlx::query_as(
+            let (id, created_at): (Uuid, Timestamp) = sqlx::query_as(
                 "INSERT INTO blog_blocked_authors (blog_id, user_id, email_hash, label, note, created_by_id)
                  VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, created_at",
             )
@@ -595,7 +595,7 @@ pub async fn block_comment_author(ctx: RouteCtx, body: BlockRequest) -> Result<V
 }
 
 /// (id, label, anonymous, note, date)
-type BlockedRow = (Uuid, String, bool, Option<String>, DateTime<Utc>);
+type BlockedRow = (Uuid, String, bool, Option<String>, Timestamp);
 
 pub async fn list_blocked_authors(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let blog = blog_of(&ctx)?;
@@ -656,7 +656,7 @@ pub async fn list_user_comments(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     .await?;
     let (user, username, domain) =
         user.ok_or_else(|| ApiError::not_found(noct_core::tr!("comments.user_not_found")))?;
-    let rows: Vec<(Uuid, String, DateTime<Utc>, String, String, String)> = sqlx::query_as(&format!(
+    let rows: Vec<(Uuid, String, Timestamp, String, String, String)> = sqlx::query_as(&format!(
         "SELECT c.id, c.content, c.created_at, p.title, p.slug, b.slug
          FROM comments c JOIN posts p ON p.id = c.post_id JOIN blogs b ON b.id = p.blog_id
          WHERE c.author_id = $1 AND lower(c.author_display_name) IN (lower($2), lower($5)) AND c.status = 'approved' AND {VISIBLE_SQL}
@@ -734,7 +734,7 @@ pub async fn list_all_comments(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     struct Admin {
         #[sqlx(flatten)]
         row: CommentRow,
-        reported_at: Option<DateTime<Utc>>,
+        reported_at: Option<Timestamp>,
         blog_id: Uuid,
         blog_slug: String,
         blog_title: String,

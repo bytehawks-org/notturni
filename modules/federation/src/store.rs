@@ -7,8 +7,8 @@ use crate::{
     links::{self, Direction, Event, Link, Mode, Outcome, State},
     peers::PeerKind,
 };
-use chrono::{DateTime, Utc};
 use noct_audit::{AuditActor, Entry};
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState, RequestMeta, RouteCtx};
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection, PgPool, Postgres, Transaction};
@@ -86,9 +86,9 @@ pub struct LinkRow {
     pub share_out: bool,
     pub share_in: bool,
     pub message: Option<String>,
-    pub created_at: DateTime<Utc>,
-    pub expires_at: DateTime<Utc>,
-    pub decided_at: Option<DateTime<Utc>>,
+    pub created_at: Timestamp,
+    pub expires_at: Timestamp,
+    pub decided_at: Option<Timestamp>,
     pub delivered: bool,
 }
 

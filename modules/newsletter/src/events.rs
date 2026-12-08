@@ -1,7 +1,7 @@
 //! Handlers of the events the module subscribes to (`[events] subscribes`).
 
 use crate::handlers_impl::{SUBJECT_CAMPAIGN, load_settings};
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{
     AppState,
     bus::{HandlerError, Kind, Message, outbox},
@@ -9,7 +9,7 @@ use noct_core::{
 use serde_json::json;
 use uuid::Uuid;
 
-type PostHead = (Uuid, String, String, String, bool, Option<DateTime<Utc>>);
+type PostHead = (Uuid, String, String, String, bool, Option<Timestamp>);
 
 fn retry(e: impl ToString) -> HandlerError {
     HandlerError::Retry(e.to_string())
@@ -39,7 +39,7 @@ pub async fn on_posts_post_published(st: AppState, msg: Message) -> Result<(), H
     if status != "published" || hidden || !load_settings(&st.db, Some(blog)).await.map_err(retry)?.auto_notify_enabled {
         return Ok(());
     }
-    let immediate = published_at.is_none_or(|t| t <= Utc::now());
+    let immediate = published_at.is_none_or(|t| t <= Timestamp::now());
     let subject: String = format!("Nuovo post su {blog_title}: {post_title}").chars().take(255).collect();
 
     let mut tx = st.db.begin().await.map_err(retry)?;

@@ -4,9 +4,9 @@
 mod common;
 
 use axum::http::StatusCode;
-use chrono::{Duration, Utc};
 use common::*;
 use noct_core::Schedule;
+use noct_core::Timestamp;
 use serde_json::json;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -93,7 +93,7 @@ async fn old_event(env: &Env, days_ago: i64, action: &str) {
     sqlx::query(
         "INSERT INTO audit_log (occurred_at, actor_type, action, payload) VALUES ($1, 'system', $2, '{\"n\": 1}')",
     )
-    .bind(Utc::now() - Duration::days(days_ago))
+    .bind(Timestamp::now() - time::Duration::days(days_ago))
     .bind(action)
     .execute(&env.pool)
     .await
@@ -154,10 +154,10 @@ async fn audit_pruning_waits_for_the_archive_and_respects_a_short_retention() {
     let env = setup(&[], &[]).await;
     old_event(&env, 400, "antico").await;
     // archiving enabled but never run: nothing is deleted
-    assert_eq!(noct_audit::maintenance::prune(&env.state, Utc::now(), true).await.unwrap(), 0);
+    assert_eq!(noct_audit::maintenance::prune(&env.state, Timestamp::now(), true).await.unwrap(), 0);
     assert_eq!(count_audit(&env).await, 1);
     // archiving disabled: only retention applies
-    assert_eq!(noct_audit::maintenance::prune(&env.state, Utc::now(), false).await.unwrap(), 1);
+    assert_eq!(noct_audit::maintenance::prune(&env.state, Timestamp::now(), false).await.unwrap(), 1);
     // a retention shorter than one week is ignored
     old_event(&env, 30, "recente").await;
     sqlx::query("UPDATE platform_config SET audit_retention_days = 7").execute(&env.pool).await.ok();
@@ -363,7 +363,7 @@ async fn modules_are_enabled_and_disabled_at_runtime_without_restarting() {
         rt.state.config.jwt_secret.as_bytes(),
         "access",
         root,
-        Utc::now().timestamp(),
+        Timestamp::now().unix(),
         900,
     );
     let live = noct_api::LiveRouter::new(noct_api::app(&rt.registry, &rt.enabled, rt.state.clone()));

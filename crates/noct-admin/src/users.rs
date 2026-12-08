@@ -1,6 +1,6 @@
 use crate::ADMIN_ROLES;
 use crate::handlers_impl::{Target, actor_id, audit, is_super_admin, path_uuid, require_note, text_filter};
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, RouteCtx, require_step_up};
 use serde_json::{Value, json};
 use sqlx::FromRow;
@@ -18,9 +18,9 @@ struct UserRow {
     platform_role: String,
     is_active: bool,
     mfa_enabled: bool,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
     blogs_count: i64,
-    last_seen_at: Option<DateTime<Utc>>,
+    last_seen_at: Option<Timestamp>,
 }
 
 const SELECT: &str =

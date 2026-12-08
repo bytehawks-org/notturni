@@ -173,12 +173,12 @@ async fn chapters_are_ordered_filtered_and_follow_the_post() {
     assert_eq!(d["chapters"][0]["permalink"], "/diario/a");
     assert_eq!(d["chapters"][0]["reading_minutes"], 1);
     let (_, d) = env.get(&format!("{base}/{pid}"), Some(anna)).await;
-    // chronological: a draft counts from its creation, published ones from their publication (as in v1)
+    // time order: a draft counts from its creation, published ones from their publication (as in v1)
     assert_eq!(slugs(&d), ["c", "a", "b"]);
     assert_eq!(d["chapters"][0]["is_public"], false);
     assert_eq!(env.get(base, None).await.1.as_array().unwrap().len(), 1, "ora ha capitoli pubblicati");
 
-    // explicit order: the unlisted ones follow in chronological order
+    // explicit order: the unlisted ones follow in time order
     let stranger = env.user("estraneo", "utente").await;
     let order = json!({"post_ids": [id(&c), id(&b)]});
     assert_eq!(env.put(&format!("{base}/guida/order"), Some(stranger), order.clone()).await.0, StatusCode::FORBIDDEN);

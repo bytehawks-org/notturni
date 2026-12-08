@@ -7,7 +7,7 @@ use crate::{
     directory_replica::{self, Replica},
     peers,
 };
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState, RouteCtx};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
@@ -48,7 +48,7 @@ pub async fn replica_snapshot(ctx: RouteCtx) -> Result<FederationDirectorySnapsh
     };
     let parsed = parse(st, &snapshot).ok_or_else(unavailable)?;
     Ok(FederationDirectorySnapshot {
-        stale: parsed.is_expired(Utc::now()),
+        stale: parsed.is_expired(Timestamp::now()),
         authority: parsed.authority,
         snapshot,
         signature,
@@ -56,20 +56,20 @@ pub async fn replica_snapshot(ctx: RouteCtx) -> Result<FederationDirectorySnapsh
     })
 }
 
-fn replica_view(st: &AppState, copy: &Replica, now: DateTime<Utc>) -> Value {
+fn replica_view(st: &AppState, copy: &Replica, now: Timestamp) -> Value {
     json!({
         "authority": copy.authority,
         "seq": copy.seq,
         "generated_at": copy.generated_at,
         "expires_at": copy.expires_at,
         "fetched_at": copy.fetched_at,
-        "age_seconds": now.signed_duration_since(copy.generated_at).num_seconds().max(0),
+        "age_seconds": (now - copy.generated_at).whole_seconds().max(0),
         "stale": copy.expires_at <= now,
         "entries": parse(st, &copy.body).map_or(0, |s| s.entries.len()),
     })
 }
 
-type Time = Option<DateTime<Utc>>;
+type Time = Option<Timestamp>;
 
 pub async fn admin_directory(ctx: RouteCtx) -> Result<AdminFederationDirectory, ApiError> {
     require_platform(&ctx)?;
@@ -142,7 +142,7 @@ pub async fn admin_directory(ctx: RouteCtx) -> Result<AdminFederationDirectory, 
         }),
         registration,
         pending_removals: Value::Array(removals),
-        replica: copy.as_ref().map(|c| replica_view(st, c, Utc::now())),
+        replica: copy.as_ref().map(|c| replica_view(st, c, Timestamp::now())),
         sync: sync.map(
             |(last, next, error)| json!({ "last_attempt_at": last, "next_attempt_at": next, "last_error": error }),
         ),

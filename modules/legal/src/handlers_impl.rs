@@ -7,8 +7,8 @@ use crate::{
     facts::{Facts, SETTINGS_SELECT, Settings, compute, today},
     templates::{DOCS, TEMPLATE_LOCALES, slug, template},
 };
-use chrono::{DateTime, Utc};
 use noct_audit::{Entry, user_actor};
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState, RouteCtx, revalidate};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -26,8 +26,8 @@ struct DocRow {
     content: String,
     customized: bool,
     published_hash: Option<String>,
-    published_at: Option<DateTime<Utc>>,
-    updated_at: DateTime<Utc>,
+    published_at: Option<Timestamp>,
+    updated_at: Timestamp,
 }
 
 const DOC_SELECT: &str =
@@ -111,7 +111,7 @@ struct View {
 fn view(row: &DocRow, facts: &Facts) -> View {
     let published = row.published_at.is_some();
     // To check whether something changed, the resolution is repeated with the publication date
-    let at = row.published_at.map_or_else(today, |d| d.format("%Y-%m-%d").to_string());
+    let at = row.published_at.map_or_else(today, |d| d.format_ymd());
     let probe = resolve(row, facts, &at);
     let stale = published && row.published_hash.as_deref() != Some(fingerprint(&row.title, &probe.text).as_str());
     let rendered = if published { resolve(row, facts, &today()) } else { probe };

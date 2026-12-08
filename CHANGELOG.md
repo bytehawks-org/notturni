@@ -9,6 +9,16 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-08 (0.3.10)
+
+### Security
+- `chrono` removed from the dependency graph (RUSTSEC-2026-0543, unmaintained). The `cargo-audit` gate no longer needs that advisory.
+
+### Changed
+- Dates and times now use `time` 0.3, wrapped in `noct_core::Timestamp`. The codegen `timestamp` type maps to it. See [docs/BACKEND.md](docs/BACKEND.md#dates-and-times).
+- API, export and CLI date formats are unchanged: JSON timestamps stay RFC 3339 with `Z`, and the export and CLI output keep their previous strings.
+- Parsing stays RFC 3339 with any offset, converted to UTC. A space instead of `T` as the date/time separator is still accepted; other non-RFC 3339 forms that `chrono` tolerated are now rejected.
+
 ## 2026-12-08 (0.3.9)
 
 ### Security

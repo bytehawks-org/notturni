@@ -11,8 +11,8 @@ use axum::{
     http::{HeaderValue, header},
     response::Response,
 };
-use chrono::{DateTime, Utc};
 use noct_audit::{Entry, user_actor};
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState, JsonMap, RouteCtx, body_map, json_response, security::secrets};
 use noct_mail::{Email, MailError, Mailer, SmtpConfig, SmtpMailer, SmtpSecurity};
 use serde_json::{Value, json};
@@ -180,7 +180,7 @@ pub struct Saved {
     pub config: SmtpConfig,
     /// A saved password exists but cannot be read (`config.password` is `None`).
     pub password_unreadable: bool,
-    pub updated_at: DateTime<Utc>,
+    pub updated_at: Timestamp,
 }
 
 /// The row found for a blog or a user.
@@ -212,7 +212,7 @@ struct Row {
     username: Option<String>,
     password_sealed: Option<String>,
     from_email: String,
-    updated_at: DateTime<Utc>,
+    updated_at: Timestamp,
 }
 
 /// The data the password is bound to: scope (`blog` or `user`), its identifier and the destination

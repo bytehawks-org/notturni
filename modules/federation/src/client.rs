@@ -6,7 +6,7 @@ use crate::{
     peers::{self, PeerError},
 };
 use axum::body::Bytes;
-use chrono::Utc;
+use noct_core::Timestamp;
 use noct_core::{
     AppState,
     http::outbound::{
@@ -110,7 +110,7 @@ pub async fn send_within(
 
     let mut nonce = [0u8; NONCE_BYTES];
     decode_nonce(&token::random_secret(NONCE_BYTES), &mut nonce)?;
-    let created = Utc::now().timestamp();
+    let created = Timestamp::now().unix();
     let signed = httpsig::Request {
         method: method.as_str(),
         authority: &fqdn,

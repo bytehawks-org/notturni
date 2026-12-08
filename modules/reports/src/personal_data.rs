@@ -1,6 +1,7 @@
 //! Personal data of the module: export and erasure sections (`gdpr` module).
 
 use async_trait::async_trait;
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState, JsonMap, PersonalData, StoredObject};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
@@ -24,7 +25,7 @@ impl PersonalData for Provider {
     }
 
     async fn export(&self, st: &AppState, user: Uuid) -> Result<JsonMap, ApiError> {
-        let rows: Vec<(String, Uuid, String, Option<String>, String, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+        let rows: Vec<(String, Uuid, String, Option<String>, String, Timestamp)> = sqlx::query_as(
             "SELECT target_type::text, target_id, reason::text, note, status::text, created_at
              FROM content_reports WHERE reporter_id = $1 ORDER BY created_at",
         )

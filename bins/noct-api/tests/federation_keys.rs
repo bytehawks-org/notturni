@@ -202,7 +202,7 @@ impl Node {
     async fn accepts(&self, from: &Node, key: &InstanceKey) -> bool {
         let path = "/api/v1/federation/links/x";
         let signed = httpsig::Request { method: "GET", authority: &self.fqdn, path, query: None, body: b"" };
-        let now = chrono::Utc::now().timestamp();
+        let now = noct_core::Timestamp::now().unix();
         let nonce = *Uuid::new_v4().as_bytes();
         let out = httpsig::sign(key, &from.fqdn, &signed, now, now + 300, &nonce).unwrap();
         let mut headers = HeaderMap::new();

@@ -19,7 +19,6 @@ serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 uuid.workspace = true
-chrono.workspace = true
 regex.workspace = true
 bytes.workspace = true
 tokio.workspace = true

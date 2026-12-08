@@ -2,8 +2,8 @@
 
 use crate::jobs::{PendingObject, delete_pending};
 use crate::{ANONYMIZED_NAME, AccountDelete, DEADLINE_DAYS, GdprReject, GdprRequestCreate};
-use chrono::{DateTime, Utc};
 use noct_audit::{Entry, user_actor};
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState, JsonMap, RouteCtx, parse_uuid};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
@@ -39,7 +39,7 @@ struct AccountRow {
     last_name: Option<String>,
     role: String,
     mfa_enabled: bool,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
 }
 
 // ---- esportazione e cancellazione ---------------------------------------------------------------------------------
@@ -178,13 +178,13 @@ type RequestRow = (
     String,
     String,
     String,
-    DateTime<Utc>,
+    Timestamp,
     Option<String>,
     Option<String>,
     Option<String>,
-    Option<DateTime<Utc>>,
-    Option<DateTime<Utc>>,
-    DateTime<Utc>,
+    Option<Timestamp>,
+    Option<Timestamp>,
+    Timestamp,
 );
 
 const REQUEST_SELECT: &str = "SELECT r.id, r.username, r.type::text, r.status::text, r.deadline_at, r.note,

@@ -3,7 +3,7 @@
 
 use crate::rules;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, Entity, EntityExtension, ExtCtx, JsonMap};
 use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool};
@@ -164,7 +164,7 @@ impl EntityExtension for PostComments {
     }
 
     async fn enrich(&self, db: &PgPool, ids: &[Uuid]) -> Result<HashMap<Uuid, JsonMap>, ApiError> {
-        let rows: Vec<(Uuid, Option<String>, Option<String>, Option<i32>, Option<DateTime<Utc>>)> = sqlx::query_as(
+        let rows: Vec<(Uuid, Option<String>, Option<String>, Option<i32>, Option<Timestamp>)> = sqlx::query_as(
             "SELECT p.id, ps.comments_mode::text, bs.comments_mode::text, bs.comments_auto_close_days, p.published_at
              FROM posts p
              LEFT JOIN comment_post_settings ps ON ps.post_id = p.id
@@ -174,7 +174,7 @@ impl EntityExtension for PostComments {
         .bind(ids)
         .fetch_all(db)
         .await?;
-        let now = Utc::now();
+        let now = Timestamp::now();
         let mut out: HashMap<Uuid, JsonMap> = rows
             .into_iter()
             .map(|(id, post_mode, blog_mode, days, published)| {

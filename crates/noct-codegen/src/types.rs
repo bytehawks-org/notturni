@@ -72,7 +72,7 @@ pub fn base_type(f: &Field, col: Option<&noct_manifest::Column>) -> String {
             _ => "i64".into(),
         },
         FieldType::Bool => "bool".into(),
-        FieldType::Timestamp => "chrono::DateTime<chrono::Utc>".into(),
+        FieldType::Timestamp => "noct_core::Timestamp".into(),
         FieldType::Json => "serde_json::Value".into(),
         FieldType::StringList => "Vec<String>".into(),
         FieldType::Float => "f64".into(),

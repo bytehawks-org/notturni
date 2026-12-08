@@ -18,7 +18,7 @@ use axum::{
     http::{HeaderValue, header},
     response::Response,
 };
-use chrono::Utc;
+use noct_core::Timestamp;
 use noct_core::{
     ApiError, AppState, RouteCtx,
     http::outbound::{Method, StatusCode, Url},
@@ -134,7 +134,7 @@ async fn request(st: &AppState, target: &Target, q: &str) -> Result<PeerPage, Mi
     if response.status != StatusCode::OK {
         return Err(Miss::Failed);
     }
-    hub::parse_page(&response.body, &target.fqdn, peers::allow_private(st), Utc::now()).ok_or(Miss::Failed)
+    hub::parse_page(&response.body, &target.fqdn, peers::allow_private(st), Timestamp::now()).ok_or(Miss::Failed)
 }
 
 /// What [`page_of`] learned about one peer.

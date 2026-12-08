@@ -25,7 +25,7 @@ impl PersonalData for Provider {
 
     async fn export(&self, st: &AppState, user: Uuid) -> Result<JsonMap, ApiError> {
         // Never the token value nor its hash: metadata only.
-        let rows: Vec<(String, String, chrono::DateTime<chrono::Utc>, Option<chrono::DateTime<chrono::Utc>>, Option<chrono::DateTime<chrono::Utc>>)> =
+        let rows: Vec<(String, String, noct_core::Timestamp, Option<noct_core::Timestamp>, Option<noct_core::Timestamp>)> =
             sqlx::query_as(
                 "SELECT name, token_prefix, created_at, last_used_at, revoked_at FROM api_tokens WHERE user_id = $1 ORDER BY created_at",
             )

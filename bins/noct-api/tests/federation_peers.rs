@@ -161,7 +161,7 @@ impl Fake {
     }
 
     fn signed(&self, request: &httpsig::Request<'_>) -> SignedHeaders {
-        let now = chrono::Utc::now().timestamp();
+        let now = noct_core::Timestamp::now().unix();
         sign(&self.key, &self.fqdn, request, now)
     }
 }
@@ -517,7 +517,7 @@ async fn tampered_requests_are_rejected_and_consume_no_nonce() {
     missing.content_digest = None;
     assert_eq!(deliver(&env.state, &missing, "POST", BODY).await, Err(401));
     // signed by a key that is not the one it names
-    let mut impostor = sign(&key(2), &fake.fqdn, &request, chrono::Utc::now().timestamp());
+    let mut impostor = sign(&key(2), &fake.fqdn, &request, noct_core::Timestamp::now().unix());
     impostor.signature_input =
         impostor.signature_input.replace(&key(2).public_key().kid(), &fake.key.public_key().kid());
     assert_eq!(deliver(&env.state, &impostor, "POST", BODY).await, Err(401));
@@ -531,7 +531,7 @@ async fn cheap_checks_reject_without_any_fetch() {
     let (_dns, fake, env) = world().await;
     let request = outgoing("POST", BODY);
     let signed = fake.signed(&request);
-    let now = chrono::Utc::now().timestamp();
+    let now = noct_core::Timestamp::now().unix();
     for created in [now - 400, now + 400] {
         let stale = sign(&fake.key, &fake.fqdn, &request, created);
         assert_eq!(deliver(&env.state, &stale, "POST", BODY).await, Err(401), "{created}");

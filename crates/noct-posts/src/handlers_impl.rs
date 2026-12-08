@@ -3,7 +3,7 @@ use crate::{
     PublishRequest, TranslationSummary, VISIBLE_SQL, render,
     rules::{self, UserNames},
 };
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{
     Actor, ApiError, AppState, BlogRef, Entity, ExtCtx, Op, RouteCtx, access_gate, body_map,
     bus::{Kind, outbox},
@@ -661,7 +661,7 @@ pub async fn publish_post(ctx: RouteCtx, body: PublishRequest) -> Result<Value, 
             return Err(ApiError::forbidden(noct_core::tr!("posts.approve_forbidden")));
         }
     }
-    let scheduled: Option<DateTime<Utc>> = body.published_at;
+    let scheduled: Option<Timestamp> = body.published_at;
     let mut tx = st.db.begin().await?;
     let row = fetch_row(&mut tx, found.id, true).await?.ok_or_else(not_found)?;
     if row.status == "published" && scheduled.is_none() {
@@ -669,7 +669,7 @@ pub async fn publish_post(ctx: RouteCtx, body: PublishRequest) -> Result<Value, 
         tx.commit().await?;
         return render_one(st, row).await;
     }
-    let published_at = scheduled.unwrap_or_else(Utc::now);
+    let published_at = scheduled.unwrap_or_else(Timestamp::now);
     sqlx::query("UPDATE posts SET status = 'published', published_at = $2, updated_at = now() WHERE id = $1")
         .bind(row.id)
         .bind(published_at)
@@ -775,7 +775,7 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
         title: String,
         slug: String,
         locale: String,
-        published_at: Option<DateTime<Utc>>,
+        published_at: Option<Timestamp>,
         alt_text: String,
         categories: Vec<String>,
         is_sensitive: bool,
@@ -862,7 +862,7 @@ pub async fn links_bibliography(ctx: RouteCtx) -> Result<Vec<LinkBibliographyEnt
         title: String,
         slug: String,
         locale: String,
-        published_at: Option<DateTime<Utc>>,
+        published_at: Option<Timestamp>,
         link_text: String,
         url: String,
     }
@@ -917,7 +917,7 @@ pub async fn my_links(ctx: RouteCtx) -> Result<Vec<MyLinkEntry>, ApiError> {
         title: String,
         slug: String,
         locale: String,
-        published_at: Option<DateTime<Utc>>,
+        published_at: Option<Timestamp>,
         link_text: String,
         url: String,
         blog_slug: String,

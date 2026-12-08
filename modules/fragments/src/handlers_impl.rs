@@ -1,7 +1,7 @@
 //! Custom handlers of the module.
 
 use crate::{FragmentCreate, validate_text};
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, RouteCtx, can_view_blog, load_blog, parse_uuid};
 use noct_posts::{VISIBLE_SQL, permalink::Permalinks};
 use serde_json::{Value, json};
@@ -29,7 +29,7 @@ struct FragmentRow {
     id: Uuid,
     post_id: Uuid,
     text: String,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
 }
 
 const COLS: &str = "id, post_id, text, created_at";
@@ -109,7 +109,7 @@ pub async fn list_post_fragments(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> 
 }
 
 /// (id, testo, data, titolo post, autore, slug blog, slug post)
-type CollectionRow = (Uuid, String, DateTime<Utc>, String, String, String, String);
+type CollectionRow = (Uuid, String, Timestamp, String, String, String, String);
 
 pub async fn list_my_fragments(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     solo_gate(&ctx)?;

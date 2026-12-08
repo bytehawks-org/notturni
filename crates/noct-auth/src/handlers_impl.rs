@@ -11,8 +11,8 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use chrono::Utc;
 use noct_audit::{AuditActor, Entry};
+use noct_core::Timestamp;
 use noct_core::{
     ApiError, AppState, RouteCtx, TokenOwner,
     bus::{Kind, outbox},
@@ -101,7 +101,7 @@ pub async fn issue_session(
         st.config.jwt_secret.as_bytes(),
         "access",
         user_id,
-        Utc::now().timestamp(),
+        Timestamp::now().unix(),
         st.config.jwt_access_ttl_minutes * 60,
     );
     Ok((access, refresh))

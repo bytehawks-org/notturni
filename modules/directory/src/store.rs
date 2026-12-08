@@ -63,7 +63,7 @@ pub fn entry_of(instance: &Instance, description: String, languages: Vec<String>
         dnssec: instance.dnssec,
         software_version: peers::clean_text(&version),
         status: EntryStatus::Active,
-        last_verified_at: chrono::Utc::now(),
+        last_verified_at: noct_core::Timestamp::now(),
     })
 }
 

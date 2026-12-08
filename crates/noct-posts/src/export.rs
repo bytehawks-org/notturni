@@ -4,7 +4,7 @@
 //! [`noct_core::AdminSection::blog_export`]. The image binaries stay on the storage: `media.json`
 //! lists the URLs.
 
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, RouteCtx};
 use serde_json::{Value, json};
 use std::io::Write;
@@ -45,9 +45,9 @@ type PostRow = (
     String,
     String,
     String,
-    Option<DateTime<Utc>>,
+    Option<Timestamp>,
     Vec<String>,
-    DateTime<Utc>,
+    Timestamp,
 );
 
 #[derive(sqlx::FromRow)]
@@ -59,7 +59,7 @@ struct Head {
     default_locale: String,
     extra_locales: Vec<String>,
     default_author_display_name: Option<String>,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
 }
 
 pub async fn export_blog(ctx: RouteCtx) -> Result<axum::response::Response, ApiError> {
@@ -123,7 +123,7 @@ pub async fn export_blog(ctx: RouteCtx) -> Result<axum::response::Response, ApiE
             "slug": blog.slug, "title": head.title, "subtitle": head.subtitle, "description": head.description,
             "visibility": head.visibility, "default_locale": head.default_locale, "extra_locales": head.extra_locales,
             "default_author_display_name": head.default_author_display_name,
-            "created_at": head.created_at.to_rfc3339(), "exported_at": Utc::now().to_rfc3339(),
+            "created_at": head.created_at.to_rfc3339(), "exported_at": Timestamp::now().to_rfc3339(),
         }))?,
     )?;
     for (id, title, subtitle, slug, locale, status, content, author, published_at, manual, created) in &posts {

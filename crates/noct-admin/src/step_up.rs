@@ -4,7 +4,7 @@
 
 use crate::handlers_impl::{actor_id, audit};
 use axum::response::Response;
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, RouteCtx, STEP_UP_TTL_SECS, SecondFactor, body_map, issue_step_up_token, json_response};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -60,7 +60,7 @@ pub async fn step_up(ctx: RouteCtx, _body: crate::AdminStepUpIn) -> Result<Respo
         Some(_) => return Err(ApiError::bad_request(noct_core::tr!("admin.step_up_code_invalid"))),
     };
 
-    let (hash, mfa_enabled, changed): (Option<String>, bool, Option<DateTime<Utc>>) =
+    let (hash, mfa_enabled, changed): (Option<String>, bool, Option<Timestamp>) =
         sqlx::query_as("SELECT hashed_password, mfa_enabled, credentials_changed_at FROM users WHERE id = $1")
             .bind(user)
             .fetch_one(&st.db)
@@ -89,7 +89,7 @@ pub async fn step_up(ctx: RouteCtx, _body: crate::AdminStepUpIn) -> Result<Respo
         SecondFactor::NotConfigured => false,
     };
     let token =
-        issue_step_up_token(st.config.jwt_secret.as_bytes(), user, changed, second_factor, Utc::now().timestamp());
+        issue_step_up_token(st.config.jwt_secret.as_bytes(), user, changed, second_factor, Timestamp::now().unix());
     record(&ctx, "admin.step_up_succeeded", json!({ "second_factor": second_factor })).await?;
     Ok(json_response(200, &json!({ "step_up_token": token, "expires_in": STEP_UP_TTL_SECS })))
 }

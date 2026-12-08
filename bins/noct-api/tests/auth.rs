@@ -387,7 +387,7 @@ async fn tampered_expired_and_foreign_tokens_are_rejected() {
     let good = body["access_token"].as_str().unwrap().to_string();
     let uid: Uuid = sqlx::query_scalar("SELECT id FROM users").fetch_one(&env.pool).await.unwrap();
     let secret = env.state.config.jwt_secret.as_bytes();
-    let now = chrono::Utc::now().timestamp();
+    let now = noct_core::Timestamp::now().unix();
 
     let env_ref = &env;
     let me = |t: String| async move { env_ref.send(req(Method::GET, "/auth/me", None, &bearer(&t))).await.0 };
