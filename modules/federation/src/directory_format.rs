@@ -12,7 +12,7 @@ use crate::{
     fqdn,
     peers::{PeerKey, clean_text},
 };
-use chrono::{DateTime, TimeDelta, Utc};
+use noct_core::Timestamp;
 use noct_security::{fedkey::PublicKey, snapshot};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -68,7 +68,7 @@ pub struct Entry {
     pub dnssec: Option<bool>,
     pub software_version: String,
     pub status: EntryStatus,
-    pub last_verified_at: DateTime<Utc>,
+    pub last_verified_at: Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,8 +78,8 @@ pub struct Snapshot {
     pub authority: String,
     /// Grows with every new snapshot.
     pub seq: i64,
-    pub generated_at: DateTime<Utc>,
-    pub expires_at: DateTime<Utc>,
+    pub generated_at: Timestamp,
+    pub expires_at: Timestamp,
     /// The authority that this one took over from, if any.
     pub previous_authority: Option<String>,
     /// Lowercase hex SHA-256 of the text of the previous snapshot, if any.
@@ -170,8 +170,8 @@ impl Snapshot {
         require(self.v == VERSION, "v")?;
         require(is_name(&self.authority, allow_private), "authority")?;
         require(self.seq >= 1, "seq")?;
-        let validity = self.expires_at.signed_duration_since(self.generated_at);
-        require(validity > TimeDelta::zero() && validity <= TimeDelta::days(VALIDITY_DAYS), "expires_at")?;
+        let validity = self.expires_at - self.generated_at;
+        require(validity > time::Duration::ZERO && validity <= time::Duration::days(VALIDITY_DAYS), "expires_at")?;
         require(self.previous_authority.as_ref().is_none_or(|a| is_name(a, allow_private)), "previous_authority")?;
         let hex = |h: &String| h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
         require(self.previous_sha256.as_ref().is_none_or(hex), "previous_sha256")?;
@@ -184,7 +184,7 @@ impl Snapshot {
         Ok(())
     }
 
-    pub fn is_expired(&self, now: DateTime<Utc>) -> bool {
+    pub fn is_expired(&self, now: Timestamp) -> bool {
         self.expires_at <= now
     }
 }
@@ -196,7 +196,7 @@ impl SignedSnapshot {
         if self.snapshot.len() > MAX_BODY_BYTES {
             return Err(FormatError::TooLarge);
         }
-        let now = Utc::now();
+        let now = Timestamp::now();
         let key = keys
             .iter()
             .find(|k| k.kid == self.kid && k.not_after.is_none_or(|t| t > now))
@@ -318,7 +318,7 @@ mod tests {
         assert_eq!(signed.verify(&[key(1)], false).unwrap().seq, 1);
         assert_eq!(signed.verify(&[key(2)], false), Err(FormatError::UnknownKey));
         let mut expired = key(1);
-        expired.not_after = Some(Utc::now() - TimeDelta::seconds(1));
+        expired.not_after = Some(Timestamp::now() - time::Duration::seconds(1));
         assert_eq!(signed.verify(&[expired], false), Err(FormatError::UnknownKey));
         let mut changed = signed.clone();
         changed.snapshot.push(' ');

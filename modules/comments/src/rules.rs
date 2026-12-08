@@ -1,7 +1,8 @@
 //! Domain rules of comments: effective mode and email hashes.
 
-use chrono::{DateTime, Duration, Utc};
+use noct_core::Timestamp;
 use sha2::{Digest, Sha256};
+use time::Duration;
 
 pub const MODES: &[&str] = &["everyone", "members", "closed"];
 pub const DEFAULT_MODE: &str = "members";
@@ -12,8 +13,8 @@ pub fn effective_mode(
     post_override: Option<&str>,
     blog_mode: Option<&str>,
     auto_close_days: Option<i32>,
-    published_at: Option<DateTime<Utc>>,
-    now: DateTime<Utc>,
+    published_at: Option<Timestamp>,
+    now: Timestamp,
 ) -> String {
     let mode = post_override.or(blog_mode).unwrap_or(DEFAULT_MODE);
     if mode != "closed"
@@ -68,7 +69,7 @@ mod tests {
 
     #[test]
     fn the_post_overrides_the_blog_and_old_posts_close_automatically() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let old = Some(now - Duration::days(40));
         assert_eq!(effective_mode(None, None, None, old, now), "members");
         assert_eq!(effective_mode(None, Some("everyone"), None, old, now), "everyone");

@@ -3,7 +3,7 @@
 
 use crate::{fqdn, peers::clean_text, wire::*};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use chrono::{DateTime, TimeDelta, Utc};
+use noct_core::Timestamp;
 use noct_core::http::outbound::Url;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet, VecDeque};
@@ -18,7 +18,7 @@ pub const MAX_OFFSET: u32 = 1000;
 /// Longest encoded cursor, in bytes: enough for [`MAX_PEERS`] of the longest names.
 pub const MAX_CURSOR_BYTES: usize = 12 * 1024;
 /// A publication date may be this far in the future (clock differences).
-const SKEW: TimeDelta = TimeDelta::minutes(5);
+const SKEW: time::Duration = time::Duration::minutes(5);
 const SPACE_KINDS: [&str; 3] = ["blog", "wiki", "docs"];
 
 /// A validated item with its position in the answer of the peer.
@@ -78,7 +78,7 @@ fn is_page_url(raw: &str, peer: &str, allow_private: bool) -> bool {
         })
 }
 
-fn item(value: serde_json::Value, peer: &str, allow_private: bool, now: DateTime<Utc>) -> Option<RemotePost> {
+fn item(value: serde_json::Value, peer: &str, allow_private: bool, now: Timestamp) -> Option<RemotePost> {
     let post: RemotePost = serde_json::from_value(value).ok()?;
     let valid = is_id(&post.id, peer, "posts")
         && is_id(&post.space.id, peer, "spaces")
@@ -106,7 +106,7 @@ fn item(value: serde_json::Value, peer: &str, allow_private: bool, now: DateTime
 
 /// The valid items of the answer `body` of `peer` to a request of [`PAGE`] items. `None` if the
 /// answer is not a JSON array. Invalid, repeated and excess items are dropped.
-pub fn parse_page(body: &[u8], peer: &str, allow_private: bool, now: DateTime<Utc>) -> Option<PeerPage> {
+pub fn parse_page(body: &[u8], peer: &str, allow_private: bool, now: Timestamp) -> Option<PeerPage> {
     let mut values: Vec<serde_json::Value> = serde_json::from_slice(body).ok()?;
     values.truncate(PAGE);
     let received = values.len() as u32;
@@ -208,7 +208,7 @@ mod tests {
 
     const PEER: &str = "peer.example.com";
 
-    fn now() -> DateTime<Utc> {
+    fn now() -> Timestamp {
         "2026-06-01T12:00:00Z".parse().unwrap()
     }
 
@@ -373,7 +373,7 @@ mod tests {
             .map(|(age, index)| {
                 let mut post: RemotePost = serde_json::from_value(post(1)).unwrap();
                 post.id = format!("{name}-{}", offset + index);
-                post.published_at = now() - TimeDelta::minutes(*age);
+                post.published_at = now() - time::Duration::minutes(*age);
                 Ranked { index, post }
             })
             .collect::<Vec<_>>();

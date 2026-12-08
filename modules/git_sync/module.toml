@@ -1,6 +1,6 @@
 [module]
 name = "git_sync"
-version = "0.3.9"
+version = "0.3.10"
 kind = "optional"
 default_enabled = true
 requires = ["users", "blogs", "posts", "audit", "events"]

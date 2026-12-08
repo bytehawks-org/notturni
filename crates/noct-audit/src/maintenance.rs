@@ -2,13 +2,13 @@
 //! the retention. Idempotent: it can be run again at any time.
 
 use bytes::Bytes;
-use chrono::{DateTime, Datelike, Duration, TimeZone, Utc};
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
-use noct_core::AppState;
+use noct_core::{AppState, Timestamp};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::FromRow;
 use std::io::{Read, Write};
+use time::Duration;
 use uuid::Uuid;
 
 const PRUNE_BATCH: i64 = 5000;
@@ -37,11 +37,9 @@ pub struct Report {
 
 /// (start, end, label) of the ISO week that contains `dt`: Monday at midnight UTC,
 /// the following Monday (half-open interval) and `AAAAwSS`.
-pub fn iso_week_bounds(dt: DateTime<Utc>) -> (DateTime<Utc>, DateTime<Utc>, String) {
-    let monday = dt.date_naive() - Duration::days(i64::from(dt.weekday().num_days_from_monday()));
-    let start = Utc.from_utc_datetime(&monday.and_hms_opt(0, 0, 0).expect("mezzanotte valida"));
-    let week = monday.iso_week();
-    (start, start + Duration::days(7), format!("{}w{:02}", week.year(), week.week()))
+pub fn iso_week_bounds(dt: Timestamp) -> (Timestamp, Timestamp, String) {
+    let start = dt.iso_week_start();
+    (start, start + Duration::days(7), start.iso_week_label())
 }
 
 fn archive_key(st: &AppState, label: &str) -> String {
@@ -51,7 +49,7 @@ fn archive_key(st: &AppState, label: &str) -> String {
 #[derive(FromRow)]
 struct Row {
     id: Uuid,
-    occurred_at: DateTime<Utc>,
+    occurred_at: Timestamp,
     actor_type: String,
     actor_id: Option<Uuid>,
     actor_label: Option<String>,
@@ -72,12 +70,7 @@ fn to_json(r: &Row) -> Value {
     })
 }
 
-async fn archive_week(
-    st: &AppState,
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
-    label: &str,
-) -> Result<usize, MaintenanceError> {
+async fn archive_week(st: &AppState, start: Timestamp, end: Timestamp, label: &str) -> Result<usize, MaintenanceError> {
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT id, occurred_at, actor_type::text AS actor_type, actor_id, actor_label, action, target_type, target_id,
                 blog_id, ip, user_agent, payload
@@ -125,13 +118,13 @@ async fn archive_week(
 }
 
 /// Archives the completed weeks not yet archived, from the watermark onwards.
-pub async fn archive(st: &AppState, now: DateTime<Utc>) -> Result<Vec<String>, MaintenanceError> {
-    let watermark: Option<DateTime<Utc>> =
+pub async fn archive(st: &AppState, now: Timestamp) -> Result<Vec<String>, MaintenanceError> {
+    let watermark: Option<Timestamp> =
         sqlx::query_scalar("SELECT max(period_end) FROM audit_archive_runs").fetch_one(&st.db).await?;
     let mut week_start = match watermark {
         Some(w) => w,
         None => {
-            let earliest: Option<DateTime<Utc>> =
+            let earliest: Option<Timestamp> =
                 sqlx::query_scalar("SELECT min(occurred_at) FROM audit_log").fetch_one(&st.db).await?;
             match earliest {
                 Some(e) => iso_week_bounds(e).0,
@@ -152,7 +145,7 @@ pub async fn archive(st: &AppState, now: DateTime<Utc>) -> Result<Vec<String>, M
 }
 
 /// Deletes the events beyond the retention, in batches, never newer than the last archived week.
-pub async fn prune(st: &AppState, now: DateTime<Utc>, archive_enabled: bool) -> Result<u64, MaintenanceError> {
+pub async fn prune(st: &AppState, now: Timestamp, archive_enabled: bool) -> Result<u64, MaintenanceError> {
     let days = noct_platform::get(&st.db).await.map_err(|e| MaintenanceError::Platform(e.detail))?.audit_retention_days;
     if days < MIN_RETENTION_DAYS {
         tracing::warn!(days, "audit_retention_days sotto una settimana: cancellazione saltata");
@@ -160,7 +153,7 @@ pub async fn prune(st: &AppState, now: DateTime<Utc>, archive_enabled: bool) -> 
     }
     let mut floor = now - Duration::days(i64::from(days));
     if archive_enabled {
-        let watermark: Option<DateTime<Utc>> =
+        let watermark: Option<Timestamp> =
             sqlx::query_scalar("SELECT max(period_end) FROM audit_archive_runs").fetch_one(&st.db).await?;
         let Some(w) = watermark else {
             tracing::warn!("archiviazione attiva ma nessuna settimana archiviata: cancellazione saltata");
@@ -186,7 +179,7 @@ pub async fn prune(st: &AppState, now: DateTime<Utc>, archive_enabled: bool) -> 
 }
 
 pub async fn run_once(st: &AppState, archive_enabled: bool) -> Result<Report, MaintenanceError> {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let archived_weeks = if archive_enabled { archive(st, now).await? } else { Vec::new() };
     let deleted_rows = prune(st, now, archive_enabled).await?;
     Ok(Report { archived_weeks, deleted_rows })
@@ -214,8 +207,7 @@ pub async fn restore_week(st: &AppState, label: &str) -> Result<usize, Maintenan
         let text_of = |k: &str| v[k].as_str().map(str::to_string);
         let uuid_of = |k: &str| v[k].as_str().and_then(|s| Uuid::parse_str(s).ok());
         let at = text_of("occurred_at")
-            .and_then(|s| DateTime::parse_from_rfc3339(&s).ok())
-            .map(|d| d.with_timezone(&Utc))
+            .and_then(|s| s.parse::<Timestamp>().ok())
             .ok_or_else(|| MaintenanceError::Archive("riga senza `occurred_at`".into()))?;
         inserted += sqlx::query(
             "INSERT INTO audit_log (id, occurred_at, actor_type, actor_id, actor_label, action, target_type, target_id, blog_id, ip, user_agent, payload)
@@ -244,10 +236,22 @@ pub async fn restore_week(st: &AppState, label: &str) -> Result<usize, Maintenan
 #[cfg(test)]
 mod tests {
     use super::*;
+    use time::{Date, Month};
+
+    pub(super) fn utc(y: i32, m: u32, d: u32, h: u32, mi: u32, s: u32) -> Timestamp {
+        let month = Month::try_from(m as u8).unwrap();
+        Timestamp::from(
+            Date::from_calendar_date(y, month, d as u8)
+                .unwrap()
+                .with_hms(h as u8, mi as u8, s as u8)
+                .unwrap()
+                .assume_utc(),
+        )
+    }
 
     #[test]
     fn iso_weeks_start_on_monday_and_follow_the_iso_year() {
-        let at = |y, m, d, h| Utc.with_ymd_and_hms(y, m, d, h, 30, 0).unwrap();
+        let at = |y, m, d, h| utc(y, m, d, h, 30, 0);
         // Wednesday 2026-09-02 → week 36 starting Monday 2026-08-31
         let (s, e, l) = iso_week_bounds(at(2026, 9, 2, 14));
         assert_eq!(
@@ -259,5 +263,69 @@ mod tests {
         assert_eq!(iso_week_bounds(at(2026, 9, 7, 0)).2, "2026w37");
         // The ISO year does not match the calendar year: 1 January 2027 is a Friday of week 53 of 2026
         assert_eq!(iso_week_bounds(at(2027, 1, 1, 12)).2, "2026w53");
+    }
+}
+
+#[cfg(test)]
+mod boundary_tests {
+    use super::tests::utc;
+    use super::*;
+
+    fn bounds(y: i32, m: u32, d: u32, h: u32, mi: u32, s: u32) -> (String, String, String) {
+        let (a, b, l) = iso_week_bounds(utc(y, m, d, h, mi, s));
+        (a.to_rfc3339(), b.to_rfc3339(), l)
+    }
+
+    #[test]
+    fn weekly_archive_boundaries() {
+        // Sunday 23:59:59Z belongs to the week that started on the previous Monday
+        let (s, e, l) = bounds(2026, 9, 6, 23, 59, 59);
+        assert_eq!(
+            (s.as_str(), e.as_str(), l.as_str()),
+            ("2026-08-31T00:00:00+00:00", "2026-09-07T00:00:00+00:00", "2026w36")
+        );
+        // Monday 00:00:00Z opens the next week
+        let (s, e, l) = bounds(2026, 9, 7, 0, 0, 0);
+        assert_eq!(
+            (s.as_str(), e.as_str(), l.as_str()),
+            ("2026-09-07T00:00:00+00:00", "2026-09-14T00:00:00+00:00", "2026w37")
+        );
+        // Year change: Thursday 2026-12-31 and Friday 2027-01-01 are both in 2026w53
+        let (s, e, l) = bounds(2026, 12, 31, 12, 0, 0);
+        assert_eq!(
+            (s.as_str(), e.as_str(), l.as_str()),
+            ("2026-12-28T00:00:00+00:00", "2027-01-04T00:00:00+00:00", "2026w53")
+        );
+        assert_eq!(bounds(2027, 1, 1, 0, 0, 0).2, "2026w53");
+        assert_eq!(bounds(2027, 1, 4, 0, 0, 0).2, "2027w01");
+        // Early January that belongs to the previous ISO year
+        assert_eq!(bounds(2024, 12, 30, 0, 0, 0).2, "2025w01");
+        // Leap day 2028-02-29 is a Tuesday
+        let (s, e, l) = bounds(2028, 2, 29, 10, 0, 0);
+        assert_eq!(
+            (s.as_str(), e.as_str(), l.as_str()),
+            ("2028-02-28T00:00:00+00:00", "2028-03-06T00:00:00+00:00", "2028w09")
+        );
+        // Week spanning the leap day end of Feb into March
+        assert_eq!(bounds(2028, 3, 5, 23, 59, 59).0, "2028-02-28T00:00:00+00:00");
+    }
+
+    #[test]
+    fn archive_line_timestamp_format() {
+        let r = Row {
+            id: Uuid::nil(),
+            occurred_at: utc(2026, 3, 4, 5, 6, 7) + Duration::microseconds(123_456),
+            actor_type: "user".into(),
+            actor_id: None,
+            actor_label: None,
+            action: "x".into(),
+            target_type: None,
+            target_id: None,
+            blog_id: None,
+            ip: None,
+            user_agent: None,
+            payload: json!({}),
+        };
+        assert_eq!(to_json(&r)["occurred_at"], "2026-03-04T05:06:07.123456+00:00");
     }
 }

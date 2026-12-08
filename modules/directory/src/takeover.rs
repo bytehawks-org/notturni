@@ -2,7 +2,7 @@
 //! There is no automatic failover. The other instances change `NOCT_DIRECTORY_URL` by hand.
 
 use crate::{domain, snapshot, store};
-use chrono::Utc;
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState};
 use noct_federation::{
     client,
@@ -112,7 +112,7 @@ pub async fn run(st: &AppState, by: &By, max_per_domain: i64) -> Result<Report, 
     let next = snapshot::build(st, &mut tx, Some((&copy.body, &all)), seq).await?;
     snapshot::write(st, &mut tx, &key, &next).await?;
 
-    let now = Utc::now();
+    let now = Timestamp::now();
     let report = Report {
         seq,
         previous_authority: all.authority.clone(),
@@ -120,7 +120,7 @@ pub async fn run(st: &AppState, by: &By, max_per_domain: i64) -> Result<Report, 
         imported,
         skipped_blocked,
         skipped_domain_limit,
-        replica_age_seconds: now.signed_duration_since(all.generated_at).num_seconds().max(0),
+        replica_age_seconds: (now - all.generated_at).whole_seconds().max(0),
         replica_expired: all.is_expired(now),
     };
     let payload = json!(report);

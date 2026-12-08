@@ -200,7 +200,7 @@ async fn draft_visibility_and_publication_lifecycle() {
     }
 
     // scheduled in the future: not yet public
-    let future = (chrono::Utc::now() + chrono::Duration::days(2)).to_rfc3339();
+    let future = (noct_core::Timestamp::now() + time::Duration::days(2)).to_rfc3339();
     let sched = created(&w, w.anna, post("domani")).await;
     let (s, p) =
         env.post(&format!("/posts/{}/publish", id(&sched)), Some(w.anna), json!({"published_at": future})).await;

@@ -1,6 +1,6 @@
 //! Pure construction of the graph from the rows read from the database, with the tests.
 
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::permalink::permalink_for;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -20,7 +20,7 @@ pub struct PostIn {
     pub title: String,
     pub locale: String,
     pub status: String,
-    pub published_at: Option<DateTime<Utc>>,
+    pub published_at: Option<Timestamp>,
 }
 
 #[derive(Default)]

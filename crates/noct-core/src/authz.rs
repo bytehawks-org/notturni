@@ -1,6 +1,6 @@
+use crate::Timestamp;
 use crate::{AccessRequirement, ApiError, AppState, Policy, RateKey, RouteSpec};
 use axum::http::HeaderMap;
-use chrono::{DateTime, Utc};
 use sqlx::Row;
 use std::time::Duration;
 use uuid::Uuid;
@@ -97,7 +97,7 @@ pub struct BlogRef {
     pub visibility: String,
     pub is_suspended: bool,
     pub is_paused: bool,
-    pub deleted_at: Option<DateTime<Utc>>,
+    pub deleted_at: Option<Timestamp>,
 }
 
 /// Identifies the caller: API token (`noct_…`) or JWT access token.
@@ -116,7 +116,7 @@ pub async fn authenticate(st: &AppState, headers: &HeaderMap) -> Result<Identity
 }
 
 async fn jwt_identity(st: &AppState, token: &str) -> Result<Identity, ApiError> {
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().unix();
     let Ok(claims) = noct_security::jwt::decode(st.config.jwt_secret.as_bytes(), token, "access", now) else {
         return Ok(Identity::Invalid);
     };
@@ -133,8 +133,8 @@ async fn jwt_identity(st: &AppState, token: &str) -> Result<Identity, ApiError> 
     // A password change invalidates the access tokens issued before. `iat` is in whole
     // seconds: compare it with the change truncated to the second, otherwise a login right
     // after the change (same second) would be rejected.
-    if let Some(changed) = row.get::<Option<DateTime<Utc>>, _>("credentials_changed_at")
-        && claims.iat < changed.timestamp()
+    if let Some(changed) = row.get::<Option<Timestamp>, _>("credentials_changed_at")
+        && claims.iat < changed.unix()
     {
         return Ok(Identity::Invalid);
     }

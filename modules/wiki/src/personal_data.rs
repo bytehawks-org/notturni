@@ -2,7 +2,7 @@
 //! from the account (erasure, `gdpr` module).
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState, JsonMap, PersonalData, StoredObject};
 use serde_json::json;
 use sqlx::PgConnection;
@@ -22,7 +22,7 @@ impl PersonalData for Provider {
     }
 
     async fn export(&self, st: &AppState, user: Uuid) -> Result<JsonMap, ApiError> {
-        let rows: Vec<(String, String, i32, String, String, Option<String>, DateTime<Utc>)> = sqlx::query_as(
+        let rows: Vec<(String, String, i32, String, String, Option<String>, Timestamp)> = sqlx::query_as(
             "SELECT b.slug, p.slug, r.revision, r.title, r.content, r.summary, r.created_at
              FROM post_revisions r JOIN posts p ON p.id = r.post_id JOIN blogs b ON b.id = p.blog_id
              WHERE r.editor_id = $1 ORDER BY r.created_at, r.revision",

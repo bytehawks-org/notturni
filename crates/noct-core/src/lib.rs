@@ -38,6 +38,7 @@ pub use extension::{Entity, EntityExtension, ExtCtx, Extensions, JsonMap, Op};
 pub mod catalog;
 pub use catalog::ModuleInfo;
 pub mod schedule;
+pub mod timestamp;
 pub use hooks::{
     AdminSection, AdminSections, LoginGate, LoginGates, PersonalData, PersonalDataProviders, SecondFactor, StoredObject,
 };
@@ -55,6 +56,7 @@ pub use schedule::Schedule;
 pub use services::{Services, same_smtp, same_storage};
 pub use state::AppState;
 pub use step_up::{STEP_UP_HEADER, STEP_UP_REQUIRED_CODE, STEP_UP_TTL_SECS, issue_step_up_token, require_step_up};
+pub use timestamp::{Timestamp, TimestampParseError};
 
 /// Re-exported for the generated code.
 pub use noct_manifest::ConfigValue;

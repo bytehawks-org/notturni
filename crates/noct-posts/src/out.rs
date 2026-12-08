@@ -2,7 +2,7 @@
 //! extension fields), never one per row.
 
 use crate::rules::{self, UserNames};
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState, Entity};
 use serde_json::{Value, json};
 use sqlx::FromRow;
@@ -28,8 +28,8 @@ pub struct PostRow {
     pub cover_image_alt_text: String,
     pub manual_tags: Vec<String>,
     pub status: String,
-    pub published_at: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
+    pub published_at: Option<Timestamp>,
+    pub created_at: Timestamp,
     pub is_hidden: bool,
     pub search_indexing_enabled: Option<bool>,
     pub ai_crawling_enabled: Option<bool>,
@@ -55,7 +55,7 @@ impl PostRow {
 
     /// Published, not scheduled in the future, not hidden by an admin.
     pub fn is_publicly_visible(&self) -> bool {
-        !self.is_hidden && self.status == "published" && self.published_at.is_none_or(|t| t <= Utc::now())
+        !self.is_hidden && self.status == "published" && self.published_at.is_none_or(|t| t <= Timestamp::now())
     }
 }
 

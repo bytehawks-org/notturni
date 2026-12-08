@@ -28,7 +28,7 @@ tower-http.workspace = true
 regex.workspace = true
 tower.workspace = true
 metrics.workspace = true
-chrono.workspace = true
+time.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]

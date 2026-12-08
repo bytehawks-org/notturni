@@ -4,7 +4,7 @@
 //! Receivers must not trust the content: lengths, characters and URLs are the choice of the peer.
 //! Unknown fields are ignored, so that fields can be added within a protocol version.
 
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use serde::{Deserialize, Serialize};
 
 /// Items of one page of `GET /federation/search/posts`.
@@ -46,7 +46,7 @@ pub struct RemotePost {
     pub excerpt: String,
     pub author_display_name: String,
     pub locale: String,
-    pub published_at: DateTime<Utc>,
+    pub published_at: Timestamp,
     /// Public page of the post on the origin.
     pub url: String,
 }

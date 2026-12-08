@@ -24,7 +24,7 @@ impl PersonalData for Provider {
     }
 
     async fn export(&self, st: &AppState, user: Uuid) -> Result<JsonMap, ApiError> {
-        let rows: Vec<(Uuid, Uuid, String, String, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+        let rows: Vec<(Uuid, Uuid, String, String, noct_core::Timestamp)> = sqlx::query_as(
             "SELECT id, post_id, content, status::text, created_at FROM comments WHERE author_id = $1 ORDER BY created_at",
         )
         .bind(user)

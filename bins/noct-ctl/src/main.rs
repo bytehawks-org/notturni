@@ -2,9 +2,8 @@
 //! OpenAPI.
 
 use anyhow::{Context, Result, anyhow, bail};
-use chrono::{DateTime, Utc};
 use clap::{Parser, Subcommand};
-use noct_core::{Config, ModuleDef, Registry};
+use noct_core::{Config, ModuleDef, Registry, Timestamp};
 use noct_manifest::{Manifest, Schema, Sources, topological_order};
 use noct_migrate::{Migration, ModuleMigrations, Status, diff, parse_file_name, render_file};
 use noct_platform::settings::{self, Section};
@@ -227,14 +226,14 @@ fn parse_section(name: &str) -> Result<Section> {
 #[derive(Debug, PartialEq, Eq)]
 struct SettingRow {
     section: String,
-    updated_at: DateTime<Utc>,
+    updated_at: Timestamp,
     has_secrets: bool,
 }
 
 /// The saved rows. Reads only the non-sensitive columns and the presence of the secret: the
 /// key is not needed and a broken row does not prevent listing the others.
 async fn setting_rows(pool: &PgPool) -> Result<Vec<SettingRow>> {
-    let rows: Vec<(String, DateTime<Utc>, bool)> =
+    let rows: Vec<(String, Timestamp, bool)> =
         sqlx::query_as("SELECT section, updated_at, secrets IS NOT NULL FROM instance_settings ORDER BY section")
             .fetch_all(pool)
             .await
@@ -254,7 +253,7 @@ fn format_settings(rows: &[SettingRow]) -> String {
         let name = section.as_str();
         match rows.iter().find(|r| r.section == name) {
             Some(r) => {
-                let updated = r.updated_at.format("%Y-%m-%d %H:%M:%S UTC");
+                let updated = r.updated_at.format_cli();
                 let secrets = if r.has_secrets { "sì" } else { "no" };
                 let _ = writeln!(out, "{name:<14} {updated:<26} {secrets}");
             }
@@ -928,7 +927,7 @@ mod settings_tests {
     fn table_lists_every_section_and_never_shows_secret_values() {
         let rows = [SettingRow {
             section: "smtp".into(),
-            updated_at: DateTime::parse_from_rfc3339("2026-11-28T10:00:00Z").unwrap().with_timezone(&Utc),
+            updated_at: "2026-11-28T10:00:00Z".parse().unwrap(),
             has_secrets: true,
         }];
         let text = format_settings(&rows);

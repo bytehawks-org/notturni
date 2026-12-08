@@ -2,7 +2,7 @@
 //! `AdminSection`.
 
 use crate::handlers_impl::{actor_id, audit};
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, JsonMap, RouteCtx, StorageBackend, body_map, require_step_up, revalidate};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -36,7 +36,7 @@ struct Row {
     footer_column3_markdown: Option<String>,
     footer_bottom_bar_markdown: Option<String>,
     max_blog_storage_mb: Option<i32>,
-    updated_at: Option<DateTime<Utc>>,
+    updated_at: Option<Timestamp>,
 }
 
 const SELECT: &str = "SELECT default_locale, registration_mode, mfa_required_for_admins, reserved_blog_names, moderation_threshold,

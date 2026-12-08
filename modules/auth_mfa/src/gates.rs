@@ -2,7 +2,7 @@
 
 use crate::{CHALLENGE_TTL_SECS, CHALLENGE_TYPE, EMAIL_CODE_TTL_MINUTES, handlers_impl::consume_code};
 use async_trait::async_trait;
-use chrono::Utc;
+use noct_core::Timestamp;
 use noct_core::{
     ApiError, AppState, LoginGate, SecondFactor,
     bus::{Kind, outbox},
@@ -101,7 +101,7 @@ impl LoginGate for MfaGate {
             st.config.jwt_secret.as_bytes(),
             CHALLENGE_TYPE,
             user_id,
-            Utc::now().timestamp(),
+            Timestamp::now().unix(),
             CHALLENGE_TTL_SECS,
             claims,
         );

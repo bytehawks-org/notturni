@@ -34,8 +34,8 @@ impl PersonalData for Provider {
             String,
             String,
             String,
-            chrono::DateTime<chrono::Utc>,
-            Option<chrono::DateTime<chrono::Utc>>,
+            noct_core::Timestamp,
+            Option<noct_core::Timestamp>,
         )> = sqlx::query_as(
             "SELECT id, blog_id, title, subtitle, slug, locale, status::text, content, created_at, published_at
                  FROM posts WHERE author_id = $1 ORDER BY created_at",

@@ -11,7 +11,7 @@ use crate::{
     directory_format::{self as format, SignedSnapshot, Snapshot},
     peers::{self, PeerError, PeerKey, PeerKind},
 };
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{
     ApiError, AppState,
     http::outbound::{Method, OutboundClient, OutboundError, OutboundRequest, StatusCode, Url},
@@ -37,10 +37,10 @@ pub struct Replica {
     pub body: String,
     pub signature: String,
     pub kid: String,
-    pub generated_at: DateTime<Utc>,
-    pub expires_at: DateTime<Utc>,
+    pub generated_at: Timestamp,
+    pub expires_at: Timestamp,
     /// Last successful update.
-    pub fetched_at: DateTime<Utc>,
+    pub fetched_at: Timestamp,
 }
 
 /// The stored copy, if any.
@@ -148,7 +148,7 @@ pub async fn refresh(st: &AppState, authority: &Authority) -> Result<(), Refusal
     if snapshot.authority != authority.fqdn {
         return Err("authority_mismatch");
     }
-    if snapshot.is_expired(Utc::now()) {
+    if snapshot.is_expired(Timestamp::now()) {
         return Err("expired");
     }
     store(st, &signed, &snapshot).await

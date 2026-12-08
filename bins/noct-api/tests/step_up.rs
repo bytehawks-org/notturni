@@ -109,7 +109,7 @@ async fn every_protected_route_needs_a_valid_token_of_the_caller() {
     let second = user_with_password(&env, "second", "super_admin").await;
     let anna = env.user("anna", "utente").await;
     let secret = env.state.config.jwt_secret.clone();
-    let now = chrono::Utc::now().timestamp();
+    let now = noct_core::Timestamp::now().unix();
 
     let theirs = token_for(&env, second).await;
     let expired = issue_step_up_token(secret.as_bytes(), root, None, false, now - 301);
@@ -251,7 +251,7 @@ async fn the_password_is_checked_audited_without_secrets_and_required_even_for_s
 
 /// The code of the app `ahead` steps after the current one.
 fn code(secret: &str, ahead: u64) -> String {
-    let step = totp::step_at(chrono::Utc::now().timestamp()) + ahead;
+    let step = totp::step_at(noct_core::Timestamp::now().unix()) + ahead;
     totp::hotp(&totp::base32_decode(secret).unwrap(), step)
 }
 

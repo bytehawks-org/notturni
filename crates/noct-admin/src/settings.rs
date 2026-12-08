@@ -3,7 +3,7 @@
 //! returned by the SMTP server or by the storage.
 
 use crate::handlers_impl::{actor_id, audit};
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{
     ApiError, AppState, ConfigValue, JsonMap, RouteCtx, Services, StorageBackend, StorageConfig, body_map,
     mail::{Email, MailError, Mailer, SmtpConfig, SmtpMailer, SmtpSecurity},
@@ -42,7 +42,7 @@ struct View {
     settings: Option<SmtpSettings>,
     password_set: bool,
     problem: Option<&'static str>,
-    updated_at: Option<DateTime<Utc>>,
+    updated_at: Option<Timestamp>,
 }
 
 async fn view(st: &AppState, conn: &mut PgConnection) -> Result<Value, ApiError> {
@@ -411,7 +411,7 @@ fn storage_config(env: &noct_core::Config, new: &StorageSettings, secret: String
     let entry = settings::Entry {
         settings: new.clone(),
         secrets: Ok(StorageSecrets { secret_access_key: Some(secret) }),
-        updated_at: Utc::now(),
+        updated_at: Timestamp::now(),
         updated_by_id: None,
     };
     settings::apply(env, &Stored { storage: Some(Ok(entry)), ..Stored::default() }).storage
@@ -1015,7 +1015,7 @@ fn keep_secret<S: SectionData>(
 fn row_state<S: SectionData>(
     entry: &Result<settings::Entry<S>, settings::SectionError>,
     has_secret: impl FnOnce(&S::Secrets) -> bool,
-) -> (Option<&S>, bool, Option<&'static str>, Option<DateTime<Utc>>) {
+) -> (Option<&S>, bool, Option<&'static str>, Option<Timestamp>) {
     match entry {
         Ok(e) => (
             Some(&e.settings),

@@ -25,13 +25,12 @@ impl PersonalData for Provider {
 
     async fn export(&self, st: &AppState, user: Uuid) -> Result<JsonMap, ApiError> {
         // Also the unverified request, never the verification token (an operational secret)
-        let row: Option<(String, String, chrono::DateTime<chrono::Utc>, Option<chrono::DateTime<chrono::Utc>>)> =
-            sqlx::query_as(
-                "SELECT domain, status::text, created_at, verified_at FROM custom_domains WHERE user_id = $1",
-            )
-            .bind(user)
-            .fetch_optional(&st.db)
-            .await?;
+        let row: Option<(String, String, noct_core::Timestamp, Option<noct_core::Timestamp>)> = sqlx::query_as(
+            "SELECT domain, status::text, created_at, verified_at FROM custom_domains WHERE user_id = $1",
+        )
+        .bind(user)
+        .fetch_optional(&st.db)
+        .await?;
         let claim = row.map(|(domain, status, created_at, verified_at)| {
             json!({"domain": domain, "status": status, "created_at": created_at, "verified_at": verified_at})
         });

@@ -8,8 +8,8 @@ use crate::{
 };
 use axum::http::header::CONTENT_TYPE;
 use bytes::Bytes;
-use chrono::{DateTime, Utc};
 use noct_audit::Entry;
+use noct_core::Timestamp;
 use noct_core::{
     ApiError, AppState, BlogRef, JsonMap, RouteCtx, body_map, membership_role, parse_uuid, permalink::Permalinks,
     revalidate,
@@ -342,7 +342,7 @@ struct MediaRow {
     tags: Vec<String>,
     is_sensitive: bool,
     uploader_username: Option<String>,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
 }
 
 const MEDIA_SELECT: &str = "SELECT m.id, m.url, m.object_key, m.content_type, m.size_bytes, m.alt_text, m.title, \
@@ -386,8 +386,8 @@ async fn post_tags(st: &AppState, posts: &[Uuid]) -> Result<HashMap<Uuid, Vec<St
 }
 
 /// `published_at` of the published posts among `posts`.
-async fn published_at_of(st: &AppState, posts: &[Uuid]) -> Result<HashMap<Uuid, DateTime<Utc>>, ApiError> {
-    let rows: Vec<(Uuid, DateTime<Utc>)> = sqlx::query_as(
+async fn published_at_of(st: &AppState, posts: &[Uuid]) -> Result<HashMap<Uuid, Timestamp>, ApiError> {
+    let rows: Vec<(Uuid, Timestamp)> = sqlx::query_as(
         "SELECT id, published_at FROM posts WHERE id = ANY($1) AND status = 'published' AND published_at <= now()",
     )
     .bind(posts)

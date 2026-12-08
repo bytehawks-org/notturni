@@ -6,7 +6,7 @@ use crate::{
     smtp_settings::{self, Toggle},
     tokens,
 };
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{
     ApiError, AppState, JsonMap, Patch, RouteCtx, body_map,
     bus::{Kind, outbox},
@@ -309,7 +309,7 @@ pub async fn confirm_subscription(ctx: RouteCtx) -> Result<StatusOut, ApiError> 
     let status = |s: &str| Ok(StatusOut { status: s.into() });
     let Some(id) = tokens::confirm_token_subject(token) else { return status("invalid") };
     let mut tx = st.db.begin().await?;
-    let row: Option<(String, Option<Uuid>, Option<DateTime<Utc>>)> = sqlx::query_as(
+    let row: Option<(String, Option<Uuid>, Option<Timestamp>)> = sqlx::query_as(
         "SELECT status::text, confirm_nonce, confirm_expires_at FROM newsletter_subscribers WHERE id = $1 FOR UPDATE",
     )
     .bind(id)
@@ -323,7 +323,7 @@ pub async fn confirm_subscription(ctx: RouteCtx) -> Result<StatusOut, ApiError> 
         // A second click on the same link (double click, client that prefetches links) is the normal case
         "confirmed" => return status("already_confirmed"),
         // Whoever unsubscribed does not re-subscribe with an old link: a new request is needed
-        "pending" if expires.is_none_or(|t| t > Utc::now()) => {}
+        "pending" if expires.is_none_or(|t| t > Timestamp::now()) => {}
         _ => return status("invalid"),
     }
     sqlx::query("UPDATE newsletter_subscribers SET status = 'confirmed', confirmed_at = now(), updated_at = now() WHERE id = $1")
@@ -381,11 +381,11 @@ type CampaignRow = (
     String,
     Option<String>,
     String,
-    Option<DateTime<Utc>>,
-    Option<DateTime<Utc>>,
+    Option<Timestamp>,
+    Option<Timestamp>,
     i64,
     i64,
-    DateTime<Utc>,
+    Timestamp,
 );
 
 fn campaign_json(r: CampaignRow) -> Value {
@@ -415,8 +415,8 @@ async fn campaign_by_id(conn: &mut PgConnection, id: Uuid) -> Result<Value, ApiE
     Ok(campaign_json(row))
 }
 
-fn is_immediate(at: Option<DateTime<Utc>>) -> bool {
-    at.is_none_or(|t| t <= Utc::now())
+fn is_immediate(at: Option<Timestamp>) -> bool {
+    at.is_none_or(|t| t <= Timestamp::now())
 }
 
 async fn create_campaign(ctx: &RouteCtx, blog: Option<Uuid>, body: CampaignCreate) -> Result<Value, ApiError> {

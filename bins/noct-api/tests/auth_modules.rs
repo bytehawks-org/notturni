@@ -50,7 +50,7 @@ async fn verify(env: &Env, challenge: &str, code: &str) -> (StatusCode, HeaderMa
 }
 
 fn now() -> i64 {
-    chrono::Utc::now().timestamp()
+    noct_core::Timestamp::now().unix()
 }
 
 /// App code for the next step: it is inside the tolerance window and does not match

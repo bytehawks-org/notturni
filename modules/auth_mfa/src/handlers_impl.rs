@@ -7,9 +7,9 @@ use crate::{
 };
 use axum::response::Response;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use chrono::Utc;
 use noct_audit::{AuditActor, Entry, user_actor};
 use noct_auth::{AuthSettings, session};
+use noct_core::Timestamp;
 use noct_core::{
     ApiError, AppState, RouteCtx, require_step_up,
     security::{constant_time_eq, jwt, otp::derive_otp, secrets},
@@ -94,7 +94,7 @@ pub(crate) async fn consume_code(
     match (method, stored_secret) {
         ("totp", Some(stored)) => {
             let plain = open_secret(st, stored)?;
-            let Some(step) = totp::verify(&plain, code, Utc::now().timestamp()) else { return Ok(false) };
+            let Some(step) = totp::verify(&plain, code, Timestamp::now().unix()) else { return Ok(false) };
             let done = sqlx::query(
                 "UPDATE mfa_settings SET totp_last_step = $2 WHERE user_id = $1 AND (totp_last_step IS NULL OR totp_last_step < $2)",
             )
@@ -174,7 +174,7 @@ pub async fn confirm_totp(ctx: RouteCtx, body: MfaCode) -> Result<(), ApiError> 
     let pending = pending.map(|s| open_secret(st, &s)).transpose()?;
     let step = pending
         .as_deref()
-        .and_then(|s| totp::verify(s, &body.code, Utc::now().timestamp()))
+        .and_then(|s| totp::verify(s, &body.code, Timestamp::now().unix()))
         .ok_or_else(|| ApiError::bad_request(noct_core::tr!("auth_mfa.code_invalid")))?;
     sqlx::query(
         "UPDATE mfa_settings SET method = 'totp', totp_secret = pending_totp_secret, pending_totp_secret = NULL,
@@ -285,7 +285,7 @@ pub async fn disable_mfa(ctx: RouteCtx, body: MfaDisable) -> Result<Response, Ap
 
 pub async fn verify_mfa(ctx: RouteCtx, body: MfaVerify) -> Result<Response, ApiError> {
     let st = &ctx.state;
-    let claims = jwt::decode(st.config.jwt_secret.as_bytes(), &body.challenge, CHALLENGE_TYPE, Utc::now().timestamp())
+    let claims = jwt::decode(st.config.jwt_secret.as_bytes(), &body.challenge, CHALLENGE_TYPE, Timestamp::now().unix())
         .map_err(|_| ApiError::unauthorized(noct_core::tr!("auth_mfa.challenge_invalid")))?;
     let user = claims.sub;
     subject_limit(st, user).await?;

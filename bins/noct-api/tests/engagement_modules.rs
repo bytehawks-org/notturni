@@ -720,7 +720,7 @@ async fn platform_moderators_dismiss_a_comment_report() {
         assert_eq!((s, r["id"].clone()), (StatusCode::OK, c["id"].clone()), "{r}");
     }
     assert!(env.get(reported, Some(moderatore)).await.1.as_array().unwrap().is_empty());
-    let (flag, note, at): (bool, Option<String>, Option<chrono::DateTime<chrono::Utc>>) =
+    let (flag, note, at): (bool, Option<String>, Option<noct_core::Timestamp>) =
         sqlx::query_as("SELECT reported_to_platform, report_note, reported_at FROM comments WHERE id = $1")
             .bind(Uuid::parse_str(&id(&c)).unwrap())
             .fetch_one(&env.pool)

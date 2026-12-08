@@ -1,6 +1,6 @@
 //! Pure rules: validation of the URL and the branch, and generation of the files to write in the repository.
 
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use regex::Regex;
 use reqwest::Url;
 use serde_json::json;
@@ -130,8 +130,8 @@ pub struct ExportPost {
     pub title: String,
     pub content: String,
     pub status: String,
-    pub published_at: Option<DateTime<Utc>>,
-    pub updated_at: DateTime<Utc>,
+    pub published_at: Option<Timestamp>,
+    pub updated_at: Timestamp,
     pub author: String,
     pub tags: Vec<String>,
     pub parent_id: Option<Uuid>,
@@ -147,7 +147,7 @@ fn component(s: &str) -> String {
 
 fn front_matter(p: &ExportPost, parent_slug: Option<&str>, tree: bool) -> String {
     let q = |s: &str| serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into());
-    let ts = |t: Option<DateTime<Utc>>| t.map_or("null".to_string(), |t| q(&t.to_rfc3339()));
+    let ts = |t: Option<Timestamp>| t.map_or("null".to_string(), |t| q(&t.to_rfc3339()));
     let mut out = String::from("---\n");
     out.push_str(&format!("title: {}\n", q(&p.title)));
     out.push_str(&format!("slug: {}\n", q(&p.slug)));
@@ -335,7 +335,7 @@ mod tests {
             content: format!("testo di {slug}\n\n"),
             status: "published".into(),
             published_at: None,
-            updated_at: DateTime::from_timestamp(1_700_000_000, 0).unwrap(),
+            updated_at: Timestamp::from_unix(1_700_000_000).unwrap(),
             author: "anna".into(),
             tags: vec!["uno".into()],
             parent_id: parent.map(|p| p.id),

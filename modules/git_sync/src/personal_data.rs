@@ -1,7 +1,7 @@
 //! Personal data of the module: the synchronizations set by the user (without token) and their removal.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, AppState, JsonMap, PersonalData, StoredObject};
 use serde_json::json;
 use sqlx::{FromRow, PgConnection};
@@ -24,7 +24,7 @@ struct Row {
     include_drafts: bool,
     enabled: bool,
     last_status: Option<String>,
-    last_run_at: Option<DateTime<Utc>>,
+    last_run_at: Option<Timestamp>,
 }
 
 #[async_trait]

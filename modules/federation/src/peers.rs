@@ -9,7 +9,7 @@
 //! for failures, and at most one forced refresh (unknown key) per peer every [`REFRESH_SECS`].
 
 use crate::fqdn;
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{
     AppState,
     http::{
@@ -59,11 +59,11 @@ pub struct PeerKey {
     pub kid: String,
     /// Unpadded base64url.
     pub r#pub: String,
-    pub not_after: Option<DateTime<Utc>>,
+    pub not_after: Option<Timestamp>,
 }
 
 impl PeerKey {
-    fn expired(&self, now: DateTime<Utc>) -> bool {
+    fn expired(&self, now: Timestamp) -> bool {
         self.not_after.is_some_and(|t| t <= now)
     }
 }
@@ -207,7 +207,7 @@ fn cached(fqdn: &str, row: &Row, kid: Option<&str>) -> Option<Peer> {
     if !row.fresh {
         return None;
     }
-    let now = Utc::now();
+    let now = Timestamp::now();
     let keys: Vec<PeerKey> = row.verified_keys.as_ref()?.0.iter().filter(|k| !k.expired(now)).cloned().collect();
     if keys.is_empty() || kid.is_some_and(|kid| keys.iter().all(|k| k.kid != kid)) {
         return None;
@@ -441,18 +441,13 @@ async fn fetch(st: &AppState, fqdn: &str) -> Result<Instance, &'static str> {
     if response.status != StatusCode::OK {
         return Err("http_status");
     }
-    let mut instance = check_document(fqdn, &published, &response.body, Utc::now())?;
+    let mut instance = check_document(fqdn, &published, &response.body, Timestamp::now())?;
     instance.dnssec = dnssec_signal(server, &name, &instance.peer).await;
     Ok(instance)
 }
 
 /// Checks the instance document of `fqdn` against the keys published in DNS.
-fn check_document(
-    fqdn: &str,
-    published: &[PublicKey],
-    body: &[u8],
-    now: DateTime<Utc>,
-) -> Result<Instance, &'static str> {
+fn check_document(fqdn: &str, published: &[PublicKey], body: &[u8], now: Timestamp) -> Result<Instance, &'static str> {
     let doc: Document = serde_json::from_slice(body).map_err(|_| "document")?;
     if doc.fqdn != fqdn {
         return Err("fqdn_mismatch");
@@ -518,7 +513,7 @@ mod tests {
     }
 
     fn check(doc: &Value) -> Result<Peer, &'static str> {
-        check_document(FQDN, &[key(1), key(2)], doc.to_string().as_bytes(), Utc::now()).map(|i| i.peer)
+        check_document(FQDN, &[key(1), key(2)], doc.to_string().as_bytes(), Timestamp::now()).map(|i| i.peer)
     }
 
     #[test]
@@ -555,7 +550,7 @@ mod tests {
             doc[field] = value;
             assert_eq!(check(&doc).unwrap_err(), reason, "{field}");
         }
-        assert_eq!(check_document(FQDN, &[key(1)], b"<html>", Utc::now()).unwrap_err(), "document");
+        assert_eq!(check_document(FQDN, &[key(1)], b"<html>", Timestamp::now()).unwrap_err(), "document");
     }
 
     #[test]

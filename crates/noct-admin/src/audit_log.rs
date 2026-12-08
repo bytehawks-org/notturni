@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use noct_core::Timestamp;
 use noct_core::{ApiError, RouteCtx};
 use serde_json::{Value, json};
 use sqlx::FromRow;
@@ -25,7 +25,7 @@ fn channel_types(channel: &str) -> Result<&'static [&'static str], ApiError> {
 #[derive(FromRow)]
 struct Row {
     id: Uuid,
-    occurred_at: DateTime<Utc>,
+    occurred_at: Timestamp,
     actor_type: String,
     actor_id: Option<Uuid>,
     actor_label: Option<String>,
@@ -48,13 +48,12 @@ fn uuid_param(ctx: &RouteCtx, key: &str) -> Result<Option<Uuid>, ApiError> {
         .transpose()
 }
 
-fn time_param(ctx: &RouteCtx, key: &str) -> Result<Option<DateTime<Utc>>, ApiError> {
+fn time_param(ctx: &RouteCtx, key: &str) -> Result<Option<Timestamp>, ApiError> {
     ctx.query
         .get(key)
         .filter(|v| !v.is_empty())
         .map(|v| {
-            DateTime::parse_from_rfc3339(v)
-                .map(|d| d.with_timezone(&Utc))
+            v.parse::<Timestamp>()
                 .map_err(|_| ApiError::unprocessable(noct_core::tr!("admin.key_not_rfc3339", key = key)))
         })
         .transpose()

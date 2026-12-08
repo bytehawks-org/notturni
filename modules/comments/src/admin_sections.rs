@@ -28,7 +28,7 @@ impl AdminSection for CommentsAdmin {
     }
 
     async fn blog_export(&self, st: &AppState, blog_id: uuid::Uuid) -> Result<Vec<(String, Vec<u8>)>, ApiError> {
-        type Row = (uuid::Uuid, uuid::Uuid, Option<uuid::Uuid>, String, String, String, chrono::DateTime<chrono::Utc>);
+        type Row = (uuid::Uuid, uuid::Uuid, Option<uuid::Uuid>, String, String, String, noct_core::Timestamp);
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT c.id, c.post_id, c.parent_id, c.author_display_name, c.status::text, c.content, c.created_at
              FROM comments c JOIN posts p ON p.id = c.post_id WHERE p.blog_id = $1 ORDER BY c.created_at, c.id",
