@@ -486,8 +486,8 @@ cluster. Change `storageClassName` in `postgres.yaml` and `garage.yaml` when you
 
 The Helm chart in `helm/notturni/` installs the same stack with values. Its default is the solo profile.
 The chart is tested with `helm lint` and `helm template`, and its tests are in
-`bins/noct-api/tests/helm_chart.rs`. It has not yet been installed on a real cluster (see
-[HELM.md](../../../HELM.md)).
+`bins/noct-api/tests/helm_chart.rs`. The solo profile was installed and verified on a real cluster;
+the platform profile was not yet (see [HELM.md](../../../HELM.md)).
 
 ### 3.8.1 Solo quick start
 

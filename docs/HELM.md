@@ -2,7 +2,7 @@
 
 This guide describes how to install, configure, operate and troubleshoot Notturni with the Helm chart in [`helm/notturni/`](../helm/notturni/README.md). It is written against the chart as it is in the repository (chart `0.3.16`, `appVersion` `0.3.16`); every key, default and object name below comes from `values.yaml` and `templates/`.
 
-**Status.** The chart passes `helm lint` and `helm template` for the three value sets in `helm/notturni/ci/` and the tests in `bins/noct-api/tests/helm_chart.rs`, with Helm 3.19.0 in CI. It has **not yet been installed on a real cluster**: the smoke test (task T019) is pending. Statements about runtime behavior that rely on a live cluster are marked "not yet verified on a cluster".
+**Status.** The chart passes `helm lint` and `helm template` for the three value sets in `helm/notturni/ci/` and the tests in `bins/noct-api/tests/helm_chart.rs`, with Helm 3.19.0 in CI. The **solo profile** was installed and verified by the owner on a real cluster (reported on 2026-12-10). The **platform profile** has not yet been installed on a real cluster: its smoke test is pending. Statements about runtime behavior that rely on a live cluster are marked "not yet verified on a cluster"; they still apply to the platform profile.
 
 ## Contents
 

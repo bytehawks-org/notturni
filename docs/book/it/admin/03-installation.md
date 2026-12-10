@@ -478,8 +478,8 @@ Sostituire la storage class: i manifest usano `local-path`. Longhorn è l'obiett
 ## 3.8 Metodo E: chart Helm
 
 Il chart Helm in `helm/notturni/` installa lo stesso stack con i values. Il suo predefinito è il profilo solo. Il chart è
-testato con `helm lint` e `helm template`, e i suoi test sono in `bins/noct-api/tests/helm_chart.rs`. Non è ancora stato
-installato su un cluster reale (vedi [HELM.md](../../../HELM.md)).
+testato con `helm lint` e `helm template`, e i suoi test sono in `bins/noct-api/tests/helm_chart.rs`. Il profilo solo è stato
+installato e verificato su un cluster reale; il profilo piattaforma non ancora (vedi [HELM.md](../../../HELM.md)).
 
 ### 3.8.1 Avvio rapido solo
 
