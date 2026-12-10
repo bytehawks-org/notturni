@@ -30,7 +30,7 @@ pub use authz::{
 pub use config::{
     Cidr, Config, EXPERIMENTAL_FEATURES, FederationLimits, LogFormat, MIN_MONITORING_TOKEN_CHARS,
     MIN_SECRETS_KEY_CHARS, MIN_SECRETS_SALT_CHARS, SecretsKeyError, StorageBackend, StorageConfig, TelemetryConfig,
-    is_placeholder_secret, parse_experimental_features,
+    default_trusted_proxy_cidrs, is_placeholder_secret, is_trusted_proxy, parse_cidr_list, parse_experimental_features,
 };
 pub use db::map_db_error;
 pub use error::{AccessRequirement, ApiError};

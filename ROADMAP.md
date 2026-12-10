@@ -234,7 +234,7 @@ Statuses are copied from the rows linked in each line. A criterion with several 
 | Helm chart installed and smoke-tested on a real cluster | to-do | 2026-11-23 |
 | Helm: the default resource values are not measured on a cluster; the backend default memory limit (2Gi) follows an estimate for large image uploads, not a measurement (see `docs/HELM.md`) | to-do | 2026-12-03 |
 | Members blogs: password-protected content is not implemented (`requires` accepts only `login`) | to-do | 2026-12-03 |
-| Members blogs: no per-IP rate limit on `GET /api/gated-post`; rate limiting is left to the ingress | to-do | 2026-12-03 |
+| Members blogs: per-IP rate limit on `GET /api/gated-post` (0.3.12: 60 calls a minute per address, `429` with `Retry-After`; counter per frontend replica) | complete | 2026-12-03 |
 | NATS dead letter: no test covers a `DLQ` stream that is unavailable; during an outage a message is redelivered every 30 s with no attempt limit | to-do | 2026-12-03 |
 | Worker: the exit on supervisor failure and the retry of a real pending GDPR object deletion are covered by unit and integration tests only, not verified on a live stack | to-do | 2026-12-03 |
 | Live verification of the solo compose profile and of the personal-site flows (UI). Verified live on 2026-11-25 on compose (solo and platform): stack start, primary blog, path-only routes, API restrictions, sitemaps. Still open: browser check of the `/admin/testi` redirect (Vitest only), and visual check of the solo UI (admin settings, profile without interests, create-space form) | partial | 2026-11-23 |
@@ -249,7 +249,7 @@ Statuses are copied from the rows linked in each line. A criterion with several 
 | Startup warning when the in-memory bus is used; `Cache-Control: no-store` on the account creation response | to-do | 2026-11-23 |
 | Fold `compose.platform.yaml` back into compose profiles once podman-compose handles inactive-profile dependencies | to-do | 2026-11-23 |
 | Image gallery in posts: upload 1 to 10 images at once, keep the current lightbox; in the post, social-style layout (one large image, two or three small ones, last one dimmed with a "+N" counter). Applies to all modes. Code complete (E04 tasks T001-T012): backend rejects a gallery with more than 10 images (`400`); Markdown `gallery` fence rendered with layouts and "+N"; lightbox prev/next and keyboard; multi-file picker (max 10); editor node with move up/down; newsletter shows plain images. 2026-11-30: lightbox with more than one image shows a thumbnail strip below the image (jump to any image); the counter moved to the top. Pending: live check on compose (solo and platform) and manual browser checks (E04 T013) | partial | 2026-11-25 |
-| Solo: `registration_mode` in `GET /api/v1/config` stays `open` after the owner exists, although registration answers `409` | to-do | 2026-11-25 |
+| Solo: `registration_mode` in `GET /api/v1/config` is `closed` once the owner exists (0.3.12) | complete | 2026-11-25 |
 | `GETTING_STARTED.md` step 5 ("Registrati") conflicts with the generated `.env`: `NOCT_SUPER_ADMIN_*` already creates the owner (and the primary blog) and closes the form. The "first registered user becomes Super Admin" path works only when those variables are empty | to-do | 2026-11-25 |
 | Solo: the primary blog counts toward `max_blogs_per_user=5`; decide whether to keep or exclude it. Decided: excluded in `solo` (creation and transfer); platform unchanged | complete | 2026-11-25 |
 | Solo: the interests module still shows as active in the admin modules view, and the interests catalog is still returned by `GET /admin/config` (the public API and the UI hide it) | to-do | 2026-11-25 |
@@ -265,13 +265,13 @@ Statuses are copied from the rows linked in each line. A criterion with several 
 | Web settings: migration tool for object storage (copy objects, rewrite stored URLs) to allow a storage change with existing data (today the change is refused) | to-do | 2026-11-28 |
 | Web settings: per-user and per-blog limits and per-user or per-blog storage | to-do | 2026-11-28 |
 | Web settings: re-authentication or MFA step-up before changing the backup destination or a secret: step-up (password, plus MFA code) on the sensitive admin actions is implemented and verified live through the API on 2026-11-29; the browser dialog is not verified; the gaps are listed in the rows below | partial | 2026-11-29 |
-| Step-up: a `super_admin` without MFA can enrol a factor from a session (the owner's step-up is then blocked); the first enrolment is open by design | to-do | 2026-11-29 |
-| Step-up: not protected are module enable and disable (except `auth_mfa`), demotion and deactivation of an `amministratore`, admin password reset, Turnstile settings (decided) | to-do | 2026-11-29 |
-| Step-up: refused MFA confirm calls consume the per-account MFA attempt limit; step-up tokens are bearer tokens for 5 minutes and survive logout | to-do | 2026-11-29 |
+| Step-up: the first MFA enrolment of a `super_admin` with a password needs a password-only step-up (0.3.12); an SSO-only account (no password) keeps the open first enrolment | complete | 2026-11-29 |
+| Step-up: module enable and disable, demotion and deactivation of an `amministratore`, admin password reset and Turnstile save/delete now need it (0.3.12) | complete | 2026-11-29 |
+| Step-up: MFA confirm and disable calls use their own per-account counter, separate from the login (0.3.12). Still open: step-up tokens are bearer tokens for 5 minutes and survive logout, like the access tokens (no server-side session id in the JWT) | partial | 2026-11-29 |
 | Web settings: adding `NOCT_SECRETS_SALT` does not re-seal saved values (an identical save writes nothing); needs a change or delete and save | to-do | 2026-11-29 |
 | Web settings: with a salted `storage` row, a changed or removed salt stops API and worker at startup (recovery: `noct-ctl settings reset storage`); other salted sections show `secrets_unreadable` | to-do | 2026-11-29 |
-| MFA: an unreadable TOTP secret makes `/auth/mfa/verify` answer `500`; email-MFA step-up with an unreadable SMTP row answers `202` and sends no mail | to-do | 2026-11-29 |
-| Fresh platform start: the API and the worker can race on the first Super Admin creation and log an ERROR (start succeeds) | to-do | 2026-11-29 |
+| MFA: an unreadable TOTP secret answers `503` `mfa_totp_unreadable` (logged as an error); an email code is never promised without a working mailer: `503` `mfa_email_unavailable` (0.3.12) | complete | 2026-11-29 |
+| Fresh platform start: the first Super Admin creation takes the registration lock; the loser of the race finds the account and logs nothing (0.3.12, test with two concurrent start-ups) | complete | 2026-11-29 |
 | Web settings: integration with an external secret manager | to-do | 2026-11-28 |
 | Web settings: the global SMTP runtime mailer does not check or pin the saved host at send time (checked on save and test only) | to-do | 2026-11-28 |
 | Memory bus (`solo`): a process restart still loses queued messages (the consumer restart fix is complete) | partial | 2026-11-28 |
@@ -282,8 +282,8 @@ Statuses are copied from the rows linked in each line. A criterion with several 
 | Federation directory, owner action: publish the TXT record `_notturni-federation.directory.notturni.eu` with the `p=` value of the active authority key, and enable DNSSEC on the zone that holds it | to-do | 2026-11-30 |
 | Federation: migration of solo content to a platform (out of scope of E10) | to-do | 2026-11-30 |
 | Federation: live check on two stacks (one platform, one solo) is partial: the fixes made after it (newly accepted links, TXT record name) are not verified on live stacks; no live check of the rejection of compromised keys, the link caps, cursor pagination, and the UI | partial | 2026-11-30 |
-| Federation: the home and post pages answer `500` with optional modules off (`PublicPostView.tsx`, `FeedPostCard.tsx`); fix on a separate branch from `develop` | to-do | 2026-11-30 |
-| Federation: the outgoing search budget of a peer (25 per minute) can be used up by anonymous callers (20 per minute per IP on the hub); the in-process cache has no byte limit | to-do | 2026-11-30 |
+| Federation: the home and post pages answered `500` with optional modules off. Fixed in `c7f3807` (2026-11-30); verified again live on 2026-12-10 with `NOCT_MODULES=taxonomy` (home, post, archive, feed, wiki: 200) | complete | 2026-11-30 |
+| Federation: anonymous callers use at most 15 of the 25 searches a minute to a peer; the in-memory cache keeps at most 64 MiB of values (closest expiry evicted first, locks never) (0.3.12) | complete | 2026-11-30 |
 | Federation: no retention for closed link rows, decided block notices and `federation_peers`; peer FQDNs in the audit log can be personal data (solo installations) | to-do | 2026-11-30 |
 | Federation: DNSSEC is only a signal (AD flag reported by the resolver); Notturni does not validate it | to-do | 2026-11-30 |
 | Federation: `compose.yaml` ships no reverse proxy and does not pass `NOCT_SITE_URL`, `NOCT_API_PUBLIC_URL`, `NOCT_SITE_NAME` and `NOCT_INSTANCE_FQDN` to the frontend | to-do | 2026-11-30 |
@@ -303,8 +303,8 @@ Statuses are copied from the rows linked in each line. A criterion with several 
 | Monitoring: verify on a real cluster the PodMonitor, the k8s and Helm probes, the ingress deny for `/api/v1/monitor` and the Traefik allowlist | to-do | 2026-12-02 |
 | Monitoring: live check of the API trace export to the OTLP Collector (`NOCT_OTEL_ENDPOINT`); the Collector only accepted a test trace | to-do | 2026-12-02 |
 | Monitoring: Zabbix templates against a running Notturni instance (the test data is a synthetic stub) | to-do | 2026-12-02 |
-| Monitoring: `client_ip` (`crates/noct-core/src/authz.rs`) trusts `X-Forwarded-For` when `NOCT_TRUSTED_PROXIES` is set, without checking the TCP peer; a reachable port lets a client forge the address for the monitor allowlist and the login rate limits | to-do | 2026-12-02 |
-| Monitoring: `NOCT_GRAFANA_ADMIN_PASSWORD` defaults to `admin` in the compose `observability` profile; make it required | to-do | 2026-12-02 |
+| Monitoring: `X-Forwarded-For` is kept only when the TCP peer is in `NOCT_TRUSTED_PROXY_CIDRS` (default loopback and private networks); from any other peer it is removed (0.3.12, verified live: audit IP from the header with a loopback peer, from the peer when loopback is not trusted) | complete | 2026-12-02 |
+| Monitoring: `NOCT_GRAFANA_ADMIN_PASSWORD` is required in the compose `observability` profile: unset or `admin`, the Grafana container exits (0.3.12; not run with podman here) | complete | 2026-12-02 |
 | Monitoring: retention policy for logs that contain client IP addresses (monitor auth failures, proxy logs); owner and DPO decision | to-do | 2026-12-02 |
 | Monitoring: `cargo deny` was not run on the new telemetry dependencies (OpenTelemetry, tonic, metrics) | to-do | 2026-12-02 |
 | Monitoring: sampler cache for `/api/v1/monitor/status` (today the probes run on every call); worker health threshold made configurable (today fixed at 30 s, no variable yet); heartbeat driven by the consumer loops | to-do | 2026-12-02 |

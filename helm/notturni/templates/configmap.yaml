@@ -20,6 +20,9 @@ data:
   NOCT_SUBDOMAINS_ENABLED: {{ .Values.subdomains.enabled | quote }}
   NOCT_EXPERIMENTAL_FEATURES: {{ .Values.site.experimentalFeatures | quote }}
   NOCT_TRUSTED_PROXIES: {{ .Values.site.trustedProxies | quote }}
+  {{- with .Values.site.trustedProxyCidrs }}
+  NOCT_TRUSTED_PROXY_CIDRS: {{ . | quote }}
+  {{- end }}
   {{- with .Values.site.turnstileSiteKey }}
   NOCT_TURNSTILE_SITE_KEY: {{ . | quote }}
   {{- end }}

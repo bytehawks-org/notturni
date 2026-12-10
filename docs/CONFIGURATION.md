@@ -27,6 +27,7 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 | `NOCT_MODULES` | core | default modules | no | Optional modules active at the **first** installation (comma-separated). After that, the state in the database applies: see the [caveat](#existing-database-moved-to-solo). Change it with `POST /api/v1/admin/modules/{name}/enable` or `.../disable` (Super Admin). The solo list in `.env.example` is the default set without `image_moderation`. | `wiki,git_sync,newsletter` |
 | `NOCT_BIND_ADDR` | core | `0.0.0.0:8000` | no | API listen address. | `127.0.0.1:8000` |
 | `NOCT_TRUSTED_PROXIES` | core | `1` | no | Number of trusted proxies in front of the API (real IP in rate limiting and audit). | `2` |
+| `NOCT_TRUSTED_PROXY_CIDRS` | api | `127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,::1/128,fc00::/7` | no | Comma-separated networks of the proxies allowed to send `X-Forwarded-For`. From any other TCP peer the header is removed, so a client that reaches the API port directly cannot forge its address. Empty value: no peer is trusted. | `10.42.0.0/16` |
 | `NOCT_APP_ENV` | frontend | — | no | Environment label (`production` in the ConfigMap). The frontend reads it in `frontend/src/lib/site.ts`: with `production`, the default site URL is `https://$NOCT_INSTANCE_FQDN` (see `NOCT_SITE_URL`). The backend does not read it. | `production` |
 
 ## First Super Admin
@@ -271,7 +272,7 @@ monitor allowlist (see [Security and GDPR/NIS2](#security-and-gdprnis2)).
 | `NOCT_OTEL_SERVICE_NAME` | api, worker | `noct-api` / `noct-worker` | no | `service.name` on traces. | `noct-api` |
 | `NOCT_OTEL_SAMPLE_RATIO` | api, worker | `0.1` | no | Fraction of root traces sampled, from `0.0` to `1.0`. Invalid values stop startup. | `0.1` |
 | `NOCT_WORKER_METRICS_ADDR` | worker | unset (listener off) | no | Address of the worker listener: `GET /health` (no auth) and `GET /metrics` (Bearer token). Never publish it through an ingress. | `0.0.0.0:9464` |
-| `NOCT_GRAFANA_ADMIN_PASSWORD` | compose `observability` profile only | `admin` | **set it** | Password of the Grafana `admin` user. The default is used when the variable is unset. | `openssl rand -hex 16` |
+| `NOCT_GRAFANA_ADMIN_PASSWORD` | compose `observability` profile only | none | **yes** (profile only) | Password of the Grafana `admin` user. When it is unset or `admin`, the Grafana container exits at start. | `openssl rand -hex 16` |
 
 Startup fails when `NOCT_MONITORING_TOKEN` is shorter than 32 characters or is the placeholder.
 

@@ -1118,6 +1118,8 @@ pub async fn get_turnstile_settings(ctx: RouteCtx) -> Result<Value, ApiError> {
 }
 
 pub async fn put_turnstile_settings(ctx: RouteCtx, _body: crate::AdminTurnstileIn) -> Result<Value, ApiError> {
+    // the captcha guards sign-up and anonymous comments: changing or removing it needs a fresh confirmation
+    require_step_up(&ctx).await?;
     let st = &ctx.state;
     let body = body_map(&ctx.body);
     let site_key = required(&body, "site_key", MAX_SITE_KEY_CHARS)?;
@@ -1139,6 +1141,7 @@ pub async fn put_turnstile_settings(ctx: RouteCtx, _body: crate::AdminTurnstileI
 }
 
 pub async fn delete_turnstile_settings(ctx: RouteCtx) -> Result<(), ApiError> {
+    require_step_up(&ctx).await?;
     remove_section(&ctx, Section::Turnstile, "platform.turnstile_settings_deleted").await
 }
 

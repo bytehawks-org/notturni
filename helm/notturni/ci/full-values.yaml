@@ -16,7 +16,7 @@ image:
   imagePullSecrets:
     - name: regcred
   backend:
-    tag: 0.3.11
+    tag: 0.3.12
 ingress:
   host: blog.example.com
   className: traefik

@@ -202,8 +202,8 @@ podman compose -f compose.yaml -f compose.platform.yaml --profile platform --pro
 Before you start the stack, set these variables in `.env`:
 
 - `NOCT_MONITORING_TOKEN`: at least 32 characters. The Collector sends it as a Bearer token.
-- `NOCT_GRAFANA_ADMIN_PASSWORD`: the password of the Grafana `admin` user. **If the variable is not set, the password is
-  `admin`.** Set it before any use outside your own machine.
+- `NOCT_GRAFANA_ADMIN_PASSWORD`: the password of the Grafana `admin` user. **Required:** without it, or with the
+  value `admin`, the Grafana container exits at start.
 
 | Service | Image | Host binding | Role |
 | --- | --- | --- | --- |

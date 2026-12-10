@@ -1,6 +1,6 @@
 # Deploying with the Helm chart
 
-This guide describes how to install, configure, operate and troubleshoot Notturni with the Helm chart in [`helm/notturni/`](../helm/notturni/README.md). It is written against the chart as it is in the repository (chart `0.3.11`, `appVersion` `0.3.11`); every key, default and object name below comes from `values.yaml` and `templates/`.
+This guide describes how to install, configure, operate and troubleshoot Notturni with the Helm chart in [`helm/notturni/`](../helm/notturni/README.md). It is written against the chart as it is in the repository (chart `0.3.12`, `appVersion` `0.3.12`); every key, default and object name below comes from `values.yaml` and `templates/`.
 
 **Status.** The chart passes `helm lint` and `helm template` for the three value sets in `helm/notturni/ci/` and the tests in `bins/noct-api/tests/helm_chart.rs`, with Helm 3.19.0 in CI. It has **not yet been installed on a real cluster**: the smoke test (task T019) is pending. Statements about runtime behavior that rely on a live cluster are marked "not yet verified on a cluster".
 
@@ -101,7 +101,7 @@ kubectl -n notturni rollout status deploy/notturni-backend
 The workflow `publish-chart.yml` publishes the chart to `oci://ghcr.io/bytehawks-org/charts/notturni` (Helm 3.8 or later). It runs from the develop pipeline (merge into `develop`) and the release pipeline (merge into `main`); see the CI section of the README. A `develop` run publishes chart version and appVersion `X.Y.Z-develop` (a tag overwritten by each run). A `main` run publishes `X.Y.Z` for both. Both values come from `[workspace.package] version` in `Cargo.toml`, and the publish fails if `Chart.yaml` differs. With no `image.*.tag` in your values, the chart uses the appVersion as image tag, so the matching `X.Y.Z-develop` or `X.Y.Z` images.
 
 ```bash
-helm install notturni oci://ghcr.io/bytehawks-org/charts/notturni --version 0.3.11-develop \
+helm install notturni oci://ghcr.io/bytehawks-org/charts/notturni --version 0.3.12-develop \
   -n notturni -f my-solo.yaml --set image.pullPolicy=Always
 ```
 
@@ -158,7 +158,7 @@ The schema in `values.schema.json` rejects wrong types, an invalid `mode` or `st
 |---|---|---|
 | `image.pullPolicy` | `IfNotPresent` | Applied to every container. |
 | `image.imagePullSecrets` | `[]` | List of `{name: ...}` for a private registry. |
-| `image.backend`, `image.frontend`, `image.moderation` | `ghcr.io/bytehawks-org/notturni-{backend,frontend,moderation}`, tag empty | Empty `tag` means the chart `appVersion` (`0.3.11`). The worker and the `garage-bootstrap` init container use the backend image. |
+| `image.backend`, `image.frontend`, `image.moderation` | `ghcr.io/bytehawks-org/notturni-{backend,frontend,moderation}`, tag empty | Empty `tag` means the chart `appVersion` (`0.3.12`). The worker and the `garage-bootstrap` init container use the backend image. |
 | `image.postgres` | `docker.io/library/postgres:16-alpine` | |
 | `image.redis` | `docker.io/library/redis:7-alpine` | |
 | `image.nats` | `docker.io/library/nats:2-alpine` | |

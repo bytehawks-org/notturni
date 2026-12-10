@@ -210,7 +210,8 @@ services:
     ports:
       # Loopback only: /api/v1/monitor must not be reachable from the network. A reverse proxy on the same host
       # reaches it; keep /api/v1/monitor blocked there. Directly reachable ports let a client forge
-      # X-Forwarded-For (NOCT_TRUSTED_PROXIES) and so the monitor allowlist address.
+      # X-Forwarded-For (NOCT_TRUSTED_PROXIES) and so the monitor allowlist address, unless their address is
+      # outside NOCT_TRUSTED_PROXY_CIDRS (default: loopback and private networks).
       - "127.0.0.1:8000:8000"
     volumes:
       - storage_data:/data/storage:U
@@ -336,9 +337,12 @@ services:
     profiles: ["observability"]
     image: docker.io/grafana/grafana:11.4.0
     restart: on-failure
+    # The admin password is required: without NOCT_GRAFANA_ADMIN_PASSWORD (or with `admin`) the container exits.
+    # The check lives in the entrypoint, not in `${VAR:?}`, so the default stack starts without the variable.
+    entrypoint: ["/bin/sh", "-c", "if [ -z \"$$GF_SECURITY_ADMIN_PASSWORD\" ] || [ \"$$GF_SECURITY_ADMIN_PASSWORD\" = admin ]; then echo 'NOCT_GRAFANA_ADMIN_PASSWORD is required (not empty, not admin)' >&2; exit 1; fi; exec /run.sh"]
     environment:
       GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: ${NOCT_GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${NOCT_GRAFANA_ADMIN_PASSWORD:-}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"

@@ -231,6 +231,9 @@ describe("protected routes", () => {
     ["save SSO", () => api.admin.saveSsoSettings("access", "github", { client_id: "foo" })],
     ["delete SSO", () => api.admin.deleteSsoSettings("access", "github")],
     ["change a user", () => api.admin.updateUser("access", "u1", { platform_role: "super_admin" })],
+    ["reset a password", () => api.admin.resetUserPassword("access", "u1")],
+    ["save Turnstile", () => api.admin.saveTurnstileSettings("access", {} as never)],
+    ["delete Turnstile", () => api.admin.deleteTurnstileSettings("access")],
     ["change the platform config", () => api.admin.updateConfig("access", { max_blogs_per_user: 7 })],
     ["deactivate an owner", () => api.admin.blogAction("access", "b1", "deactivate_owner", "synthetic note")],
     ["set up TOTP", () => api.auth.totpSetup("access")],
@@ -258,11 +261,10 @@ describe("protected routes", () => {
     await api.newsletter.mySmtp.test("access", smtp);
     await api.admin.getSmtpSettings("access");
     await api.admin.testSmtpSettings("access", {});
-    await api.admin.saveTurnstileSettings("access", {} as never);
     await api.admin.blogAction("access", "b1", "suspend", "synthetic note");
     await api.auth.disableMfa("access");
     await api.admin.getConfig("access");
-    expect(calls).toHaveLength(9);
+    expect(calls).toHaveLength(8);
     expect(calls.filter((c) => c.stepUp !== undefined)).toEqual([]);
   });
 

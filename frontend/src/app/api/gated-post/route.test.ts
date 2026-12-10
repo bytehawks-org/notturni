@@ -135,4 +135,14 @@ describe("GET /api/gated-post", () => {
     expect(res2.status).toBe(400);
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it("answers 429 with Retry-After once one address exceeds 60 calls a minute", async () => {
+    const from = (ip: string) => new Request(url(), { headers: { "x-forwarded-for": ip } });
+    for (let i = 0; i < 60; i++) expect((await GET(from("203.0.113.77"))).status).toBe(401);
+    const res = await GET(from("203.0.113.77"));
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await GET(from("203.0.113.78"))).status).toBe(401);
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });

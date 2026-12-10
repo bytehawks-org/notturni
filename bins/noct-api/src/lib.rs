@@ -394,7 +394,7 @@ pub fn app(registry: &Registry, enabled: &[usize], state: AppState) -> Router {
     let inner = app
         .route_layer(middleware::from_fn(metrics_layer::record_route))
         .layer(middleware::from_fn(response_hardening))
-        .layer(middleware::from_fn(peer_ip))
+        .layer(middleware::from_fn_with_state(Arc::new(state.config.trusted_proxy_cidrs.clone()), peer_ip))
         .layer(cors)
         .layer(middleware::from_fn(metrics_layer::track))
         // outermost: the request language and `Vary: Accept-Language` cover every response
@@ -477,13 +477,25 @@ async fn response_hardening(req: Request, next: Next) -> Response {
 
 /// Writes the IP of the TCP peer into an internal header, always discarding the one possibly
 /// sent by the client: it is the basis of the rate limit and of the audit when there is no trusted proxy.
-async fn peer_ip(mut req: Request, next: Next) -> Response {
-    req.headers_mut().remove(noct_core::PEER_IP_HEADER);
-    let peer = req.extensions().get::<ConnectInfo<std::net::SocketAddr>>().map(|c| c.0.ip().to_string());
-    if let Some(ip) = peer.and_then(|ip| HeaderValue::from_str(&ip).ok()) {
-        req.headers_mut().insert(noct_core::PEER_IP_HEADER, ip);
-    }
+/// `X-Forwarded-For` is kept only when the peer is in `NOCT_TRUSTED_PROXY_CIDRS`: a client that reaches
+/// the API port directly cannot forge its address for the rate limits, the audit or the monitor allowlist.
+async fn peer_ip(State(trusted): State<Arc<Vec<noct_core::Cidr>>>, mut req: Request, next: Next) -> Response {
+    strip_untrusted_forwarding(&trusted, &mut req);
     next.run(req).await
+}
+
+fn strip_untrusted_forwarding(trusted: &[noct_core::Cidr], req: &mut Request) {
+    req.headers_mut().remove(noct_core::PEER_IP_HEADER);
+    let peer = req.extensions().get::<ConnectInfo<std::net::SocketAddr>>().map(|c| c.0.ip());
+    // without connection info (in-process calls in tests) there is no peer to judge: headers stay as they are
+    if let Some(peer) = peer {
+        if !noct_core::is_trusted_proxy(trusted, peer) {
+            req.headers_mut().remove("x-forwarded-for");
+        }
+        if let Ok(ip) = HeaderValue::from_str(&peer.to_string()) {
+            req.headers_mut().insert(noct_core::PEER_IP_HEADER, ip);
+        }
+    }
 }
 
 /// Liveness: the process responds and the database is reachable.
@@ -590,4 +602,38 @@ pub async fn shutdown_signal() {
     let term = std::future::pending::<()>();
     tokio::select! { _ = ctrl_c => {}, _ = term => {} }
     tracing::info!("arresto");
+}
+
+#[cfg(test)]
+mod peer_tests {
+    use super::*;
+
+    fn req(peer: &str, xff: &str) -> Request {
+        let mut r = Request::builder()
+            .header("x-forwarded-for", xff)
+            .header(noct_core::PEER_IP_HEADER, "6.6.6.6")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        r.extensions_mut().insert(ConnectInfo::<std::net::SocketAddr>(format!("{peer}:4000").parse().unwrap()));
+        r
+    }
+
+    #[test]
+    fn forwarded_for_is_dropped_unless_the_peer_is_a_trusted_proxy() {
+        let trusted = noct_core::default_trusted_proxy_cidrs();
+        // a client reaching the port directly: its header is ignored, the peer is the address
+        let mut r = req("203.0.113.9", "6.6.6.6");
+        strip_untrusted_forwarding(&trusted, &mut r);
+        assert!(r.headers().get("x-forwarded-for").is_none());
+        assert_eq!(r.headers()[noct_core::PEER_IP_HEADER], "203.0.113.9");
+        assert_eq!(noct_core::client_ip(r.headers(), 1).as_deref(), Some("203.0.113.9"));
+        // the ingress controller in the cluster network: the header is kept
+        let mut r = req("10.42.0.7", "6.6.6.6, 198.51.100.4");
+        strip_untrusted_forwarding(&trusted, &mut r);
+        assert_eq!(noct_core::client_ip(r.headers(), 1).as_deref(), Some("198.51.100.4"));
+        // an empty list trusts no peer
+        let mut r = req("10.42.0.7", "198.51.100.4");
+        strip_untrusted_forwarding(&[], &mut r);
+        assert_eq!(noct_core::client_ip(r.headers(), 1).as_deref(), Some("10.42.0.7"));
+    }
 }

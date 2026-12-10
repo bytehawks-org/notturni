@@ -5,7 +5,7 @@ through them, and where each setting and each piece of state lives. Read it befo
 change an instance. The next chapters use these terms: [Deployment modes](02-deployment-modes.md),
 [Installation](03-installation.md) and [Configuration](04-configuration.md).
 
-The chapter describes the code as it is in the repository (version `0.3.11`). Where a feature is
+The chapter describes the code as it is in the repository (version `0.3.12`). Where a feature is
 partial or experimental, the text says so.
 
 ## Contents
@@ -122,6 +122,10 @@ TCP peer. When `NOCT_TRUSTED_PROXIES` is greater than zero, it takes the address
 a proxy, and the value is greater than `0`, a client can send its own `X-Forwarded-For` and choose
 the address that the rate limits use. The reference value is `1` for one reverse proxy. Keep the
 API port bound to `127.0.0.1` in that case.
+
+The API accepts `X-Forwarded-For` only from a TCP peer inside `NOCT_TRUSTED_PROXY_CIDRS` (default:
+loopback and private networks, which include the K3s pod network). From any other peer it removes the
+header and uses the peer address. Set the variable to the network of your proxy for a tighter rule.
 
 ## 1.4 Data stores
 

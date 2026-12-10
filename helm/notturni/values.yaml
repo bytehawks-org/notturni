@@ -24,6 +24,9 @@ site:
   turnstileSiteKey: ""
   # NOCT_TRUSTED_PROXIES: number of trusted reverse proxies in front of the API (the Ingress controller).
   trustedProxies: 1
+  # NOCT_TRUSTED_PROXY_CIDRS: networks of the proxies allowed to send X-Forwarded-For. Empty = backend
+  # default (loopback and private networks, which include the K3s pod network).
+  trustedProxyCidrs: ""
 
 # First Super Admin, created at backend start when the three values are present (idempotent).
 # The password is NOT a value: it is generated in the chart Secret (key NOCT_SUPER_ADMIN_PASSWORD) or read

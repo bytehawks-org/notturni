@@ -6,3 +6,5 @@ auth_mfa:
   challenge_invalid: "Sfida MFA non valida o scaduta."
   step_up_factor_unavailable: "L'autenticazione a due fattori dell'account non è verificabile."
   user_invalid: "Utente non valido."
+  email_unavailable: "Il codice via email non può essere inviato: la posta della piattaforma non è configurata. Contatta l'amministratore."
+  totp_unreadable: "Il secondo fattore TOTP non è verificabile su questa istanza. Contatta l'amministratore."

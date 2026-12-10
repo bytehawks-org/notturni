@@ -325,9 +325,13 @@ stored TOTP secret. `400` for a wrong or expired code. With
 immediately, no code), except for a `super_admin`, who always needs the code. TOTP secrets are encrypted at rest
 (`NOCT_SECRETS_KEY`, optional `NOCT_SECRETS_SALT`).
 
-For a `super_admin` with MFA active, the MFA setup and confirm routes (`/auth/mfa/totp/setup`, `/totp/confirm`,
-`/email/setup`, `/email/confirm`) need a [step-up](#step-up-authentication) token (`X-Noct-Step-Up`). The first
-enrolment and the other roles need none. A `super_admin` without MFA can still enrol a factor with the session alone.
+For a `super_admin`, the MFA setup and confirm routes (`/auth/mfa/totp/setup`, `/totp/confirm`,
+`/email/setup`, `/email/confirm`) need a [step-up](#step-up-authentication) token (`X-Noct-Step-Up`): with MFA
+active it checks password and factor, for the first enrolment the password alone. A `super_admin` without a
+password (SSO only) enrols the first factor with the session. The other roles need no token.
+An unreadable TOTP secret (changed `NOCT_SECRETS_KEY`) answers `503` `mfa_totp_unreadable`. Without a working
+mailer, the routes that would send an email code answer `503` `mfa_email_unavailable` instead of `202`.
+The confirm and disable calls count their failures apart from the login (10 per account in 5 minutes each).
 `POST /auth/mfa/disable` for a `super_admin` with a stored method needs the code; if the stored method is missing,
 it answers `403` `step_up_factor_unavailable`.
 
@@ -1046,7 +1050,9 @@ reader gets the post body from the browser:
 - Response `200`: `{id, title, author_display_name, published_at, html}`. The `html` is sanitized with the same
   renderer as the public post page. The v1 gated layout shows only the title, author, date and body.
 - Errors: `401 {"code": "unauthenticated"}` (no valid Bearer, or no session), `404 {"code": "not_found"}`,
-  `400 {"code": "bad_request"}`, `502 {"code": "unavailable"}`.
+  `400 {"code": "bad_request"}`, `502 {"code": "unavailable"}`, `429 {"code": "rate_limited"}` with `Retry-After`
+  (more than 60 calls a minute from one address; the address is the last `X-Forwarded-For` value. The counter
+  lives in each frontend replica).
 - Headers: `Cache-Control: private, no-store` and `Vary: Authorization`.
 
 The gate replaces the `404` with a page that says the content is reserved for members. For an anonymous
@@ -2674,15 +2680,17 @@ Protected routes:
 - `PUT` and `DELETE` of `/admin/settings/smtp`, `/storage`, `/backup-s3` and `/sso/{provider}`;
 - `POST .../smtp/test`, `.../storage/test` and `.../backup-s3/test` when the body carries settings (with `{}`
   no token is needed);
-- `PATCH /admin/users/{user_id}` when it grants or removes `super_admin`, promotes a user to
-  `amministratore`, or activates or deactivates a Super Admin;
+- `PATCH /admin/users/{user_id}` when it grants or removes `super_admin` or `amministratore`, or activates or
+  deactivates a Super Admin or an Administrator;
+- `POST /admin/users/{user_id}/reset-password` (after the `404`/`400`/`403` checks);
+- `PUT` and `DELETE` of `/admin/settings/turnstile`;
 - `POST /admin/blogs/{blog_id}/action` with `deactivate_owner` when the owner is a Super Admin;
 - `PATCH /admin/config`;
-- `POST /auth/mfa/totp/setup`, `/totp/confirm`, `/email/setup` and `/email/confirm`, for a `super_admin` whose
-  MFA is already active. The first enrolment and the other roles need no token;
-- `POST /admin/modules/{name}/disable` for the module that verifies the second factor (`auth_mfa`).
+- `POST /auth/mfa/totp/setup`, `/totp/confirm`, `/email/setup` and `/email/confirm`, for a `super_admin`
+  (password-only token for the first enrolment; none for an account without a password). Other roles need no token;
+- `POST /admin/modules/{name}/enable` and `/disable`, for every module.
 
-`GET`, Turnstile and tenant SMTP routes are not protected.
+`GET` and tenant SMTP routes are not protected.
 
 For a `super_admin`, `POST /auth/mfa/disable` always requires the MFA code:
 `NOCT_MFA_DISABLE_REQUIRES_CODE=false` is ignored. If the account is marked as using MFA but has no stored
@@ -2695,16 +2703,12 @@ Passwords, codes and tokens are never recorded.
 Known limits:
 
 - The token is a bearer token: anyone holding it can use it for 5 minutes. Logout does not revoke it.
-- A `super_admin` without MFA can enrol a factor with the session alone, which then blocks the owner's step-up.
-  An active factor can be replaced only with a step-up, so the first enrolment stays open by design.
-- Refused MFA confirm calls still count against the per-account MFA attempt limit: a stolen session can exhaust it
-  for 5 minutes.
+- A `super_admin` with no password (SSO only) enrols the first factor with the session alone: there is no
+  password to confirm.
 - Email factor: if the step-up token expires between `email/setup` and `email/confirm`, the new step-up sends a code
   that invalidates the setup code. Run the setup again.
-- Email codes use the global SMTP. With an unreadable saved SMTP row, `step-up` answers `202` `code_required` but no
-  mail leaves: an email-MFA admin recovers with `noct-ctl settings reset smtp`.
-- Not protected: module enable and disable (except `auth_mfa`), demotion and deactivation of an `amministratore`,
-  admin password reset, and Turnstile settings (decided).
+- Email codes use the global SMTP. With an unreadable saved SMTP row and no environment SMTP, `step-up` answers
+  `503` `mfa_email_unavailable`: an email-MFA admin recovers with `noct-ctl settings reset smtp`.
 - The per-IP limit (20 per 5 minutes) was not verified on a live stack.
 - The browser dialog was not verified on a running stack.
 
@@ -3407,7 +3411,7 @@ Switching sharing off stops new results at once, but it does **not** purge cache
 
 The hub asks up to `NOCT_FEDERATION_MAX_FANOUT` linked peers (default and maximum 25) for each search. Fixed limits: 16 concurrent
 peers per search, 64 per process, connect timeout 1 s, 2 s per peer, 2.5 s in total, 128 KiB per answer. A peer that fails 3
-times in 5 minutes is skipped for 5 minutes. The hub sends at most 25 searches per minute to each peer. A `link_inactive` answer
+times in 5 minutes is skipped for 5 minutes. The hub sends at most 25 searches per minute to each peer; anonymous callers may use at most 15 of them, so signed-in users keep room. A `link_inactive` answer
 does not open the breaker; the hub reports the peer in `partial` and checks the link state in the background. The link is revoked
 only on a status answer, never on a search answer.
 
@@ -3483,7 +3487,7 @@ compose healthcheck).
 `{"deployment_mode": "solo"|"platform", "subdomains_enabled": true|false, "turnstile_site_key": "..."|null, "primary_blog_slug": "..."|null}`
 (`primary_blog_slug` is described in "Solo mode" above)
 (`NOCT_DEPLOYMENT_MODE`/`NOCT_SUBDOMAINS_ENABLED`/`NOCT_TURNSTILE_SITE_KEY`; `subdomains_enabled` defaults to `true` when unset and only informs the frontend, the backend rules do not change), plus `default_locale`,
-`registration_mode`, `reader_signup_enabled` (effective: `solo`, switched on, SMTP and captcha secret set; always `false` in
+`registration_mode` (in `solo`, `closed` once the owner exists), `reader_signup_enabled` (effective: `solo`, switched on, SMTP and captcha secret set; always `false` in
 `platform`) and `sso_providers` (the enabled and configured providers; `[]` without the
 `auth_sso` module). `deployment_mode` is
 used by `frontend/src/app/admin/layout.tsx` to hide the Users entry in

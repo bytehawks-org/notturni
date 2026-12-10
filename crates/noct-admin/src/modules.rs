@@ -99,10 +99,9 @@ async fn set_module(ctx: RouteCtx, enable: bool) -> Result<Value, ApiError> {
                 )));
             }
         }
-        // turning off the module that checks the second factor removes it from every access
-        if !enable && st.login_gates.is_second_factor_module(&info.name) {
-            require_step_up(&ctx).await?;
-        }
+        // every switch changes what the platform does for everyone (turning off the module that checks the
+        // second factor removes it from every access): always a fresh confirmation
+        require_step_up(&ctx).await?;
         let admin = crate::handlers_impl::actor_id(&ctx)?;
         sqlx::query(
             "INSERT INTO noct_modules (name, enabled, updated_by_id) VALUES ($1, $2, $3)

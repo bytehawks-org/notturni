@@ -112,7 +112,10 @@ async fn registration_modes_and_solo_deployment() {
 
     // "solo": the first user is Super Admin, then registration closes
     let solo = setup(&["taxonomy"], &[("NOCT_DEPLOYMENT_MODE", "solo")]).await;
+    // before the owner exists the public config says registration is open; afterwards closed
+    assert_eq!(solo.get("/config", None).await.1["registration_mode"], "open");
     let (s, first) = register(&solo, "anna").await;
+    assert_eq!(solo.get("/config", None).await.1["registration_mode"], "closed");
     assert_eq!((s, first["platform_role"].as_str()), (StatusCode::CREATED, Some("super_admin")));
     let (s, j) = register(&solo, "bruno").await;
     assert_eq!(s, StatusCode::CONFLICT);
@@ -781,6 +784,17 @@ async fn super_admin_is_provisioned_once_at_startup() {
 
     // idempotent: a second start-up neither duplicates nor fails
     env.registry.run_startup(&env.enabled, &env.state).await.unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM users").fetch_one(&env.pool).await.unwrap();
+    assert_eq!(n, 1);
+
+    // API and worker starting together on an empty database: exactly one account, both start-ups succeed
+    sqlx::query("TRUNCATE users CASCADE").execute(&env.pool).await.unwrap();
+    let (a, b) = tokio::join!(
+        env.registry.run_startup(&env.enabled, &env.state),
+        env.registry.run_startup(&env.enabled, &env.state)
+    );
+    a.unwrap();
+    b.unwrap();
     let n: i64 = sqlx::query_scalar("SELECT count(*) FROM users").fetch_one(&env.pool).await.unwrap();
     assert_eq!(n, 1);
     env.teardown().await;

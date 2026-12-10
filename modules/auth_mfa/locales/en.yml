@@ -6,3 +6,5 @@ auth_mfa:
   challenge_invalid: "The MFA challenge is not valid or has expired."
   step_up_factor_unavailable: "The two-factor authentication of the account cannot be verified."
   user_invalid: "The user is not valid."
+  email_unavailable: "The email code cannot be sent: the platform mail is not configured. Contact the administrator."
+  totp_unreadable: "The TOTP second factor cannot be checked on this instance. Contact the administrator."

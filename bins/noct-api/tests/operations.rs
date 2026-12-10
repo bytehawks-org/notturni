@@ -337,12 +337,25 @@ impl Fresh {
 }
 
 async fn call(app: &axum::Router, method: &str, path: &str, token: Option<&str>) -> (StatusCode, serde_json::Value) {
+    call_step_up(app, method, path, token, None).await
+}
+
+async fn call_step_up(
+    app: &axum::Router,
+    method: &str,
+    path: &str,
+    token: Option<&str>,
+    step_up: Option<&str>,
+) -> (StatusCode, serde_json::Value) {
     use axum::{body::Body, http::Request};
     use http_body_util::BodyExt;
     use tower::ServiceExt;
     let mut req = Request::builder().method(method).uri(format!("/api/v1{path}"));
     if let Some(t) = token {
         req = req.header("authorization", format!("Bearer {t}"));
+    }
+    if let Some(t) = step_up {
+        req = req.header(noct_core::STEP_UP_HEADER, t);
     }
     let res = app.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
     let status = res.status();
@@ -366,6 +379,14 @@ async fn modules_are_enabled_and_disabled_at_runtime_without_restarting() {
         Timestamp::now().unix(),
         900,
     );
+    // every module switch needs a fresh confirmation (account without password and MFA: no factor in it)
+    let su = noct_core::issue_step_up_token(
+        rt.state.config.jwt_secret.as_bytes(),
+        root,
+        None,
+        false,
+        Timestamp::now().unix(),
+    );
     let live = noct_api::LiveRouter::new(noct_api::app(&rt.registry, &rt.enabled, rt.state.clone()));
     let service = live.service();
 
@@ -384,6 +405,8 @@ async fn modules_are_enabled_and_disabled_at_runtime_without_restarting() {
     assert_eq!(call(&service, "POST", "/admin/modules/pages/enable", None).await.0, StatusCode::UNAUTHORIZED);
     // activation: the desired state changes at once, the running one after the reload
     let (s, e) = call(&service, "POST", "/admin/modules/pages/enable", Some(&token)).await;
+    assert_eq!((s, e["code"].as_str()), (StatusCode::FORBIDDEN, Some("step_up_required")), "{e}");
+    let (s, e) = call_step_up(&service, "POST", "/admin/modules/pages/enable", Some(&token), Some(&su)).await;
     assert_eq!(s, StatusCode::OK, "{e}");
     assert_eq!(
         (e["enabled"].as_bool(), e["active"].as_bool(), e["pending"].as_bool()),
@@ -398,7 +421,7 @@ async fn modules_are_enabled_and_disabled_at_runtime_without_restarting() {
     // no change: no reload
     assert!(rt.reload_if_changed().await.unwrap().is_none());
 
-    let (s, e) = call(&service, "POST", "/admin/modules/pages/disable", Some(&token)).await;
+    let (s, e) = call_step_up(&service, "POST", "/admin/modules/pages/disable", Some(&token), Some(&su)).await;
     assert_eq!(s, StatusCode::OK, "{e}");
     let state = rt.reload_if_changed().await.unwrap().expect("ricaricamento");
     live.swap(noct_api::app(&rt.registry, &rt.enabled, state));

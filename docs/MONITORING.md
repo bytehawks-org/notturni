@@ -50,7 +50,7 @@ Example (synthetic values, platform mode):
 
 ```json
 {
-  "version": "0.3.11",
+  "version": "0.3.12",
   "mode": "platform",
   "uptime_seconds": 4211,
   "status": "degraded",
@@ -309,8 +309,8 @@ environment and sends it as a Bearer token. Set `NOCT_GRAFANA_ADMIN_PASSWORD` as
 | `prometheus` | `prom/prometheus:v3.1.0` | `127.0.0.1:9090` | Scrapes the Collector (`otel-collector:8889`). |
 | `grafana` | `grafana/grafana:11.4.0` | `127.0.0.1:3001` (container port 3000) | Provisioned Prometheus datasource and a starter dashboard: request rate, p95 latency, 5xx, DB pool, outbox and DLQ backlog, component up. |
 
-Grafana login: user `admin`. The password is `NOCT_GRAFANA_ADMIN_PASSWORD`; **when the variable is unset it
-defaults to `admin`**. Set it before any non-local use. All three ports bind to loopback.
+Grafana login: user `admin`. The password is `NOCT_GRAFANA_ADMIN_PASSWORD`; it is **required**: when it is unset or
+`admin`, the Grafana container exits at start. All three ports bind to loopback.
 
 Using your own tools:
 

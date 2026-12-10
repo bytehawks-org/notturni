@@ -1189,8 +1189,8 @@ export const api = {
     /** Turnstile, SSO and backup destination saved from the web (super admin only). */
     getTurnstileSettings: (token: string) => request<AdminTurnstileSettings>("/api/v1/admin/settings/turnstile", { token }),
     saveTurnstileSettings: (token: string, payload: TurnstileSettingsPayload) =>
-      request<AdminTurnstileSettings>("/api/v1/admin/settings/turnstile", { method: "PUT", token, body: payload }),
-    deleteTurnstileSettings: (token: string) => request<void>("/api/v1/admin/settings/turnstile", { method: "DELETE", token }),
+      request<AdminTurnstileSettings>("/api/v1/admin/settings/turnstile", { method: "PUT", token, body: payload, stepUp: true }),
+    deleteTurnstileSettings: (token: string) => request<void>("/api/v1/admin/settings/turnstile", { method: "DELETE", token, stepUp: true }),
     getSsoSettings: (token: string) => request<AdminSsoSettings>("/api/v1/admin/settings/sso", { token }),
     saveSsoSettings: (token: string, provider: SsoProviderName, payload: SsoProviderPayload) =>
       request<AdminSsoSettings>(`/api/v1/admin/settings/sso/${provider}`, { method: "PUT", token, body: payload, stepUp: true }),
@@ -1224,7 +1224,7 @@ export const api = {
      * flow — the admin does not set a password, it only starts the sending. Always
      * 202, no body. */
     resetUserPassword: (token: string, userId: string) =>
-      request<void>(`/api/v1/admin/users/${userId}/reset-password`, { method: "POST", token }),
+      request<void>(`/api/v1/admin/users/${userId}/reset-password`, { method: "POST", token, stepUp: true }),
     listBlogs: (token: string, q?: string) =>
       request<AdminBlog[]>(withQuery("/api/v1/admin/blogs", { q }), { token }),
     /** B5: `state` filters by state, `reported` = only with open reports. */

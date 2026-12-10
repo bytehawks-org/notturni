@@ -148,6 +148,23 @@ impl Cidr {
     }
 }
 
+/// Comma-separated CIDRs; blanks are skipped, so an empty value is an empty list.
+pub fn parse_cidr_list(raw: &str) -> Result<Vec<Cidr>, String> {
+    raw.split(',').map(str::trim).filter(|s| !s.is_empty()).map(Cidr::parse).collect()
+}
+
+/// Loopback, RFC 1918, CGNAT (RFC 6598) and IPv6 ULA/loopback: the networks where an ingress
+/// controller or a sidecar proxy normally lives.
+pub fn default_trusted_proxy_cidrs() -> Vec<Cidr> {
+    parse_cidr_list("127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,::1/128,fc00::/7")
+        .expect("static CIDR list")
+}
+
+/// True when the TCP peer may send `X-Forwarded-For`.
+pub fn is_trusted_proxy(cidrs: &[Cidr], peer: std::net::IpAddr) -> bool {
+    cidrs.iter().any(|c| c.contains(peer))
+}
+
 fn mask(ip: std::net::IpAddr, prefix: u8) -> std::net::IpAddr {
     use std::net::IpAddr;
     let keep = |bits: u32, total: u32| if bits == 0 { 0u128 } else { (!0u128 >> (128 - total)) << (total - bits) };
@@ -283,6 +300,10 @@ pub struct Config {
     /// How many trusted proxies sit in front of the API (Traefik = 1). The client IP is read
     /// from the N-th value *from the right* of `X-Forwarded-For`; 0 ignores the header and uses the IP of the peer.
     pub trusted_proxies: usize,
+    /// Networks whose TCP peers may send `X-Forwarded-For` (`NOCT_TRUSTED_PROXY_CIDRS`). A request from
+    /// any other peer has the header removed, so a client that reaches the API port directly cannot
+    /// forge its address. Default: loopback and private networks (where an ingress controller runs).
+    pub trusted_proxy_cidrs: Vec<Cidr>,
     pub storage: StorageConfig,
     /// Without Redis the counters and locks live in memory (one process only).
     pub redis_url: Option<String>,
@@ -345,6 +366,7 @@ impl fmt::Debug for Config {
             secrets_key,
             secrets_salt,
             trusted_proxies,
+            trusted_proxy_cidrs,
             storage,
             redis_url,
             nats_url,
@@ -376,6 +398,7 @@ impl fmt::Debug for Config {
             .field("secrets_key", &redacted(secrets_key))
             .field("secrets_salt", &redacted(secrets_salt))
             .field("trusted_proxies", trusted_proxies)
+            .field("trusted_proxy_cidrs", trusted_proxy_cidrs)
             .field("storage", storage)
             .field("redis_url", &redacted(redis_url))
             .field("nats_url", &redacted(nats_url))
@@ -488,6 +511,7 @@ impl Config {
             secrets_key: None,
             secrets_salt: None,
             trusted_proxies: 1,
+            trusted_proxy_cidrs: default_trusted_proxy_cidrs(),
             storage: StorageConfig {
                 backend: StorageBackend::Local,
                 s3: S3Config::default(),
@@ -579,6 +603,9 @@ impl Config {
         }
         if let Some(v) = get("NOCT_TRUSTED_PROXIES") {
             cfg.trusted_proxies = v.parse().map_err(|_| format!("NOCT_TRUSTED_PROXIES non valido: `{v}`"))?;
+        }
+        if let Some(v) = get("NOCT_TRUSTED_PROXY_CIDRS") {
+            cfg.trusted_proxy_cidrs = parse_cidr_list(&v).map_err(|e| format!("NOCT_TRUSTED_PROXY_CIDRS: {e}"))?;
         }
 
         let st = &mut cfg.storage;
@@ -787,6 +814,12 @@ mod tests {
         assert!(!Cidr::parse("10.0.0.5").unwrap().contains(ip("10.0.0.6")));
         assert!(Cidr::parse("0.0.0.0/0").unwrap().contains(ip("8.8.8.8")));
         assert!(Cidr::parse("garbage").is_err());
+        assert!(parse_cidr_list(" ").unwrap().is_empty());
+        assert_eq!(parse_cidr_list("10.0.0.0/8, ::1").unwrap().len(), 2);
+        assert!(parse_cidr_list("10.0.0.0/8,nope").is_err());
+        let d = default_trusted_proxy_cidrs();
+        assert!(is_trusted_proxy(&d, ip("10.42.1.2")) && is_trusted_proxy(&d, ip("::ffff:192.168.1.1")));
+        assert!(!is_trusted_proxy(&d, ip("8.8.8.8")) && !is_trusted_proxy(&d, ip("2001:db8::1")));
     }
 
     #[test]

@@ -13,7 +13,8 @@
         "slug": {"type": "string"},
         "experimentalFeatures": {"type": "string"},
         "turnstileSiteKey": {"type": "string"},
-        "trustedProxies": {"type": "integer", "minimum": 0}
+        "trustedProxies": {"type": "integer", "minimum": 0},
+        "trustedProxyCidrs": {"type": "string"}
       }
     },
     "admin": {

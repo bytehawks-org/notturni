@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 
 import type { GatedPost } from "@/lib/gated-post";
+import { clientKey, createRateLimiter } from "@/lib/rate-limit";
 import { renderPost } from "@/lib/markdown";
 import type { Post } from "@/lib/types";
 
@@ -27,11 +28,17 @@ function isSafeSlug(value: string): boolean {
   return value.length <= 200 && value !== "." && value !== ".." && !/[\u0000-\u001F\u007F]/.test(value);
 }
 
-function reply(body: unknown, status: number): Response {
-  return Response.json(body, { status, headers: PRIVATE_NO_STORE });
+function reply(body: unknown, status: number, extra: Record<string, string> = {}): Response {
+  return Response.json(body, { status, headers: { ...PRIVATE_NO_STORE, ...extra } });
 }
 
+/** Per-IP guard: every call costs two backend requests and a Markdown render. 60 calls a minute covers a
+ * reader opening posts; more is a scraper or a loop. Per replica (see `createRateLimiter`). */
+const limiter = createRateLimiter({ limit: 60, windowMs: 60_000 });
+
 export async function GET(request: Request): Promise<Response> {
+  const wait = limiter.check(clientKey(request.headers));
+  if (wait !== null) return reply({ code: "rate_limited" }, 429, { "Retry-After": String(wait) });
   const authorization = request.headers.get("authorization") ?? "";
   if (!/^Bearer \S+$/.test(authorization)) return reply({ code: "unauthenticated" }, 401);
 

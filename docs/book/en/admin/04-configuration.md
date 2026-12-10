@@ -504,7 +504,7 @@ the logs short.
 | `NOCT_OTEL_SERVICE_NAME` | `noct-api` or `noct-worker` | The `service.name` of the traces. |
 | `NOCT_OTEL_SAMPLE_RATIO` | `0.1` | The fraction of root traces sampled, from `0.0` to `1.0`. An invalid value stops the startup. |
 | `NOCT_WORKER_METRICS_ADDR` | unset (listener off) | The address of the worker listener: `GET /health` (no authentication) and `GET /metrics` (bearer token). Example: `0.0.0.0:9464`. Never publish it through an ingress. |
-| `NOCT_GRAFANA_ADMIN_PASSWORD` | `admin` (compose only) | The password of the Grafana `admin` user, in the `observability` profile. Set it. Generate: `openssl rand -hex 16`. |
+| `NOCT_GRAFANA_ADMIN_PASSWORD` | none, required (compose only) | The password of the Grafana `admin` user, in the `observability` profile. Unset or `admin`: Grafana exits at start. Generate: `openssl rand -hex 16`. |
 
 The monitor endpoints check the token first, then the allowlist. The client address comes from the TCP peer,
 or from `X-Forwarded-For` when `NOCT_TRUSTED_PROXIES` is set. The endpoints and the metrics are in

@@ -461,7 +461,7 @@ async fn a_dedicated_secrets_key_still_opens_values_sealed_with_the_jwt_derived_
     let (s, _, body) = verify(&env, j["challenge"].as_str().unwrap(), &next_code(&secret, 0)).await;
     assert_eq!(s, StatusCode::OK, "{body}");
 
-    // neither the dedicated key nor the derived one decrypts: server error, never an access
+    // neither the dedicated key nor the derived one decrypts: 503 with a stable code, never an access
     let foreign = secrets::seal(&secrets::derive_key(Some("chiave-estranea"), ""), &secret);
     sqlx::query("UPDATE mfa_settings SET totp_secret = $1, totp_last_step = NULL")
         .bind(foreign)
@@ -469,8 +469,9 @@ async fn a_dedicated_secrets_key_still_opens_values_sealed_with_the_jwt_derived_
         .await
         .unwrap();
     let (_, _, j) = login(&env, "anna").await;
-    let (s, _, _) = verify(&env, j["challenge"].as_str().unwrap(), &next_code(&secret, 1)).await;
-    assert_eq!(s, StatusCode::INTERNAL_SERVER_ERROR);
+    let (s, _, body) = verify(&env, j["challenge"].as_str().unwrap(), &next_code(&secret, 1)).await;
+    assert_eq!(s, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(body["code"], "mfa_totp_unreadable", "{body}");
     env.teardown().await;
 }
 

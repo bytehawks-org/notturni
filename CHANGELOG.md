@@ -9,6 +9,22 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-10 (0.3.12)
+
+### Security
+- `X-Forwarded-For` is trusted only from TCP peers in `NOCT_TRUSTED_PROXY_CIDRS` (new, default loopback and private networks). A client that reaches the API port directly can no longer forge its address for rate limits, audit and the monitor allowlist. Helm: `site.trustedProxyCidrs`.
+- Step-up is now required for module enable/disable, demotion and deactivation of an Administrator, admin password reset, Turnstile save/delete, and the first MFA enrolment of a Super Admin with a password.
+- MFA confirm and disable calls use their own attempt counter: failures from a session no longer consume the login attempts.
+- `GET /api/gated-post`: 60 calls a minute per address (`429` with `Retry-After`).
+- Federated search: anonymous callers use at most 15 of the 25 searches a minute per peer.
+- In-memory cache bounded to 64 MiB of values.
+- Compose `observability`: `NOCT_GRAFANA_ADMIN_PASSWORD` is required (no `admin` default).
+
+### Fixed
+- An unreadable TOTP secret answers `503 mfa_totp_unreadable` instead of `500`; without a working mailer an email MFA code is refused with `503 mfa_email_unavailable` instead of a `202` with no mail.
+- `solo`: `GET /api/v1/config` reports `registration_mode: closed` once the owner exists.
+- API and worker no longer race (and log an ERROR) on the first Super Admin creation.
+
 ## 2026-12-10 (0.3.11)
 
 ### Added
