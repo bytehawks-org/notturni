@@ -33,6 +33,7 @@ pub enum MaintenanceError {
 pub struct Report {
     pub archived_weeks: Vec<String>,
     pub deleted_rows: u64,
+    pub expired_archives: Vec<String>,
 }
 
 /// (start, end, label) of the ISO week that contains `dt`: Monday at midnight UTC,
@@ -146,7 +147,7 @@ pub async fn archive(st: &AppState, now: Timestamp) -> Result<Vec<String>, Maint
 
 /// Deletes the events beyond the retention, in batches, never newer than the last archived week.
 pub async fn prune(st: &AppState, now: Timestamp, archive_enabled: bool) -> Result<u64, MaintenanceError> {
-    let days = noct_platform::get(&st.db).await.map_err(|e| MaintenanceError::Platform(e.detail))?.audit_retention_days;
+    let days = retention(st).await?.hot_days;
     if days < MIN_RETENTION_DAYS {
         tracing::warn!(days, "audit_retention_days sotto una settimana: cancellazione saltata");
         return Ok(0);
@@ -178,11 +179,46 @@ pub async fn prune(st: &AppState, now: Timestamp, archive_enabled: bool) -> Resu
     }
 }
 
+async fn retention(st: &AppState) -> Result<noct_platform::AuditRetention, MaintenanceError> {
+    let p = noct_platform::get(&st.db).await.map_err(|e| MaintenanceError::Platform(e.detail))?;
+    Ok(noct_platform::audit_retention(st, &p))
+}
+
+/// Deletes from storage the weekly archives whose week ended more than `archive_days` ago. The
+/// row in `audit_archive_runs` stays, with `purged_at`: it keeps the watermark and the proof of
+/// the deletion, and holds no personal data. Returns the labels of the weeks deleted.
+pub async fn expire_archives(st: &AppState, now: Timestamp) -> Result<Vec<String>, MaintenanceError> {
+    let days = retention(st).await?.archive_days;
+    let due: Vec<(Uuid, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, week_label, object_key FROM audit_archive_runs
+         WHERE purged_at IS NULL AND period_end <= $1 ORDER BY period_end",
+    )
+    .bind(now - Duration::days(i64::from(days)))
+    .fetch_all(&st.db)
+    .await?;
+    let mut done = Vec::new();
+    for (id, label, key) in due {
+        if let Some(key) = key {
+            st.services
+                .storage
+                .delete(&st.config.storage.bucket_audit, &key)
+                .await
+                .map_err(|e| MaintenanceError::Storage(e.to_string()))?;
+        }
+        sqlx::query("UPDATE audit_archive_runs SET purged_at = now() WHERE id = $1").bind(id).execute(&st.db).await?;
+        tracing::info!(week = %label, "archivio di audit scaduto e cancellato");
+        done.push(label);
+    }
+    Ok(done)
+}
+
 pub async fn run_once(st: &AppState, archive_enabled: bool) -> Result<Report, MaintenanceError> {
     let now = Timestamp::now();
     let archived_weeks = if archive_enabled { archive(st, now).await? } else { Vec::new() };
     let deleted_rows = prune(st, now, archive_enabled).await?;
-    Ok(Report { archived_weeks, deleted_rows })
+    // also with archiving off: archives written earlier still expire
+    let expired_archives = expire_archives(st, now).await?;
+    Ok(Report { archived_weeks, deleted_rows, expired_archives })
 }
 
 /// Restores to the database the events of an archived week (`2026w36`). The ids already present are not
@@ -190,6 +226,17 @@ pub async fn run_once(st: &AppState, archive_enabled: bool) -> Result<Report, Ma
 pub async fn restore_week(st: &AppState, label: &str) -> Result<usize, MaintenanceError> {
     if label.len() > 10 || !label.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err(MaintenanceError::Archive(format!("etichetta non valida: `{label}`")));
+    }
+    let purged: Option<Timestamp> =
+        sqlx::query_scalar("SELECT purged_at FROM audit_archive_runs WHERE week_label = $1 AND purged_at IS NOT NULL")
+            .bind(label)
+            .fetch_optional(&st.db)
+            .await?;
+    if let Some(at) = purged {
+        return Err(MaintenanceError::Archive(format!(
+            "l'archivio `{label}` è scaduto ed è stato cancellato il {}",
+            at.to_rfc3339()
+        )));
     }
     let object = st
         .services

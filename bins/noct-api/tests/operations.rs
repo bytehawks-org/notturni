@@ -114,7 +114,7 @@ async fn audit_maintenance_archives_closed_weeks_then_prunes_only_what_is_archiv
 
     let report = noct_audit::maintenance::run_once(&env.state, true).await.unwrap();
     assert!(report.archived_weeks.len() >= 28, "{:?}", report.archived_weeks);
-    // beyond retention (105 days) and already archived: gone; the rest stays
+    // beyond retention (35 days) and already archived: gone; the rest stays
     assert_eq!(report.deleted_rows, 2);
     assert_eq!(count_audit(&env).await, 2);
     // the archive is on storage, with a recorded checksum
@@ -147,6 +147,69 @@ async fn audit_maintenance_archives_closed_weeks_then_prunes_only_what_is_archiv
     assert!(noct_audit::maintenance::restore_week(&env.state, "2000w01").await.is_err());
     assert!(noct_audit::maintenance::restore_week(&env.state, "../x").await.is_err());
     env.teardown().await;
+}
+
+#[tokio::test]
+async fn audit_archives_expire_after_their_retention_and_cannot_be_restored() {
+    let env = setup(&[], &[]).await;
+    old_event(&env, 400, "molto.vecchio").await;
+    old_event(&env, 100, "vecchio").await;
+    let report = noct_audit::maintenance::run_once(&env.state, true).await.unwrap();
+    assert_eq!(report.deleted_rows, 2, "entrambi oltre i 35 giorni del database");
+    // default 365 days: only the week of 400 days ago expires (the empty weeks before a year ago too)
+    assert!(!report.expired_archives.is_empty(), "{report:?}");
+    let rows: Vec<(String, Option<String>, Option<Timestamp>, i32)> = sqlx::query_as(
+        "SELECT week_label, object_key, purged_at, row_count FROM audit_archive_runs WHERE row_count > 0 ORDER BY period_start",
+    )
+    .fetch_all(&env.pool)
+    .await
+    .unwrap();
+    assert_eq!(rows.len(), 2);
+    let bucket = env.state.config.storage.bucket_audit.clone();
+    let storage = &env.state.services.storage;
+    let (old_label, old_key, old_purged, _) = &rows[0];
+    assert!(old_purged.is_some());
+    assert!(storage.get(&bucket, old_key.as_ref().unwrap()).await.unwrap().is_none(), "oggetto cancellato");
+    let err = noct_audit::maintenance::restore_week(&env.state, old_label).await.unwrap_err();
+    assert!(err.to_string().contains("scaduto"), "{err}");
+    let (label, key, purged, _) = &rows[1];
+    assert!(purged.is_none());
+    assert!(storage.get(&bucket, key.as_ref().unwrap()).await.unwrap().is_some());
+    assert_eq!(noct_audit::maintenance::restore_week(&env.state, label).await.unwrap(), 1);
+    // idempotent
+    assert!(noct_audit::maintenance::run_once(&env.state, true).await.unwrap().expired_archives.is_empty());
+
+    // a shorter archive retention from the panel expires the other week too
+    sqlx::query("UPDATE platform_config SET audit_archive_retention_days = 60").execute(&env.pool).await.unwrap();
+    let expired = noct_audit::maintenance::expire_archives(&env.state, Timestamp::now()).await.unwrap();
+    assert!(expired.contains(label), "{expired:?}");
+    assert!(storage.get(&bucket, key.as_ref().unwrap()).await.unwrap().is_none());
+    env.teardown().await;
+}
+
+#[tokio::test]
+async fn the_environment_sets_the_audit_retention() {
+    let env = setup(&[], &[("NOCT_AUDIT_ARCHIVE_RETENTION_DAYS", "40")]).await;
+    old_event(&env, 60, "vecchio").await;
+    // the panel value (365) is ignored: the archive of 60 days ago is already expired
+    let report = noct_audit::maintenance::run_once(&env.state, true).await.unwrap();
+    assert_eq!(report.deleted_rows, 1);
+    let purged: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit_archive_runs WHERE row_count > 0 AND purged_at IS NOT NULL")
+            .fetch_one(&env.pool)
+            .await
+            .unwrap();
+    assert_eq!(purged, 1);
+    assert!(noct_platform::retention::validate_env(&env.state).is_ok());
+    env.teardown().await;
+
+    // an archive shorter than the hot retention blocks the boot
+    let boot = futures::FutureExt::catch_unwind(std::panic::AssertUnwindSafe(setup(
+        &[],
+        &[("NOCT_AUDIT_RETENTION_DAYS", "100"), ("NOCT_AUDIT_ARCHIVE_RETENTION_DAYS", "40")],
+    )))
+    .await;
+    assert!(boot.is_err(), "lo startup deve rifiutare una conservazione incoerente");
 }
 
 #[tokio::test]

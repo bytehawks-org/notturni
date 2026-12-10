@@ -120,7 +120,7 @@ Some of the parties listed may process data outside the EEA. In that case the tr
 
 - **Account and content**: while the account is active. When you delete it the account is anonymised (see "Your rights").
 - **Sign-in sessions**: they expire after {{session_days}} days.
-- **Activity log**: {{audit_days}} days in the database.{{#if audit_archive}} Before deletion, events are copied to a protected archive, kept {{audit_archive_retention}}.{{/if}}
+- **Activity log**: {{audit_days}} days in the database.{{#if audit_archive}} Before deletion, events are copied to a protected archive, kept {{audit_archive_days}} days after the end of the week it covers and then deleted automatically.{{/if}}
 - **Newsletter subscriptions**: while you stay subscribed; you can delete your data at any time from the link in every email.
 - **Deleted blogs**: recoverable for {{grace_days}} days, then permanently deleted.
 {{#if federation_hub}}

@@ -317,6 +317,8 @@ server, preferibilmente nell'UE. Il backup contiene dati personali. Vedi [Backup
 | Variabile | Predefinito | Note |
 | --- | --- | --- |
 | `NOCT_AUDIT_ARCHIVE_ENABLED` | `true` | Archivia in storage le settimane ISO completate del registro di audit prima che la retention le elimini. La retention in giorni si imposta in `/admin/impostazioni`. |
+| `NOCT_AUDIT_RETENTION_DAYS` | — | Giorni nel database (7-3650). Se impostata vince sul valore del pannello (default 35), che diventa in sola lettura. |
+| `NOCT_AUDIT_ARCHIVE_RETENTION_DAYS` | — | Giorni degli archivi settimanali su storage (30-3650, mai meno del database). Se impostata vince sul valore del pannello (default 365). |
 
 Il job di manutenzione dell'audit viene eseguito ogni giorno. Archivia le settimane completate, poi elimina i record più
 vecchi della retention, senza mai superare l'ultima settimana archiviata. Per ripristinare una settimana archiviata, usa

@@ -14,7 +14,9 @@
         "experimentalFeatures": {"type": "string"},
         "turnstileSiteKey": {"type": "string"},
         "trustedProxies": {"type": "integer", "minimum": 0},
-        "trustedProxyCidrs": {"type": "string"}
+        "trustedProxyCidrs": {"type": "string"},
+        "auditRetentionDays": {"type": "integer", "minimum": 0, "maximum": 3650},
+        "auditArchiveRetentionDays": {"type": "integer", "minimum": 0, "maximum": 3650}
       }
     },
     "admin": {

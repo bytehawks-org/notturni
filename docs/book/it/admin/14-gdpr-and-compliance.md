@@ -210,7 +210,8 @@ Questi periodi sono nel codice. Alcuni si possono cambiare nelle impostazioni di
 
 | Dato | Periodo | Dove è impostato | Cosa succede alla scadenza |
 | --- | --- | --- | --- |
-| Registro di audit | 105 giorni per default, minimo 7, massimo 3650 | **Impostazioni piattaforma** (`audit_retention_days`) | Il job di manutenzione giornaliero archivia le settimane ISO completate nel bucket di audit e cancella gli eventi più vecchi della finestra. Vedi [13.9](13-maintenance-and-upgrades.md#139-manutenzione-del-registro-di-audit). |
+| Registro di audit | 35 giorni per default, minimo 7, massimo 3650 | **Impostazioni piattaforma** (`audit_retention_days`) o `NOCT_AUDIT_RETENTION_DAYS` | Il job di manutenzione giornaliero archivia le settimane ISO completate nel bucket di audit e cancella gli eventi più vecchi della finestra. Vedi [13.9](13-maintenance-and-upgrades.md#139-manutenzione-del-registro-di-audit). |
+| Archivi di audit (file settimanali con indirizzi IP) | 365 giorni per default, minimo 30, massimo 3650, mai meno del registro | **Impostazioni piattaforma** (`audit_archive_retention_days`) o `NOCT_AUDIT_ARCHIVE_RETENTION_DAYS` | Il job di manutenzione giornaliero cancella i file di archivio la cui settimana è terminata prima della finestra. Una settimana cancellata non si ripristina. |
 | Sessione di refresh | 30 giorni | `NOCT_JWT_REFRESH_TOKEN_TTL_DAYS` | La sessione scade. L'utente accede di nuovo. |
 | Token di accesso | 15 minuti | `NOCT_JWT_ACCESS_TOKEN_TTL_MINUTES` | Il token scade. Il frontend lo rinnova. |
 | Registrazione di lettore in attesa | 30 minuti | Fisso nel codice | Il job di pulizia `auth.reader_signup.purge` elimina le registrazioni scadute ogni 15 minuti. |

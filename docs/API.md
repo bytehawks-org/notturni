@@ -3065,10 +3065,21 @@ ApiToken; `core_token`/`user_token` are always direct access via an
 opaque token; `system` is an internal process with no HTTP request (bootstrap,
 scheduled jobs). The channel is derived from `actor_type`.
 
-Events older than `NOCT_AUDIT_RETENTION_DAYS` (default 105) are downloaded
+Events older than the database retention (`audit_retention_days` in
+`/admin/config`, or `NOCT_AUDIT_RETENTION_DAYS`; default 35 days) are written
 to storage as gzipped NDJSON, one file per ISO week, and then removed from the
 database (job `audit.maintenance`); deletion never touches events
-not yet archived.
+not yet archived. The weekly archives are deleted from storage once their week
+ended more than `audit_archive_retention_days` ago (or
+`NOCT_AUDIT_ARCHIVE_RETENTION_DAYS`; default 365 days, never fewer than the
+database retention); their row in `audit_archive_runs` stays with `purged_at`.
+
+`GET /api/v1/admin/config` returns the effective `audit_retention_days` and
+`audit_archive_retention_days`, plus `audit_retention_from_env` and
+`audit_archive_retention_from_env`. A value set by the environment cannot be
+changed by `PATCH /api/v1/admin/config`: a different value answers `409` with
+`code: retention_set_by_env` (the same value is accepted). Ranges: database 7-3650
+days, archives 30-3650 days and not fewer than the database (`400` otherwise).
 
 **`GET /api/v1/admin/audit-log`** — rows, newest first. Optional query params:
 `action`, `actor_id`, `target_id`, `blog_id` (exact match),

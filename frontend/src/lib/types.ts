@@ -1181,9 +1181,14 @@ export interface PlatformConfig {
   anonymous_comments_allowed: boolean;
   /** Solo only: lets visitors sign up as readers (needs SMTP and a captcha). */
   reader_signup_enabled?: boolean;
-  /** Retention days of the events in audit_log before the periodic
-   * deletion (app/workers/audit_maintenance.py::prune). */
+  /** Days the audit events (IP addresses, user agents) stay in the database (default 35). */
   audit_retention_days: number;
+  /** Days the weekly audit archives stay on storage before deletion (default 365, never fewer than
+   * `audit_retention_days`). */
+  audit_archive_retention_days: number;
+  /** The value is set by `NOCT_AUDIT_RETENTION_DAYS` / `NOCT_AUDIT_ARCHIVE_RETENTION_DAYS`: read-only. */
+  audit_retention_from_env?: boolean;
+  audit_archive_retention_from_env?: boolean;
   /** Footer shown on every public page, of the platform and of each blog
    * (free Markdown, images and links included). Columns 1/2 are the default,
    * and each blog can override them in BlogConfig.footer. Column 3 and the

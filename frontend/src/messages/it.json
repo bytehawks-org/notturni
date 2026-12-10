@@ -810,7 +810,10 @@
     "verificationIdentifierPlaceholder": "email o username…",
     "verificationDomainPlaceholder": "dominio.it…",
     "auditRetention": "Conservazione registro di audit (giorni)",
-    "auditRetentionNote": "Eventi più vecchi vengono cancellati dal database (archiviati su storage prima, se attivo). Minimo 7 giorni.",
+    "auditRetentionNote": "Eventi più vecchi (contengono indirizzi IP) vengono cancellati dal database, archiviati prima su storage se l'archiviazione è attiva. Da 7 a 3650 giorni, default 35.",
+    "auditArchiveRetention": "Conservazione archivi di audit (giorni)",
+    "auditArchiveRetentionNote": "Gli archivi settimanali su storage vengono cancellati oltre questo limite. Da 30 a 3650 giorni, mai meno del database; default 365.",
+    "retentionFromEnv": "Impostato da {name}: non modificabile qui.",
     "footer": "Footer",
     "footerNote": "Mostrato in fondo a ogni pagina pubblica, di piattaforma e di ogni spazio. Markdown libero: immagini e link sono supportati.",
     "footerColumn1": "Colonna 1",
@@ -2586,7 +2589,8 @@
     "values": {
       "instance_fqdn": "Dominio",
       "session_days": "Durata della sessione (giorni)",
-      "audit_days": "Conservazione del registro di audit (giorni)"
+      "audit_days": "Conservazione del registro di audit (giorni)",
+      "audit_archive_days": "Conservazione degli archivi di audit (giorni)"
     },
     "docs": {
       "privacy": "Informativa sulla privacy",

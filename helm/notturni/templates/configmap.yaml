@@ -23,6 +23,12 @@ data:
   {{- with .Values.site.trustedProxyCidrs }}
   NOCT_TRUSTED_PROXY_CIDRS: {{ . | quote }}
   {{- end }}
+  {{- with .Values.site.auditRetentionDays }}
+  NOCT_AUDIT_RETENTION_DAYS: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.site.auditArchiveRetentionDays }}
+  NOCT_AUDIT_ARCHIVE_RETENTION_DAYS: {{ . | quote }}
+  {{- end }}
   {{- with .Values.site.turnstileSiteKey }}
   NOCT_TURNSTILE_SITE_KEY: {{ . | quote }}
   {{- end }}

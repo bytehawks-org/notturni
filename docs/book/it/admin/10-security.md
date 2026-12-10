@@ -508,9 +508,13 @@ step-up, cambi di ruolo, modifiche ai moduli, creazione e revoca di token, modif
   i nomi dei campi, mai i valori.
 - Il Super Admin e l'Amministratore leggono gli eventi in **Registro** (`/admin/registro`). Vedi
   [6.9](06-admin-dashboard.md#69-registro-di-audit-adminregistro).
-- Gli eventi più vecchi della finestra di conservazione lasciano il database. La conservazione predefinita è di **105 giorni**,
+- Gli eventi più vecchi della finestra di conservazione lasciano il database. La conservazione predefinita è di **35 giorni**,
   il minimo è di **7 giorni**. La imposti in **Impostazioni piattaforma** (`/admin/impostazioni`), alla voce
-  **Conservazione registro di audit (giorni)**.
+  **Conservazione registro di audit (giorni)**, oppure con `NOCT_AUDIT_RETENTION_DAYS` (il pannello la mostra allora in
+  sola lettura).
+- Anche gli archivi contengono indirizzi IP, quindi scadono: per default **365 giorni** dopo la fine della loro settimana
+  (**Conservazione archivi di audit (giorni)**, oppure `NOCT_AUDIT_ARCHIVE_RETENTION_DAYS`; da 30 a 3650 giorni, mai meno
+  del database). Il job giornaliero cancella i file scaduti; una settimana cancellata non si ripristina.
 - L'archiviazione è attiva per default (`NOCT_AUDIT_ARCHIVE_ENABLED=true`). Il worker archivia in storage ogni settimana ISO
   completata prima di cancellarne gli eventi. Una settimana archiviata si ripristina con `noct-ctl audit restore <settimana>`,
   per esempio `2026w36`. I comandi di manutenzione sono in [13. Manutenzione e aggiornamenti](13-maintenance-and-upgrades.md).

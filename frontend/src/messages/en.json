@@ -810,7 +810,10 @@
     "verificationIdentifierPlaceholder": "email or username…",
     "verificationDomainPlaceholder": "domain.com…",
     "auditRetention": "Audit log retention (days)",
-    "auditRetentionNote": "Older events are deleted from the database (archived to storage first, if enabled). Minimum 7 days.",
+    "auditRetentionNote": "Older events (they hold IP addresses) are deleted from the database, archived to storage first when archiving is on. 7 to 3650 days, default 35.",
+    "auditArchiveRetention": "Audit archive retention (days)",
+    "auditArchiveRetentionNote": "Weekly archives on storage are deleted past this limit. 30 to 3650 days, never fewer than the database; default 365.",
+    "retentionFromEnv": "Set by {name}: cannot be changed here.",
     "footer": "Footer",
     "footerNote": "Shown at the bottom of every public page, on the platform and on every space. Free Markdown: images and links are supported.",
     "footerColumn1": "Column 1",
@@ -2586,7 +2589,8 @@
     "values": {
       "instance_fqdn": "Domain",
       "session_days": "Session length (days)",
-      "audit_days": "Audit log retention (days)"
+      "audit_days": "Audit log retention (days)",
+      "audit_archive_days": "Audit archive retention (days)"
     },
     "docs": {
       "privacy": "Privacy policy",

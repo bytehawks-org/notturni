@@ -213,6 +213,7 @@ pub async fn compute(st: &AppState, settings: &Settings) -> Result<Facts, ApiErr
         (provider("google"), provider("microsoft"), provider("github"), provider("linkedin"));
     let sso = google || microsoft || github || linkedin;
     let platform = noct_platform::get(&st.db).await?;
+    let retention = noct_platform::audit_retention(st, &platform);
     // reader sign-up (solo only): enabled by the admin, with SMTP and a captcha, as in `GET /config`
     let reader_accounts =
         st.is_solo() && platform.reader_signup_enabled && st.config.smtp.is_some() && st.captcha_secret().is_some();
@@ -264,7 +265,8 @@ pub async fn compute(st: &AppState, settings: &Settings) -> Result<Facts, ApiErr
         [
             ("instance_fqdn", st.config.instance_fqdn.clone()),
             ("session_days", int(st, "auth", "refresh_ttl_days").unwrap_or(30).to_string()),
-            ("audit_days", platform.audit_retention_days.to_string()),
+            ("audit_days", retention.hot_days.to_string()),
+            ("audit_archive_days", retention.archive_days.to_string()),
             ("deletion_days", DEADLINE_DAYS.to_string()),
             ("grace_days", noct_blogs::BLOG_DELETE_GRACE_DAYS.to_string()),
             ("federation_hub_peers", peers(&roles.hub)),

@@ -276,7 +276,7 @@ podman compose exec backend noct-ctl audit maintain
 
 Restore one archived week with `audit restore <week>`. The full procedure is in [11.10](11-backup-and-restore.md#1110-restore-the-audit-archive).
 
-The retention is set in **Platform settings** (default 105 days, minimum 7 days). A retention below 7 days makes the job skip
+The retention is set in **Platform settings** (default 35 days, minimum 7 days; the archives expire after 365 days by default). A retention below 7 days makes the job skip
 the deletion, and it logs a warning.
 
 ## 13.10 Web settings from the command line

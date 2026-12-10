@@ -319,6 +319,8 @@ the server, preferably in the EU. The backup contains personal data. See [Backup
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `NOCT_AUDIT_ARCHIVE_ENABLED` | `true` | Archives the completed ISO weeks of the audit log to storage before the retention deletes them. The retention in days is set in `/admin/impostazioni`. |
+| `NOCT_AUDIT_RETENTION_DAYS` | — | Days in the database (7-3650). When set it wins over the panel value (default 35), which becomes read-only. |
+| `NOCT_AUDIT_ARCHIVE_RETENTION_DAYS` | — | Days of the weekly archives on storage (30-3650, never fewer than the database). When set it wins over the panel value (default 365). |
 
 The audit maintenance job runs daily. It archives the completed weeks, then deletes the records older than
 the retention, never past the last archived week. Restore an archived week with `noct-ctl audit restore 2026w36`.

@@ -250,8 +250,8 @@ export default function LegalDocEditorPage() {
           </ul>
           <p>{t("syntaxValues")}</p>
           <p className="font-mono text-[11px] text-foreground">
-            controller_name controller_address controller_email controller_registry dpo_contact hosting_description processors backup_retention audit_archive_retention
-            minimum_age instance_fqdn session_days audit_days deletion_days grace_days last_update
+            controller_name controller_address controller_email controller_registry dpo_contact hosting_description processors backup_retention
+            minimum_age instance_fqdn session_days audit_days audit_archive_days deletion_days grace_days last_update
           </p>
         </div>
       </details>

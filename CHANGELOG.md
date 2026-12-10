@@ -9,6 +9,13 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-10 (0.3.14)
+
+### Security (GDPR)
+- Audit log retention, which holds IP addresses and user agents: default lowered from 105 to **35 days** in the database (installations still at 105 move to 35). The weekly archives on the private bucket now **expire** after `audit_archive_retention_days` (default **365 days**, 30-3650, never fewer than the database), deleted by the daily `audit.maintenance`; an expired week cannot be restored.
+- Both values are set in **Platform settings** or, with precedence, by `NOCT_AUDIT_RETENTION_DAYS` / `NOCT_AUDIT_ARCHIVE_RETENTION_DAYS` (Helm: `site.auditRetentionDays`, `site.auditArchiveRetentionDays`). A value from the environment is read-only in the panel (`409 retention_set_by_env`); a wrong value blocks the startup.
+- The privacy notice states both effective values (`audit_days`, `audit_archive_days`).
+
 ## 2026-12-10 (0.3.13)
 
 ### Security (GDPR)

@@ -123,6 +123,8 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 | `NOCT_BACKUP_S3_ACCESS_KEY_ID` | backup | — | no | Access key. | `<key id>` |
 | `NOCT_BACKUP_S3_SECRET_ACCESS_KEY` | backup | — | no | **Secret.** | `<secret>` |
 | `NOCT_AUDIT_ARCHIVE_ENABLED` | audit | `true` | no | Archives the completed ISO weeks of the log to storage before deleting them (the retention in days is set in `/admin/config`). | `true` |
+| `NOCT_AUDIT_RETENTION_DAYS` | audit | — (panel value, default `35`) | no | Days the audit events (IP addresses, user agents) stay in the database, 7-3650. When set it wins over `/admin/config`, which shows the field read-only. A wrong value blocks the startup. | `35` |
+| `NOCT_AUDIT_ARCHIVE_RETENTION_DAYS` | audit | — (panel value, default `365`) | no | Days the weekly audit archives stay on the private bucket, counted from the end of the week, 30-3650 and never fewer than the database retention; then the daily job deletes them. Same precedence rule. The copies in the external backup follow `NOCT_BACKUP_*` rules, not this one. | `365` |
 
 ## Email, moderation, captcha
 

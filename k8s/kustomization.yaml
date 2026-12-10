@@ -51,8 +51,8 @@ configMapGenerator:
 # valido (l'ultimo pubblicato) per chi li applica senza passare da kustomize.
 images:
   - name: ghcr.io/bytehawks-org/notturni-backend
-    newTag: 0.3.13
+    newTag: 0.3.14
   - name: ghcr.io/bytehawks-org/notturni-frontend
-    newTag: 0.3.13
+    newTag: 0.3.14
   - name: ghcr.io/bytehawks-org/notturni-moderation
-    newTag: 0.3.13
+    newTag: 0.3.14

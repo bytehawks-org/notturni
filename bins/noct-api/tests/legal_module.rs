@@ -48,13 +48,14 @@ async fn templates_adapt_to_active_features_and_publish_as_site_pages() {
     );
     let privacy_it = doc(&ov, "privacy", "it");
     assert_eq!((privacy_it["published"].clone(), privacy_it["customized"].clone()), (json!(false), json!(false)));
-    for name in
-        ["controller_name", "controller_address", "controller_email", "hosting_description", "audit_archive_retention"]
-    {
+    for name in ["controller_name", "controller_address", "controller_email", "hosting_description"] {
         assert!(privacy_it["missing"].as_array().unwrap().contains(&json!(name)), "{name} manca");
     }
     assert_eq!(privacy_it["issues"], json!([]), "i modelli forniti non hanno errori");
-    assert_eq!(ov["values"]["audit_days"], "105");
+    assert_eq!(
+        (ov["values"]["audit_days"].clone(), ov["values"]["audit_archive_days"].clone()),
+        (json!("35"), json!("365"))
+    );
 
     // without the controller data it is not published
     let (s, b) = env.post("/admin/legal/privacy/it/publish", Some(root), json!({})).await;
@@ -92,7 +93,7 @@ async fn templates_adapt_to_active_features_and_publish_as_site_pages() {
         "funzioni spente assenti"
     );
     assert!(
-        text.contains("non ha designato un Responsabile") && text.contains("105 giorni"),
+        text.contains("non ha designato un Responsabile") && text.contains("35 giorni"),
         "valori dedotti e DPO assente"
     );
     assert!(!text.contains("{{") && !text.contains("}}"), "nessun segnaposto residuo");

@@ -451,7 +451,8 @@ installation.
 | **Image moderation threshold** | `0.50` to `0.99`, step `0.01`. Default `0.80`. | Shown when the `image_moderation` module is active. Above the threshold, the image is blurred and queued for review. If the moderation service is down, the upload is accepted. |
 | **Max spaces per user** | `1` to `100`. Default `5`. | The maximum number of spaces one account can own. In `solo`, the primary blog does not count. |
 | **Max storage per space (MB)** | `0` or more, up to `1048576`. Default `0`. | `0` means no limit. The limit covers the media files and the Markdown backups of a space. |
-| **Audit log retention (days)** | `7` to `3650`. Default `105`. | Older events are archived to storage when archiving is enabled, and then removed from the database. Minimum 7 days. |
+| **Audit log retention (days)** | `7` to `3650`. Default `35`. | Older events are archived to storage when archiving is enabled, and then removed from the database. Minimum 7 days. |
+| **Audit archive retention (days)** | `30` to `3650`, never fewer than the audit log retention. Default `365`. | Weekly archive files on storage are deleted past this limit. A field set by `NOCT_AUDIT_*_RETENTION_DAYS` is read-only. |
 | **Anonymous comments (platform-wide allow)** | On or off | Allows anonymous comments on the instance. Each space still chooses its own comment policy. When it is off, the server refuses anonymous comments on every space, also on spaces set to **Registered + anonymous**. |
 | **Reader sign-up** | On or off | Solo mode only. The toggle stays disabled until both an SMTP server and a Turnstile captcha are configured. An option that is already on stays editable. Signed-up readers can see members-only content and can comment. Their comments stay in moderation until three of them are approved. |
 
@@ -578,7 +579,7 @@ appear with their technical name when the frontend has no label for them.
 
 Events older than the retention window leave the database. Before they leave, they are archived to storage when
 archiving is enabled. The window is set in **Platform settings**, field **Audit log retention (days)**, with a default
-of 105 days and a minimum of 7. The page says that archived events do not appear here. The maintenance commands for
+of 35 days and a minimum of 7. The page says that archived events do not appear here. The maintenance commands for
 the audit log are in [13. Maintenance and upgrades](13-maintenance-and-upgrades.md).
 
 ## 6.10 Identity and SEO (`/admin/seo`)

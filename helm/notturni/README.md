@@ -2,7 +2,7 @@
 
 Installs Notturni on Kubernetes. The default profile is the lean **solo** stack: PostgreSQL, the backend (1 replica, uploaded files on a PVC, in-process bus and inline worker), the frontend and a Traefik Ingress. Redis, NATS with a separate worker, Garage, image moderation, an SMTP relay and per-blog subdomains are switched on with values (the **platform** profile).
 
-The chart lives next to the Kustomize manifests in [`k8s/`](../../k8s/README.md), which stay the reference for the full platform deployment. Pick one of the two for an installation; do not apply both to the same namespace. Chart `version` is `0.3.13`, `appVersion` is `0.3.13`, `kubeVersion` is `>=1.27.0-0`. The chart was checked with Helm 3.19.0 (`helm lint`, `helm template`, the `helm_chart.rs` tests and the CI job `helm`); it has **not** been installed on a real cluster yet. The manual checklist is at the end of this file.
+The chart lives next to the Kustomize manifests in [`k8s/`](../../k8s/README.md), which stay the reference for the full platform deployment. Pick one of the two for an installation; do not apply both to the same namespace. Chart `version` is `0.3.14`, `appVersion` is `0.3.14`, `kubeVersion` is `>=1.27.0-0`. The chart was checked with Helm 3.19.0 (`helm lint`, `helm template`, the `helm_chart.rs` tests and the CI job `helm`); it has **not** been installed on a real cluster yet. The manual checklist is at the end of this file.
 
 The full deployment guide (values reference, secrets, backup and restore, operations, troubleshooting) is [docs/HELM.md](../../docs/HELM.md). For what each profile means and the operating caveats (MemoryBus, moderation, collaborators, password recovery), see [docs/CONFIGURATION.md](../../docs/CONFIGURATION.md#deployment-profiles-solo-and-platform).
 
@@ -108,6 +108,7 @@ Defaults are in [`values.yaml`](values.yaml); the schema in [`values.schema.json
 | `mode` | `solo` | `solo` or `platform` (`NOCT_DEPLOYMENT_MODE`) |
 | `site.name`, `site.slug` | `Notturni`, `notturni` | `NOCT_SITE_NAME`, `NOCT_SITE_SLUG` |
 | `site.experimentalFeatures`, `site.turnstileSiteKey`, `site.trustedProxies`, `site.trustedProxyCidrs` | empty, empty, `1`, empty (backend default) | `NOCT_EXPERIMENTAL_FEATURES`, `NOCT_TURNSTILE_SITE_KEY`, `NOCT_TRUSTED_PROXIES`, `NOCT_TRUSTED_PROXY_CIDRS` |
+| `site.auditRetentionDays`, `site.auditArchiveRetentionDays` | `0`, `0` (panel values: 35 and 365 days) | `NOCT_AUDIT_RETENTION_DAYS`, `NOCT_AUDIT_ARCHIVE_RETENTION_DAYS` (read-only in the panel when set) |
 | `admin.username`, `admin.email` | `superadmin`, empty | First Super Admin; empty email skips it |
 | `ingress.enabled`, `ingress.className`, `ingress.host` | `true`, `traefik`, empty | `host` is required; it becomes `NOCT_INSTANCE_FQDN` |
 | `ingress.tls.enabled`, `.secretName` | `true`, `<release>-tls` | TLS and its Secret |

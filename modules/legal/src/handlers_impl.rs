@@ -156,7 +156,7 @@ async fn overview(st: &AppState, conn: &mut PgConnection) -> Result<Value, ApiEr
     let facts = compute(st, &settings).await?;
     let rows: Vec<DocRow> = sqlx::query_as(&format!("{DOC_SELECT} ORDER BY doc, locale")).fetch_all(conn).await?;
     let documents: Vec<Value> = rows.iter().map(|r| summary(r, &view(r, &facts))).collect();
-    let shown = ["instance_fqdn", "session_days", "audit_days", "deletion_days", "grace_days"];
+    let shown = ["instance_fqdn", "session_days", "audit_days", "audit_archive_days", "deletion_days", "grace_days"];
     let values: BTreeMap<&str, &str> =
         shown.iter().map(|k| (*k, facts.values.get(*k).map_or("", String::as_str))).collect();
     let filled: BTreeMap<String, String> = settings.values().into_iter().filter(|(_, v)| !v.is_empty()).collect();

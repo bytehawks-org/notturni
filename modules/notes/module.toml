@@ -1,6 +1,6 @@
 [module]
 name = "notes"
-version = "0.3.13"
+version = "0.3.14"
 kind = "optional"
 default_enabled = true
 requires = ["users", "blogs", "posts"]
