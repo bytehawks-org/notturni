@@ -9,6 +9,16 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-10 (0.3.13)
+
+### Security (GDPR)
+- Media of `members` and `private` Spaces are no longer publicly reachable, with S3 and with local storage. They are stored under `{site}/privdata/...` and served only by `GET /api/v1/media/private/{key}` after the Space visibility check; `<img>` requests use the new HttpOnly cookie `noct_media_token` (path `/api/v1/media/private`, 12 h, set at login/refresh, cleared at logout).
+- Local storage: `/storage/{content}` serves only the media of public Spaces; before, it also served the post copies (`posts/*.md`).
+- A visibility change between public and non-public moves the media (job `media.relocate`, also hourly) and rewrites their URLs in the Space contents. Deleting a Space also clears `privdata`.
+
+### Added
+- `NOCT_API_PUBLIC_URL` is read by the backend too (fallback `NOCT_SITE_URL`, then relative URLs): base of the private media URLs. Compose sets `http://localhost:8000`.
+
 ## 2026-12-10 (0.3.12)
 
 ### Security

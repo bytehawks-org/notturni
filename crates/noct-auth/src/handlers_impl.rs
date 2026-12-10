@@ -82,14 +82,20 @@ async fn user_out(conn: &mut PgConnection, id: Uuid) -> Result<UserOut, ApiError
         .ok_or_else(|| ApiError::unauthorized(noct_core::tr!("auth.user_invalid")))
 }
 
-/// Creates a session: row with the hash of the refresh token + access token JWT.
-/// Restituisce `(access_token, refresh_token_in_chiaro)`.
+/// Tokens of a new session: access JWT, refresh token in clear, media token (cookie of the private media).
+pub struct IssuedSession {
+    pub access: String,
+    pub refresh: String,
+    pub media: String,
+}
+
+/// Creates a session: row with the hash of the refresh token + access token JWT + media token.
 pub async fn issue_session(
     conn: &mut PgConnection,
     st: &AppState,
     s: &AuthSettings,
     user_id: Uuid,
-) -> Result<(String, String), ApiError> {
+) -> Result<IssuedSession, ApiError> {
     let (refresh, refresh_hash) = generate_refresh_token();
     sqlx::query("INSERT INTO user_sessions (user_id, refresh_token_hash, expires_at) VALUES ($1, $2, now() + make_interval(secs => $3))")
         .bind(user_id)
@@ -97,19 +103,17 @@ pub async fn issue_session(
         .bind(s.refresh_ttl_secs() as f64)
         .execute(conn)
         .await?;
-    let access = jwt::encode(
-        st.config.jwt_secret.as_bytes(),
-        "access",
-        user_id,
-        Timestamp::now().unix(),
-        st.config.jwt_access_ttl_minutes * 60,
-    );
-    Ok((access, refresh))
+    let now = Timestamp::now().unix();
+    let secret = st.config.jwt_secret.as_bytes();
+    let access = jwt::encode(secret, "access", user_id, now, st.config.jwt_access_ttl_minutes * 60);
+    let media = noct_core::media_access::issue_media_token(secret, user_id, now);
+    Ok(IssuedSession { access, refresh, media })
 }
 
-pub fn session_response(access: String, refresh: &str, s: &AuthSettings) -> Result<Response, ApiError> {
-    let mut res = noct_core::json_response(200, &SessionResponse { access_token: access, token_type: "bearer".into() });
-    set_session_cookies(&mut res, s, refresh)?;
+pub fn session_response(session: IssuedSession, s: &AuthSettings) -> Result<Response, ApiError> {
+    let mut res =
+        noct_core::json_response(200, &SessionResponse { access_token: session.access, token_type: "bearer".into() });
+    set_session_cookies(&mut res, s, &session.refresh, &session.media)?;
     Ok(res)
 }
 
@@ -452,9 +456,9 @@ pub async fn login(ctx: RouteCtx, body: LoginRequest) -> Result<Response, ApiErr
     )
     .await
     .map_err(audit_err)?;
-    let (access, refresh) = issue_session(&mut tx, &ctx.state, &s, id).await?;
+    let session = issue_session(&mut tx, &ctx.state, &s, id).await?;
     tx.commit().await?;
-    session_response(access, &refresh, &s)
+    session_response(session, &s)
 }
 
 pub async fn refresh(ctx: RouteCtx) -> Result<Response, ApiError> {
@@ -500,9 +504,9 @@ pub async fn refresh(ctx: RouteCtx) -> Result<Response, ApiError> {
         tx.commit().await?; // the revocation stays
         return Ok(fail(noct_core::tr!("auth.user_invalid")));
     }
-    let (access, new_refresh) = issue_session(&mut tx, &ctx.state, &s, user_id).await?;
+    let session = issue_session(&mut tx, &ctx.state, &s, user_id).await?;
     tx.commit().await?;
-    session_response(access, &new_refresh, &s)
+    session_response(session, &s)
 }
 
 pub async fn logout(ctx: RouteCtx) -> Result<Response, ApiError> {

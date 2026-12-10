@@ -25,7 +25,7 @@ pub mod handlers {
 
 /// Session issuance, for the modules that complete a login (MFA, SSO).
 pub mod session {
-    pub use crate::handlers_impl::{issue_session, session_response};
+    pub use crate::handlers_impl::{IssuedSession, issue_session, session_response};
     pub use crate::util::{clear_refresh_cookie, cookie_value, set_session_cookies};
 }
 pub use handlers_impl::enqueue_password_reset;

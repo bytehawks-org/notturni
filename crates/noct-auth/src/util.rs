@@ -7,6 +7,7 @@ use axum::{
     response::Response,
 };
 use noct_core::ApiError;
+use noct_core::media_access::{MEDIA_COOKIE, MEDIA_PRIVATE_PATH, MEDIA_TOKEN_TTL_SECS};
 use noct_security::{
     constant_time_eq,
     cookie::{Cookie, read_cookie},
@@ -74,20 +75,42 @@ fn csrf_cookie<'a>(s: &'a AuthSettings, value: &'a str, max_age: i64) -> Cookie<
     }
 }
 
+/// Media of non-public spaces (see [`noct_core::media_access`]): HttpOnly, only on their path.
+fn media_cookie<'a>(s: &'a AuthSettings, value: &'a str, max_age: i64) -> Cookie<'a> {
+    Cookie {
+        name: MEDIA_COOKIE,
+        value,
+        path: MEDIA_PRIVATE_PATH,
+        domain: s.cookie_domain.as_deref(),
+        max_age_secs: max_age,
+        http_only: true,
+        secure: s.cookie_secure,
+        same_site: s.same_site,
+    }
+}
+
 fn append(res: &mut Response, header_value: String) -> Result<(), ApiError> {
     let v = HeaderValue::from_str(&header_value).map_err(ApiError::internal)?;
     res.headers_mut().append(header::SET_COOKIE, v);
     Ok(())
 }
 
-/// Sets the refresh and CSRF cookies on the response.
-pub fn set_session_cookies(res: &mut Response, s: &AuthSettings, refresh_token: &str) -> Result<(), ApiError> {
+/// Sets the refresh, CSRF and media cookies on the response.
+pub fn set_session_cookies(
+    res: &mut Response,
+    s: &AuthSettings,
+    refresh_token: &str,
+    media_token: &str,
+) -> Result<(), ApiError> {
     let csrf = random_secret(32);
     append(res, refresh_cookie(s, refresh_token, s.refresh_ttl_secs()).to_header().map_err(ApiError::internal)?)?;
-    append(res, csrf_cookie(s, &csrf, s.refresh_ttl_secs()).to_header().map_err(ApiError::internal)?)
+    append(res, csrf_cookie(s, &csrf, s.refresh_ttl_secs()).to_header().map_err(ApiError::internal)?)?;
+    let media_ttl = MEDIA_TOKEN_TTL_SECS.min(s.refresh_ttl_secs());
+    append(res, media_cookie(s, media_token, media_ttl).to_header().map_err(ApiError::internal)?)
 }
 
 pub fn clear_session_cookies(res: &mut Response, s: &AuthSettings) -> Result<(), ApiError> {
+    append(res, media_cookie(s, "", 0).to_clearing_header().map_err(ApiError::internal)?)?;
     append(res, refresh_cookie(s, "", 0).to_clearing_header().map_err(ApiError::internal)?)?;
     append(res, csrf_cookie(s, "", 0).to_clearing_header().map_err(ApiError::internal)?)
 }
@@ -95,6 +118,7 @@ pub fn clear_session_cookies(res: &mut Response, s: &AuthSettings) -> Result<(),
 /// Refresh cookie only: after a failed refresh the CSRF token has no confidentiality value and
 /// keeping it avoids breaking a legitimate concurrent request.
 pub fn clear_refresh_cookie(res: &mut Response, s: &AuthSettings) -> Result<(), ApiError> {
+    append(res, media_cookie(s, "", 0).to_clearing_header().map_err(ApiError::internal)?)?;
     append(res, refresh_cookie(s, "", 0).to_clearing_header().map_err(ApiError::internal)?)
 }
 

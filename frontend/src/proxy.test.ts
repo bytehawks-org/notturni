@@ -75,4 +75,12 @@ describe("storage origins in img-src", () => {
     const csp = (await proxy(req("example.com"))).headers.get("Content-Security-Policy") ?? "";
     expect(csp).toContain("img-src 'self' data: https: http://192.168.1.10:9000 http://192.168.1.11:8080;");
   });
+
+  it("adds the API origin, which serves the media of non-public spaces", async () => {
+    vi.stubEnv("NOCT_S3_PUBLIC_URL", "");
+    vi.stubEnv("NOCT_LOCAL_STORAGE_PUBLIC_URL", "");
+    vi.stubEnv("NOCT_API_PUBLIC_URL", "http://192.168.1.12:8000");
+    const csp = (await proxy(req("example.com"))).headers.get("Content-Security-Policy") ?? "";
+    expect(csp).toContain("img-src 'self' data: https: http://192.168.1.12:8000;");
+  });
 });

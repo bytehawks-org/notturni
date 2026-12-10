@@ -1,6 +1,6 @@
 # API reference — endpoints by module
 
-List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (311 routes in total: 305 from the `api.toml` manifests of 29 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
+List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (312 routes in total: 306 from the `api.toml` manifests of 29 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
 This page complements [API.md](API.md), which describes payloads, domain rules and examples of the main flows. Here the goal is to
 know **which routes exist, with which verb, who can access them, and why they exist**. The complete machine-readable schema
 (request/response types) is served by `GET /api/v1/openapi.json` of the running backend.
@@ -145,6 +145,7 @@ Blog images: upload for the editor with media library, blog cover and favicon, s
 
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
+| GET | `/media/private/{site}/privdata/{owner}/{space}/media/{file}` | public | Image (or WebP variant) of a `members` or `private` Space: Bearer or cookie `noct_media_token`, same visibility as the Space | raw; 401/404 |
 | POST | `/blogs/{slug}/media` | write on the Space | Image to embed in the Markdown (PNG, JPEG, WEBP, GIF; max 25 MiB; metadata removed and resized to 2500 px on the long side unless `keep_original=true`) | 201; upload |
 | GET | `/blogs/{slug}/media` | user | Blog media library (owner and collaborators) |  |
 | POST | `/blogs/{slug}/media/sync` | write on the Space | Imports into the library the images cited in posts that do not yet have a row |  |

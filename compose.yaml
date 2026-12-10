@@ -197,6 +197,9 @@ services:
       NOCT_SUBDOMAINS_ENABLED: ${NOCT_SUBDOMAINS_ENABLED:-false}
       NOCT_LOCAL_STORAGE_BASE_PATH: /data/storage
       NOCT_LOCAL_STORAGE_PUBLIC_URL: ${NOCT_LOCAL_STORAGE_PUBLIC_URL:-http://localhost:8000/storage}
+      # origine pubblica dell'API: base degli URL dei media degli spazi non pubblici
+      # (/api/v1/media/private/...), che il browser chiede direttamente al backend
+      NOCT_API_PUBLIC_URL: ${NOCT_API_PUBLIC_URL:-http://localhost:8000}
       # destinazione del backup infrastrutturale: qui lo stesso Garage su un bucket dedicato, solo per
       # avere qualcosa di verificabile in sviluppo. In produzione NOCT_BACKUP_S3_* punta a un
       # provider S3 realmente esterno e separato.

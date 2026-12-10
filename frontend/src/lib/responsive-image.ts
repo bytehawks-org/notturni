@@ -30,7 +30,7 @@ export interface ResponsiveImage {
 
 // uuid + size + extension, in an object of the user storage. A URL from another site that
 // happens to end in `-800x600.jpg` has no variants and must not receive a broken srcset
-const NAME_RE = /^(.*\/userdata\/.+\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-(\d{1,5})x(\d{1,5})\.(?:png|jpe?g|webp)$/i;
+const NAME_RE = /^(.*\/(?:userdata|privdata)\/.+\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-(\d{1,5})x(\d{1,5})\.(?:png|jpe?g|webp)$/i;
 
 export function responsiveImage(url: string): ResponsiveImage | null {
   const clean = url.split(/[?#]/)[0];

@@ -74,7 +74,7 @@ async fn ensure_primary_blog(st: &AppState) -> Result<(), String> {
 /// invalid, this is where it is detected.
 fn probe_cookies(s: &AuthSettings) -> Result<(), String> {
     let mut res = axum::response::Response::new(axum::body::Body::empty());
-    crate::util::set_session_cookies(&mut res, s, "noct_sess_probe")
+    crate::util::set_session_cookies(&mut res, s, "noct_sess_probe", "noct_media_probe")
         .map_err(|e| format!("configurazione dei cookie di sessione: {}", e.detail))
 }
 

@@ -350,7 +350,7 @@ pub async fn verify_mfa(ctx: RouteCtx, body: MfaVerify) -> Result<Response, ApiE
     .await
     .map_err(ApiError::internal)?;
     let settings = AuthSettings::from_state(st).map_err(ApiError::internal)?;
-    let (access, refresh) = session::issue_session(&mut tx, st, &settings, user).await?;
+    let session = session::issue_session(&mut tx, st, &settings, user).await?;
     tx.commit().await?;
-    session::session_response(access, &refresh, &settings)
+    session::session_response(session, &settings)
 }

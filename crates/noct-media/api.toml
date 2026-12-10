@@ -93,6 +93,21 @@ cover_image_format = "string"
 cover_image_focus_y = "int"
 favicon_url = { type = "string", nullable = true }
 
+# Binary body of an image (Content-Type of the file); `bytes` documents the shape only.
+[type.MediaBytes]
+bytes = "string"
+
+[[route]]
+id = "get_private_media"
+method = "GET"
+path = "/media/private/{site}/privdata/{owner}/{blog}/media/{file}"
+auth = "public"
+kind = "custom"
+handler = "get_private_media"
+raw = true
+response = "MediaBytes"
+summary = "Immagine (o variante WebP) di uno spazio non pubblico: Bearer o cookie noct_media_token, stessa visibilità dello spazio"
+
 [[route]]
 id = "upload_media"
 method = "POST"

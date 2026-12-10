@@ -368,6 +368,19 @@ impl LiveRouter {
     }
 }
 
+/// Path (relative to the content bucket) of a public media object.
+static PUBLIC_MEDIA_PATH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r"^/[a-z0-9-]+/userdata/[0-9a-f-]{36}/[0-9a-f-]{36}/media/[0-9A-Za-z.-]+$").expect("regex valida")
+});
+
+async fn public_media_only(req: Request, next: Next) -> Response {
+    if PUBLIC_MEDIA_PATH.is_match(req.uri().path()) {
+        next.run(req).await
+    } else {
+        axum::response::IntoResponse::into_response(StatusCode::NOT_FOUND)
+    }
+}
+
 /// Full router: platform routes (`/health`, `/health/ready`, `/openapi.json`)
 /// plus those of the active modules, all under `/api/v1`; with the local storage also
 /// `/storage/<bucket>` for the public buckets only.
@@ -382,10 +395,18 @@ pub fn app(registry: &Registry, enabled: &[usize], state: AppState) -> Router {
     let mut app = Router::new().nest("/api/v1", platform.merge(registry.router(enabled)));
     let storage = &state.config.storage;
     if storage.backend == StorageBackend::Local {
-        // the audit bucket stays private: it is never served
-        for bucket in [&storage.bucket_avatars, &storage.bucket_content] {
-            app = app.nest_service(&format!("/storage/{bucket}"), ServeDir::new(storage.local_base_path.join(bucket)));
-        }
+        // the audit bucket stays private: it is never served. Of the content bucket only the media of
+        // public spaces (`{site}/userdata/{owner}/{blog}/media/{file}`): not the copies of the posts
+        // nor the `privdata` area of non-public spaces, served by `/api/v1/media/private/...`
+        let avatars = &storage.bucket_avatars;
+        app = app.nest_service(&format!("/storage/{avatars}"), ServeDir::new(storage.local_base_path.join(avatars)));
+        let content = &storage.bucket_content;
+        app = app.nest_service(
+            &format!("/storage/{content}"),
+            Router::new()
+                .fallback_service(ServeDir::new(storage.local_base_path.join(content)))
+                .layer(middleware::from_fn(public_media_only)),
+        );
     }
     let cors = cors_layer(&state.config);
     noct_telemetry::install_recorder();

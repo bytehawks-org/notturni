@@ -1,6 +1,15 @@
 [module]
 name = "media"
-version = "0.3.12"
+version = "0.3.13"
 kind = "core"
 requires = ["users", "blogs", "posts", "platform", "audit"]
 description = "Immagini dei blog: upload per l'editor con libreria media, copertina e favicon del blog, limite di spazio per blog, moderazione automatica (fail open)"
+
+# Sposta i media tra `userdata` (spazi pubblici) e `privdata` (non pubblici) quando la
+# visibilità di uno spazio cambia: accodato dal PATCH dello spazio, più un giro orario che
+# recupera i cambi rimasti a metà. Idempotente.
+[jobs.relocate]
+subject = "media.relocate"
+schedule = "1h"
+max_deliver = 5
+backoff = ["1m", "10m", "1h"]

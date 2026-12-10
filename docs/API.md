@@ -2003,6 +2003,28 @@ problem in this auxiliary service must never make an otherwise successful upload
 fail. The same principle already applies to the post backup to S3. This is not
 meant as a legal safety barrier. It is only an automatic aid for the author.
 
+## Media of non-public Spaces
+
+In a Space with visibility `members` or `private`, uploads (`POST .../media`, covers, edits) are stored
+under `{site}/privdata/{owner}/{space}/media/` and the returned `url` is
+`{NOCT_API_PUBLIC_URL}/api/v1/media/private/{object key}` (relative when the base is empty). The URL is
+stable and ends with the object key; WebP variants follow the same naming as public media
+(`…-{W}x{H}-{w}.webp`).
+
+**`GET /api/v1/media/private/{site}/privdata/{owner}/{space}/media/{file}`** (`auth = public`,
+raw response): the image bytes, with the `Content-Type` of the file, `Cache-Control: private, max-age=300`
+and `Vary: Authorization, Cookie`. The reader is the Bearer user or, for `<img>` requests, the user of
+the HttpOnly cookie `noct_media_token` (set by login, refresh, MFA and SSO login; path
+`/api/v1/media/private`; 12 hours; cleared at logout; refused for an inactive account or after a
+credential change). Access follows the Space visibility (`members`: any signed-in user; `private`:
+owner and members). Errors: `401` without a valid identity, `404` for a name outside the pattern, a
+file that does not exist or a Space the reader cannot see.
+
+When a Space changes between `public` and a non-public visibility, `PATCH /api/v1/blogs/{slug}` enqueues
+the job `media.relocate`: the media move to the other area and their URLs are rewritten in the texts of
+the Space (posts, revisions, covers, pages, comments, sandbox, newsletter). Until the job runs, the
+media stay in the old area. An hourly run of the same job moves whatever is still misplaced.
+
 ## Blog media library
 
 `POST /api/v1/blogs/{slug}/media` (upload, see above) now records every image in

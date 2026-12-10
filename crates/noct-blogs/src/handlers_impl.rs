@@ -403,6 +403,17 @@ pub async fn update_blog(ctx: RouteCtx, body: BlogUpdate) -> Result<Value, ApiEr
     }
     qb.push(" WHERE id = ").push_bind(blog.id);
     qb.build().execute(&mut *tx).await?;
+    // public <-> non-public: the media move between the public and the private storage area
+    if body.visibility.as_deref().is_some_and(|v| (v == "public") != (blog.visibility == "public")) {
+        noct_core::bus::outbox::enqueue(
+            &mut tx,
+            noct_core::bus::Kind::Job,
+            "media.relocate",
+            &json!({"blog_id": blog.id}),
+        )
+        .await
+        .map_err(ApiError::internal)?;
+    }
 
     st.extensions
         .apply(

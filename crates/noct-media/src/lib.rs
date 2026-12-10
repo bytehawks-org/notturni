@@ -6,7 +6,9 @@ include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
 pub mod edit;
 mod handlers_impl;
+pub mod jobs;
 pub mod metadata;
+pub mod private;
 pub mod upload;
 mod usage;
 pub use usage::image_tags_by_post;

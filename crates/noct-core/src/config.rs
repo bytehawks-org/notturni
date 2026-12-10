@@ -320,6 +320,10 @@ pub struct Config {
     pub subdomains_enabled: bool,
     /// First component of the path of the objects in storage (`{site_slug}/userdata/...`).
     pub site_slug: String,
+    /// Public origin of the API (`NOCT_API_PUBLIC_URL`, fallback `NOCT_SITE_URL`): base of the URLs of
+    /// the private media. Empty = relative URLs (`/api/v1/...`), valid when the Ingress serves the API
+    /// on the same origin as the site.
+    pub api_public_url: String,
     /// Frontend cache invalidation (both values are required, otherwise it is off).
     pub frontend_revalidate_url: Option<String>,
     pub revalidate_secret: Option<String>,
@@ -375,6 +379,7 @@ impl fmt::Debug for Config {
             worker_inline,
             subdomains_enabled,
             site_slug,
+            api_public_url,
             frontend_revalidate_url,
             revalidate_secret,
             moderation_service_url,
@@ -407,6 +412,7 @@ impl fmt::Debug for Config {
             .field("worker_inline", worker_inline)
             .field("subdomains_enabled", subdomains_enabled)
             .field("site_slug", site_slug)
+            .field("api_public_url", api_public_url)
             .field("frontend_revalidate_url", frontend_revalidate_url)
             .field("revalidate_secret", &redacted(revalidate_secret))
             .field("moderation_service_url", moderation_service_url)
@@ -528,6 +534,7 @@ impl Config {
             worker_inline: true,
             subdomains_enabled: true,
             site_slug: "notturni".into(),
+            api_public_url: String::new(),
             frontend_revalidate_url: None,
             revalidate_secret: None,
             moderation_service_url: None,
@@ -675,6 +682,16 @@ impl Config {
                 return Err(format!("NOCT_SITE_SLUG non valido: `{v}` (minuscole, cifre, `-`)"));
             }
             cfg.site_slug = v;
+        }
+        cfg.api_public_url = get("NOCT_API_PUBLIC_URL")
+            .or_else(|| get("NOCT_SITE_URL"))
+            .map(|v| v.trim().trim_end_matches('/').to_string())
+            .unwrap_or_default();
+        if !cfg.api_public_url.is_empty()
+            && !cfg.api_public_url.starts_with("http://")
+            && !cfg.api_public_url.starts_with("https://")
+        {
+            return Err(format!("NOCT_API_PUBLIC_URL non valido: `{}` (http:// o https://)", cfg.api_public_url));
         }
         cfg.frontend_revalidate_url = get("NOCT_FRONTEND_REVALIDATE_URL");
         cfg.revalidate_secret = get("NOCT_REVALIDATE_SECRET");

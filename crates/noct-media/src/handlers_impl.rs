@@ -1,7 +1,7 @@
 use crate::{
     CoverImageUpdate, MediaBulkDelete, MediaBulkDeleteOut, MediaEdit, MediaFileUpdate, MediaLibraryOut, MediaUploaded,
     edit::{self, Edit},
-    metadata,
+    metadata, private,
     upload::{self, FAVICON_TYPES, MAX_FAVICON_BYTES, MAX_MEDIA_BYTES, MEDIA_TYPES, Upload},
     usage::{self, Usage},
     variants::{self, EditError, PrepareError, Prepared},
@@ -134,8 +134,12 @@ async fn store_image(
     let data = prepared.as_mut().and_then(|p| p.resized.take()).map_or_else(|| up.data.clone(), Bytes::from);
     let total = data.len() + prepared.as_ref().map_or(0, |p| p.variants.iter().map(|v| v.data.len()).sum());
     assert_quota(st, b.id, total).await?;
-    let key =
-        upload::media_key(&st.config.site_slug, b.owner_id, b.id, ext, prepared.as_ref().map(|p| (p.width, p.height)));
+    // non-public spaces keep their media under `privdata`, served only by the API (see `private`)
+    let (key, url) = private::placed(
+        st,
+        &b.visibility,
+        &upload::media_key(&st.config.site_slug, b.owner_id, b.id, ext, prepared.as_ref().map(|p| (p.width, p.height))),
+    );
     let bucket = &st.config.storage.bucket_content;
     st.services.storage.put(bucket, &key, data.clone(), &up.content_type).await.map_err(ApiError::internal)?;
     let mut largest = None;
@@ -165,13 +169,7 @@ async fn store_image(
     } else {
         false
     };
-    Ok(Stored {
-        url: st.services.storage.public_url(bucket, &key),
-        key,
-        content_type: up.content_type.clone(),
-        size: total,
-        is_sensitive,
-    })
+    Ok(Stored { url, key, content_type: up.content_type.clone(), size: total, is_sensitive })
 }
 
 async fn insert_media(st: &AppState, blog: Uuid, uploader: Uuid, s: &Stored) -> Result<Uuid, ApiError> {
@@ -859,3 +857,5 @@ pub async fn my_media(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
         })
         .collect())
 }
+
+pub use crate::private::get_private_media;

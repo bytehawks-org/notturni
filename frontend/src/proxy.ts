@@ -15,14 +15,21 @@ function connectSrcOrigins(): string {
   return Array.from(origins).join(" ");
 }
 
-/** Public storage origins (`NOCT_S3_PUBLIC_URL`, `NOCT_LOCAL_STORAGE_PUBLIC_URL`, read at runtime).
+/** Public storage origins (`NOCT_S3_PUBLIC_URL`, `NOCT_LOCAL_STORAGE_PUBLIC_URL`, read at runtime) and the
+ * API origin (`NOCT_API_PUBLIC_URL`), which serves the media of non-public spaces.
  * `https:` is already allowed in `img-src`, but in development the objects live on http://localhost:9000
  * and the CSP would block them. A local storage origin equal to the site origin is already covered by `'self'`. */
 function storageOrigin(): string {
   const origins = new Set<string>();
-  for (const value of [process.env.NOCT_S3_PUBLIC_URL, process.env.NOCT_LOCAL_STORAGE_PUBLIC_URL]) {
+  for (const value of [
+    process.env.NOCT_S3_PUBLIC_URL,
+    process.env.NOCT_LOCAL_STORAGE_PUBLIC_URL,
+    process.env.NOCT_API_PUBLIC_URL,
+  ]) {
     try {
-      if (value) origins.add(new URL(value).origin);
+      // `https:` is already in `img-src`: only plain-HTTP origins (development) need listing
+      const url = value ? new URL(value) : null;
+      if (url?.protocol === "http:") origins.add(url.origin);
     } catch {
       // Invalid URL: ignored
     }

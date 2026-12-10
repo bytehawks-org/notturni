@@ -186,6 +186,15 @@ async fn login_issues_access_token_and_hardened_cookies() {
     assert!(refresh.contains("Max-Age=2592000"), "{refresh}");
     let csrf = set_cookie_header(&headers, "noct_csrf_token").expect("cookie csrf");
     assert!(!csrf.contains("HttpOnly") && csrf.contains("Path=/;"), "il CSRF deve essere leggibile da JS: {csrf}");
+    // media of non-public spaces: HttpOnly, only on their path, shorter than the session
+    let media = set_cookie_header(&headers, "noct_media_token").expect("cookie dei media privati");
+    assert!(
+        media.contains("HttpOnly")
+            && media.contains("Path=/api/v1/media/private")
+            && media.contains("Max-Age=43200")
+            && media.contains("Secure"),
+        "{media}"
+    );
 
     // the refresh token is stored only as a hash
     let plain = set_cookie_value(&headers, "noct_refresh_token").unwrap();
@@ -377,6 +386,7 @@ async fn logout_revokes_the_session_and_clears_cookies() {
     assert_eq!(s, StatusCode::NO_CONTENT);
     assert!(set_cookie_header(&out, "noct_refresh_token").unwrap().contains("Max-Age=0"));
     assert!(set_cookie_header(&out, "noct_csrf_token").unwrap().contains("Max-Age=0"));
+    assert!(set_cookie_header(&out, "noct_media_token").unwrap().contains("Max-Age=0"));
     let (s, _, _) = env.send(req(Method::POST, "/auth/refresh", None, &headers)).await;
     assert_eq!(s, StatusCode::UNAUTHORIZED, "il refresh token non è più valido");
     env.teardown().await;
