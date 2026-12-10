@@ -29,6 +29,7 @@ posts is in [chapter 5](05-writing-posts.md). Comments and moderation are in
 - [4.12 Features and comments policy](#412-features-and-comments-policy)
 - [4.13 The primary space (solo mode only)](#413-the-primary-space-solo-mode-only)
 - [4.14 Problems with spaces](#414-problems-with-spaces)
+- [4.15 Import contents from another site](#415-import-contents-from-another-site)
 
 ## 4.1 Create a space
 
@@ -199,13 +200,13 @@ The dashboard header shows the number of pending invitations, for example *1 col
 
 | Role | Who | Dashboard tabs visible |
 | --- | --- | --- |
-| **owner** | The creator of the space, or the account that received the ownership. | All tabs, including **Appearance**, **Git**, **Collaborators** and **Settings**. |
+| **owner** | The creator of the space, or the account that received the ownership. | All tabs, including **Appearance**, **Import**, **Git**, **Collaborators** and **Settings**. |
 | **co-author** | A collaborator that the owner invited. | **Overview**, **Posts**, **Outline**, **Pages**, **Publications**, **Notes**, **Media** and **Newsletter**. |
 | **mediator** | A collaborator that moderates comments. | **Overview** and **Comments**. |
 | **author** and **reviewer** | Roles that the backend supports. | **Overview**, **Posts** and **Outline** for a reviewer. Not offered in the dashboard. |
 
 - The **Overview** tab is always visible to every member.
-- The tabs **Appearance**, **Git**, **Collaborators** and **Settings** are for the owner only.
+- The tabs **Appearance**, **Import**, **Git**, **Collaborators** and **Settings** are for the owner only.
 - A collaborator can sign posts with an alias that the space allows (see [4.5](#45-default-author-name-and-your-alias-on-a-space)).
 - The dashboard header shows your role in the space, for example *you are co-author*.
 
@@ -388,6 +389,36 @@ Comment moderation is in [chapter 8](08-comments-and-moderation.md).
 | *The primary blog cannot be transferred.* | Solo mode: the primary space cannot change owner. |
 | The space shows *pending deletion* | The space is in the grace period. Click **Restore** to keep it. |
 | A collaborator does not see the space | Check that the invitation was accepted (**Accept** on `/dashboard`). A declined or revoked invitation gives no access. |
+
+## 4.15 Import contents from another site
+
+> **Owner only.** The tab exists when the administrator keeps the `import` module on.
+
+You can bring the posts of another site into a space you own. Export the contents from the old site, then open the
+**Import** tab of the space.
+
+| Source | What to export |
+| --- | --- |
+| WordPress | **Tools → Export → All content** (a WXR `.xml` file). |
+| Ghost | **Settings → Labs → Export your content** (a `.json` file). |
+| Drupal, Joomla | A CSV, JSON or XML export of the content table (for example with phpMyAdmin or Views Data Export). The fields are already mapped. |
+| Other sites | A CSV, JSON or XML file. You map its fields to the fields of the post. |
+
+1. Choose the **Format** and the **Export file** (at most 50 MiB and 10,000 items).
+2. Choose the options:
+   - **Status**: keep the status of the source, or import everything as drafts.
+   - **Address already used**: skip the item, or import it with a new address (`-2`, `-3`...).
+   - **Copy the images**: the images of the text and the cover go into the media library of the space.
+   - **Address of the source site**: needed for images with a relative path, and for Ghost.
+3. Select **Preview**. Nothing is saved. You see how many items the file has and the first items converted.
+4. For a CSV, JSON or XML file, associate the fields of the file with the fields of the post. **Title** and **Text** are
+   required. Then select **Update the preview**.
+5. Select **Start the import**. The import continues in the background: you can close the page. The list below shows
+   the progress, the counters and the items that were not imported, with the reason.
+
+Only one import at a time runs in a space. The texts become Markdown. Categories are created when the space has
+categories on. Imported posts do not send the newsletter to the subscribers. An image that cannot be downloaded keeps
+its original address.
 
 ---
 

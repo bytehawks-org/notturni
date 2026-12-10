@@ -312,6 +312,7 @@
     "media": "Media",
     "newsletter": "Newsletter",
     "outline": "Indice",
+    "import": "Importa",
     "git": "Git"
   },
   "Overview": {
@@ -3224,5 +3225,88 @@
     "banner": "Stai leggendo la versione {version}, in sola lettura.",
     "readOnly": "Copia in sola lettura delle pagine com’erano al rilascio di questa versione.",
     "pages": "{count, plural, one {# pagina} other {# pagine}}"
+  },
+  "ImportTab": {
+    "intro": "Porta nello Spazio i contenuti di un altro sito partendo dal suo file di esportazione. L'anteprima legge il file senza salvare nulla; l'importazione gira in background e puoi chiudere la pagina.",
+    "unavailable": "L'importazione non è attiva su questa piattaforma (modulo import spento).",
+    "newTitle": "Nuova importazione",
+    "format": "Formato",
+    "file": "File di esportazione",
+    "formats": {
+      "wordpress": "WordPress (WXR)",
+      "ghost": "Ghost (JSON)",
+      "drupal": "Drupal (CSV/JSON/XML)",
+      "joomla": "Joomla (CSV/JSON/XML)",
+      "csv": "CSV",
+      "json": "JSON",
+      "xml": "XML"
+    },
+    "formatHelp": {
+      "wordpress": "Strumenti → Esporta → Tutti i contenuti. Articoli, categorie, tag e immagine in evidenza.",
+      "ghost": "Impostazioni → Labs → Esporta i contenuti. Indica l'indirizzo del sito per le immagini.",
+      "drupal": "Export di Views Data Export o di phpMyAdmin della tabella dei nodi. I campi sono già associati, puoi correggerli dopo l'anteprima.",
+      "joomla": "Export di phpMyAdmin della tabella degli articoli (#__content). I campi sono già associati, puoi correggerli dopo l'anteprima.",
+      "csv": "Prima riga con i nomi dei campi; separatore virgola, punto e virgola o tab.",
+      "json": "Un array di oggetti (anche annidato in un oggetto). I campi annidati si indicano con il punto, es. author.name.",
+      "xml": "Elementi ripetuti, uno per contenuto. Gli attributi si indicano con @nome."
+    },
+    "statusLabel": "Stato",
+    "statusKeep": "Come nell'origine",
+    "statusDraft": "Tutto in bozza",
+    "conflictLabel": "Indirizzo già usato",
+    "conflictSkip": "Salta",
+    "conflictRename": "Rinomina",
+    "importMedia": "Copia le immagini nella libreria dello Spazio",
+    "includePages": "Includi anche le pagine",
+    "baseUrl": "Indirizzo del sito di origine",
+    "baseUrlHelp": "Serve per le immagini con percorso relativo e per Ghost (__GHOST_URL__).",
+    "contentFormat": "Formato del testo",
+    "contentFormats": {
+      "html": "HTML",
+      "markdown": "Markdown",
+      "text": "Testo semplice"
+    },
+    "records": "Elementi da importare",
+    "recordsHelpJson": "Percorso dell'array, es. data.posts. Vuoto = il primo array trovato.",
+    "recordsHelpXml": "Nome dell'elemento ripetuto, es. item. Vuoto = rilevato in automatico.",
+    "mappingTitle": "Associazione dei campi",
+    "mappingHelp": "Per ogni campo del post scegli il campo del file. Titolo e testo sono obbligatori; il testo può unire più campi.",
+    "targets": {
+      "title": "Titolo",
+      "content": "Testo",
+      "slug": "Indirizzo (slug)",
+      "excerpt": "Sottotitolo",
+      "status": "Stato",
+      "published_at": "Data di pubblicazione",
+      "tags": "Tag",
+      "category": "Categoria",
+      "cover_image": "Immagine di copertina",
+      "locale": "Lingua"
+    },
+    "unmapped": "— nessuno —",
+    "addSource": "+ campo",
+    "preview": "Anteprima",
+    "previewAgain": "Aggiorna l'anteprima",
+    "start": "Avvia l'importazione",
+    "oneAtATime": "Un'importazione è in corso: puoi avviarne un'altra quando finisce.",
+    "queued": "Importazione avviata.",
+    "previewTitle": "Anteprima: {total, plural, one {# elemento} other {# elementi}} nel file",
+    "untitled": "(senza titolo)",
+    "itemStatus": {
+      "published": "Pubblicato",
+      "draft": "Bozza",
+      "trashed": "Cestinato"
+    },
+    "historyTitle": "Importazioni",
+    "noJobs": "Nessuna importazione.",
+    "jobStatus": {
+      "queued": "In coda",
+      "running": "In corso",
+      "done": "Completata",
+      "failed": "Non riuscita"
+    },
+    "counts": "{processed}/{total} letti · {created} creati · {skipped} saltati · {failed} con errori",
+    "mediaCounts": "immagini: {imported} copiate, {failed} non riuscite",
+    "itemErrors": "{count, plural, one {# elemento non importato} other {# elementi non importati}}"
   }
 }

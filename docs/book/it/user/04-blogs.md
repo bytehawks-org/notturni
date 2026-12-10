@@ -29,6 +29,7 @@ La newsletter è nel [capitolo 9](09-newsletter.md).
 - [4.12 Funzionalità e politica dei commenti](#412-funzionalità-e-politica-dei-commenti)
 - [4.13 Lo spazio principale (solo in modalità solo)](#413-lo-spazio-principale-solo-in-modalità-solo)
 - [4.14 Problemi con gli spazi](#414-problemi-con-gli-spazi)
+- [4.15 Importa contenuti da un altro sito](#415-importa-contenuti-da-un-altro-sito)
 
 ## 4.1 Crea uno spazio
 
@@ -196,13 +197,13 @@ L'intestazione della dashboard mostra il numero di inviti in sospeso, per esempi
 
 | Ruolo | Chi | Schede della dashboard visibili |
 | --- | --- | --- |
-| **proprietario** | Il creatore dello spazio, o l'account che ha ricevuto la proprietà. | Tutte le schede, compresi **Aspetto**, **Git**, **Collaboratori** e **Impostazioni**. |
+| **proprietario** | Il creatore dello spazio, o l'account che ha ricevuto la proprietà. | Tutte le schede, compresi **Aspetto**, **Importa**, **Git**, **Collaboratori** e **Impostazioni**. |
 | **coautore** | Un collaboratore che il proprietario ha invitato. | **Panoramica**, **Post**, **Indice**, **Pagine**, **Pubblicazioni**, **Note**, **Media** e **Newsletter**. |
 | **mediatore** | Un collaboratore che modera i commenti. | **Panoramica** e **Commenti**. |
 | **autore** e **revisore** | Ruoli che il backend supporta. | **Panoramica**, **Post** e **Indice** per un revisore. Non sono offerti nella dashboard. |
 
 - La scheda **Panoramica** è sempre visibile a ogni membro.
-- Le schede **Aspetto**, **Git**, **Collaboratori** e **Impostazioni** sono riservate al proprietario.
+- Le schede **Aspetto**, **Importa**, **Git**, **Collaboratori** e **Impostazioni** sono riservate al proprietario.
 - Un collaboratore può firmare i post con un alias che lo spazio consente (vedi [4.5](#45-nome-predefinito-dellautore-e-tuo-alias-nello-spazio)).
 - L'intestazione della dashboard mostra il tuo ruolo nello spazio, per esempio *sei coautore*.
 
@@ -381,6 +382,36 @@ La moderazione dei commenti è nel [capitolo 8](08-comments-and-moderation.md).
 | *Il blog primario non può essere trasferito.* | Modalità solo: lo spazio principale non può cambiare proprietario. |
 | Lo spazio mostra *in cancellazione* | Lo spazio è nel periodo di tolleranza. Fai clic su **Ripristina** per conservarlo. |
 | Un collaboratore non vede lo spazio | Controlla che l'invito sia stato accettato (**Accetta** su `/dashboard`). Un invito rifiutato o revocato non dà accesso. |
+
+## 4.15 Importa contenuti da un altro sito
+
+> **Solo il proprietario.** La scheda c'è quando l'amministratore tiene attivo il modulo `import`.
+
+Puoi portare in uno spazio di cui sei proprietario i post di un altro sito. Esporta i contenuti dal vecchio sito, poi
+apri la scheda **Importa** dello spazio.
+
+| Origine | Cosa esportare |
+| --- | --- |
+| WordPress | **Strumenti → Esporta → Tutti i contenuti** (un file WXR `.xml`). |
+| Ghost | **Impostazioni → Labs → Esporta i contenuti** (un file `.json`). |
+| Drupal, Joomla | Un export CSV, JSON o XML della tabella dei contenuti (per esempio con phpMyAdmin o Views Data Export). I campi sono già associati. |
+| Altri siti | Un file CSV, JSON o XML. Associ i suoi campi ai campi del post. |
+
+1. Scegli il **Formato** e il **File di esportazione** (al massimo 50 MiB e 10.000 elementi).
+2. Scegli le opzioni:
+   - **Stato**: mantieni lo stato dell'origine, o importa tutto in bozza.
+   - **Indirizzo già usato**: salta l'elemento, o importalo con un nuovo indirizzo (`-2`, `-3`...).
+   - **Copia le immagini**: le immagini del testo e la copertina vanno nella libreria media dello spazio.
+   - **Indirizzo del sito di origine**: serve per le immagini con percorso relativo, e per Ghost.
+3. Seleziona **Anteprima**. Non viene salvato nulla. Vedi quanti elementi ha il file e i primi elementi convertiti.
+4. Per un file CSV, JSON o XML, associa i campi del file ai campi del post. **Titolo** e **Testo** sono obbligatori.
+   Poi seleziona **Aggiorna l'anteprima**.
+5. Seleziona **Avvia l'importazione**. L'importazione continua in background: puoi chiudere la pagina. L'elenco sotto
+   mostra l'avanzamento, i contatori e gli elementi non importati, con il motivo.
+
+In uno spazio gira una sola importazione alla volta. I testi diventano Markdown. Le categorie vengono create quando lo
+spazio ha le categorie attive. I post importati non inviano la newsletter agli iscritti. Un'immagine che non si può
+scaricare mantiene l'indirizzo originale.
 
 ---
 

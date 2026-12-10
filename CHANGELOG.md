@@ -9,6 +9,15 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-10 (0.3.17)
+
+### Added (import)
+- **New optional module `import`** (default on): the owner of a Space brings in the contents of another site from its export file. Formats: WordPress (WXR), Ghost (JSON), Drupal and Joomla (presets over CSV/JSON/XML exports), generic CSV, JSON and XML with a field mapping. Routes `POST /blogs/{slug}/imports/preview` (reads the file, saves nothing; a generic file without a mapping returns its fields), `POST /blogs/{slug}/imports` (`202`, one active import per Space), `GET /blogs/{slug}/imports` and `.../{import_id}`.
+- The worker job `import.run` converts HTML to Markdown, keeps status and original dates (option: all as drafts), skips or renames slugs already used, creates categories (`taxonomy`), and copies images and covers into the media library of the Space (SSRF protection, redirects checked, at most `NOCT_IMPORT_MAX_MEDIA` per import). Each item is saved with the job counters in one transaction, so a restart resumes without duplicates. Item errors are listed in the job (at most 200).
+- Imported posts do not trigger the newsletter (`posts.post.published` with `imported: true`). Audit `import.started` and `import.completed`; GDPR export and erasure of the user's imports.
+- Dashboard: new **Import** tab of the Space (owner only) with format, options, field mapping built from the preview, the first converted items, and the list of imports with counters and errors.
+- New variables `NOCT_IMPORT_ALLOW_PRIVATE` and `NOCT_IMPORT_MAX_MEDIA`. New dependencies: `quick-xml`, `csv`, `htmd`.
+
 ## 2026-12-10 (0.3.16)
 
 ### Changed (technical debt)

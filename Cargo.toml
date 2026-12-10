@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "modules/*", "bins/*"]
 
 [workspace.package]
-version = "0.3.16"
+version = "0.3.17"
 edition = "2024"
 rust-version = "1.99"
 license = "AGPL-3.0-only"
@@ -45,6 +45,7 @@ noct-publications = { path = "modules/publications" }
 noct-pages = { path = "modules/pages" }
 noct-wiki = { path = "modules/wiki" }
 noct-git-sync = { path = "modules/git_sync" }
+noct-import = { path = "modules/import" }
 noct-graph = { path = "modules/graph" }
 noct-legal = { path = "modules/legal" }
 noct-branding = { path = "modules/branding" }
@@ -130,6 +131,10 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 hickory-resolver = "0.26"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "multipart", "json"] }
 multer = "3"
+# import di contenuti: WXR/XML, CSV, HTML -> Markdown
+quick-xml = "0.42"
+csv = "1"
+htmd = "0.7"
 metrics = "0.25"
 metrics-exporter-prometheus = { version = "0.19", default-features = false }
 opentelemetry = "0.33"

@@ -92,7 +92,8 @@ required (K3s: built-in controller). Full installation guide:
 [docs/INSTALL.md](../docs/INSTALL.md#3-k3s).
 
 The policy covers only **ingress**. The worker can connect to any host. Git
-sync (`git_sync`) and link previews contact addresses chosen by users. They
+sync (`git_sync`), content import (`import`, image downloads) and link previews
+contact addresses chosen by users. They
 defend themselves by checking that the host resolves to public addresses. But
 a DNS rebinding window remains between that check and the connection made by
 `git`. To close it in production, add an **egress** NetworkPolicy for the

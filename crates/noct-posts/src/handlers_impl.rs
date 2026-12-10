@@ -994,3 +994,200 @@ pub async fn my_links(ctx: RouteCtx) -> Result<Vec<MyLinkEntry>, ApiError> {
     }
     Ok(order.into_iter().filter_map(|u| entries.remove(&u)).collect())
 }
+
+// ---- import -----------------------------------------------------------------------------------------------
+
+/// A post read from another platform, already converted to Markdown.
+#[derive(Debug, Clone, Default)]
+pub struct ImportedPost {
+    pub title: String,
+    /// Wanted slug; empty or invalid: derived from the title.
+    pub slug: String,
+    pub subtitle: Option<String>,
+    pub content: String,
+    /// `None`: the default language of the Space.
+    pub locale: Option<String>,
+    /// `article` or `wiki`; `None`: the default of the Space.
+    pub content_kind: Option<String>,
+    /// Raw tags: invalid ones are dropped, the rest is cut at [`rules::MAX_TAGS_PER_POST`].
+    pub tags: Vec<String>,
+    pub cover_url: Option<String>,
+    /// `true`: published at `published_at` (or now); `false`: draft.
+    pub publish: bool,
+    pub published_at: Option<Timestamp>,
+    /// Category of the post (module `taxonomy`), already created in the Space.
+    pub category_id: Option<Uuid>,
+}
+
+/// What to do when the slug is already used in the Space for the same language.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlugConflict {
+    Skip,
+    Rename,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImportOutcome {
+    Created {
+        id: Uuid,
+        slug: String,
+    },
+    /// The slug is already used (policy [`SlugConflict::Skip`]).
+    Skipped {
+        slug: String,
+    },
+}
+
+/// Slug from free text: lowercase ASCII letters, digits and hyphens, at most 200 characters.
+pub fn slug_from_title(title: &str) -> String {
+    let mut out = String::new();
+    for c in title.chars().flat_map(char::to_lowercase) {
+        let c = match c {
+            'à' | 'á' | 'â' | 'ä' | 'ã' | 'å' => 'a',
+            'è' | 'é' | 'ê' | 'ë' => 'e',
+            'ì' | 'í' | 'î' | 'ï' => 'i',
+            'ò' | 'ó' | 'ô' | 'ö' | 'õ' => 'o',
+            'ù' | 'ú' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            'ñ' => 'n',
+            other => other,
+        };
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+        if out.len() >= 200 {
+            break;
+        }
+    }
+    let out = out.trim_end_matches('-').to_string();
+    if out.is_empty() { "post".into() } else { out }
+}
+
+/// Creates one imported post in `blog`, in the caller's transaction, with `actor` as author.
+/// Same rules as `create_post` (language, kind, slug, tags, cover, extensions), but:
+/// * invalid tags are dropped and the list is cut instead of refused;
+/// * an already published post keeps its original date;
+/// * the `posts.post.published` event carries `"imported": true`, so the newsletter does not
+///   announce old posts (the backup still copies them).
+pub async fn import_post(
+    conn: &mut PgConnection,
+    st: &AppState,
+    blog: &BlogRef,
+    actor: &Actor,
+    post: ImportedPost,
+    on_conflict: SlugConflict,
+) -> Result<ImportOutcome, ApiError> {
+    let (default_locale, space_kind, wiki_enabled): (String, String, bool) =
+        sqlx::query_as("SELECT default_locale, kind::text, wiki_enabled FROM blogs WHERE id = $1")
+            .bind(blog.id)
+            .fetch_one(&mut *conn)
+            .await?;
+    let content_kind = rules::resolve_content_kind(&space_kind, wiki_enabled, post.content_kind.as_deref())
+        .map_err(ApiError::bad_request)?;
+    let locale = post.locale.filter(|l| noct_blogs::rules::validate_locale(l).is_ok()).unwrap_or(default_locale);
+    let title: String = post.title.trim().chars().take(255).collect();
+    if title.is_empty() {
+        return Err(ApiError::bad_request(noct_core::tr!("posts.import_title_missing")));
+    }
+    if post.content.chars().count() > 500_000 {
+        return Err(ApiError::bad_request(noct_core::tr!("posts.content_too_long")));
+    }
+    let wanted = post.slug.trim();
+    let base = if rules::validate_post_slug(wanted).is_ok() { wanted.to_string() } else { slug_from_title(&title) };
+    let base = if rules::validate_post_slug(&base).is_ok() { base } else { format!("{base}-1") };
+    let mut slug = base.clone();
+    let mut n = 1u32;
+    loop {
+        let taken: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM posts WHERE blog_id = $1 AND slug = $2 AND locale = $3)")
+                .bind(blog.id)
+                .bind(&slug)
+                .bind(&locale)
+                .fetch_one(&mut *conn)
+                .await?;
+        if !taken {
+            break;
+        }
+        if on_conflict == SlugConflict::Skip {
+            return Ok(ImportOutcome::Skipped { slug });
+        }
+        n += 1;
+        slug = format!("{base}-{n}");
+    }
+    let manual: Vec<String> =
+        post.tags.iter().filter_map(|t| rules::normalize_tag(t).ok()).fold(Vec::new(), |mut acc, t| {
+            if !acc.contains(&t) {
+                acc.push(t);
+            }
+            acc
+        });
+    // hashtags of the text count toward the cap: keep as many manual tags as fit
+    let hashtags = rules::extract_hashtags(&post.content).into_iter().filter(|t| !manual.contains(t)).count();
+    let manual: Vec<String> = manual.into_iter().take(rules::MAX_TAGS_PER_POST.saturating_sub(hashtags)).collect();
+    let effective = rules::effective_tags(&manual, &post.content);
+    let content = if rules::validate_galleries(&post.content).is_ok() {
+        post.content
+    } else {
+        // a malformed gallery block from the source: keep the text, drop the fence marker
+        post.content.replace("```gallery", "```")
+    };
+    let id = Uuid::new_v4();
+    insert_post(
+        conn,
+        blog,
+        actor.user_id,
+        &NewPost {
+            id,
+            group: id,
+            content_kind,
+            locale: &locale,
+            slug: &slug,
+            title: &title,
+            subtitle: rules::normalize_subtitle(post.subtitle.as_deref()).map(|s| s.chars().take(255).collect()),
+            content: &content,
+            cover_url: post.cover_url.as_deref().filter(|u| !u.is_empty() && u.len() <= 2048),
+            cover_categories: Vec::new(),
+            cover_sensitive: false,
+            cover_alt: "",
+            manual_tags: manual,
+            effective_tags: effective,
+        },
+    )
+    .await?;
+    let mut input = noct_core::JsonMap::new();
+    if let Some(category) = post.category_id {
+        input.insert("category_id".into(), json!(category));
+    }
+    st.extensions
+        .apply(
+            conn,
+            Entity::Post,
+            &ExtCtx { state: st, op: Op::Create, entity_id: id, source_id: None, blog, actor },
+            &input,
+        )
+        .await?;
+    if post.publish {
+        let at = post.published_at.unwrap_or_else(Timestamp::now);
+        sqlx::query("UPDATE posts SET status = 'published', published_at = $2 WHERE id = $1")
+            .bind(id)
+            .bind(at)
+            .execute(&mut *conn)
+            .await?;
+    }
+    let row = fetch_row(conn, id, false).await?.ok_or_else(not_found)?;
+    let saved = json!({
+        "post_id": row.id, "blog_id": row.blog_id, "owner_id": row.blog_owner_id,
+        "title": row.title, "content": row.content, "locale": row.locale,
+    });
+    let envelope = event_envelope(crate::MODULE_NAME, Some(blog), Some(actor), saved);
+    outbox::enqueue(conn, Kind::Event, "posts.post.saved", &envelope).await.map_err(ApiError::internal)?;
+    if post.publish {
+        let data = json!({"post_id": row.id, "blog_id": row.blog_id, "title": row.title, "slug": row.slug,
+                          "locale": row.locale, "published_at": row.published_at, "imported": true});
+        let envelope = event_envelope(crate::MODULE_NAME, Some(blog), Some(actor), data);
+        outbox::enqueue(conn, Kind::Event, "posts.post.published", &envelope).await.map_err(ApiError::internal)?;
+    }
+    Ok(ImportOutcome::Created { id, slug })
+}

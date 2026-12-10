@@ -11,6 +11,7 @@ import { AppearanceTab } from "@/components/dashboard/blog/AppearanceTab";
 import { CollaboratorsTab } from "@/components/dashboard/blog/CollaboratorsTab";
 import { CommentsTab } from "@/components/dashboard/blog/CommentsTab";
 import { GitSyncTab } from "@/components/dashboard/blog/GitSyncTab";
+import { ImportTab } from "@/components/dashboard/blog/ImportTab";
 import { MediaTab } from "@/components/dashboard/blog/MediaTab";
 import { NewsletterTab } from "@/components/dashboard/blog/NewsletterTab";
 import { NotesTab } from "@/components/dashboard/blog/NotesTab";
@@ -31,8 +32,8 @@ import { usePrimaryBlogSlug } from "@/lib/primary-blog-client";
 import { blogAddress, isPrimaryBlog, siteHost, spaceHref } from "@/lib/site";
 import { type Blog, type BlogRole } from "@/lib/types";
 
-type Tab = "overview" | "posts" | "outline" | "pages" | "publications" | "notes" | "media" | "newsletter" | "comments" | "appearance" | "git" | "collaborators" | "settings";
-const TABS: Tab[] = ["overview", "posts", "outline", "pages", "publications", "notes", "media", "newsletter", "comments", "appearance", "git", "collaborators", "settings"];
+type Tab = "overview" | "posts" | "outline" | "pages" | "publications" | "notes" | "media" | "newsletter" | "comments" | "appearance" | "import" | "git" | "collaborators" | "settings";
+const TABS: Tab[] = ["overview", "posts", "outline", "pages", "publications", "notes", "media", "newsletter", "comments", "appearance", "import", "git", "collaborators", "settings"];
 
 /** Tabs visible per role. They mirror the real capabilities
  * of the backend (`crates/noct-core/src/authz.rs`:
@@ -178,6 +179,7 @@ export default function BlogDetailPage() {
       )}
       {tab === "comments" && <CommentsTab blog={blog} canModerate={isModerator} onBlogUpdated={setBlog} />}
       {tab === "appearance" && isOwner && <AppearanceTab blogSlug={blog.slug} canEdit={isOwner} />}
+      {tab === "import" && isOwner && <ImportTab blogSlug={blog.slug} />}
       {tab === "git" && isOwner && <GitSyncTab blogSlug={blog.slug} />}
       {tab === "collaborators" && isOwner && <CollaboratorsTab blogSlug={blog.slug} />}
       {tab === "settings" && isOwner && <SettingsTab blog={blog} canEdit={isOwner} onUpdated={setBlog} />}

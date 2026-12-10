@@ -16,6 +16,7 @@ posts:
   space_not_found: "Space not found."
   write_forbidden: "You must be the blog owner or have the author or co-author role."
   slug_taken: "This slug is already used on this blog for this language."
+  import_title_missing: "Item without a title."
   slug_charset: "The post slug can only contain letters, digits and the characters . _ ~ - (max 255)."
   tag_invalid: "Invalid tag: %{raw} (only lowercase letters, digits and single hyphens, max %{max} characters)."
   tags_too_many: "At most %{max} tags per post (dedicated field and hashtags in the text together), found %{found}: %{tags}."

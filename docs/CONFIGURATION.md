@@ -180,6 +180,8 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 | `NOCT_GIT_SYNC_GIT_BIN` | git_sync | `git` | no | `git` executable (present in the image). | `/usr/bin/git` |
 | `NOCT_GIT_SYNC_SSH_BIN` | git_sync | `ssh` | no | SSH client used by `git` (package `openssh-client`, present in the image). Change it only for non-standard paths and in tests. | `/usr/bin/ssh` |
 | `NOCT_GIT_SYNC_KEYSCAN_BIN` | git_sync | `ssh-keyscan` | no | Scanner that detects the SSH host key during configuration, to pin it. Change it only for non-standard paths and in tests. | `/usr/bin/ssh-keyscan` |
+| `NOCT_IMPORT_ALLOW_PRIVATE` | import | `false` | no | Allows image downloads from private and loopback hosts during an import. **Disables the SSRF protection**: development and tests only. | `false` |
+| `NOCT_IMPORT_MAX_MEDIA` | import | `500` | no | Most images downloaded by one import; the others keep their original URL. | `500` |
 
 ## Federation
 

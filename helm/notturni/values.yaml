@@ -187,6 +187,7 @@ modules:
   - fragments
   - git_sync
   - graph
+  - import
   - interests
   - legal
   - newsletter

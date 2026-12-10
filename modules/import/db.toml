@@ -1,0 +1,36 @@
+# Importazioni di contenuti in uno Spazio. Il file sorgente sta nel bucket privato (`source_key`) fino alla
+# fine del job; la riga resta come storico con i conteggi e gli errori per elemento.
+[[table]]
+name = "import_jobs"
+timestamps = true
+columns = [
+  { name = "id", type = "uuid", pk = true, default = "gen_random_uuid()" },
+  { name = "blog_id", type = "uuid", ref = "blogs.id", on_delete = "cascade" },
+  { name = "user_id", type = "uuid", ref = "users.id", on_delete = "cascade" },
+  # wordpress | ghost | drupal | joomla | csv | json | xml
+  { name = "format", type = "varchar(16)" },
+  { name = "filename", type = "varchar(255)", default = "''" },
+  # mappatura dei campi (formati generici e preset) e opzioni, come inviate
+  { name = "mapping", type = "jsonb", default = "'{}'" },
+  { name = "options", type = "jsonb", default = "'{}'" },
+  # chiave nel bucket privato; NULL dopo la cancellazione del file a fine job
+  { name = "source_key", type = "varchar(512)", null = true },
+  # queued | running | done | failed
+  { name = "status", type = "varchar(16)", default = "'queued'" },
+  { name = "items_total", type = "integer", default = "0" },
+  # elementi già elaborati: un job consegnato di nuovo riparte da qui
+  { name = "processed", type = "integer", default = "0" },
+  { name = "created_count", type = "integer", default = "0" },
+  { name = "skipped_count", type = "integer", default = "0" },
+  { name = "failed_count", type = "integer", default = "0" },
+  { name = "media_imported", type = "integer", default = "0" },
+  { name = "media_failed", type = "integer", default = "0" },
+  # URL originale -> URL nella libreria, per non scaricare due volte la stessa immagine
+  { name = "media_map", type = "jsonb", default = "'{}'" },
+  # errori per elemento (al più 200): [{index, title, error}]
+  { name = "errors", type = "jsonb", default = "'[]'" },
+  { name = "error", type = "text", null = true },
+  { name = "started_at", type = "timestamptz", null = true },
+  { name = "finished_at", type = "timestamptz", null = true },
+]
+indexes = [{ columns = ["blog_id", "created_at"] }, { columns = ["user_id"] }]

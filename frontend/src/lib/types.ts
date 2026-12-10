@@ -1899,3 +1899,64 @@ export interface DirectoryTakeover {
   replica_age_seconds: number;
   replica_expired: boolean;
 }
+
+/** Source format of an import (module `import`). */
+export type ImportFormat = "wordpress" | "ghost" | "drupal" | "joomla" | "csv" | "json" | "xml";
+
+/** Options of an import, sent as JSON text. Absent keys use the defaults of the backend. */
+export interface ImportOptions {
+  status?: "keep" | "draft";
+  on_conflict?: "skip" | "rename";
+  import_media?: boolean;
+  include_pages?: boolean;
+  base_url?: string;
+  content_format?: "html" | "markdown" | "text";
+  records?: string;
+}
+
+/** Field mapping: target field → source field(s) (the first non-empty one wins; `content` joins them). */
+export type ImportMapping = Record<string, string | string[]>;
+
+/** One converted item of the preview; with `error` it cannot be imported. */
+export interface ImportPreviewItem {
+  error?: string | null;
+  title: string;
+  slug: string | null;
+  status: string;
+  published_at: string | null;
+  tags: string[];
+  category: string | null;
+  cover_image: string | null;
+  excerpt: string;
+}
+
+export interface ImportPreview {
+  format: ImportFormat;
+  total: number;
+  fields: string[];
+  /** `null` for a generic file previewed without a mapping (only `total` and `fields`). */
+  mapping: ImportMapping | null;
+  items: ImportPreviewItem[];
+  warnings: string[];
+}
+
+export interface ImportJob {
+  id: string;
+  format: ImportFormat;
+  filename: string;
+  status: "queued" | "running" | "done" | "failed";
+  items_total: number;
+  processed: number;
+  created_count: number;
+  skipped_count: number;
+  failed_count: number;
+  media_imported: number;
+  media_failed: number;
+  errors: { index: number; title: string; error: string }[];
+  error: string | null;
+  mapping: ImportMapping;
+  options: ImportOptions;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}

@@ -1767,6 +1767,62 @@ user-supplied SSH keys (the platform generates them), and SSH CAs
 not delete it from the remote repository. The user owns that repository, and the
 UI states this.
 
+## Import of contents (`import` module)
+
+Brings the contents of another site into an **existing** Space from its export
+file. Only the **owner** of the Space can use it (otherwise `401` or `403`). The
+file is read once when it is sent (a file that cannot be imported is refused at
+once); the import itself runs in the worker (job `import.run`) and can be followed
+with `GET`. The file is kept in the private bucket only until the job ends.
+
+Both `POST` routes take `multipart/form-data` (file up to 50 MiB, at most 10,000
+items):
+
+| Field | Required | Content |
+|---|---|---|
+| `file` | yes | The export file |
+| `format` | yes | `wordpress` (WXR), `ghost` (JSON export), `drupal`, `joomla`, `csv`, `json`, `xml` |
+| `mapping` | generic formats | JSON text: target field → source field or list of fields. Targets: `title`, `content` (both required), `slug`, `excerpt`, `status`, `published_at`, `tags`, `category`, `cover_image`, `locale`. For several sources the first non-empty one is used; for `content` they are joined. Drupal and Joomla have a preset, which a sent mapping replaces. Nested JSON fields use a dot (`author.name`), XML attributes `@name` |
+| `options` | no | JSON text, all keys optional: `status` (`keep` \| `draft`, default `keep`), `on_conflict` (`skip` \| `rename`, default `skip`: a slug already used in the same language), `import_media` (default `true`), `include_pages` (WordPress, default `false`), `base_url` (for relative image paths and Ghost `__GHOST_URL__`), `content_format` (generic formats: `html` \| `markdown` \| `text`, default `html`), `records` (JSON path of the array, or XML element name). An unknown key is `400` |
+
+- **`POST /api/v1/blogs/{slug}/imports/preview`** → `{format, total, fields,
+  mapping, items, warnings}`. Nothing is saved and no image is downloaded.
+  `items` are the first 5 items converted (`title`, `slug`, `status`,
+  `published_at`, `tags`, `category`, `cover_image`, `locale`, `excerpt` = first
+  300 characters of the Markdown; or `{title, error}` for an item that cannot be
+  imported). A generic file sent **without** a mapping returns only `total` and
+  `fields` (the base of the mapping), with `mapping: null` and `items: []`.
+- **`POST /api/v1/blogs/{slug}/imports`**: `202` → the import (below). `409` with
+  code `import_running` if an import of the Space is still `queued` or `running`.
+- **`GET /api/v1/blogs/{slug}/imports`**: the last 20 imports, newest first.
+- **`GET /api/v1/blogs/{slug}/imports/{import_id}`** → `{id, format, filename,
+  status, items_total, processed, created_count, skipped_count, failed_count,
+  media_imported, media_failed, errors, error, mapping, options, created_at,
+  started_at, finished_at}`. `status`: `queued`, `running`, `done`, `failed`
+  (`error` says why, e.g. the file is no longer available). `errors` lists the
+  items not imported (`{index, title, error}`, at most 200).
+
+**Conversion.** HTML becomes Markdown (scripts, frames and forms dropped;
+WordPress block comments removed, gallery/audio/video shortcodes dropped). Trashed
+items, auto-drafts and revisions are skipped. Published items keep their original
+date; scheduled ones are imported as published with their date. Categories are
+created in the Space when the `taxonomy` module is on (the first one per item);
+tags beyond the per-post limit are dropped. The language falls back to the
+default language of the Space.
+
+**Media.** With `import_media`, the images of the text and the cover are
+downloaded (`http`/`https`, at most 3 redirects, 25 MiB and 30 s each) into the
+media library of the Space and their URLs are rewritten; an image already copied
+is reused. A failed image keeps its original URL and counts in `media_failed`.
+Private and loopback hosts are refused unless `NOCT_IMPORT_ALLOW_PRIVATE=true`; at
+most `NOCT_IMPORT_MAX_MEDIA` images per import (default 500).
+
+**Guarantees.** Each item is saved in its own transaction together with the job
+counters, so a worker restart resumes from the next item without duplicates.
+Imported posts do **not** trigger the newsletter (`posts.post.published` carries
+`imported: true`). Audit: `import.started`, `import.completed`. The GDPR export
+of the user lists their imports; the erasure deletes them.
+
 ## Portal identity and SEO (`branding` module)
 
 An icon, a sharing image, search engine texts, and verification codes, managed by

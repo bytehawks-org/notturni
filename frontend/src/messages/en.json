@@ -312,6 +312,7 @@
     "media": "Media",
     "newsletter": "Newsletter",
     "outline": "Outline",
+    "import": "Import",
     "git": "Git"
   },
   "Overview": {
@@ -3224,5 +3225,88 @@
     "banner": "You are reading version {version}, read-only.",
     "readOnly": "Read-only copy of the pages as they were when this version was released.",
     "pages": "{count, plural, one {# page} other {# pages}}"
+  },
+  "ImportTab": {
+    "intro": "Bring the contents of another site into the Space from its export file. The preview reads the file without saving anything; the import runs in the background and you can close the page.",
+    "unavailable": "Import is not active on this platform (import module off).",
+    "newTitle": "New import",
+    "format": "Format",
+    "file": "Export file",
+    "formats": {
+      "wordpress": "WordPress (WXR)",
+      "ghost": "Ghost (JSON)",
+      "drupal": "Drupal (CSV/JSON/XML)",
+      "joomla": "Joomla (CSV/JSON/XML)",
+      "csv": "CSV",
+      "json": "JSON",
+      "xml": "XML"
+    },
+    "formatHelp": {
+      "wordpress": "Tools → Export → All content. Posts, categories, tags and featured image.",
+      "ghost": "Settings → Labs → Export your content. Give the address of the site for the images.",
+      "drupal": "Views Data Export or a phpMyAdmin export of the node table. The fields are already mapped; you can correct them after the preview.",
+      "joomla": "phpMyAdmin export of the articles table (#__content). The fields are already mapped; you can correct them after the preview.",
+      "csv": "First row with the field names; comma, semicolon or tab separator.",
+      "json": "An array of objects (also nested in an object). Nested fields use a dot, e.g. author.name.",
+      "xml": "Repeated elements, one per item. Attributes are written as @name."
+    },
+    "statusLabel": "Status",
+    "statusKeep": "As in the source",
+    "statusDraft": "All as drafts",
+    "conflictLabel": "Address already used",
+    "conflictSkip": "Skip",
+    "conflictRename": "Rename",
+    "importMedia": "Copy the images into the library of the Space",
+    "includePages": "Also include the pages",
+    "baseUrl": "Address of the source site",
+    "baseUrlHelp": "Needed for images with a relative path and for Ghost (__GHOST_URL__).",
+    "contentFormat": "Text format",
+    "contentFormats": {
+      "html": "HTML",
+      "markdown": "Markdown",
+      "text": "Plain text"
+    },
+    "records": "Items to import",
+    "recordsHelpJson": "Path of the array, e.g. data.posts. Empty = the first array found.",
+    "recordsHelpXml": "Name of the repeated element, e.g. item. Empty = found automatically.",
+    "mappingTitle": "Field mapping",
+    "mappingHelp": "For each field of the post choose the field of the file. Title and text are required; the text can join more fields.",
+    "targets": {
+      "title": "Title",
+      "content": "Text",
+      "slug": "Address (slug)",
+      "excerpt": "Subtitle",
+      "status": "Status",
+      "published_at": "Publication date",
+      "tags": "Tags",
+      "category": "Category",
+      "cover_image": "Cover image",
+      "locale": "Language"
+    },
+    "unmapped": "— none —",
+    "addSource": "+ field",
+    "preview": "Preview",
+    "previewAgain": "Update the preview",
+    "start": "Start the import",
+    "oneAtATime": "An import is running: you can start another one when it ends.",
+    "queued": "Import started.",
+    "previewTitle": "Preview: {total, plural, one {# item} other {# items}} in the file",
+    "untitled": "(untitled)",
+    "itemStatus": {
+      "published": "Published",
+      "draft": "Draft",
+      "trashed": "Trashed"
+    },
+    "historyTitle": "Imports",
+    "noJobs": "No imports.",
+    "jobStatus": {
+      "queued": "Queued",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed"
+    },
+    "counts": "{processed}/{total} read · {created} created · {skipped} skipped · {failed} with errors",
+    "mediaCounts": "images: {imported} copied, {failed} failed",
+    "itemErrors": "{count, plural, one {# item not imported} other {# items not imported}}"
   }
 }

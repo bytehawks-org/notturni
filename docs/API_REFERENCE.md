@@ -1,6 +1,6 @@
 # API reference — endpoints by module
 
-List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (320 routes in total: 314 from the `api.toml` manifests of 29 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
+List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (324 routes in total: 318 from the `api.toml` manifests of 30 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
 This page complements [API.md](API.md), which describes payloads, domain rules and examples of the main flows. Here the goal is to
 know **which routes exist, with which verb, who can access them, and why they exist**. The complete machine-readable schema
 (request/response types) is served by `GET /api/v1/openapi.json` of the running backend.
@@ -402,6 +402,17 @@ Link map: graph of posts, Spaces, tags, categories and links between posts, comp
 |---|---|---|---|---|
 | GET | `/blogs/{slug}/graph` | public | Map of one Space, only if the owner enabled it (`public_map_enabled`); `404` otherwise. Published posts only; `limit` (max 800); rate limit 120/min per ip | |
 | GET | `/graph` | user | Graph of non-hidden published posts in owned or member Spaces (`scope=mine`, excluding suspended and deleted Spaces). `drafts=true` adds unpublished posts in Spaces where the user can write. Administrators can request public content with `scope=platform`. Filters `blog`, `kind`, `limit` (max 800) |  |
+
+## import  (optional)
+
+Import of contents and media into an existing Space from the export file of another site (WordPress WXR, Ghost JSON, Drupal and Joomla presets, generic CSV, JSON and XML with a field mapping). The file is read at once; the import runs in the worker.
+
+| Verb | Path | Access | Description | Notes |
+|---|---|---|---|---|
+| POST | `/blogs/{slug}/imports/preview` | user | Reads a file without saving anything: items found, fields and the first items converted (owner only; a generic file without a mapping returns only its fields) | multipart |
+| POST | `/blogs/{slug}/imports` | user | Starts an import in the worker (one active import per Space, `409` `import_running`; owner only) | 202, multipart |
+| GET | `/blogs/{slug}/imports` | user | Last 20 imports of the Space with counters and item errors (owner only) |  |
+| GET | `/blogs/{slug}/imports/{import_id}` | user | One import: status, counters, item errors (poll while `queued`/`running`) |  |
 
 ## interests  (optional)
 

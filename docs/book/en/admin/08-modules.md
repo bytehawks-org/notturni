@@ -22,11 +22,11 @@ off. It has no admin page for switching modules: the switch is an API call (see 
   - [8.6.4 `branding`](#864-branding) · [8.6.5 `comments`](#865-comments) · [8.6.6 `custom_domains`](#866-custom_domains)
   - [8.6.7 `directory`](#867-directory) · [8.6.8 `discovery`](#868-discovery) · [8.6.9 `federation`](#869-federation)
   - [8.6.10 `fragments`](#8610-fragments) · [8.6.11 `gdpr`](#8611-gdpr) · [8.6.12 `git_sync`](#8612-git_sync)
-  - [8.6.13 `graph`](#8613-graph) · [8.6.14 `image_moderation`](#8614-image_moderation) · [8.6.15 `interests`](#8615-interests)
-  - [8.6.16 `legal`](#8616-legal) · [8.6.17 `link_preview`](#8617-link_preview) · [8.6.18 `newsletter`](#8618-newsletter)
-  - [8.6.19 `notes`](#8619-notes) · [8.6.20 `pages`](#8620-pages) · [8.6.21 `publications`](#8621-publications)
-  - [8.6.22 `reports`](#8622-reports) · [8.6.23 `sandbox`](#8623-sandbox) · [8.6.24 `taxonomy`](#8624-taxonomy)
-  - [8.6.25 `wiki`](#8625-wiki)
+  - [8.6.13 `graph`](#8613-graph) · [8.6.14 `image_moderation`](#8614-image_moderation) · [8.6.15 `import`](#8615-import) · [8.6.16 `interests`](#8616-interests)
+  - [8.6.17 `legal`](#8617-legal) · [8.6.18 `link_preview`](#8618-link_preview) · [8.6.19 `newsletter`](#8619-newsletter)
+  - [8.6.20 `notes`](#8620-notes) · [8.6.21 `pages`](#8621-pages) · [8.6.22 `publications`](#8622-publications)
+  - [8.6.23 `reports`](#8623-reports) · [8.6.24 `sandbox`](#8624-sandbox) · [8.6.25 `taxonomy`](#8625-taxonomy)
+  - [8.6.26 `wiki`](#8626-wiki)
 - [8.7 Common tasks](#87-common-tasks)
 
 ## 8.1 Core and optional modules
@@ -47,12 +47,12 @@ with the message `A core module is always active and cannot be disabled.`
 | `profiles` | Public profiles |
 | `users` | Accounts and roles |
 
-**Optional modules** live under `modules/`. There are 25 of them, all at version 0.3.16. Each one has a
+**Optional modules** live under `modules/`. There are 26 of them, all at version 0.3.17. Each one has a
 `module.toml` file. It declares the module name, `kind = "optional"`, `default_enabled`, the `requires`
 list, the configuration keys (with their environment variables), the jobs, the events and the lifecycle
 hooks. The `modules/sandbox` module is a test bench and is not a product feature.
 
-Three optional modules are off by default: `directory`, `federation` and `sandbox`. The other 22 optional
+Three optional modules are off by default: `directory`, `federation` and `sandbox`. The other 23 optional
 modules are on by default.
 
 ## 8.2 How the active set is decided
@@ -181,6 +181,7 @@ The dependencies of all optional modules, from their `module.toml` files:
 | `git_sync` | `users`, `blogs`, `posts`, `audit`, `events` |
 | `graph` | `users`, `blogs`, `posts` |
 | `image_moderation` | `media`, `platform` |
+| `import` | `users`, `blogs`, `posts`, `media`, `audit`, `events` |
 | `interests` | none |
 | `legal` | `users`, `audit`, `platform`, `blogs`, `pages` |
 | `link_preview` | none |
@@ -604,7 +605,33 @@ as sensitive.
 
 **When off, or without a service URL.** Uploads are not classified and are stored as not sensitive.
 
-### 8.6.15 `interests`
+### 8.6.15 `import`
+
+**Purpose.** Import the contents of another site into an existing space, from its export file: WordPress (WXR), Ghost
+(JSON), Drupal and Joomla (presets over their CSV, JSON or XML exports), and generic CSV, JSON and XML files with a field
+mapping. Only the owner of the space can import, from the **Import** tab of the space in the dashboard.
+
+**Default:** on. **Requires:** `users`, `blogs`, `posts`, `media`, `audit`, `events`. **Mode:** both.
+
+| Setting | Environment variable | Default | Meaning |
+| --- | --- | --- | --- |
+| `allow_private_hosts` | `NOCT_IMPORT_ALLOW_PRIVATE` | `false` | Development and tests only. Allows image downloads from hosts in private networks. Keep it `false` in production (SSRF protection). |
+| `max_media` | `NOCT_IMPORT_MAX_MEDIA` | `500` | Most images that one import downloads. The other images keep their original URL. |
+
+The uploaded file (at most 50 MiB and 10,000 items) is kept in the private audit bucket only until the import ends.
+Imported posts do not send a newsletter.
+
+**Routes.** Owner: `POST /blogs/{slug}/imports/preview` (reads the file, saves nothing), `POST /blogs/{slug}/imports`
+(starts an import; one at a time per space), `GET /blogs/{slug}/imports` and `GET /blogs/{slug}/imports/{import_id}`.
+
+**Jobs.** `run` imports one file. It retries twice (after 1 and 5 minutes) and resumes from the first item not saved.
+
+**Lifecycle.** `personal_data`.
+
+**When off.** The import routes return 404 and the dashboard tab shows that import is not active. Posts already imported
+stay.
+
+### 8.6.16 `interests`
 
 **Purpose.** A public list of interests that a user can choose in the profile. The list is used to filter the user
 directory.
@@ -624,7 +651,7 @@ installation), the list is empty.
 
 **When off.** `GET /interests` returns 404.
 
-### 8.6.16 `legal`
+### 8.6.17 `legal`
 
 **Purpose.** The privacy notice and the cookie policy. The module provides multilingual templates. The templates adapt
 to the features that are active on the instance (for example, the reader sign-up or the federation). The
@@ -653,7 +680,7 @@ available). Administration (`super_admin` and `amministratore`): `GET /admin/leg
 **When off.** `/legal/public` returns 404, so the footer links to the published documents cannot load. Site pages that
 the module already published are stored in the `pages` module and stay there. See [6.11](06-admin-dashboard.md#611-privacy-and-cookies-adminlegale).
 
-### 8.6.17 `link_preview`
+### 8.6.18 `link_preview`
 
 **Purpose.** Previews of the links pasted in the editor and of the link cards in posts. The backend fetches the page and
 reads its Open Graph tags.
@@ -668,7 +695,7 @@ reads its Open Graph tags.
 
 **When off.** `GET /link-preview` returns 404.
 
-### 8.6.18 `newsletter`
+### 8.6.19 `newsletter`
 
 **Purpose.** A newsletter for each space and a platform digest. A reader subscribes with double opt-in: the
 subscriber confirms by a link in an email. The subscriber can unsubscribe or delete its data without a login, with a
@@ -713,7 +740,7 @@ Digest (`super_admin` and `amministratore`): `GET /admin/newsletter/stats`, `GET
 **When off.** The newsletter routes return 404. No confirmation or campaign is sent, and the queued campaigns stop. The
 subscriber lists stay in the database. See [6.12](06-admin-dashboard.md#612-newsletter-adminnewsletter).
 
-### 8.6.19 `notes`
+### 8.6.20 `notes`
 
 **Purpose.** Three features for scholarly writing: footnotes of a post, a library of notes for each space (with
 duplicate detection, merge and BibTeX import and export), and bibliographies built from the notes of the posts.
@@ -731,7 +758,7 @@ duplicate detection, merge and BibTeX import and export), and bibliographies bui
 **When off.** The notes routes return 404, and the bibliography pages (`/dashboard/bibliografia`, `/[blogSlug]/bibliografia`)
 cannot load their data. The notes data stays in the database.
 
-### 8.6.20 `pages`
+### 8.6.21 `pages`
 
 **Purpose.** Static pages, in two scopes:
 
@@ -754,7 +781,7 @@ Pages have one translation per language.
 **When off.** The page routes return 404. The site page list in `/admin/pagine` does not load. The `legal` module
 publishes its documents as site pages, so `legal` needs `pages`.
 
-### 8.6.21 `publications`
+### 8.6.22 `publications`
 
 **Purpose.** A publication is a collection of posts used as chapters. It has a public index and an explicit chapter order.
 A post belongs to a publication through the fields `publication_id` and `chapter_order`.
@@ -771,7 +798,7 @@ User: `GET /users/me/publications`.
 **When off.** The publication routes return 404, and the index pages `/[blogSlug]/pub` and `/dashboard/pubblicazioni`
 cannot load their data.
 
-### 8.6.22 `reports`
+### 8.6.23 `reports`
 
 **Purpose.** A registered reader reports a space or a published post. A report is made once for each target. The
 administrators close the reports from the admin panel.
@@ -789,7 +816,7 @@ it closes the open reports of the space).
 
 > **Note:** A report does not send an email to the owner of the reported content.
 
-### 8.6.23 `sandbox`
+### 8.6.24 `sandbox`
 
 **Purpose.** A reference module and test bench for the module system. It shows how a module declares routes, types,
 events, jobs and lifecycle hooks. It is not a product feature.
@@ -808,7 +835,7 @@ events, jobs and lifecycle hooks. It is not a product feature.
 
 **When off.** The sandbox routes return 404.
 
-### 8.6.24 `taxonomy`
+### 8.6.25 `taxonomy`
 
 **Purpose.** Categories for each space. A post in a space can have one category. The post fields are `category_id` and
 `category`.
@@ -823,7 +850,7 @@ events, jobs and lifecycle hooks. It is not a product feature.
 **When off.** The category routes return 404. The `category_id` and `category` fields are attached only while the
 module is active (see 8.5).
 
-### 8.6.25 `wiki`
+### 8.6.26 `wiki`
 
 **Purpose.** Wiki and documentation spaces (`kind` = `wiki` or `docs`). A page tree, internal links `[[page]]` with
 backlinks, and a revision history with diffs.

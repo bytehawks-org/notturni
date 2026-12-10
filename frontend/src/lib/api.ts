@@ -47,6 +47,11 @@ import type {
   BlogVisibility,
   Backlink,
   GitSyncStatus,
+  ImportFormat,
+  ImportJob,
+  ImportMapping,
+  ImportOptions,
+  ImportPreview,
   GraphData,
   LegalDoc,
   SeoAdmin,
@@ -270,6 +275,23 @@ export interface UploadOptions {
 }
 
 /** Multipart body of an identity image: private metadata is removed unless `keepMetadata`. */
+/** File to import with its format; `mapping` only for the generic formats and the presets. */
+export interface ImportInput {
+  file: File;
+  format: ImportFormat;
+  mapping?: ImportMapping | null;
+  options?: ImportOptions;
+}
+
+function buildImportForm({ file, format, mapping, options }: ImportInput): FormData {
+  const formData = new FormData();
+  formData.append("format", format);
+  if (mapping) formData.append("mapping", JSON.stringify(mapping));
+  if (options) formData.append("options", JSON.stringify(options));
+  formData.append("file", file);
+  return formData;
+}
+
 function buildIdentityForm(file: File, keepMetadata: boolean): FormData {
   const formData = new FormData();
   formData.append("file", file);
@@ -707,6 +729,14 @@ export const api = {
         token,
         body: { texts },
       }),
+  },
+  imports: {
+    preview: (token: string, slug: string, input: ImportInput) =>
+      request<ImportPreview>(`/api/v1/blogs/${slug}/imports/preview`, { method: "POST", token, formData: buildImportForm(input) }),
+    create: (token: string, slug: string, input: ImportInput) =>
+      request<ImportJob>(`/api/v1/blogs/${slug}/imports`, { method: "POST", token, formData: buildImportForm(input) }),
+    list: (token: string, slug: string) => request<ImportJob[]>(`/api/v1/blogs/${slug}/imports`, { token }),
+    get: (token: string, slug: string, id: string) => request<ImportJob>(`/api/v1/blogs/${slug}/imports/${id}`, { token }),
   },
   gitSync: {
     get: (token: string, slug: string) => request<GitSyncStatus>(`/api/v1/blogs/${slug}/git-sync`, { token }),
