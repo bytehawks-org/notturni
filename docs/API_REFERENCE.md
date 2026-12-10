@@ -1,6 +1,6 @@
 # API reference — endpoints by module
 
-List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (328 routes in total: 322 from the `api.toml` manifests of 31 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
+List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (333 routes in total: 327 from the `api.toml` manifests of 32 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
 This page complements [API.md](API.md), which describes payloads, domain rules and examples of the main flows. Here the goal is to
 know **which routes exist, with which verb, who can access them, and why they exist**. The complete machine-readable schema
 (request/response types) is served by `GET /api/v1/openapi.json` of the running backend.
@@ -285,6 +285,18 @@ The user's personal domain, verified with a TXT record in DNS: grants the "bronz
 | POST | `/users/me/domain` | user | Registers (or replaces) the domain, pending verification, and returns the TXT record to publish | rate limit 20/1 h per user |
 | POST | `/users/me/domain/verify` | user | Queries DNS: if the TXT record matches, verifies the domain and grants the bronze badge | rate limit 5/10 min per user |
 | DELETE | `/users/me/domain` | user | Removes the domain (also if verified) | 204 |
+
+## custom_fields  (optional)
+
+Custom fields per Space: the owner defines typed fields, the writers fill them in each post (`custom_fields` in post create/update/translation; the post response lists the public fields with a value).
+
+| Verb | Path | Access | Description | Notes |
+|---|---|---|---|---|
+| GET | `/blogs/{slug}/custom-fields` | user | Field definitions of the Space, in display order (owner and members) |  |
+| POST | `/blogs/{slug}/custom-fields` | user | Adds a field: `key`, `label`, `field_type` (text\|textarea\|number\|date\|url\|boolean\|select), `options` (select), `help`, `public`, `position` (owner only; max 30 per Space; `409` if the key exists) | 201 |
+| PATCH | `/blogs/{slug}/custom-fields/{field_id}` | user | Changes label, choices, help, visibility or position; key and type are fixed (owner only) |  |
+| DELETE | `/blogs/{slug}/custom-fields/{field_id}` | user | Deletes a field and its values in every post (owner only) | 204 |
+| GET | `/posts/{post_id}/custom-fields` | user | All the fields and typed values of a post, also the private ones (owner and members of the Space) |  |
 
 ## discovery  (optional)
 

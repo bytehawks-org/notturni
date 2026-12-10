@@ -48,6 +48,9 @@ import type {
   Backlink,
   GitSyncStatus,
   ExportInput,
+  CustomField,
+  CustomFieldInput,
+  CustomFieldValues,
   ExportJob,
   ImportFormat,
   ImportJob,
@@ -740,6 +743,20 @@ export const api = {
     list: (token: string, slug: string) => request<ImportJob[]>(`/api/v1/blogs/${slug}/imports`, { token }),
     get: (token: string, slug: string, id: string) => request<ImportJob>(`/api/v1/blogs/${slug}/imports/${id}`, { token }),
   },
+  customFields: {
+    /** Definitions of the Space (owner and members). */
+    list: (token: string, slug: string) => request<CustomField[]>(`/api/v1/blogs/${slug}/custom-fields`, { token }),
+    create: (token: string, slug: string, input: CustomFieldInput) =>
+      request<CustomField>(`/api/v1/blogs/${slug}/custom-fields`, { method: "POST", token, body: input }),
+    /** `key` and `field_type` do not change after the creation. */
+    update: (token: string, slug: string, id: string, input: Partial<Omit<CustomFieldInput, "key" | "field_type">>) =>
+      request<CustomField>(`/api/v1/blogs/${slug}/custom-fields/${id}`, { method: "PATCH", token, body: input }),
+    remove: (token: string, slug: string, id: string) =>
+      request<void>(`/api/v1/blogs/${slug}/custom-fields/${id}`, { method: "DELETE", token }),
+    /** All the fields and values of a post, also the ones not public (owner and members). */
+    values: (token: string, postId: string) =>
+      request<{ fields: CustomField[]; values: CustomFieldValues }>(`/api/v1/posts/${postId}/custom-fields`, { token }),
+  },
   exports: {
     create: (token: string, slug: string, input: ExportInput) =>
       request<ExportJob>(`/api/v1/blogs/${slug}/exports`, { method: "POST", token, body: input }),
@@ -828,6 +845,8 @@ export const api = {
         tags?: string[];
         category_id?: string | null;
         publication_id?: string | null;
+        /** Module `custom_fields`: key → value; null or "" clears the value. */
+        custom_fields?: CustomFieldValues | null;
         notes?: PostNote[];
         /** Wiki/docs spaces: parent page (absent or null = root). */
         parent_id?: string | null;
@@ -855,6 +874,8 @@ export const api = {
         tags?: string[];
         /** Absent: does not touch the category; null: removes it; id: sets it. */
         category_id?: string | null;
+        /** Module `custom_fields`: absent key = unchanged, null or "" = cleared; null = all cleared. */
+        custom_fields?: CustomFieldValues | null;
         /** B9: same schema as category_id, for publication. */
         publication_id?: string | null;
         /** Absent: does not touch the notes; a list (even []): replaces them. */

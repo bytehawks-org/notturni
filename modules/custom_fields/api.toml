@@ -1,0 +1,96 @@
+# Campi personalizzati di uno Spazio. Le definizioni si gestiscono qui (solo il proprietario); i
+# valori di un post si scrivono nel campo `custom_fields` di create/update dei post e si leggono
+# nella risposta del post (solo i campi pubblici) o qui (tutti, per chi scrive).
+
+[type.CustomField]
+id = "uuid"
+key = "string"
+label = "string"
+# text | textarea | number | date | url | boolean | select
+field_type = "string"
+options = "string[]"
+help = "string"
+public = "bool"
+position = "int"
+created_at = "timestamp"
+updated_at = "timestamp"
+
+[type.CustomFieldCreate]
+# lettere minuscole, cifre e `_`, inizia con una lettera; stabile: non si cambia dopo la creazione
+key = { type = "string", max = 40, pattern = "^[a-z][a-z0-9_]*$", message = "custom_fields.key_invalid" }
+label = { type = "string", max = 80, non_blank = true, message = "custom_fields.label_invalid" }
+field_type = { type = "string", max = 16 }
+# solo select: da 1 a 50 scelte, ciascuna max 80 caratteri
+options = { type = "string[]", optional = true }
+help = { type = "string", max = 200, optional = true }
+public = "bool?"
+position = { type = "int", min = 0, max = 1000, optional = true }
+
+[type.CustomFieldUpdate]
+label = { type = "string", max = 80, non_blank = true, optional = true, message = "custom_fields.label_invalid" }
+options = { type = "string[]", optional = true }
+help = { type = "string", max = 200, optional = true }
+public = "bool?"
+position = { type = "int", min = 0, max = 1000, optional = true }
+
+[type.PostCustomValues]
+fields = "json"
+# oggetto chiave → valore (stringa, numero o booleano secondo il tipo); assente = vuoto
+values = "json"
+
+[[route]]
+id = "list_custom_fields"
+method = "GET"
+path = "/blogs/{slug}/custom-fields"
+auth = "user"
+kind = "custom"
+handler = "list_custom_fields"
+scope = { blog = "slug" }
+response = "CustomField[]"
+summary = "Campi personalizzati dello Spazio (proprietario e membri)"
+
+[[route]]
+id = "create_custom_field"
+method = "POST"
+path = "/blogs/{slug}/custom-fields"
+auth = "user"
+kind = "custom"
+handler = "create_custom_field"
+scope = { blog = "slug" }
+request = "CustomFieldCreate"
+response = "CustomField"
+status = 201
+summary = "Aggiunge un campo personalizzato (solo proprietario; max 30 per Spazio)"
+
+[[route]]
+id = "update_custom_field"
+method = "PATCH"
+path = "/blogs/{slug}/custom-fields/{field_id}"
+auth = "user"
+kind = "custom"
+handler = "update_custom_field"
+scope = { blog = "slug" }
+request = "CustomFieldUpdate"
+response = "CustomField"
+summary = "Modifica etichetta, scelte, aiuto, visibilità o posizione di un campo (solo proprietario)"
+
+[[route]]
+id = "delete_custom_field"
+method = "DELETE"
+path = "/blogs/{slug}/custom-fields/{field_id}"
+auth = "user"
+kind = "custom"
+handler = "delete_custom_field"
+scope = { blog = "slug" }
+status = 204
+summary = "Elimina un campo e i suoi valori in tutti i post (solo proprietario)"
+
+[[route]]
+id = "post_custom_values"
+method = "GET"
+path = "/posts/{post_id}/custom-fields"
+auth = "user"
+kind = "custom"
+handler = "post_custom_values"
+response = "PostCustomValues"
+summary = "Definizioni e valori di tutti i campi di un post, anche non pubblici (proprietario e membri dello Spazio)"

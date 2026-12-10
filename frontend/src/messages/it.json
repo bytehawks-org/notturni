@@ -308,6 +308,7 @@
     "collaborators": "Collaboratori",
     "followers": "Follower",
     "appearance": "Aspetto",
+    "fields": "Campi",
     "settings": "Impostazioni",
     "media": "Media",
     "newsletter": "Newsletter",
@@ -3344,5 +3345,55 @@
     "expires": "scaricabile fino al {date}",
     "download": "Scarica",
     "downloadFailed": "Download non riuscito. Riprova."
+  },
+  "CustomFieldsPanel": {
+    "title": "Campi personalizzati",
+    "empty": "—",
+    "yes": "Sì",
+    "no": "No",
+    "private": "Privato"
+  },
+  "CustomFieldsTab": {
+    "intro": "Campi aggiuntivi dei post di questo Spazio (es. luogo, voto, data dell'evento). Chi scrive li compila nell'editor; quelli pubblici compaiono sotto il post.",
+    "unavailable": "I campi personalizzati non sono attivi su questa piattaforma.",
+    "listTitle": "Campi dello Spazio",
+    "empty": "Nessun campo personalizzato.",
+    "newTitle": "Nuovo campo",
+    "editTitle": "Modifica «{label}»",
+    "label": "Etichetta",
+    "key": "Chiave",
+    "keyHelp": "Nome stabile usato dall'API e negli export: lettere minuscole, cifre e _, inizia con una lettera. Non si cambia dopo la creazione.",
+    "type": "Tipo",
+    "types": {
+      "text": "Testo breve",
+      "textarea": "Testo lungo",
+      "number": "Numero",
+      "date": "Data",
+      "url": "Link",
+      "boolean": "Sì/No",
+      "select": "Scelta"
+    },
+    "options": "Scelte",
+    "optionsHelp": "Una per riga, da 1 a 50.",
+    "optionsEditHelp": "Una per riga, da 1 a 50. I post con una scelta rimossa restano senza valore.",
+    "help": "Testo di aiuto",
+    "publicToggle": "Mostra ai lettori",
+    "public": "pubblico",
+    "private": "privato",
+    "add": "Aggiungi campo",
+    "save": "Salva",
+    "edit": "Modifica",
+    "delete": "Elimina",
+    "moveUp": "Sposta su «{label}»",
+    "moveDown": "Sposta giù «{label}»",
+    "confirmDelete": "Eliminare il campo «{label}» e i suoi valori in tutti i post?",
+    "created": "Campo aggiunto.",
+    "saved": "Campo salvato.",
+    "full": "Hai raggiunto il massimo di {max} campi."
+  },
+  "PostCustomFields": {
+    "title": "Dettagli",
+    "yes": "Sì",
+    "no": "No"
   }
 }

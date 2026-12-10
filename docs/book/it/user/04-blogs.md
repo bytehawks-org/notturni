@@ -31,6 +31,7 @@ La newsletter è nel [capitolo 9](09-newsletter.md).
 - [4.14 Problemi con gli spazi](#414-problemi-con-gli-spazi)
 - [4.15 Importa contenuti da un altro sito](#415-importa-contenuti-da-un-altro-sito)
 - [4.16 Esporta contenuti verso un altro sito](#416-esporta-contenuti-verso-un-altro-sito)
+- [4.17 Campi personalizzati](#417-campi-personalizzati)
 
 ## 4.1 Crea uno spazio
 
@@ -431,6 +432,25 @@ L'archivio resta scaricabile per alcuni giorni (7 di default), poi viene cancell
 nella cartella `media/`, le immagini con un file `index.csv` che collega ogni indirizzo al suo file. In WordPress usa
 **Strumenti → Importa → WordPress**; in Ghost, **Impostazioni → Labs → Importa**. Puoi anche importare il file
 dell'archivio in un altro spazio di Notturni (vedi [4.15](#415-importa-contenuti-da-un-altro-sito)).
+
+## 4.17 Campi personalizzati
+
+> **Solo proprietario.** La scheda esiste se l'amministratore tiene attivo il modulo `custom_fields`.
+
+La scheda **Campi** di uno spazio aggiunge ai suoi post campi tuoi, per esempio un luogo, un voto o la data di un evento.
+Uno spazio ha al massimo 30 campi.
+
+1. Scrivi l'**Etichetta**. La **Chiave** viene suggerita da questa: è il nome stabile usato dall'API e negli export, e
+   non si può cambiare dopo.
+2. Scegli il **Tipo**: testo breve, testo lungo, numero, data, link, sì/no o scelta. Per una scelta, scrivi una scelta
+   per riga.
+3. Se vuoi, aggiungi un **Testo di aiuto**, mostrato sotto il campo nell'editor.
+4. Tieni attivo **Mostra ai lettori** per un campo pubblico. Un campo privato è visibile solo a te e ai membri dello
+   spazio.
+
+Usa le frecce per cambiare l'ordine, **Modifica** per cambiare etichetta, scelte, aiuto o visibilità, ed **Elimina** per
+togliere un campo con i suoi valori in tutti i post. Chi scrive compila i campi nella scheda **Post** dell'editor; i
+campi pubblici con un valore compaiono sotto il post. Una traduzione parte con i valori del post originale.
 
 ---
 

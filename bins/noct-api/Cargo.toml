@@ -47,6 +47,7 @@ noct-newsletter.workspace = true
 noct-git-sync.workspace = true
 noct-import.workspace = true
 noct-export.workspace = true
+noct-custom-fields.workspace = true
 noct-graph.workspace = true
 image.workspace = true
 noct-legal.workspace = true

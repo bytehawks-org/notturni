@@ -311,6 +311,9 @@ export interface Post {
   /** Blog taxonomy: at most one per post, unlike tags.
    * Absent if the `taxonomy` module is disabled. */
   category?: Category | null;
+  /** Module `custom_fields`: the public fields with a value, in display order.
+   * Absent if the module is disabled. */
+  custom_fields?: PublicCustomField[];
   /** B9: owning publication (at most one) and explicit chapter position.
    * Absent if the `publications` module is disabled. */
   publication?: { id: string; name: string; title: string } | null;
@@ -1968,6 +1971,43 @@ export interface ExportInput {
   content_format?: "markdown" | "html";
   include_drafts?: boolean;
   include_media?: boolean;
+}
+
+export type CustomFieldType = "text" | "textarea" | "number" | "date" | "url" | "boolean" | "select";
+
+export interface CustomField {
+  id: string;
+  key: string;
+  label: string;
+  field_type: CustomFieldType;
+  /** Choices of a `select` field. */
+  options: string[];
+  help: string;
+  /** Shown to the readers; otherwise only to who writes in the Space. */
+  public: boolean;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CustomFieldInput {
+  key: string;
+  label: string;
+  field_type: CustomFieldType;
+  options?: string[];
+  help?: string;
+  public?: boolean;
+  position?: number;
+}
+
+export type CustomFieldValue = string | number | boolean;
+export type CustomFieldValues = Record<string, CustomFieldValue | null>;
+
+export interface PublicCustomField {
+  key: string;
+  label: string;
+  field_type: CustomFieldType;
+  value: CustomFieldValue;
 }
 
 export interface ExportJob {

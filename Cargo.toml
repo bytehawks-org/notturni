@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "modules/*", "bins/*"]
 
 [workspace.package]
-version = "0.3.18"
+version = "0.3.19"
 edition = "2024"
 rust-version = "1.99"
 license = "AGPL-3.0-only"
@@ -59,6 +59,7 @@ noct-interests = { path = "modules/interests" }
 noct-reports = { path = "modules/reports" }
 noct-newsletter = { path = "modules/newsletter" }
 noct-custom-domains = { path = "modules/custom_domains" }
+noct-custom-fields = { path = "modules/custom_fields" }
 noct-gdpr = { path = "modules/gdpr" }
 noct-backup = { path = "modules/backup" }
 noct-image-moderation = { path = "modules/image_moderation" }

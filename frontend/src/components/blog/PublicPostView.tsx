@@ -10,6 +10,7 @@ import { notFound } from "next/navigation";
 import { BlogPageShell, blogMeasure } from "@/components/blog/BlogPageShell";
 import { JsonLd } from "@/components/blog/JsonLd";
 import { PostActions } from "@/components/blog/PostActions";
+import { PostCustomFields } from "@/components/blog/PostCustomFields";
 import { BlogHeaderActions } from "@/components/blog/PostHeaderActions";
 import { PostToc } from "@/components/blog/PostToc";
 import { SensitiveImage } from "@/components/blog/SensitiveImage";
@@ -319,6 +320,11 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
                   className="notturni-prose notturni-prose--reading mt-8 leading-[1.7]"
                 />
               </div>
+              {post.custom_fields && post.custom_fields.length > 0 && (
+                <div className="mt-10">
+                  <PostCustomFields fields={post.custom_fields} />
+                </div>
+              )}
               {post.tags.length > 0 && (
                 <div className="mt-10">
                   <TagPills tags={post.tags} />
@@ -454,6 +460,12 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
                 className="notturni-prose notturni-prose--reading mt-8 leading-[1.7]"
               />
             </div>
+
+            {post.custom_fields && post.custom_fields.length > 0 && (
+              <div className="mt-10">
+                <PostCustomFields fields={post.custom_fields} />
+              </div>
+            )}
 
             {post.tags.length > 0 && (
               <div className="mt-10">

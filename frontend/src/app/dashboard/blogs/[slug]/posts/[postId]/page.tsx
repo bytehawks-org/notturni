@@ -9,6 +9,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { CategorySelect } from "@/components/editor/CategorySelect";
 import { CoverImageUpload } from "@/components/editor/CoverImageUpload";
+import { CustomFieldsPanel } from "@/components/editor/CustomFieldsPanel";
 import { EditorRail } from "@/components/editor/EditorRail";
 import { PostCommentsModeControl, PostCrawlingControl } from "@/components/editor/PostMetaControls";
 import { PageParentSelect } from "@/components/editor/PageParentSelect";
@@ -22,7 +23,7 @@ import { ApiClientError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type { SensitivityCategory } from "@/lib/content-media";
 import { displayPostStatus } from "@/lib/post-status";
-import { type CommentsMode, type Post, type PostContentKind, type PostNote, type PostTranslationSummary } from "@/lib/types";
+import { type CommentsMode, type CustomFieldValues, type Post, type PostContentKind, type PostNote, type PostTranslationSummary } from "@/lib/types";
 import { ContentKindSelect } from "@/components/editor/ContentKindSelect";
 import { hasIntegratedWiki } from "@/lib/space-mode";
 
@@ -56,6 +57,8 @@ export default function PostEditorPage() {
   const [coverImageAltText, setCoverImageAltText] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [categoryId, setCategoryId] = useState<string | null>(null);
+  // null until the panel has loaded the fields of the Space: then the key is left out of the request
+  const [customFields, setCustomFields] = useState<CustomFieldValues | null>(null);
   const [publicationId, setPublicationId] = useState<string | null>(null);
   const [commentsMode, setCommentsMode] = useState<CommentsMode | null>(null);
   const [searchIndexingEnabled, setSearchIndexingEnabled] = useState<boolean | null>(null);
@@ -151,6 +154,7 @@ export default function PostEditorPage() {
           cover_image_alt_text: coverImageAltText,
           tags,
           category_id: categoryId,
+          ...(customFields ? { custom_fields: customFields } : {}),
           // a wiki page is never a chapter of a publication
           publication_id: isPage ? null : publicationId,
           comments_mode: commentsMode,
@@ -324,6 +328,7 @@ export default function PostEditorPage() {
                     </span>
                   </div>
                   <CategorySelect blogSlug={params.slug} value={categoryId} onChange={setCategoryId} />
+                  <CustomFieldsPanel blogSlug={params.slug} postId={params.postId} value={customFields} onChange={setCustomFields} />
                   {hasWiki && <ContentKindSelect value={contentKind} onChange={setContentKind} />}
                   {!isPage && <PublicationSelect blogSlug={params.slug} value={publicationId} onChange={setPublicationId} />}
                   {isPage && (

@@ -1,0 +1,31 @@
+# Campi personalizzati di uno Spazio, definiti dal proprietario. `key` è il nome stabile usato
+# nell'API dei post; `label` è il nome mostrato.
+[[table]]
+name = "space_custom_fields"
+timestamps = true
+columns = [
+  { name = "id", type = "uuid", pk = true, default = "gen_random_uuid()" },
+  { name = "blog_id", type = "uuid", ref = "blogs.id", on_delete = "cascade" },
+  { name = "key", type = "varchar(40)" },
+  { name = "label", type = "varchar(80)" },
+  # text | textarea | number | date | url | boolean | select
+  { name = "field_type", type = "varchar(16)" },
+  # scelte ammesse (solo select)
+  { name = "options", type = "text[]", default = "'{}'" },
+  { name = "help", type = "varchar(200)", default = "''" },
+  # mostrato ai lettori (nella risposta pubblica del post); altrimenti solo a chi scrive
+  { name = "public", type = "boolean", default = "true" },
+  { name = "position", type = "integer", default = "0" },
+]
+uniques = [{ name = "uq_custom_field_blog_key", columns = ["blog_id", "key"] }]
+
+# Valore di un campo in un post (testo normalizzato secondo il tipo). Assente = vuoto.
+[[table]]
+name = "post_custom_values"
+primary_key = ["post_id", "field_id"]
+columns = [
+  { name = "post_id", type = "uuid", ref = "posts.id", on_delete = "cascade" },
+  { name = "field_id", type = "uuid", ref = "space_custom_fields.id", on_delete = "cascade" },
+  { name = "value", type = "text" },
+]
+indexes = [{ columns = ["field_id"] }]

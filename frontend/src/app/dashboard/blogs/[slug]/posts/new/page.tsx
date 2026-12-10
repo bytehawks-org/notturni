@@ -9,6 +9,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { CategorySelect } from "@/components/editor/CategorySelect";
 import { CoverImageUpload } from "@/components/editor/CoverImageUpload";
+import { CustomFieldsPanel } from "@/components/editor/CustomFieldsPanel";
 import { EditorRail } from "@/components/editor/EditorRail";
 import {
   NewPostStatusControl,
@@ -24,7 +25,7 @@ import { ApiClientError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type { SensitivityCategory } from "@/lib/content-media";
 import { slugify } from "@/lib/slug";
-import type { CommentsMode, PostContentKind, PostNote } from "@/lib/types";
+import type { CommentsMode, CustomFieldValues, PostContentKind, PostNote } from "@/lib/types";
 import { ContentKindSelect } from "@/components/editor/ContentKindSelect";
 import { hasIntegratedWiki } from "@/lib/space-mode";
 
@@ -52,6 +53,8 @@ export default function NewPostPage() {
   const [coverImageAltText, setCoverImageAltText] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [categoryId, setCategoryId] = useState<string | null>(null);
+  // null until the panel has loaded the fields of the Space: then the key is left out of the request
+  const [customFields, setCustomFields] = useState<CustomFieldValues | null>(null);
   const [publicationId, setPublicationId] = useState<string | null>(null);
   const [notes, setNotes] = useState<PostNote[]>([]);
   const [isWikiSpace, setIsWikiSpace] = useState(false);
@@ -102,6 +105,7 @@ export default function NewPostPage() {
           cover_image_alt_text: coverImageAltText,
           tags,
           category_id: categoryId,
+          ...(customFields ? { custom_fields: customFields } : {}),
           // a wiki page is never a chapter of a publication
           publication_id: isPage ? null : publicationId,
           notes,
@@ -222,6 +226,7 @@ export default function NewPostPage() {
                 <>
                   <NewPostStatusControl value={status} onChange={setStatus} />
                   <CategorySelect blogSlug={params.slug} value={categoryId} onChange={setCategoryId} />
+                  <CustomFieldsPanel blogSlug={params.slug} value={customFields} onChange={setCustomFields} />
                   {hasWiki && <ContentKindSelect value={contentKind} onChange={setContentKind} />}
                   {!isPage && <PublicationSelect blogSlug={params.slug} value={publicationId} onChange={setPublicationId} />}
                   {isPage && <PageParentSelect blogSlug={params.slug} value={parentId} onChange={setParentId} />}

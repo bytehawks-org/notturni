@@ -20,13 +20,14 @@ off. It has no admin page for switching modules: the switch is an API call (see 
 - [8.6 Module reference](#86-module-reference)
   - [8.6.1 `auth_mfa`](#861-auth_mfa) · [8.6.2 `auth_sso`](#862-auth_sso) · [8.6.3 `backup`](#863-backup)
   - [8.6.4 `branding`](#864-branding) · [8.6.5 `comments`](#865-comments) · [8.6.6 `custom_domains`](#866-custom_domains)
-  - [8.6.7 `directory`](#867-directory) · [8.6.8 `discovery`](#868-discovery) · [8.6.9 `export`](#869-export) · [8.6.10 `federation`](#8610-federation)
-  - [8.6.11 `fragments`](#8611-fragments) · [8.6.12 `gdpr`](#8612-gdpr) · [8.6.13 `git_sync`](#8613-git_sync)
-  - [8.6.14 `graph`](#8614-graph) · [8.6.15 `image_moderation`](#8615-image_moderation) · [8.6.16 `import`](#8616-import) · [8.6.17 `interests`](#8617-interests)
-  - [8.6.18 `legal`](#8618-legal) · [8.6.19 `link_preview`](#8619-link_preview) · [8.6.20 `newsletter`](#8620-newsletter)
-  - [8.6.21 `notes`](#8621-notes) · [8.6.22 `pages`](#8622-pages) · [8.6.23 `publications`](#8623-publications)
-  - [8.6.24 `reports`](#8624-reports) · [8.6.25 `sandbox`](#8625-sandbox) · [8.6.26 `taxonomy`](#8626-taxonomy)
-  - [8.6.27 `wiki`](#8627-wiki)
+  - [8.6.7 `custom_fields`](#867-custom_fields)
+  - [8.6.8 `directory`](#868-directory) · [8.6.9 `discovery`](#869-discovery) · [8.6.10 `export`](#8610-export) · [8.6.11 `federation`](#8611-federation)
+  - [8.6.12 `fragments`](#8612-fragments) · [8.6.13 `gdpr`](#8613-gdpr) · [8.6.14 `git_sync`](#8614-git_sync)
+  - [8.6.15 `graph`](#8615-graph) · [8.6.16 `image_moderation`](#8616-image_moderation) · [8.6.17 `import`](#8617-import) · [8.6.18 `interests`](#8618-interests)
+  - [8.6.19 `legal`](#8619-legal) · [8.6.20 `link_preview`](#8620-link_preview) · [8.6.21 `newsletter`](#8621-newsletter)
+  - [8.6.22 `notes`](#8622-notes) · [8.6.23 `pages`](#8623-pages) · [8.6.24 `publications`](#8624-publications)
+  - [8.6.25 `reports`](#8625-reports) · [8.6.26 `sandbox`](#8626-sandbox) · [8.6.27 `taxonomy`](#8627-taxonomy)
+  - [8.6.28 `wiki`](#8628-wiki)
 - [8.7 Common tasks](#87-common-tasks)
 
 ## 8.1 Core and optional modules
@@ -47,12 +48,12 @@ with the message `A core module is always active and cannot be disabled.`
 | `profiles` | Public profiles |
 | `users` | Accounts and roles |
 
-**Optional modules** live under `modules/`. There are 27 of them, all at version 0.3.18. Each one has a
+**Optional modules** live under `modules/`. There are 28 of them, all at version 0.3.19. Each one has a
 `module.toml` file. It declares the module name, `kind = "optional"`, `default_enabled`, the `requires`
 list, the configuration keys (with their environment variables), the jobs, the events and the lifecycle
 hooks. The `modules/sandbox` module is a test bench and is not a product feature.
 
-Three optional modules are off by default: `directory`, `federation` and `sandbox`. The other 24 optional
+Three optional modules are off by default: `directory`, `federation` and `sandbox`. The other 25 optional
 modules are on by default.
 
 ## 8.2 How the active set is decided
@@ -173,6 +174,7 @@ The dependencies of all optional modules, from their `module.toml` files:
 | `branding` | `users`, `audit`, `platform`, `media` |
 | `comments` | `users`, `blogs`, `posts`, `audit` |
 | `custom_domains` | `users`, `profiles`, `audit` |
+| `custom_fields` | `users`, `blogs`, `posts`, `audit` |
 | `directory` | `federation` (which requires `users`, `blogs`, `posts`, `audit`, `platform`, `events`) |
 | `discovery` | `users`, `blogs`, `posts` |
 | `export` | `users`, `blogs`, `posts`, `media`, `audit`, `events` |
@@ -400,7 +402,31 @@ domain status to the private profile in `GET /users/me`).
 
 **When off.** The domain routes return 404. The stored domain data stays in the database.
 
-### 8.6.7 `directory`
+### 8.6.7 `custom_fields`
+
+**Purpose.** Custom fields per space. The owner defines typed fields (short text, long text, number, date, link, yes/no,
+choice) in the **Fields** tab of the space; writers fill them in the post editor. Public fields appear below the post
+and in the `custom_fields` list of the post response; private fields are visible only to the owner and the members.
+
+**Default:** on. **Requires:** `users`, `blogs`, `posts`, `audit`. **Mode:** both. No settings.
+
+A space has at most 30 fields. The key of a field (`^[a-z][a-z0-9_]*$`, max 40 characters) is stable: label, help,
+choices, visibility and position can change, key and type cannot. Removing a choice clears the posts with that value;
+deleting a field deletes its values in every post.
+
+**Routes.** `GET /blogs/{slug}/custom-fields` (owner and members), `POST /blogs/{slug}/custom-fields`,
+`PATCH` and `DELETE /blogs/{slug}/custom-fields/{field_id}` (owner, audited), `GET /posts/{post_id}/custom-fields`
+(all fields and values of a post, owner and members). The values are written with the `custom_fields` object of
+`POST /blogs/{slug}/posts`, `PATCH /posts/{post_id}` and `POST /posts/{post_id}/translations`; a translation inherits
+the values of the original.
+
+**Lifecycle.** `extensions` (the `custom_fields` field of posts), `admin_sections` (the definitions in the full export of
+the space).
+
+**When off.** The routes return 404, the post responses have no `custom_fields` field and the editor hides the panel.
+The stored definitions and values stay in the database.
+
+### 8.6.8 `directory`
 
 **Purpose.** The directory authority of a network of Notturni platforms. The authority accepts the registrations
 of platform instances and publishes a signed snapshot of the list. Other instances copy the snapshot.
@@ -429,7 +455,7 @@ copy; step-up; 409 `directory_no_replica` without a copy). `POST /federation/aut
 **When off.** The authority routes return 404 and the jobs stop. The instances that copied the snapshot keep
 their copy until they synchronize again. See [15. Federation and directory](15-federation-and-directory.md).
 
-### 8.6.8 `discovery`
+### 8.6.9 `discovery`
 
 **Purpose.** Finding content: the portal feed, trends, global search, the directory of spaces, follows of spaces
 and users, the overview of a space, read counts and mentions.
@@ -453,7 +479,7 @@ and users, the overview of a space, read counts and mentions.
 
 **When off.** The feed, search, directory, follow and overview routes return 404.
 
-### 8.6.9 `export`
+### 8.6.10 `export`
 
 **Purpose.** Export the posts and images of a space as a ZIP archive: WordPress (WXR), Ghost (JSON), Drupal and Joomla
 (JSON with their field names), and generic CSV, JSON and XML files. Only the owner of the space can export, from the
@@ -480,7 +506,7 @@ past their expiry.
 **When off.** The export routes return 404 and the dashboard tab shows that export is not active. Archives already stored
 stay until the module is on again and the purge runs.
 
-### 8.6.10 `federation`
+### 8.6.11 `federation`
 
 **Purpose.** Links between Notturni installations. Each instance has an Ed25519 instance key, kept encrypted,
 and a public instance document. Two instances can link, share the public posts of a space, and search each
@@ -521,7 +547,7 @@ rotation, blocks and settings.
 
 **When off.** The federation routes return 404, and the admin menu hides **Federazione**. See [15. Federation and directory](15-federation-and-directory.md).
 
-### 8.6.11 `fragments`
+### 8.6.12 `fragments`
 
 **Purpose.** A reader saves a passage of a published post as a fragment, and keeps it in a personal collection.
 A fragment is always private to the user who saved it. There is no visibility setting (removed in 0.3.2).
@@ -537,7 +563,7 @@ the post), `GET /users/me/fragments` (the collection, newest first), `DELETE /fr
 
 **When off.** The fragment routes return 404. The collection page `/dashboard/frammenti` shows no fragments.
 
-### 8.6.12 `gdpr`
+### 8.6.13 `gdpr`
 
 **Purpose.** The data subject rights: a copy of the user's data (GDPR art. 20), the erasure of the account (art. 17),
 and the request queue with its legal deadline. Administrators record requests that arrive outside the platform,
@@ -561,7 +587,7 @@ admin register is not available. Use [14. GDPR and compliance](14-gdpr-and-compl
 > **Warning:** The export and the erasure cover only the active modules (see 8.5). Switch `gdpr` off only when you
 > have another procedure for the requests.
 
-### 8.6.13 `git_sync`
+### 8.6.14 `git_sync`
 
 **Purpose.** Export the texts of a space to a branch of a remote Git repository (GitHub, GitLab, Forgejo and others).
 The sync is one way: the platform writes to the repository and never reads changes back. The owner chooses the
@@ -595,7 +621,7 @@ that, and the next dispatch takes it again.
 
 **When off.** The git sync routes return 404 and no sync runs. The remote repository is not changed by switching off.
 
-### 8.6.14 `graph`
+### 8.6.15 `graph`
 
 **Purpose.** A link map of posts, spaces, tags, categories and the links between posts. A user sees the map of the
 user's own spaces. An administrator sees the map of everything that is public.
@@ -613,7 +639,7 @@ user's own spaces. An administrator sees the map of everything that is public.
 
 **When off.** The graph routes return 404. The map pages `/dashboard/mappa` and `/[blogSlug]/mappa` cannot load their data.
 
-### 8.6.15 `image_moderation`
+### 8.6.16 `image_moderation`
 
 **Purpose.** Automatic classification of the uploaded images (nudity and sensitive content). `media` sends each new image
 to the `moderation/` service. An image above the threshold is marked as sensitive. Readers see it blurred, and a
@@ -633,7 +659,7 @@ as sensitive.
 
 **When off, or without a service URL.** Uploads are not classified and are stored as not sensitive.
 
-### 8.6.16 `import`
+### 8.6.17 `import`
 
 **Purpose.** Import the contents of another site into an existing space, from its export file: WordPress (WXR), Ghost
 (JSON), Drupal and Joomla (presets over their CSV, JSON or XML exports), and generic CSV, JSON and XML files with a field
@@ -659,7 +685,7 @@ Imported posts do not send a newsletter.
 **When off.** The import routes return 404 and the dashboard tab shows that import is not active. Posts already imported
 stay.
 
-### 8.6.17 `interests`
+### 8.6.18 `interests`
 
 **Purpose.** A public list of interests that a user can choose in the profile. The list is used to filter the user
 directory.
@@ -679,7 +705,7 @@ installation), the list is empty.
 
 **When off.** `GET /interests` returns 404.
 
-### 8.6.18 `legal`
+### 8.6.19 `legal`
 
 **Purpose.** The privacy notice and the cookie policy. The module provides multilingual templates. The templates adapt
 to the features that are active on the instance (for example, the reader sign-up or the federation). The
@@ -708,7 +734,7 @@ available). Administration (`super_admin` and `amministratore`): `GET /admin/leg
 **When off.** `/legal/public` returns 404, so the footer links to the published documents cannot load. Site pages that
 the module already published are stored in the `pages` module and stay there. See [6.11](06-admin-dashboard.md#611-privacy-and-cookies-adminlegale).
 
-### 8.6.19 `link_preview`
+### 8.6.20 `link_preview`
 
 **Purpose.** Previews of the links pasted in the editor and of the link cards in posts. The backend fetches the page and
 reads its Open Graph tags.
@@ -723,7 +749,7 @@ reads its Open Graph tags.
 
 **When off.** `GET /link-preview` returns 404.
 
-### 8.6.20 `newsletter`
+### 8.6.21 `newsletter`
 
 **Purpose.** A newsletter for each space and a platform digest. A reader subscribes with double opt-in: the
 subscriber confirms by a link in an email. The subscriber can unsubscribe or delete its data without a login, with a
@@ -768,7 +794,7 @@ Digest (`super_admin` and `amministratore`): `GET /admin/newsletter/stats`, `GET
 **When off.** The newsletter routes return 404. No confirmation or campaign is sent, and the queued campaigns stop. The
 subscriber lists stay in the database. See [6.12](06-admin-dashboard.md#612-newsletter-adminnewsletter).
 
-### 8.6.21 `notes`
+### 8.6.22 `notes`
 
 **Purpose.** Three features for scholarly writing: footnotes of a post, a library of notes for each space (with
 duplicate detection, merge and BibTeX import and export), and bibliographies built from the notes of the posts.
@@ -786,7 +812,7 @@ duplicate detection, merge and BibTeX import and export), and bibliographies bui
 **When off.** The notes routes return 404, and the bibliography pages (`/dashboard/bibliografia`, `/[blogSlug]/bibliografia`)
 cannot load their data. The notes data stays in the database.
 
-### 8.6.22 `pages`
+### 8.6.23 `pages`
 
 **Purpose.** Static pages, in two scopes:
 
@@ -809,7 +835,7 @@ Pages have one translation per language.
 **When off.** The page routes return 404. The site page list in `/admin/pagine` does not load. The `legal` module
 publishes its documents as site pages, so `legal` needs `pages`.
 
-### 8.6.23 `publications`
+### 8.6.24 `publications`
 
 **Purpose.** A publication is a collection of posts used as chapters. It has a public index and an explicit chapter order.
 A post belongs to a publication through the fields `publication_id` and `chapter_order`.
@@ -826,7 +852,7 @@ User: `GET /users/me/publications`.
 **When off.** The publication routes return 404, and the index pages `/[blogSlug]/pub` and `/dashboard/pubblicazioni`
 cannot load their data.
 
-### 8.6.24 `reports`
+### 8.6.25 `reports`
 
 **Purpose.** A registered reader reports a space or a published post. A report is made once for each target. The
 administrators close the reports from the admin panel.
@@ -844,7 +870,7 @@ it closes the open reports of the space).
 
 > **Note:** A report does not send an email to the owner of the reported content.
 
-### 8.6.25 `sandbox`
+### 8.6.26 `sandbox`
 
 **Purpose.** A reference module and test bench for the module system. It shows how a module declares routes, types,
 events, jobs and lifecycle hooks. It is not a product feature.
@@ -863,7 +889,7 @@ events, jobs and lifecycle hooks. It is not a product feature.
 
 **When off.** The sandbox routes return 404.
 
-### 8.6.26 `taxonomy`
+### 8.6.27 `taxonomy`
 
 **Purpose.** Categories for each space. A post in a space can have one category. The post fields are `category_id` and
 `category`.
@@ -878,7 +904,7 @@ events, jobs and lifecycle hooks. It is not a product feature.
 **When off.** The category routes return 404. The `category_id` and `category` fields are attached only while the
 module is active (see 8.5).
 
-### 8.6.27 `wiki`
+### 8.6.28 `wiki`
 
 **Purpose.** Wiki and documentation spaces (`kind` = `wiki` or `docs`). A page tree, internal links `[[page]]` with
 backlinks, and a revision history with diffs.

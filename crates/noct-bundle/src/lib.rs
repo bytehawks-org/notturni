@@ -60,6 +60,8 @@ pub fn all() -> Vec<ModuleDef> {
     modules.push(noct_newsletter::module());
     #[cfg(feature = "custom-domains")]
     modules.push(noct_custom_domains::module());
+    #[cfg(feature = "custom-fields")]
+    modules.push(noct_custom_fields::module());
     #[cfg(feature = "gdpr")]
     modules.push(noct_gdpr::module());
     #[cfg(feature = "image-moderation")]

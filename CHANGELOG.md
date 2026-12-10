@@ -9,7 +9,14 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
-## 2026-12-10 (0.3.18)
+## 2026-12-10 (0.3.19)
+
+### Added (custom fields)
+- **New optional module `custom_fields`** (default on): the owner of a Space defines up to 30 typed fields for its posts (short text, long text, number, date, link, yes/no, choice), each public or private, with a stable key, a label, a help text and an order.
+- Routes `GET/POST /blogs/{slug}/custom-fields`, `PATCH/DELETE /blogs/{slug}/custom-fields/{field_id}` (owner; listing for owner and members) and `GET /posts/{post_id}/custom-fields` (all fields and values of a post, owner and members). Audit `custom_field.created`, `custom_field.updated`, `custom_field.deleted`.
+- Post create/update/translation accept `custom_fields` (key → value; a missing key leaves the value, `null` or `""` clears it, `custom_fields: null` clears all); values are validated per type and a translation inherits those of the original. The post response carries `custom_fields` with the public fields only.
+- Dashboard: new **Fields** tab of the Space (owner), custom fields panel in the post editor, public fields under the post. The definitions are part of the full Space export (`custom_fields.json`).
+
 
 ### Added (export)
 - **New optional module `export`** (default on): the owner of a Space downloads its posts and images as a ZIP archive. Formats: WordPress (WXR 1.2: attachments, categories, tags, covers, language of each post), Ghost (JSON; the category becomes the first tag), Drupal and Joomla (JSON with their field names), generic CSV, JSON and XML (Markdown or HTML text). Options: drafts and texts under review, image files of the library.

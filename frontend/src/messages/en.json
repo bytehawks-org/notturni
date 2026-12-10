@@ -308,6 +308,7 @@
     "collaborators": "Collaborators",
     "followers": "Followers",
     "appearance": "Appearance",
+    "fields": "Fields",
     "settings": "Settings",
     "media": "Media",
     "newsletter": "Newsletter",
@@ -3344,5 +3345,55 @@
     "expires": "downloadable until {date}",
     "download": "Download",
     "downloadFailed": "Download failed. Try again."
+  },
+  "CustomFieldsPanel": {
+    "title": "Custom fields",
+    "empty": "—",
+    "yes": "Yes",
+    "no": "No",
+    "private": "Private"
+  },
+  "CustomFieldsTab": {
+    "intro": "Extra fields of the posts of this Space (e.g. place, rating, event date). Writers fill them in the editor; the public ones appear below the post.",
+    "unavailable": "Custom fields are not enabled on this platform.",
+    "listTitle": "Fields of the Space",
+    "empty": "No custom fields.",
+    "newTitle": "New field",
+    "editTitle": "Edit “{label}”",
+    "label": "Label",
+    "key": "Key",
+    "keyHelp": "Stable name used by the API and in exports: lowercase letters, digits and _, starting with a letter. It cannot change after creation.",
+    "type": "Type",
+    "types": {
+      "text": "Short text",
+      "textarea": "Long text",
+      "number": "Number",
+      "date": "Date",
+      "url": "Link",
+      "boolean": "Yes/No",
+      "select": "Choice"
+    },
+    "options": "Choices",
+    "optionsHelp": "One per line, 1 to 50.",
+    "optionsEditHelp": "One per line, 1 to 50. Posts with a removed choice are left without a value.",
+    "help": "Help text",
+    "publicToggle": "Show to readers",
+    "public": "public",
+    "private": "private",
+    "add": "Add field",
+    "save": "Save",
+    "edit": "Edit",
+    "delete": "Delete",
+    "moveUp": "Move “{label}” up",
+    "moveDown": "Move “{label}” down",
+    "confirmDelete": "Delete the field “{label}” and its values in every post?",
+    "created": "Field added.",
+    "saved": "Field saved.",
+    "full": "You reached the maximum of {max} fields."
+  },
+  "PostCustomFields": {
+    "title": "Details",
+    "yes": "Yes",
+    "no": "No"
   }
 }

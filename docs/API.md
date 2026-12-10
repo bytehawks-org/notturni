@@ -911,6 +911,45 @@ validation and uniqueness rules as creation.
 authorization. The posts with this category are not deleted. They remain
 with no category.
 
+### Custom fields (`custom_fields` module)
+
+Typed fields defined by the **owner** of a Space and filled in each post by the
+writers. At most 30 per Space.
+
+**`GET /api/v1/blogs/{slug}/custom-fields`**: owner and members (any role), else
+`403`. List of `{id, key, label, field_type, options, help, public, position,
+created_at, updated_at}`, by `position`.
+
+**`POST /api/v1/blogs/{slug}/custom-fields`**: owner only. `{"key": "luogo",
+"label": "Luogo", "field_type": "text", "options"?, "help"?, "public"?,
+"position"?}` → `201`. `key`: `^[a-z][a-z0-9_]*$`, max 40, unique in the Space
+(`409`), fixed after creation. `field_type`: `text` (max 500 characters, one
+line), `textarea` (max 10000), `number`, `date` (`YYYY-MM-DD`), `url`
+(`http`/`https`, max 2000), `boolean`, `select` (`options`: 1–50 distinct
+choices, max 80 characters each). `public` (default `true`): shown to readers.
+`position` defaults to the end of the list. `400` beyond 30 fields.
+
+**`PATCH /api/v1/blogs/{slug}/custom-fields/{field_id}`**: owner only.
+`label`, `options` (select only: the posts with a value no longer among the
+choices lose it), `help`, `public`, `position`. **`DELETE`**: owner only, `204`;
+the values of the field in every post are deleted. Audit:
+`custom_field.created`, `custom_field.updated`, `custom_field.deleted`.
+
+**Values in a post.** `POST /blogs/{slug}/posts`, `PATCH /posts/{post_id}` and
+`POST /posts/{post_id}/translations` accept `custom_fields`: an object key →
+value. A missing key leaves the value as it is; `null` or `""` clears it;
+`"custom_fields": null` clears all the values of the post. An unknown key or a
+value not valid for the type → `400`, nothing saved. `number` accepts a number
+or a numeric string; `boolean` only `true`/`false`. A translation starts with
+the values of the original, then applies its own.
+
+**In the response.** Every post response has `custom_fields`: the **public**
+fields with a value, in display order, as `[{key, label, field_type, value}]`
+(`value` typed: string, number or boolean). The response is the same for every
+viewer, so private fields never appear there:
+**`GET /api/v1/posts/{post_id}/custom-fields`** (owner and members) →
+`{fields: [...definitions], values: {key: value}}` returns them all.
+
 ### Static pages of the blog
 
 Opt-in feature per blog (`Blog.static_pages_enabled`, **off by

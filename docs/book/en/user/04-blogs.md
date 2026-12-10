@@ -31,6 +31,7 @@ posts is in [chapter 5](05-writing-posts.md). Comments and moderation are in
 - [4.14 Problems with spaces](#414-problems-with-spaces)
 - [4.15 Import contents from another site](#415-import-contents-from-another-site)
 - [4.16 Export contents to another site](#416-export-contents-to-another-site)
+- [4.17 Custom fields](#417-custom-fields)
 
 ## 4.1 Create a space
 
@@ -438,6 +439,25 @@ The archive stays downloadable for some days (7 by default), then it is deleted.
 in the `media/` folder, the images with an `index.csv` file that links each address to its file. In WordPress, use
 **Tools → Import → WordPress**; in Ghost, **Settings → Labs → Import**. You can also import the archive file into
 another space of Notturni (see [4.15](#415-import-contents-from-another-site)).
+
+## 4.17 Custom fields
+
+> **Owner only.** The tab exists when the administrator keeps the `custom_fields` module on.
+
+The **Fields** tab of a space adds fields of your own to its posts, for example a place, a rating or the date of an
+event. A space has at most 30 fields.
+
+1. Type the **Label**. The **Key** is suggested from it: it is the stable name used by the API and in exports, and it
+   cannot change later.
+2. Choose the **Type**: short text, long text, number, date, link, yes/no, or choice. For a choice, type one choice per
+   line.
+3. Optionally add a **Help text**, shown under the field in the editor.
+4. Keep **Show to readers** on for a public field. A private field is visible only to you and to the members of the
+   space.
+
+Use the arrows to change the order, **Edit** to change the label, the choices, the help or the visibility, and **Delete**
+to remove a field with its values in every post. Writers fill the fields in the **Post** tab of the editor; the public
+fields with a value appear under the post. A translation starts with the values of the original post.
 
 ---
 
