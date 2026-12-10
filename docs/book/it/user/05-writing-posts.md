@@ -82,7 +82,7 @@ Lo slug è l'ultima parte dell'indirizzo del post. L'indirizzo è `/<slug dello 
 | Caratteri ammessi | Lettere, cifre e i caratteri `.`, `_`, `~` e `-`. Il primo carattere deve essere una lettera o una cifra. |
 | Lunghezza massima | 255 caratteri. |
 | Unicità | Lo slug deve essere unico nello spazio per ogni lingua. Due post dello stesso spazio possono avere lo stesso slug solo se le lingue sono diverse. |
-| Slug riservati | `archivio`, `bibliografia`, `link`, `mappa`, `media`, `pagina`, `pub`, `search`, `feed.xml` e `atom.xml`. Sono percorsi del sito pubblico. Un post con uno di questi slug è rifiutato con il messaggio *'<slug>' è riservato dal frontend (bibliografia/mappa/media/link/pagina) e non può essere usato come slug di un post.* |
+| Slug riservati | `archivio`, `bibliografia`, `cronologia`, `link`, `mappa`, `media`, `pagina`, `pub`, `search`, `versioni`, `wiki`, `feed.xml` e `atom.xml`. Sono percorsi del sito pubblico. Un post con uno di questi slug è rifiutato con il messaggio *'<slug>' è riservato dal frontend (bibliografia/mappa/media/link/pagina) e non può essere usato come slug di un post.* |
 
 > **Nota:** Lo slug di un post pubblicato fa parte del suo indirizzo pubblico. Cambiare lo slug cambia il link.
 > L'editor mostra lo slug nella colonna sotto **Slug**, ma il campo è modificabile solo quando crei il post.

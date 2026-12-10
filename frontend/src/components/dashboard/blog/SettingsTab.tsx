@@ -79,6 +79,7 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
   const canToggleWiki = blog.kind === "blog" && (blog.wiki_enabled || experimental.includes("wiki"));
   const [staticPagesEnabled, setStaticPagesEnabled] = useState(blog.static_pages_enabled);
   const [publicMapEnabled, setPublicMapEnabled] = useState(blog.public_map_enabled);
+  const [publicHistoryEnabled, setPublicHistoryEnabled] = useState(blog.public_history_enabled ?? false);
   const [publicBibliographyEnabled, setPublicBibliographyEnabled] = useState(blog.public_bibliography_enabled);
   const [publicMediaEnabled, setPublicMediaEnabled] = useState(blog.public_media_enabled);
   const [publicLinksEnabled, setPublicLinksEnabled] = useState(blog.public_links_enabled);
@@ -200,6 +201,7 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
           mentions_enabled: mentionsEnabled,
           static_pages_enabled: staticPagesEnabled,
           public_map_enabled: publicMapEnabled,
+          ...(blog.wiki_enabled ? { public_history_enabled: publicHistoryEnabled } : {}),
           public_bibliography_enabled: publicBibliographyEnabled,
           public_media_enabled: publicMediaEnabled,
           public_links_enabled: publicLinksEnabled,
@@ -564,6 +566,12 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
             <span className="-mt-2 text-[13px] text-muted">{t("features.pagesSub")}</span>
             <Toggle checked={publicMapEnabled} onChange={(v) => canEdit && setPublicMapEnabled(v)} label={t("features.publicMap")} />
             <span className="-mt-2 text-[13px] text-muted">{t("features.publicMapSub")}</span>
+            {blog.wiki_enabled && (
+              <>
+                <Toggle checked={publicHistoryEnabled} onChange={(v) => canEdit && setPublicHistoryEnabled(v)} label={t("features.publicHistory")} />
+                <span className="-mt-2 text-[13px] text-muted">{t("features.publicHistorySub")}</span>
+              </>
+            )}
             <Toggle checked={publicBibliographyEnabled} onChange={(v) => canEdit && setPublicBibliographyEnabled(v)} label={t("features.bibliography")} />
             <span className="-mt-2 text-[13px] text-muted">{t("features.bibliographySub")}</span>
             <Toggle checked={publicMediaEnabled} onChange={(v) => canEdit && setPublicMediaEnabled(v)} label={t("features.media")} />

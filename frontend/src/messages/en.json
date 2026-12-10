@@ -457,6 +457,8 @@
       "pagesSub": "About, contacts… under /pagina/{slug}",
       "publicMap": "Public map",
       "publicMapSub": "Readers see the connection map under /mappa",
+      "publicHistory": "Public history of the wiki pages",
+      "publicHistorySub": "Whoever can read a published page also sees its revisions, with editors and differences (/cronologia/…)",
       "publications": "Publications",
       "publicationsSub": "Group posts into chapters under /pub/{name}",
       "brainMap": "Brain map",
@@ -2332,7 +2334,8 @@
     "save": "Save outline",
     "saving": "Saving…",
     "discard": "Discard changes",
-    "saved": "Outline saved"
+    "saved": "Outline saved",
+    "openTranslation": "Open the {locale} translation"
   },
   "ContentKindSelect": {
     "label": "Content type",
@@ -2360,7 +2363,8 @@
     "next": "Next",
     "onThisPage": "On this page",
     "noPages": "No published pages.",
-    "wikiIntro": "The wiki pages of {blog}, organized by topic."
+    "wikiIntro": "The wiki pages of {blog}, organized by topic.",
+    "history": "History"
   },
   "GitSyncTab": {
     "intro": "Exports the published texts of this space as Markdown files to a dedicated branch of a Git repository (GitHub, GitLab, Forgejo…), so you have a copy elsewhere. Export only: manual changes in the repository never come back here and get overwritten.",
@@ -3184,5 +3188,41 @@
     "signUp": "Sign up",
     "signUpNotice": "No account yet? Sign up: once signed in you can read the content reserved for members.",
     "noPages": "No wiki pages."
+  },
+  "VersionsPanel": {
+    "title": "Documentation versions",
+    "hint": "A version is a read-only copy of the pages published right now, readable at /versioni/… next to the current pages. The current pages keep changing; the version does not.",
+    "empty": "No versions: readers see only the current pages.",
+    "slug": "Slug",
+    "label": "Label",
+    "labelPlaceholder": "Version 1",
+    "create": "Create version",
+    "created": "Version created",
+    "rename": "Rename",
+    "renamed": "Label updated",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "deleted": "Version deleted",
+    "deleteTitle": "Delete the version?",
+    "deleteBody": "Its pages are deleted and the links to this version stop working. Type the slug to confirm.",
+    "pages": "{count, plural, one {# page} other {# pages}}",
+    "slugInvalid": "1 to 40 characters among a-z, 0-9, dot, hyphen and underscore; starts with a letter or a digit."
+  },
+  "PublicHistory": {
+    "eyebrow": "History",
+    "backToPage": "Back to the page",
+    "hint": "Each revision shows who saved it and the differences from the previous one. Revisions older than the last 200 are not kept.",
+    "notFound": "Page not found, or its history is not public."
+  },
+  "DocVersions": {
+    "title": "Versions",
+    "intro": "The documentation versions of {space}: read-only copies of the pages as they were at release time.",
+    "version": "Version",
+    "latest": "Current",
+    "goToLatest": "Go to the current version",
+    "banner": "You are reading version {version}, read-only.",
+    "readOnly": "Read-only copy of the pages as they were when this version was released.",
+    "pages": "{count, plural, one {# page} other {# pages}}"
   }
 }

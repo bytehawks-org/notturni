@@ -296,9 +296,9 @@ L'elenco integrato è in `crates/noct-blogs/src/rules.rs`:
   Nessuno può creare uno spazio con questi nomi, in nessuna modalità.
 - **Nomi di piattaforma** (`RESERVED_BLOG_SLUGS`, usati per l'autoservizio): `blog`, `www`, `mail`, `journal`, `api`, `admin`,
   `monitor`, `stats`, `status`, `search`, `users`, `s3`.
-- **Nomi di rotta** (`SOLO_ROUTE_COLLISIONS`, in modalità `solo`): `admin`, `api`, `archivio`, `bibliografia`, `blogs`, `dashboard`,
+- **Nomi di rotta** (`SOLO_ROUTE_COLLISIONS`, in modalità `solo`): `admin`, `api`, `archivio`, `bibliografia`, `blogs`, `cronologia`, `dashboard`,
   `forgot-password`, `link`, `login`, `mappa`, `media`, `newsletter`, `p`, `pagina`, `post`, `pub`, `register`, `search`,
-  `sitemaps`, `tag`, `u`, `users`, `_next`, `storage`. Uno spazio in modalità solo non può usare uno di questi nomi, perché
+  `sitemaps`, `tag`, `u`, `users`, `versioni`, `wiki`, `_next`, `storage`. Uno spazio in modalità solo non può usare uno di questi nomi, perché
   il nome nasconderebbe una rotta del sito.
 
 ### 5.6.2 Regole per uno spazio self-service

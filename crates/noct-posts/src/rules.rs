@@ -101,8 +101,21 @@ pub fn effective_tags(manual: &[String], content: &str) -> Vec<String> {
 
 /// Static segments already used by the frontend under `/{blog_slug}/...`: a slug equal to one of
 /// these would be unreachable (the static segment always wins over the dynamic one).
-pub const RESERVED_POST_SLUGS: &[&str] =
-    &["archivio", "bibliografia", "link", "mappa", "media", "pagina", "pub", "search", "wiki", "feed.xml", "atom.xml"];
+pub const RESERVED_POST_SLUGS: &[&str] = &[
+    "archivio",
+    "bibliografia",
+    "cronologia",
+    "link",
+    "mappa",
+    "media",
+    "pagina",
+    "pub",
+    "search",
+    "versioni",
+    "wiki",
+    "feed.xml",
+    "atom.xml",
+];
 
 static SLUG_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._~-]{0,254}$").expect("regex statica"));

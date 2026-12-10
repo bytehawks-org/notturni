@@ -389,6 +389,9 @@ pub async fn update_blog(ctx: RouteCtx, body: BlogUpdate) -> Result<Value, ApiEr
     if let Some(v) = body.public_map_enabled {
         qb.push(", public_map_enabled = ").push_bind(v);
     }
+    if let Some(v) = body.public_history_enabled {
+        qb.push(", public_history_enabled = ").push_bind(v);
+    }
     if let Some(v) = body.public_bibliography_enabled {
         qb.push(", public_bibliography_enabled = ").push_bind(v);
     }

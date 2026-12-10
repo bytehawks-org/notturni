@@ -56,6 +56,7 @@ import type {
   PublicBlog,
   PublicUser,
   KnownHost,
+  DocVersion,
   OutlineNode,
   RevisionDetail,
   RevisionDiff,
@@ -742,14 +743,24 @@ export const api = {
   wiki: {
     outline: (token: string | null, blogSlug: string, locale?: string) =>
       request<OutlineNode[]>(`/api/v1/blogs/${blogSlug}/outline${locale ? `?locale=${locale}` : ""}`, { token }),
-    /** Replaces the index: `items` in the wanted order, with all the posts of the Space. */
+    /** Replaces the index: `items` in the wanted order, one per translation group (any translation stands for
+     * its group; the place applies to all the translations). */
     saveOutline: (token: string, blogSlug: string, items: { id: string; parent_id: string | null }[]) =>
       request<OutlineNode[]>(`/api/v1/blogs/${blogSlug}/outline`, { method: "PUT", token, body: { items } }),
-    revisions: (token: string, postId: string) => request<RevisionSummary[]>(`/api/v1/posts/${postId}/revisions`, { token }),
-    revision: (token: string, postId: string, revision: number) =>
+    /** `token` may be null when the Space has the public history (`public_history_enabled`). */
+    revisions: (token: string | null, postId: string) => request<RevisionSummary[]>(`/api/v1/posts/${postId}/revisions`, { token }),
+    revision: (token: string | null, postId: string, revision: number) =>
       request<RevisionDetail>(`/api/v1/posts/${postId}/revisions/${revision}`, { token }),
-    diff: (token: string, postId: string, revision: number) =>
+    diff: (token: string | null, postId: string, revision: number) =>
       request<RevisionDiff>(`/api/v1/posts/${postId}/revisions/${revision}/diff`, { token }),
+    versions: (token: string | null, blogSlug: string) => request<DocVersion[]>(`/api/v1/blogs/${blogSlug}/versions`, { token }),
+    /** Snapshot of the published pages of the Space under `slug` (`v1`, `2.0`). */
+    createVersion: (token: string, blogSlug: string, payload: { slug: string; label: string }) =>
+      request<DocVersion>(`/api/v1/blogs/${blogSlug}/versions`, { method: "POST", token, body: payload }),
+    renameVersion: (token: string, blogSlug: string, version: string, label: string) =>
+      request<DocVersion>(`/api/v1/blogs/${blogSlug}/versions/${encodeURIComponent(version)}`, { method: "PATCH", token, body: { label } }),
+    deleteVersion: (token: string, blogSlug: string, version: string) =>
+      request<void>(`/api/v1/blogs/${blogSlug}/versions/${encodeURIComponent(version)}`, { method: "DELETE", token }),
     backlinks: (token: string | null, postId: string) => request<Backlink[]>(`/api/v1/posts/${postId}/backlinks`, { token }),
   },
   posts: {

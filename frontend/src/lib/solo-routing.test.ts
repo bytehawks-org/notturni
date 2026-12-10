@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { needsPrimarySlug, soloRoute } from "@/lib/solo-routing";
 
-const PAGES = ["/search", "/media", "/link", "/bibliografia", "/archivio", "/wiki", "/pub", "/pub/bar", "/pagina/bar"];
+const PAGES = ["/search", "/media", "/link", "/bibliografia", "/archivio", "/wiki", "/pub", "/pub/bar", "/pagina/bar", "/versioni", "/versioni/v1", "/versioni/v1/intro", "/cronologia/intro"];
 const FILES = ["/feed.xml", "/atom.xml", "/sitemap.xml", "/robots.txt"];
 
 describe("soloRoute", () => {
@@ -31,6 +31,7 @@ describe("soloRoute", () => {
     "/searching",
     "/media/x",
     "/pagina",
+    "/cronologia",
     "/foobar/media",
     "/foo//example.org",
     "//example.org",

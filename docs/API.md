@@ -564,6 +564,8 @@ must not allow tracing back to it (see "User profile and follow" below).
 (`""` clears, absent leaves unchanged; `400` if over 64 / 256 characters),
 `public_map_enabled` (boolean, default `false`): publishes the Space's link map at
 `GET /blogs/{slug}/graph` and on the page `/{blog}/mappa` (see "Map of links"),
+`public_history_enabled` (boolean, default `false`): the revision history of the published wiki pages is
+readable by their readers, also on the page `/{blog}/cronologia/{page}` (see "Revisions" in the wiki section),
 `public_bibliography_enabled`, `public_media_enabled` and `public_links_enabled` (boolean,
 default `true`): show or hide the public `/bibliografia`, `/media` and `/link` pages. With `false`,
 the matching public endpoint (`bibliography`, `media-bibliography`, `links-bibliography`, see
@@ -1107,7 +1109,7 @@ Posts of every other blog keep `/<blog-slug>/<post-slug>`. The `permalink` field
 | `/<primary-slug>` | `308` to `/` (the query string is kept; the page does this, not `proxy.ts`) |
 | `/<primary-slug>/<post-slug>` | `308` to `/post/<post-slug>` |
 | `/<primary-slug>/<sub-page>` and `/<primary-slug>/feed.xml`, `/<primary-slug>/atom.xml` | `308` to the same path without `/<primary-slug>` (for example `/<primary-slug>/pagina/x` to `/pagina/x`). The query string is kept. |
-| `/pagina/<slug>`, `/pub/<name>` | Primary blog page or publication, served at the root (the URL does not change) |
+| `/pagina/<slug>`, `/pub/<name>`, `/cronologia/<page>`, `/versioni`, `/versioni/<version>/…` | Primary blog page, publication, public history of a wiki page or documentation version, served at the root (the URL does not change) |
 | `/bibliografia`, `/media`, `/link`, `/archivio`, `/search`, `/mappa` | Primary blog page, served at the root (the URL does not change). `/mappa` answers `404` while `public_map_enabled` is off |
 | `/feed.xml`, `/atom.xml` | Feed of the primary blog |
 
@@ -1148,10 +1150,10 @@ through the `308` redirect. See the postponed requests in [ROADMAP.md](../ROADMA
 
 **Slug rules for `POST /api/v1/blogs` in `solo`.** The slug must match the usual format
 (lowercase letters, digits and hyphens, at most 63 characters) and must not equal a
-site route: `admin`, `api`, `archivio`, `bibliografia`, `blogs`, `dashboard`, `forgot-password`, `link`, `login`,
-`media`, `newsletter`, `p`, `pagina`, `post`, `pub`, `register`, `search`, `sitemaps`, `tag`, `u`, `users`,
-`_next`, `storage`. The primary blog's sub-page names (`archivio`, `bibliografia`, `link`, `media`, `pagina`, `pub`,
-`search`) are in this list, so a Space cannot take them.
+site route: `admin`, `api`, `archivio`, `bibliografia`, `blogs`, `cronologia`, `dashboard`, `forgot-password`, `link`, `login`,
+`mappa`, `media`, `newsletter`, `p`, `pagina`, `post`, `pub`, `register`, `search`, `sitemaps`, `tag`, `u`, `users`,
+`versioni`, `wiki`, `_next`, `storage`. The primary blog's sub-page names (`archivio`, `bibliografia`, `cronologia`, `link`, `mappa`, `media`, `pagina`, `pub`,
+`search`, `versioni`, `wiki`) are in this list, so a Space cannot take them.
 There is no minimum length and no list of reserved names. A failed check returns `400`.
 In `platform`, the rules are the ones described in the Blog section (minimum of 4 characters,
 platform blacklist).
@@ -1590,23 +1592,36 @@ of the responses):
 A cycle, a parent from another Space, or more than 8 levels of subpages returns
 `400`. When a post is deleted, its children become roots.
 
+**Translations share one node.** The place in the tree belongs to the translation group
+(`translation_group_id`): moving a page (with `parent_id`/`position` or with the `PUT` below) moves all its
+translations, each under the translation of the parent in its own language (or under the parent itself when
+that language is missing). A new translation takes the place of its group.
+
 **`GET /api/v1/blogs/{slug}/outline`**: public (`?locale=` optional). A flat list
-in reading order (depth-first): `{id, slug, title, locale, status, parent_id,
-position, depth, is_visible}`. Equal stored positions are ordered by creation time and then
-post ID. Pages without outline metadata appear last among the roots and return position `0`.
-Only wiki pages (`content_kind` = `wiki`). Users who can write see all of them. Others see only published ones. A page whose parent is not visible moves up to the root. Each
-translation is a node of its own.
+in reading order (depth-first), **one node per translation group**: `{id, group_id, slug, title, locale,
+status, parent_id, position, depth, is_visible, translations}`. The node shows the translation in `?locale=`
+when it exists, otherwise the one in the main language of the Space (`default_locale`), otherwise the original;
+`id`, `slug`, `title` and `locale` are those of the translation shown, and `parent_id` is the id of the node
+shown for the parent. `translations` lists `{id, slug, title, locale, status, is_visible}` of the whole group.
+Equal stored positions are ordered by creation time. Pages without outline metadata appear last among the
+roots and return position `0`. Only wiki pages (`content_kind` = `wiki`). Users who can write see all of them.
+Others see only published ones (also in `translations`). A node whose parent is not visible moves up to the root.
 
 **`PUT /api/v1/blogs/{slug}/outline`**: requires a session with write access. Body:
 `{"items": [{"id": "...", "parent_id": null}, ...]}`. The order of the list sets
-the position among siblings. The list must contain **all** wiki pages of the Space (articles are
-not in the index), each exactly once. Otherwise it returns `409` (the index has changed; reload).
+the position among siblings. The list must contain **every translation group** of the Space exactly once
+(articles are not in the index); any translation of a group stands for the group, and `parent_id` can be any
+translation of the parent. A group listed twice, a missing group or an unknown id returns `409` (the index
+has changed; reload).
 Cycles or excessive depth return `400`. On a `blog` Space without the integrated wiki it returns `400`. It
 returns the updated index and records `wiki.outline_updated` in the audit log.
 
 **Revisions**: readable by the owner and by members with the role `autore`, `co_autore`
 or `revisore` (otherwise `401`, or `403` with `code: wiki.history_forbidden`; a `private` Space:
-owner only). A restore needs write access: it is a `PATCH`, so a `revisore` can read and compare
+owner only). When the owner turns on `public_history_enabled` (`PATCH /blogs/{slug}`, default `false`), the
+history of a **published** page is also readable by whoever can read the page: anyone in a `public` Space,
+any signed-in user in a `members` Space, without a token where the Space allows it. Drafts and scheduled
+pages keep the history for the writers. The public page is `/{space}/cronologia/{page}` (not indexed). A restore needs write access: it is a `PATCH`, so a `revisore` can read and compare
 revisions but not restore them. Every save that changes the title or the content (including creation)
 stores a snapshot. If the text is identical to the last revision, no new revision
 is created. At most 200 revisions are kept per post. A restore is a normal
@@ -1631,6 +1646,30 @@ without any further step. The frontend renders them as links.
 - `GET /api/v1/posts/{id}/backlinks`: public. Returns `{id, slug, title, locale}`
   of the pages that link to this one (`404` if the post is not visible). Readers
   see only published pages.
+
+**Versions of the documentation** (wiki and docs Spaces only; `400` on a `blog`). A version is a read-only
+snapshot of the wiki pages that readers can see when it is created, with their translations and their place in
+the tree. The current version is the posts themselves: they keep changing, the version does not. Readers find
+the versions at `/{space}/versioni/{version}` (not indexed). At most 20 versions per Space.
+
+- `GET /api/v1/blogs/{slug}/versions`: public (visibility of the Space). Newest first:
+  `{slug, label, pages, created_at, updated_at}`.
+- `POST /api/v1/blogs/{slug}/versions`: write access. Body `{slug, label}`: `slug` 1-40 characters among
+  `a-z 0-9 . _ -`, starting with a letter or a digit (`v1`, `2.0`); `label` 1-80 characters. `201` with the
+  version; `409` (`code: version_exists`) if the slug exists, `409` past 20 versions. Audit `wiki.version_created`.
+- `PATCH /api/v1/blogs/{slug}/versions/{version}`: write access. Body `{label}`.
+- `DELETE /api/v1/blogs/{slug}/versions/{version}`: write access. `204`; the pages of the version are deleted.
+  Audit `wiki.version_deleted`.
+- `GET /api/v1/blogs/{slug}/versions/{version}/outline?locale=`: public. Same shape as the current index;
+  `id` is the id of the page of the version, `status` is always `published`.
+- `GET /api/v1/blogs/{slug}/versions/{version}/pages/{page}?locale=`: public, by slug. Without `locale` (or
+  without that translation): the main language of the Space, otherwise the first one. Returns `{id, version,
+  version_label, slug, locale, title, content, translations: [{id, slug, title, locale}], updated_at}`.
+- `PATCH /api/v1/blogs/{slug}/versions/{version}/pages/{page}`: write access, `page` = id of the page of the
+  version. Body `{title?, content?}`: fixes a typo in the version without touching the current pages. Audit
+  `wiki.version_page_updated`.
+
+Images and media cited by a version are not copied: if a file is deleted, the version loses it too.
 
 ## Git sync (`git_sync` module)
 

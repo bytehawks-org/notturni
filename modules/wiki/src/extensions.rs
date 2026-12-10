@@ -5,6 +5,7 @@
 //! still tracked, so an article shows among the backlinks of the pages it cites.
 
 use crate::rules::{self, MAX_REVISIONS};
+use crate::tree;
 use async_trait::async_trait;
 use noct_core::{ApiError, Entity, EntityExtension, ExtCtx, JsonMap};
 use serde_json::{Value, json};
@@ -17,18 +18,6 @@ pub fn all() -> Vec<Arc<dyn EntityExtension>> {
 }
 
 const SUMMARY_MAX: usize = 300;
-
-/// `page → parent` of all the wiki pages of the Space (articles are not in the tree).
-pub async fn parent_map(conn: &mut PgConnection, blog: Uuid) -> Result<HashMap<Uuid, Option<Uuid>>, ApiError> {
-    let rows: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as(
-        "SELECT p.id, o.parent_id FROM posts p LEFT JOIN post_outline o ON o.post_id = p.id
-         WHERE p.blog_id = $1 AND p.content_kind = 'wiki'",
-    )
-    .bind(blog)
-    .fetch_all(conn)
-    .await?;
-    Ok(rows.into_iter().collect())
-}
 
 fn opt_uuid(v: &Value) -> Result<Option<Uuid>, ApiError> {
     match v {
@@ -43,52 +32,54 @@ fn opt_uuid(v: &Value) -> Result<Option<Uuid>, ApiError> {
 struct PostWiki;
 
 impl PostWiki {
+    /// Place of the page in the tree. The place belongs to the translation group: moving a page moves its
+    /// translations, and a new translation takes the place of its group.
     async fn place(conn: &mut PgConnection, ctx: &ExtCtx<'_>, input: &JsonMap) -> Result<(), ApiError> {
         let id = ctx.entity_id;
-        let current: Option<(Option<Uuid>, i32)> =
-            sqlx::query_as("SELECT parent_id, position FROM post_outline WHERE post_id = $1")
-                .bind(id)
-                .fetch_optional(&mut *conn)
-                .await?;
+        let pages = tree::pages(&mut *conn, ctx.blog.id).await?;
+        let Some(me) = pages.iter().find(|p| p.id == id).cloned() else { return Ok(()) };
+        let places = tree::group_places(&pages);
+        let (group_parent, group_position) = places.get(&me.group_id).copied().unwrap_or((None, None));
+        // the post of the parent group that this page currently points to (its language, or any)
+        let current_parent = me.parent_id.filter(|_| me.position.is_some()).or_else(|| {
+            group_parent.and_then(|g| {
+                tree::member_in(&pages, g, &me.locale).or_else(|| pages.iter().find(|p| p.group_id == g).map(|p| p.id))
+            })
+        });
         let parent = match input.get("parent_id") {
             Some(v) => opt_uuid(v)?,
-            None => current.and_then(|c| c.0),
+            None => current_parent,
         };
+        let groups = tree::group_of(&pages);
         if input.contains_key("parent_id") {
-            let mut parents = parent_map(&mut *conn, ctx.blog.id).await?;
-            parents.insert(id, parent);
-            rules::check_parents(&parents, &[id]).map_err(ApiError::bad_request)?;
+            if let Some(p) = parent
+                && !groups.contains_key(&p)
+            {
+                return Err(ApiError::bad_request(noct_core::tr!("wiki.parent_other_space")));
+            }
+            let moved = (me.group_id, parent.and_then(|p| groups.get(&p).copied()));
+            let map = tree::group_parent_map(&pages, Some(moved));
+            rules::check_parents(&map, &[me.group_id]).map_err(ApiError::bad_request)?;
         }
-        let moved = current.is_none_or(|c| c.0 != parent);
+        let parent_group = parent.and_then(|p| groups.get(&p).copied());
+        let moved = group_position.is_none() || group_parent != parent_group;
         let position = match input.get("position") {
             Some(Value::Number(n)) if n.as_i64().is_some_and(|p| (0..=i64::from(i32::MAX)).contains(&p)) => {
                 n.as_i64().unwrap_or_default() as i32
             }
             Some(_) => return Err(ApiError::bad_request(noct_core::tr!("wiki.position_invalid"))),
+            // a translation without its own row takes the place of the group
+            None if !moved && me.position.is_none() => group_position.unwrap_or(0),
             None if !moved => return Ok(()),
             // New page or moved without a position: at the end of its siblings
-            None => sqlx::query_scalar::<_, Option<i32>>(
-                "SELECT max(o.position)
-                 FROM post_outline o JOIN posts p ON p.id = o.post_id
-                 WHERE p.blog_id = $3 AND o.parent_id IS NOT DISTINCT FROM $1 AND o.post_id <> $2",
-            )
-            .bind(parent)
-            .bind(id)
-            .bind(ctx.blog.id)
-            .fetch_one(&mut *conn)
-            .await?
-            .map_or(0, |position| position.saturating_add(1)),
+            None => places
+                .iter()
+                .filter(|(g, (p, _))| **g != me.group_id && *p == parent_group)
+                .filter_map(|(_, (_, pos))| *pos)
+                .max()
+                .map_or(0, |position| position.saturating_add(1)),
         };
-        sqlx::query(
-            "INSERT INTO post_outline (post_id, parent_id, position) VALUES ($1, $2, $3)
-             ON CONFLICT (post_id) DO UPDATE SET parent_id = EXCLUDED.parent_id, position = EXCLUDED.position, updated_at = now()",
-        )
-        .bind(id)
-        .bind(parent)
-        .bind(position)
-        .execute(conn)
-        .await?;
-        Ok(())
+        tree::place_group(conn, &pages, me.group_id, parent, position).await
     }
 
     /// New revision only if the title or content differ from the last one.

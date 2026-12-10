@@ -18,6 +18,8 @@ import type {
   LegalLink,
   LinkBibliographyEntry,
   MediaBibliographyEntry,
+  DocVersion,
+  DocVersionPage,
   OutlineNode,
   Page,
   Post,
@@ -390,6 +392,38 @@ export async function getPublicOutline(blogSlug: string, locale?: string): Promi
   });
   if (!res.ok) throw new Error(`Errore ${res.status} nel recupero dell'indice dello spazio.`);
   return (await res.json()) as OutlineNode[];
+}
+
+/** Versions of the documentation of a wiki/docs Space (empty on error: the selector simply does not appear). */
+export async function getPublicVersions(blogSlug: string): Promise<DocVersion[]> {
+  const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/blogs/${blogSlug}/versions`, {
+    next: { revalidate: REVALIDATE_SECONDS, tags: [revalidateTags.blog(blogSlug)] },
+  });
+  if (!res.ok) return [];
+  return (await res.json()) as DocVersion[];
+}
+
+/** Index of a version in `locale`; `null` if the version does not exist. */
+export async function getPublicVersionOutline(blogSlug: string, version: string, locale?: string): Promise<OutlineNode[] | null> {
+  const query = locale ? `?locale=${encodeURIComponent(locale)}` : "";
+  const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/blogs/${blogSlug}/versions/${encodeURIComponent(version)}/outline${query}`, {
+    next: { revalidate: REVALIDATE_SECONDS, tags: [revalidateTags.blog(blogSlug)] },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Errore ${res.status} nel recupero dell'indice della versione.`);
+  return (await res.json()) as OutlineNode[];
+}
+
+/** A page of a version by slug; `null` if the version or the page does not exist. */
+export async function getPublicVersionPage(blogSlug: string, version: string, page: string, locale?: string): Promise<DocVersionPage | null> {
+  const query = locale ? `?locale=${encodeURIComponent(locale)}` : "";
+  const res = await fetch(
+    `${BACKEND_INTERNAL_URL}/api/v1/blogs/${blogSlug}/versions/${encodeURIComponent(version)}/pages/${encodeURIComponent(page)}${query}`,
+    { next: { revalidate: REVALIDATE_SECONDS, tags: [revalidateTags.blog(blogSlug)] } },
+  );
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Errore ${res.status} nel recupero della pagina della versione.`);
+  return (await res.json()) as DocVersionPage;
 }
 
 /** Pages of the same space that link to the post with a `[[link]]` (wiki/docs spaces). */

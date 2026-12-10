@@ -20,6 +20,7 @@ vi.mock("@/lib/server-api", () => ({
   getPublicPublications: vi.fn(async () => []),
   getPublicBacklinks: vi.fn(async () => []),
   getPublicOutline: vi.fn(async () => []),
+  getPublicVersions: vi.fn(async () => []),
 }));
 
 import { PublicPostView } from "@/components/blog/PublicPostView";

@@ -433,6 +433,14 @@
           "renamed_from": null
         },
         {
+          "name": "public_history_enabled",
+          "type": "boolean",
+          "null": false,
+          "default": "false",
+          "references": null,
+          "renamed_from": null
+        },
+        {
           "name": "public_bibliography_enabled",
           "type": "boolean",
           "null": false,

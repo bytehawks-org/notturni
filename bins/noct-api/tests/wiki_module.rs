@@ -199,7 +199,10 @@ async fn blogs_have_no_hierarchy_and_readers_see_only_published_pages() {
     );
     let (_, writer) = env.get("/blogs/wiki-uno/outline", Some(anna)).await;
     assert_eq!(slugs(&writer), pairs(&[("pubblica", 0), ("bozza", 1), ("figlia", 2)]));
-    assert_eq!(env.get("/blogs/wiki-uno/outline?locale=en", Some(anna)).await.1, json!([]));
+    // without an English translation the node shows the page in the language it has
+    let (_, en) = env.get("/blogs/wiki-uno/outline?locale=en", Some(anna)).await;
+    assert_eq!(slugs(&en), pairs(&[("pubblica", 0), ("bozza", 1), ("figlia", 2)]));
+    assert_eq!(en[0]["locale"], "it");
     env.teardown().await;
 }
 
@@ -454,5 +457,162 @@ async fn the_integrated_wiki_is_an_experimental_feature() {
     assert_eq!((s, detail(&b).contains("NOCT_EXPERIMENTAL_FEATURES")), (StatusCode::BAD_REQUEST, true), "{b}");
     let (_, b) = env.get("/blogs/diario", Some(anna)).await;
     assert_eq!(b["wiki_enabled"], false);
+    env.teardown().await;
+}
+
+async fn translate(env: &Env, who: Uuid, p: &Value, slug: &str, locale: &str) -> Value {
+    let (s, t) = env
+        .post(
+            &format!("/posts/{}/translations", id(p)),
+            Some(who),
+            json!({"slug": slug, "locale": locale, "title": format!("Page {slug}"), "content": "text"}),
+        )
+        .await;
+    assert_eq!(s, StatusCode::CREATED, "{t}");
+    t
+}
+
+#[tokio::test]
+async fn translations_share_one_node_of_the_index() {
+    let env = setup(&["wiki"], &[("NOCT_EXPERIMENTAL_FEATURES", "wiki,docs")]).await;
+    let anna = env.user("anna", "utente").await;
+    space(&env, anna, "manuale", "docs").await;
+    let intro = page(&env, anna, "manuale", "intro", json!({})).await;
+    let guida = page(&env, anna, "manuale", "guida", json!({"parent_id": id(&intro)})).await;
+    // a new translation takes the place of its group, under the translation of the parent when it exists
+    let intro_en = translate(&env, anna, &intro, "intro-en", "en").await;
+    let guide_en = translate(&env, anna, &guida, "guide", "en").await;
+    assert_eq!(guide_en["parent_id"], json!(id(&intro_en)), "{guide_en}");
+    assert_eq!(intro_en["parent_id"], Value::Null);
+
+    let (_, it) = env.get("/blogs/manuale/outline?locale=it", Some(anna)).await;
+    assert_eq!(slugs(&it), pairs(&[("intro", 0), ("guida", 1)]), "un nodo per gruppo, non uno per lingua");
+    assert_eq!(it[0]["translations"].as_array().map(Vec::len), Some(2));
+    let (_, en) = env.get("/blogs/manuale/outline?locale=en", Some(anna)).await;
+    assert_eq!(slugs(&en), pairs(&[("intro-en", 0), ("guide", 1)]));
+    assert_eq!(en[1]["parent_id"], json!(id(&intro_en)));
+    // without `locale`: the main language of the Space
+    let (_, all) = env.get("/blogs/manuale/outline", Some(anna)).await;
+    assert_eq!(slugs(&all), pairs(&[("intro", 0), ("guida", 1)]));
+
+    // moving a translation moves the whole group
+    let (s, b) = env.patch(&format!("/posts/{}", id(&guide_en)), Some(anna), json!({"parent_id": null})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let (_, g) = env.get(&format!("/posts/{}", id(&guida)), Some(anna)).await;
+    assert_eq!(g["parent_id"], Value::Null);
+    // the reorder lists one translation per group; a group listed twice is a conflict
+    let items =
+        json!({"items": [{"id": id(&guide_en), "parent_id": null}, {"id": id(&intro), "parent_id": id(&guide_en)}]});
+    let (s, o) = env.put("/blogs/manuale/outline?locale=it", Some(anna), items).await;
+    assert_eq!(s, StatusCode::OK, "{o}");
+    assert_eq!(slugs(&o), pairs(&[("guida", 0), ("intro", 1)]));
+    let (_, i) = env.get(&format!("/posts/{}", id(&intro_en)), Some(anna)).await;
+    assert_eq!(i["parent_id"], json!(id(&guide_en)), "la traduzione inglese segue il padre inglese");
+    let twice = json!({"items": [{"id": id(&guida), "parent_id": null}, {"id": id(&guide_en), "parent_id": null},
+                                 {"id": id(&intro), "parent_id": null}]});
+    assert_eq!(env.put("/blogs/manuale/outline", Some(anna), twice).await.0, StatusCode::CONFLICT);
+    // a group cannot go under itself through a translation
+    let (s, _) = env.patch(&format!("/posts/{}", id(&guida)), Some(anna), json!({"parent_id": id(&intro_en)})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // readers see only the published translations
+    publish(&env, anna, &intro).await;
+    publish(&env, anna, &guide_en).await;
+    let (_, public) = env.get("/blogs/manuale/outline?locale=it", None).await;
+    assert_eq!(slugs(&public), pairs(&[("guide", 0), ("intro", 1)]));
+    assert_eq!(public[0]["translations"].as_array().map(Vec::len), Some(1));
+    env.teardown().await;
+}
+
+#[tokio::test]
+async fn the_owner_can_open_the_history_to_the_readers() {
+    let env = setup(&["wiki"], &[("NOCT_EXPERIMENTAL_FEATURES", "wiki,docs")]).await;
+    let anna = env.user("anna", "utente").await;
+    let bruno = env.user("bruno", "utente").await;
+    space(&env, anna, "guida", "wiki").await;
+    let p = page(&env, anna, "guida", "home", json!({"content": "uno"})).await;
+    let draft = page(&env, anna, "guida", "bozza", json!({})).await;
+    publish(&env, anna, &p).await;
+    env.patch(&format!("/posts/{}", id(&p)), Some(anna), json!({"content": "due"})).await;
+    let url = format!("/posts/{}/revisions", id(&p));
+    assert_eq!(env.get(&url, None).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(env.get(&url, Some(bruno)).await.0, StatusCode::FORBIDDEN);
+
+    let (s, b) = env.patch("/blogs/guida", Some(anna), json!({"public_history_enabled": true})).await;
+    assert_eq!((s, b["public_history_enabled"].clone()), (StatusCode::OK, json!(true)), "{b}");
+    for who in [None, Some(bruno)] {
+        let (s, list) = env.get(&url, who).await;
+        assert_eq!((s, list.as_array().map(Vec::len)), (StatusCode::OK, Some(2)), "{list}");
+        assert_eq!(env.get(&format!("{url}/2/diff"), who).await.0, StatusCode::OK);
+        assert_eq!(env.get(&format!("{url}/1"), who).await.1["content"], "uno");
+    }
+    // an unpublished page keeps its history for the writers
+    assert_eq!(env.get(&format!("/posts/{}/revisions", id(&draft)), None).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(env.get(&format!("/posts/{}/revisions", id(&draft)), Some(bruno)).await.0, StatusCode::FORBIDDEN);
+    // a Space for signed-in readers: anonymous readers do not see it
+    let (s, b) = env.patch("/blogs/guida", Some(anna), json!({"visibility": "members"})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(env.get(&url, None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(env.get(&url, Some(bruno)).await.0, StatusCode::OK);
+    env.teardown().await;
+}
+
+#[tokio::test]
+async fn documentation_versions_are_read_only_snapshots_of_the_published_pages() {
+    let env = setup(&["wiki"], &[("NOCT_EXPERIMENTAL_FEATURES", "wiki,docs")]).await;
+    let anna = env.user("anna", "utente").await;
+    let bruno = env.user("bruno", "utente").await;
+    space(&env, anna, "manuale", "docs").await;
+    let intro = page(&env, anna, "manuale", "intro", json!({"content": "versione uno"})).await;
+    let guida = page(&env, anna, "manuale", "guida", json!({"parent_id": id(&intro)})).await;
+    let _draft = page(&env, anna, "manuale", "bozza", json!({})).await;
+    let intro_en = translate(&env, anna, &intro, "intro-en", "en").await;
+    for p in [&intro, &guida, &intro_en] {
+        publish(&env, anna, p).await;
+    }
+
+    let body = json!({"slug": "v1", "label": "Versione 1"});
+    assert_eq!(env.post("/blogs/manuale/versions", Some(bruno), body.clone()).await.0, StatusCode::FORBIDDEN);
+    let (s, v) = env.post("/blogs/manuale/versions", Some(anna), body.clone()).await;
+    assert_eq!((s, v["pages"].clone()), (StatusCode::CREATED, json!(3)), "{v}");
+    assert_eq!(env.post("/blogs/manuale/versions", Some(anna), body).await.0, StatusCode::CONFLICT);
+    let bad = json!({"slug": "V 1", "label": "x"});
+    assert_eq!(env.post("/blogs/manuale/versions", Some(anna), bad).await.0, StatusCode::BAD_REQUEST);
+
+    // the current pages change, the version does not
+    env.patch(&format!("/posts/{}", id(&intro)), Some(anna), json!({"content": "versione due"})).await;
+    let (s, pg) = env.get("/blogs/manuale/versions/v1/pages/intro", None).await;
+    assert_eq!((s, pg["content"].clone()), (StatusCode::OK, json!("versione uno")), "{pg}");
+    assert_eq!(pg["translations"].as_array().map(Vec::len), Some(2));
+    let (_, en) = env.get("/blogs/manuale/versions/v1/pages/intro-en?locale=en", None).await;
+    assert_eq!(en["locale"], "en");
+    assert_eq!(env.get("/blogs/manuale/versions/v1/pages/bozza", None).await.0, StatusCode::NOT_FOUND);
+    let (_, o) = env.get("/blogs/manuale/versions/v1/outline?locale=it", None).await;
+    assert_eq!(slugs(&o), pairs(&[("intro", 0), ("guida", 1)]));
+    let (_, list) = env.get("/blogs/manuale/versions", None).await;
+    assert_eq!((list[0]["slug"].clone(), list[0]["label"].clone()), (json!("v1"), json!("Versione 1")));
+
+    // a typo fixed in the version; the label renamed
+    let (s, fixed) = env
+        .patch(&format!("/blogs/manuale/versions/v1/pages/{}", id(&pg)), Some(anna), json!({"content": "versione 1"}))
+        .await;
+    assert_eq!((s, fixed["content"].clone()), (StatusCode::OK, json!("versione 1")), "{fixed}");
+    assert_eq!(
+        env.patch(&format!("/blogs/manuale/versions/v1/pages/{}", id(&pg)), Some(bruno), json!({"content": "x"}))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let (_, v) = env.patch("/blogs/manuale/versions/v1", Some(anna), json!({"label": "1.x"})).await;
+    assert_eq!(v["label"], "1.x");
+
+    // blogs have no versions; deleting removes the pages too
+    space(&env, anna, "diario", "blog").await;
+    let blog = json!({"slug": "v1", "label": "x"});
+    assert_eq!(env.post("/blogs/diario/versions", Some(anna), blog).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(env.delete("/blogs/manuale/versions/v1", Some(anna)).await, StatusCode::NO_CONTENT);
+    assert_eq!(env.get("/blogs/manuale/versions/v1/outline", None).await.0, StatusCode::NOT_FOUND);
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM doc_version_pages").fetch_one(&env.pool).await.unwrap();
+    assert_eq!(left, 0);
     env.teardown().await;
 }

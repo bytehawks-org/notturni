@@ -1,6 +1,6 @@
 [module]
 name = "gdpr"
-version = "0.3.14"
+version = "0.3.15"
 kind = "optional"
 default_enabled = true
 requires = ["users", "audit"]

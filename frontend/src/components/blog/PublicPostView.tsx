@@ -27,13 +27,14 @@ import { AccessGate } from "@/components/blog/AccessGate";
 import { AccessRequiredError } from "@/lib/access-required";
 import { renderPost } from "@/lib/markdown";
 import { postSummary } from "@/lib/feed";
-import { getPrimaryBlogSlug, getPublicBacklinks, getPublicBlog, getPublicOutline, getPublicBlogConfig, getPublicPostByPermalink, getPublicPostTranslations, getPublicPublication, getPublicPublications } from "@/lib/server-api";
+import { getPrimaryBlogSlug, getPublicBacklinks, getPublicBlog, getPublicOutline, getPublicBlogConfig, getPublicPostByPermalink, getPublicPostTranslations, getPublicPublication, getPublicPublications, getPublicVersions } from "@/lib/server-api";
 import { siteUrl, spaceHref } from "@/lib/site";
 import { blogLinks } from "@/lib/blog-path";
 import { ancestorsOf, neighbours } from "@/lib/outline-tree";
 import { effectiveDisplayMode, hasIntegratedWiki, isWikiPage } from "@/lib/space-mode";
 import { SpaceNav } from "@/components/space/SpaceNav";
 import { Breadcrumbs, PrevNext } from "@/components/space/SpacePageChrome";
+import { VersionSelect } from "@/components/space/VersionChrome";
 
 export interface PageParams {
   blogSlug: string;
@@ -225,7 +226,11 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
   if (blog && isWikiSpace) {
     const mode = effectiveDisplayMode(blog);
     const tSpace = await getTranslations("SpacePage");
-    const outline = await getPublicOutline(blogSlug, post.locale).catch(() => []);
+    const [outline, versions, tVersions] = await Promise.all([
+      getPublicOutline(blogSlug, post.locale).catch(() => []),
+      blog.kind !== "blog" ? getPublicVersions(blogSlug) : Promise.resolve([]),
+      getTranslations("DocVersions"),
+    ]);
     const hrefFor = (n: { slug: string }) => `${basePath}/${n.slug}`;
     const trail = ancestorsOf(outline, post.id);
     const { prev, next } = neighbours(outline, post.id);
@@ -244,6 +249,13 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
             }`}
           >
             <aside className="lg:sticky lg:top-8 lg:max-h-[calc(100vh-4rem)] lg:self-start lg:overflow-y-auto">
+              <VersionSelect
+                versions={versions}
+                current={null}
+                currentHref={links.homeHref}
+                hrefFor={(v) => `${basePath}/versioni/${encodeURIComponent(v)}`}
+                labels={{ title: tVersions("version"), latest: tVersions("latest") }}
+              />
               <details className="rounded-xl border border-border bg-surface px-4 py-3 text-sm lg:hidden">
                 <summary className="cursor-pointer font-medium text-foreground">{tSpace("index")}</summary>
                 <div className="mt-3">{sidebar}</div>
@@ -268,7 +280,28 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
                 <span>{t("minRead", { min: minutes })}</span>
                 <PostActions permalink={links.fromPermalink(post.permalink)} title={post.title} citation={citation} />
                 <ReportButton target={{ type: "post", id: post.id }} />
+                {blog.public_history_enabled && (
+                  <Link href={`${basePath}/cronologia/${post.slug}`} className="no-underline hover:text-foreground">
+                    {tSpace("history")}
+                  </Link>
+                )}
               </div>
+              {translations.length > 1 && (
+                <p className="mt-2 flex flex-wrap gap-x-2 text-sm text-muted">
+                  {translations.map((tr, i) => (
+                    <span key={tr.id}>
+                      {i > 0 && <span className="mr-2">·</span>}
+                      {tr.locale === post.locale ? (
+                        <span className="font-medium text-foreground">{languageName(tr.locale, locale)}</span>
+                      ) : (
+                        <Link href={`${basePath}/${tr.slug}`} className="no-underline hover:text-foreground">
+                          {languageName(tr.locale, locale)}
+                        </Link>
+                      )}
+                    </span>
+                  ))}
+                </p>
+              )}
               {mode === "docs" && headings.length > 0 && (
                 <details className="mt-6 rounded-xl border border-border bg-surface px-4 py-3 text-sm xl:hidden">
                   <summary className="cursor-pointer font-medium text-foreground">{t("inThisPost")}</summary>

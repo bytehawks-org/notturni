@@ -50,6 +50,8 @@ columns = [
   { name = "mentions_enabled", type = "boolean", default = "true" },
   # il proprietario decide se la mappa pubblica dello spazio è visibile ai lettori
   { name = "public_map_enabled", type = "boolean", default = "false" },
+  # pagine wiki: la cronologia delle revisioni è leggibile da chi può leggere la pagina (modulo wiki)
+  { name = "public_history_enabled", type = "boolean", default = "false" },
   # il proprietario può nascondere ai lettori Bibliografia, Media e Link dello spazio
   { name = "public_bibliography_enabled", type = "boolean", default = "true" },
   { name = "public_media_enabled", type = "boolean", default = "true" },

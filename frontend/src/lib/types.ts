@@ -109,6 +109,8 @@ export interface Blog {
   static_pages_enabled: boolean;
   /** Public link map at `/{slug}/mappa` (opt-in, off by default). */
   public_map_enabled: boolean;
+  /** Wiki pages: the revision history is readable by the readers of the published page. */
+  public_history_enabled?: boolean;
   /** Public Bibliografia / Media / Link sections of the Space (default: true). */
   public_bibliography_enabled: boolean;
   public_media_enabled: boolean;
@@ -1447,6 +1449,40 @@ export interface OutlineNode {
   position: number;
   depth: number;
   is_visible: boolean;
+  /** Translation group: one node per group. The node shows the translation in the requested language when it
+   * exists, otherwise the main language of the Space. */
+  group_id?: string;
+  translations?: OutlineTranslation[];
+}
+
+export interface OutlineTranslation {
+  id: string;
+  slug: string;
+  title: string;
+  locale: string;
+  status: PostStatus;
+  is_visible: boolean;
+}
+
+/** A version of the documentation: read-only snapshot of the published pages (`/{space}/versioni/{slug}`). */
+export interface DocVersion {
+  slug: string;
+  label: string;
+  pages: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DocVersionPage {
+  id: string;
+  version: string;
+  version_label: string;
+  slug: string;
+  locale: string;
+  title: string;
+  content: string;
+  translations: { id: string; slug: string; title: string; locale: string }[];
+  updated_at: string;
 }
 
 export interface RevisionSummary {

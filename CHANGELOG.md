@@ -9,6 +9,14 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-10 (0.3.15)
+
+### Added (wiki)
+- **Translations in the same node**: the index of a wiki/docs Space (and of an integrated wiki) has one node per translation group. Moving a page moves its translations, each under the parent in its own language; a new translation takes the place of its group. `GET /blogs/{slug}/outline` adds `group_id` and `translations`; `PUT` takes one item per group. The dashboard Index shows the languages of each page; the public wiki pages show their languages.
+- **Public history** (opt-in, `blogs.public_history_enabled`, default off): readers of a published wiki page read its revisions and differences, also at `/{space}/cronologia/{page}` (not indexed). Owner switch in Settings → Features.
+- **Documentation versions** (wiki/docs Spaces): read-only snapshots of the published pages (`/blogs/{slug}/versions`, 7 routes, max 20 per Space, single pages fixable). Public pages `/{space}/versioni`, `/{space}/versioni/{v}` and `/{space}/versioni/{v}/{page}` (not indexed) with a version selector and a banner; management in the Index tab.
+- `cronologia` and `versioni` are reserved post slugs and, in solo mode, reserved Space slugs.
+
 ## 2026-12-10 (0.3.14)
 
 ### Security (GDPR)

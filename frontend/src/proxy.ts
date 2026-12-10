@@ -59,7 +59,7 @@ const PLATFORM_ROUTE_SUBDOMAINS = new Set(["search", "users"]);
  * such as `/login`, `/dashboard`, `/?category=...`. Without this bypass the rewrite below would send them
  * to `/{slug}/login` and so on, which is not a blog route (under
  * `frontend/src/app/[blogSlug]/` only `[postSlug]`, `bibliografia`,
- * `link`, `media`, `archivio`, `pagina`, `pub`, `search`, `wiki`, `atom.xml`, `feed.xml` exist). That would produce a
+ * `link`, `media`, `archivio`, `pagina`, `pub`, `search`, `wiki`, `cronologia`, `versioni`, `atom.xml`, `feed.xml` exist). That would produce a
  * 404 or the wrong feed instead of the expected platform page.
  * Keep it aligned with the direct routes under `frontend/src/app/`. */
 const PLATFORM_ONLY_PATHS = new Set([

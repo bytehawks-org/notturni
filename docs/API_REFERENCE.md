@@ -1,6 +1,6 @@
 # API reference — endpoints by module
 
-List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (312 routes in total: 306 from the `api.toml` manifests of 29 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
+List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (319 routes in total: 313 from the `api.toml` manifests of 29 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
 This page complements [API.md](API.md), which describes payloads, domain rules and examples of the main flows. Here the goal is to
 know **which routes exist, with which verb, who can access them, and why they exist**. The complete machine-readable schema
 (request/response types) is served by `GET /api/v1/openapi.json` of the running backend.
@@ -547,12 +547,19 @@ Wiki and documentation Spaces: page tree, internal links [[page]] with backlinks
 
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
-| GET | `/blogs/{slug}/outline` | public | Space outline (`?locale=`): readers see published posts, writers see all of them |  |
-| PUT | `/blogs/{slug}/outline` | write on the Space | Reorders and moves pages (wiki/docs Spaces only); 409 if the list does not match the Space's posts |  |
-| GET | `/posts/{post_id}/revisions` | user | Revision history, newest first (users who can write in the Space) |  |
-| GET | `/posts/{post_id}/revisions/{revision}` | user | One revision with its full content |  |
-| GET | `/posts/{post_id}/revisions/{revision}/diff` | user | Line-by-line differences between the revision and `?against=` (default: the previous one) |  |
+| GET | `/blogs/{slug}/outline` | public | Space outline (`?locale=`), one node per translation group: readers see published posts, writers see all of them |  |
+| PUT | `/blogs/{slug}/outline` | write on the Space | Reorders and moves pages, one item per translation group (the place applies to all the translations); 409 if the list does not match the Space's groups |  |
+| GET | `/posts/{post_id}/revisions` | public | Revision history, newest first: owner, authors, co-authors and reviewers; also the readers of the published page when the Space has `public_history_enabled` |  |
+| GET | `/posts/{post_id}/revisions/{revision}` | public | One revision with its full content (same access as the history) |  |
+| GET | `/posts/{post_id}/revisions/{revision}/diff` | public | Line-by-line differences between the revision and `?against=` (default: the previous one; same access as the history) |  |
 | GET | `/posts/{post_id}/backlinks` | public | Pages of the same Space that link to this one with [[link]] (only those visible to the caller) |  |
+| GET | `/blogs/{slug}/versions` | public | Versions of the documentation, newest first |  |
+| POST | `/blogs/{slug}/versions` | write on the Space | Creates a version: snapshot of the published pages (wiki/docs Spaces only, max 20); 409 if the slug exists | 201 |
+| PATCH | `/blogs/{slug}/versions/{version}` | write on the Space | Renames the label of a version |  |
+| DELETE | `/blogs/{slug}/versions/{version}` | write on the Space | Deletes a version with all its pages | 204 |
+| GET | `/blogs/{slug}/versions/{version}/outline` | public | Index of a version (`?locale=`), same shape as the current index |  |
+| GET | `/blogs/{slug}/versions/{version}/pages/{page}` | public | A page of a version by slug (`?locale=`) |  |
+| PATCH | `/blogs/{slug}/versions/{version}/pages/{page}` | write on the Space | Fixes the title or the content of a page of a version (`page` = id of the page of the version) |  |
 
 ## How this file is maintained
 

@@ -159,7 +159,7 @@ export default function BlogDetailPage() {
 
       {tab === "overview" && <OverviewTab blogSlug={blog.slug} />}
       {tab === "posts" && <PostsTab blogSlug={blog.slug} canWrite={isWriter} />}
-      {tab === "outline" && <OutlineTab blogSlug={blog.slug} canWrite={isWriter} />}
+      {tab === "outline" && <OutlineTab blogSlug={blog.slug} canWrite={isWriter} versioned={blog.kind !== "blog"} />}
       {tab === "pages" && <PagesTab blog={blog} canWrite={isWriter} />}
       {tab === "publications" && <PublicationsTab blogSlug={blog.slug} canWrite={isWriter} />}
       {tab === "notes" && <NotesTab blogSlug={blog.slug} canWrite={isWriter} />}

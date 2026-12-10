@@ -457,6 +457,8 @@
       "pagesSub": "Chi siamo, contatti… sotto /pagina/{slug}",
       "publicMap": "Mappa pubblica",
       "publicMapSub": "I lettori vedono la mappa dei collegamenti sotto /mappa",
+      "publicHistory": "Cronologia pubblica delle pagine wiki",
+      "publicHistorySub": "Chi può leggere una pagina pubblicata ne vede anche le revisioni, con autori e differenze (/cronologia/…)",
       "publications": "Pubblicazioni",
       "publicationsSub": "Raggruppa i post in capitoli sotto /pub/{name}",
       "brainMap": "Brain map",
@@ -2332,7 +2334,8 @@
     "save": "Salva indice",
     "saving": "Salvataggio…",
     "discard": "Annulla modifiche",
-    "saved": "Indice salvato"
+    "saved": "Indice salvato",
+    "openTranslation": "Apri la traduzione {locale}"
   },
   "ContentKindSelect": {
     "label": "Tipo di contenuto",
@@ -2360,7 +2363,8 @@
     "next": "Successiva",
     "onThisPage": "In questa pagina",
     "noPages": "Nessuna pagina pubblicata.",
-    "wikiIntro": "Le pagine wiki di {blog}, organizzate per argomento."
+    "wikiIntro": "Le pagine wiki di {blog}, organizzate per argomento.",
+    "history": "Cronologia"
   },
   "GitSyncTab": {
     "intro": "Esporta i testi pubblicati di questo spazio come file Markdown in un branch dedicato di un repository Git (GitHub, GitLab, Forgejo…), per averne una copia altrove. È solo un’esportazione: modifiche fatte a mano nel repository non tornano qui e vengono sovrascritte.",
@@ -3184,5 +3188,41 @@
     "signUp": "Registrati",
     "signUpNotice": "Non hai un account? Registrati: dopo l’accesso potrai leggere i contenuti riservati agli iscritti.",
     "noPages": "Nessuna pagina wiki."
+  },
+  "VersionsPanel": {
+    "title": "Versioni della documentazione",
+    "hint": "Una versione è una copia in sola lettura delle pagine pubblicate in questo momento, consultabile a /versioni/… accanto alle pagine correnti. Le pagine correnti continuano a cambiare; la versione no.",
+    "empty": "Nessuna versione: i lettori vedono solo le pagine correnti.",
+    "slug": "Slug",
+    "label": "Etichetta",
+    "labelPlaceholder": "Versione 1",
+    "create": "Crea versione",
+    "created": "Versione creata",
+    "rename": "Rinomina",
+    "renamed": "Etichetta aggiornata",
+    "save": "Salva",
+    "cancel": "Annulla",
+    "delete": "Elimina",
+    "deleted": "Versione eliminata",
+    "deleteTitle": "Eliminare la versione?",
+    "deleteBody": "Le sue pagine vengono cancellate e i link a questa versione smettono di funzionare. Scrivi lo slug per confermare.",
+    "pages": "{count, plural, one {# pagina} other {# pagine}}",
+    "slugInvalid": "Da 1 a 40 caratteri tra a-z, 0-9, punto, trattino e trattino basso; inizia con una lettera o una cifra."
+  },
+  "PublicHistory": {
+    "eyebrow": "Cronologia",
+    "backToPage": "Torna alla pagina",
+    "hint": "Ogni revisione mostra chi l’ha salvata e le differenze rispetto alla precedente. Le revisioni più vecchie oltre le ultime 200 non sono conservate.",
+    "notFound": "Pagina non trovata, oppure la sua cronologia non è pubblica."
+  },
+  "DocVersions": {
+    "title": "Versioni",
+    "intro": "Le versioni della documentazione di {space}: copie in sola lettura delle pagine com’erano al momento del rilascio.",
+    "version": "Versione",
+    "latest": "Corrente",
+    "goToLatest": "Vai alla versione corrente",
+    "banner": "Stai leggendo la versione {version}, in sola lettura.",
+    "readOnly": "Copia in sola lettura delle pagine com’erano al rilascio di questa versione.",
+    "pages": "{count, plural, one {# pagina} other {# pagine}}"
   }
 }

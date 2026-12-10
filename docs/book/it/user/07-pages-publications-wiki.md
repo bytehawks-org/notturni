@@ -132,6 +132,12 @@ La scheda **Indice** mostra l'albero delle pagine. Usala per organizzare le pagi
 Le modifiche non si applicano subito. Scegli **Salva indice** per applicarle; **Annulla modifiche** ripristina l'albero salvato.
 La scheda conferma con *"Indice salvato"*. Quando non ci sono pagine, mostra *"Nessuna pagina"* e ti invita a creare la prima.
 
+Una pagina e le sue traduzioni sono **una sola voce** dell'indice. I codici di lingua accanto al titolo (per esempio `IT` `EN`)
+aprono ciascuna traduzione. Quando sposti una pagina, le sue traduzioni si spostano con lei: ogni traduzione va sotto la
+traduzione del nuovo padre nella stessa lingua. Una nuova traduzione prende il posto della sua pagina. Sul sito pubblico l'indice
+mostra ogni pagina nella lingua della pagina che stai leggendo; una pagina senza quella traduzione compare nella lingua principale
+dello spazio.
+
 ### Revisioni e cronologia
 
 Ogni salvataggio di una pagina crea una revisione. Il pannello **Cronologia** di una pagina elenca le revisioni, con quella attuale
@@ -141,7 +147,7 @@ le revisioni precedenti restano nella cronologia.
 Se la cronologia non si carica, il pannello mostra *"Impossibile caricare la cronologia."*. Se non ci sono revisioni, mostra *"Nessuna revisione."*.
 
 La cronologia mostra la nota sulla modifica di ogni revisione. La nota è facoltativa: se la lasci vuota, la revisione non ha nota.
-La cronologia non ha una vista di confronto.
+Seleziona una revisione per vedere le differenze rispetto alla precedente.
 
 ### Link tra le pagine
 
@@ -153,7 +159,29 @@ anche i lettori lo vedono.
 
 La cronologia è visibile al proprietario, agli autori, ai coautori e ai revisori. Il revisore può leggere e
 confrontare le revisioni, ma non vede **Ripristina questa versione**: ripristinare è una modifica.
-Gli altri ruoli e i lettori non vedono la cronologia. In un diario privato la vede solo il proprietario.
+In un diario privato la vede solo il proprietario.
+
+I lettori vedono la cronologia solo se il proprietario attiva **Impostazioni → Funzioni → Cronologia pubblica delle pagine wiki**
+(spenta per impostazione predefinita). Allora una pagina pubblicata mostra il link **Cronologia**, che apre
+`/{spazio}/cronologia/{pagina}`: l'elenco delle revisioni, con chi ha salvato ciascuna e le differenze. I lettori non possono
+ripristinare nulla. Le bozze e le pagine programmate tengono la cronologia per chi scrive. Attivala solo se i testi precedenti
+possono essere pubblici: una revisione conserva anche quello che hai tolto dopo dalla pagina.
+
+### Versioni della documentazione
+
+In uno spazio wiki o documentazione la scheda **Indice** ha la sezione **Versioni della documentazione**. Una versione (per
+esempio `v1`, *Versione 1*) è una copia in sola lettura delle pagine pubblicate in quel momento, con le traduzioni e il loro posto
+nell'albero. Le pagine correnti continuano a cambiare; la versione no.
+
+- **Crea versione**: scegli uno slug (da 1 a 40 caratteri tra `a-z`, `0-9`, punto, trattino e trattino basso) e un'etichetta.
+  Entrano nella versione solo le pagine pubblicate. Uno spazio può avere fino a 20 versioni.
+- **Rinomina** cambia l'etichetta. **Elimina** ti chiede di scrivere lo slug, poi cancella la versione e le sue pagine.
+
+I lettori aprono le versioni a `/{spazio}/versioni`, oppure con il selettore **Versione** sopra l'indice di ogni pagina. Una
+pagina di una versione mostra un avviso con il link alla versione corrente. I link `[[pagina]]` restano dentro la versione. Le
+pagine delle versioni non sono indicizzate dai motori di ricerca. Le immagini non sono copiate: se cancelli un file dai media, lo
+perdono anche le versioni precedenti.
+
 
 ### Pubblicazione
 

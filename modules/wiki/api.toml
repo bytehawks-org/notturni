@@ -13,8 +13,13 @@ parent_id = { type = "uuid", nullable = true }
 position = "int"
 depth = "int"
 is_visible = "bool"
+# the translation group: one node per group, shown in `?locale=` when it exists
+group_id = "uuid"
+# [{id, slug, title, locale, status, is_visible}] of the group (readers: only the published ones)
+translations = "json"
 
-# items: [{id, parent_id}] in the wanted order, every post of the Space exactly once
+# items: [{id, parent_id}] in the wanted order, every translation group of the Space exactly once (any
+# translation stands for its group); the place applies to all the translations
 [type.OutlineUpdate]
 items = "json"
 
@@ -73,17 +78,17 @@ summary = "Riordina e sposta le pagine (solo Spazi wiki/docs); 409 se l'elenco n
 id = "list_revisions"
 method = "GET"
 path = "/posts/{post_id}/revisions"
-auth = "user"
+auth = "public"
 kind = "custom"
 handler = "list_revisions"
 response = "RevisionSummary[]"
-summary = "Cronologia delle revisioni, dalla più recente (proprietario, autori, coautori e revisori dello Spazio)"
+summary = "Cronologia delle revisioni, dalla più recente: proprietario, autori, coautori e revisori; anche i lettori della pagina pubblicata se lo Spazio ha `public_history_enabled`"
 
 [[route]]
 id = "get_revision"
 method = "GET"
 path = "/posts/{post_id}/revisions/{revision}"
-auth = "user"
+auth = "public"
 kind = "custom"
 handler = "get_revision"
 response = "RevisionOut"
@@ -93,7 +98,7 @@ summary = "Una revisione con il contenuto completo"
 id = "diff_revision"
 method = "GET"
 path = "/posts/{post_id}/revisions/{revision}/diff"
-auth = "user"
+auth = "public"
 kind = "custom"
 handler = "diff_revision"
 response = "RevisionDiff"
@@ -108,3 +113,118 @@ kind = "custom"
 handler = "list_backlinks"
 response = "Backlink[]"
 summary = "Pagine dello stesso Spazio che rimandano a questa con [[link]] (solo quelle visibili al chiamante)"
+
+# ---- versions of the documentation (wiki/docs Spaces) -------------------------------------------------------------
+# A version is a read-only snapshot of the published pages; the current version is the posts themselves.
+
+[type.DocVersion]
+slug = "string"
+label = "string"
+pages = "int"
+created_at = "timestamp"
+updated_at = "timestamp"
+
+# slug: 1-40 characters a-z 0-9 . _ - (es. `v1`, `2.0`); label: 1-80 characters
+[type.DocVersionCreate]
+slug = { type = "string", max = 40 }
+label = { type = "string", max = 80 }
+
+[type.DocVersionUpdate]
+label = { type = "string", max = 80 }
+
+# translations: [{id, slug, title, locale}] of the same page in the version
+[type.DocVersionPage]
+id = "uuid"
+version = "string"
+version_label = "string"
+slug = "string"
+locale = "string"
+title = "string"
+content = "string"
+translations = "json"
+updated_at = "timestamp"
+
+[type.DocVersionPageUpdate]
+title = { type = "string", max = 255, optional = true }
+content = { type = "string", max = 500000, optional = true }
+
+[[route]]
+id = "list_versions"
+method = "GET"
+path = "/blogs/{slug}/versions"
+auth = "public"
+kind = "custom"
+handler = "list_versions"
+scope = { blog = "slug" }
+response = "DocVersion[]"
+summary = "Versioni della documentazione, dalla più recente"
+
+[[route]]
+id = "create_version"
+method = "POST"
+path = "/blogs/{slug}/versions"
+auth = "blog_write"
+kind = "custom"
+handler = "create_version"
+scope = { blog = "slug" }
+request = "DocVersionCreate"
+response = "DocVersion"
+status = 201
+summary = "Crea una versione: istantanea delle pagine pubblicate (solo Spazi wiki/docs, max 20 versioni); 409 se lo slug esiste"
+
+[[route]]
+id = "update_version"
+method = "PATCH"
+path = "/blogs/{slug}/versions/{version}"
+auth = "blog_write"
+kind = "custom"
+handler = "update_version"
+scope = { blog = "slug" }
+request = "DocVersionUpdate"
+response = "DocVersion"
+summary = "Rinomina l'etichetta di una versione"
+
+[[route]]
+id = "delete_version"
+method = "DELETE"
+path = "/blogs/{slug}/versions/{version}"
+auth = "blog_write"
+kind = "custom"
+handler = "delete_version"
+scope = { blog = "slug" }
+status = 204
+summary = "Elimina una versione con tutte le sue pagine"
+
+[[route]]
+id = "get_version_outline"
+method = "GET"
+path = "/blogs/{slug}/versions/{version}/outline"
+auth = "public"
+kind = "custom"
+handler = "get_version_outline"
+scope = { blog = "slug" }
+response = "OutlineNode[]"
+summary = "Indice di una versione (`?locale=`), con la stessa forma dell'indice corrente; `id` è l'id della pagina della versione"
+
+[[route]]
+id = "get_version_page"
+method = "GET"
+path = "/blogs/{slug}/versions/{version}/pages/{page}"
+auth = "public"
+kind = "custom"
+handler = "get_version_page"
+scope = { blog = "slug" }
+response = "DocVersionPage"
+summary = "Una pagina di una versione per slug (`?locale=`; senza, la lingua principale dello Spazio o la prima disponibile)"
+
+[[route]]
+id = "update_version_page"
+method = "PATCH"
+path = "/blogs/{slug}/versions/{version}/pages/{page}"
+auth = "blog_write"
+kind = "custom"
+handler = "update_version_page"
+scope = { blog = "slug" }
+request = "DocVersionPageUpdate"
+response = "DocVersionPage"
+summary = "Corregge titolo o contenuto di una pagina di una versione (`page` = id della pagina della versione)"
