@@ -188,6 +188,7 @@ modules:
   - git_sync
   - graph
   - import
+  - export
   - interests
   - legal
   - newsletter

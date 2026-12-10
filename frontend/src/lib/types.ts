@@ -1960,3 +1960,29 @@ export interface ImportJob {
   started_at: string | null;
   finished_at: string | null;
 }
+
+/** Options of an export (module `export`). */
+export interface ExportInput {
+  format: ImportFormat;
+  /** Generic formats only (csv, json, xml); the others always carry HTML. */
+  content_format?: "markdown" | "html";
+  include_drafts?: boolean;
+  include_media?: boolean;
+}
+
+export interface ExportJob {
+  id: string;
+  format: ImportFormat;
+  status: "queued" | "running" | "done" | "failed" | "expired";
+  options: { content_format: "markdown" | "html"; include_drafts: boolean; include_media: boolean };
+  items_count: number;
+  media_count: number;
+  media_skipped: number;
+  file_size: number;
+  downloadable: boolean;
+  error: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  expires_at: string | null;
+}

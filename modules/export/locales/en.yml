@@ -1,0 +1,8 @@
+export:
+  not_authenticated: "Sign-in required."
+  owner_only: "Only the owner of the Space can export its contents."
+  not_found: "Export not found."
+  format_invalid: "Unsupported format: use wordpress, ghost, drupal, joomla, csv, json or xml."
+  content_format_invalid: "Invalid `content_format`: use markdown or html."
+  already_running: "An export of this Space is already running."
+  not_ready: "The archive is not available: the export is not complete or has expired."

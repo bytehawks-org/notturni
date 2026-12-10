@@ -30,6 +30,8 @@ pub fn all() -> Vec<ModuleDef> {
     modules.push(noct_git_sync::module());
     #[cfg(feature = "import")]
     modules.push(noct_import::module());
+    #[cfg(feature = "export")]
+    modules.push(noct_export::module());
     #[cfg(feature = "graph")]
     modules.push(noct_graph::module());
     #[cfg(feature = "legal")]

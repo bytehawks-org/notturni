@@ -313,6 +313,7 @@
     "newsletter": "Newsletter",
     "outline": "Outline",
     "import": "Import",
+    "export": "Export",
     "git": "Git"
   },
   "Overview": {
@@ -3308,5 +3309,40 @@
     "counts": "{processed}/{total} read · {created} created · {skipped} skipped · {failed} with errors",
     "mediaCounts": "images: {imported} copied, {failed} failed",
     "itemErrors": "{count, plural, one {# item not imported} other {# items not imported}}"
+  },
+  "ExportTab": {
+    "intro": "Download the contents of the Space as a ZIP archive, in the format of another platform or as a generic file. The archive is prepared in the background and can be downloaded for a few days.",
+    "unavailable": "Export is not active on this platform (export module off).",
+    "newTitle": "New export",
+    "format": "Format",
+    "formatHelp": {
+      "wordpress": "WXR file for Tools → Import → WordPress: posts, wiki pages, categories, tags and covers.",
+      "ghost": "JSON file for Settings → Labs → Import. Ghost has no categories: the category becomes the first tag.",
+      "drupal": "JSON with the fields of a node (title, body, path, field_tags…), for Feeds or Migrate.",
+      "joomla": "JSON with the fields of the articles table (title, alias, introtext, state…).",
+      "csv": "One row per post with title, slug, content, excerpt, status, published_at, tags, category, cover_image, locale.",
+      "json": "An array of posts with the same fields as the CSV.",
+      "xml": "One «post» element per post, with the same fields as the CSV."
+    },
+    "contentFormat": "Text format",
+    "includeDrafts": "Include drafts and texts under review",
+    "includeMedia": "Include the image files of the library",
+    "start": "Prepare the archive",
+    "queued": "Export started.",
+    "oneAtATime": "An export is running: you can start another one when it ends.",
+    "historyTitle": "Exports",
+    "noJobs": "No exports.",
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "done": "Ready",
+      "failed": "Failed",
+      "expired": "Expired"
+    },
+    "counts": "{items, plural, one {# post} other {# posts}} · {media, plural, one {# image} other {# images}} · {size}",
+    "mediaSkipped": "{count, plural, one {# image left as a link} other {# images left as links}}",
+    "expires": "downloadable until {date}",
+    "download": "Download",
+    "downloadFailed": "Download failed. Try again."
   }
 }

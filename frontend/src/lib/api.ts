@@ -47,6 +47,8 @@ import type {
   BlogVisibility,
   Backlink,
   GitSyncStatus,
+  ExportInput,
+  ExportJob,
   ImportFormat,
   ImportJob,
   ImportMapping,
@@ -737,6 +739,14 @@ export const api = {
       request<ImportJob>(`/api/v1/blogs/${slug}/imports`, { method: "POST", token, formData: buildImportForm(input) }),
     list: (token: string, slug: string) => request<ImportJob[]>(`/api/v1/blogs/${slug}/imports`, { token }),
     get: (token: string, slug: string, id: string) => request<ImportJob>(`/api/v1/blogs/${slug}/imports/${id}`, { token }),
+  },
+  exports: {
+    create: (token: string, slug: string, input: ExportInput) =>
+      request<ExportJob>(`/api/v1/blogs/${slug}/exports`, { method: "POST", token, body: input }),
+    list: (token: string, slug: string) => request<ExportJob[]>(`/api/v1/blogs/${slug}/exports`, { token }),
+    get: (token: string, slug: string, id: string) => request<ExportJob>(`/api/v1/blogs/${slug}/exports/${id}`, { token }),
+    /** Archive URL (owner only): downloaded with fetch + blob, the request needs the token. */
+    downloadUrl: (slug: string, id: string) => `${apiUrl()}/api/v1/blogs/${slug}/exports/${id}/download`,
   },
   gitSync: {
     get: (token: string, slug: string) => request<GitSyncStatus>(`/api/v1/blogs/${slug}/git-sync`, { token }),

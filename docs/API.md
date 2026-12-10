@@ -1791,7 +1791,9 @@ items):
   `published_at`, `tags`, `category`, `cover_image`, `locale`, `excerpt` = first
   300 characters of the Markdown; or `{title, error}` for an item that cannot be
   imported). A generic file sent **without** a mapping returns only `total` and
-  `fields` (the base of the mapping), with `mapping: null` and `items: []`.
+  `fields` (the base of the mapping), with `mapping: null` and `items: []`,
+  unless its fields already carry the target names (at least `title` and
+  `content`, as in an export of Notturni): then they are mapped one to one.
 - **`POST /api/v1/blogs/{slug}/imports`**: `202` → the import (below). `409` with
   code `import_running` if an import of the Space is still `queued` or `running`.
 - **`GET /api/v1/blogs/{slug}/imports`**: the last 20 imports, newest first.
@@ -1822,6 +1824,55 @@ counters, so a worker restart resumes from the next item without duplicates.
 Imported posts do **not** trigger the newsletter (`posts.post.published` carries
 `imported: true`). Audit: `import.started`, `import.completed`. The GDPR export
 of the user lists their imports; the erasure deletes them.
+
+## Export of contents (`export` module)
+
+Downloads the posts and images of a Space as a ZIP archive, in the format of
+another platform or as a generic file. Only the **owner** of the Space can use it
+(otherwise `401` or `403`). The archive is prepared in the worker (job
+`export.run`), stored in the private bucket and downloadable until it expires
+(`NOCT_EXPORT_RETENTION_DAYS`, default 7; an hourly job deletes it, the row stays
+with status `expired`). This is different from the synchronous
+`GET /blogs/{slug}/export` (open formats, without the image files), which stays
+as it is.
+
+- **`POST /api/v1/blogs/{slug}/exports`** → `{format, content_format?,
+  include_drafts?, include_media?}`: `202` with the export (below). `format`:
+  `wordpress`, `ghost`, `drupal`, `joomla`, `csv`, `json`, `xml` (otherwise
+  `400`). `content_format` (`markdown`, default, or `html`) applies only to `csv`,
+  `json` and `xml`; the other formats carry HTML. `include_drafts` (default
+  `true`): drafts and texts under review are exported as drafts.
+  `include_media` (default `true`): the image files of the media library go in
+  the archive, within `NOCT_EXPORT_MAX_MEDIA_BYTES` (default 256 MiB); the others
+  stay as URLs. `409` with code `export_running` while an export of the Space is
+  `queued` or `running`.
+- **`GET /api/v1/blogs/{slug}/exports`**: the last 20 exports, newest first.
+- **`GET /api/v1/blogs/{slug}/exports/{export_id}`** → `{id, format, status,
+  options, items_count, media_count, media_skipped, file_size, downloadable,
+  error, created_at, started_at, finished_at, expires_at}`. `status`: `queued`,
+  `running`, `done`, `failed` (`error` says why), `expired`.
+- **`GET /api/v1/blogs/{slug}/exports/{export_id}/download`**: the archive
+  (`application/zip`, `Content-Disposition: attachment`,
+  `Cache-Control: private, no-store`). `409` with code `export_not_ready` if the
+  export is not done or has expired.
+
+**Archive content.**
+
+| File | Content |
+|---|---|
+| `wordpress.xml` | WXR 1.2: attachments (library images and covers, with `wp:attachment_url`), categories, tags, posts (`post_type` `post`; wiki pages as `page`), `_thumbnail_id` for the cover, `_notturni_locale` with the language of each post |
+| `ghost.json` | Ghost import file (`db[0].data`): `posts` with `html`, `feature_image`, `custom_excerpt`, `type` and `status`; `tags` (the category first, Ghost has none) and `posts_tags` |
+| `drupal.json` | Array of nodes: `nid`, `type`, `title`, `body`, `path`, `status`, `created`, `changed`, `field_tags`, `field_category`, `field_image`, `langcode` |
+| `joomla.json` | Array of articles: `id`, `title`, `alias`, `introtext`, `fulltext`, `state`, `created`, `publish_up`, `modified`, `metakey`, `metadesc`, `images`, `language` |
+| `posts.csv` / `posts.json` / `posts.xml` | One record per post: `title`, `slug`, `content`, `excerpt`, `status`, `published_at`, `tags`, `category`, `cover_image`, `locale`, `kind` |
+| `media/index.csv` | Every image of the library: `url`, `file` (path in the archive, empty if left out), `title`, `alt_text`, `content_type` |
+| `media/…` | The image files (stored, not compressed again) |
+
+Image URLs of the platform are written as absolute URLs (base
+`NOCT_API_PUBLIC_URL`). Each translation is a record of its own. Each format can
+be imported again with the `import` module; a generic file with these field
+names needs no mapping. Audit: `export.started`, `export.completed`. The GDPR
+export lists the user's exports; the erasure deletes them with their archives.
 
 ## Portal identity and SEO (`branding` module)
 

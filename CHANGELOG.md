@@ -9,6 +9,18 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-10 (0.3.18)
+
+### Added (export)
+- **New optional module `export`** (default on): the owner of a Space downloads its posts and images as a ZIP archive. Formats: WordPress (WXR 1.2: attachments, categories, tags, covers, language of each post), Ghost (JSON; the category becomes the first tag), Drupal and Joomla (JSON with their field names), generic CSV, JSON and XML (Markdown or HTML text). Options: drafts and texts under review, image files of the library.
+- Routes `POST /blogs/{slug}/exports` (`202`, one active export per Space), `GET /blogs/{slug}/exports`, `.../{export_id}` and `.../{export_id}/download` (`application/zip`, owner only).
+- Worker jobs `export.run` and `export.purge` (hourly): archives in the private bucket, downloadable for `NOCT_EXPORT_RETENTION_DAYS` (default 7); image files within `NOCT_EXPORT_MAX_MEDIA_BYTES` (default 256 MiB), the others stay as absolute URLs, listed in `media/index.csv`. Audit `export.started` and `export.completed`; GDPR export and erasure of the user's exports and archives.
+- Dashboard: new **Export** tab of the Space (owner only) with format, options, the list of archives and their download.
+
+### Changed (import)
+- A CSV, JSON or XML file whose fields already carry the target names (at least `title` and `content`, as in an export of Notturni) is mapped one to one without a mapping.
+- WordPress: the language of each post is read from `_notturni_locale` when present.
+
 ## 2026-12-10 (0.3.17)
 
 ### Added (import)

@@ -2,7 +2,7 @@
 
 use crate::{
     SUBJECT_RUN,
-    model::{Entry, Format, MAX_ITEMS, Mapping, Options, Parsed},
+    model::{Entry, Format, MAX_ITEMS, Mapping, Options, Parsed, TARGETS},
     parse,
 };
 use axum::http::header::CONTENT_TYPE;
@@ -94,6 +94,26 @@ async fn read_upload(ctx: &RouteCtx) -> Result<Upload, ApiError> {
     Ok(Upload { filename, data, format, mapping, options })
 }
 
+/// A generic file sent without a mapping whose fields already carry the names of the targets (as in
+/// an export of Notturni) is read with the identity mapping.
+async fn auto_mapping(mut up: Upload) -> Result<Upload, ApiError> {
+    if !up.format.is_mapped() || up.mapping.is_some() {
+        return Ok(up);
+    }
+    let (data, format, options) = (up.data.clone(), up.format, up.options.clone());
+    let fields = tokio::task::spawn_blocking(move || parse::fields(&data, format, &options))
+        .await
+        .map_err(ApiError::internal)?
+        .map(|(_, fields)| fields)
+        .unwrap_or_default();
+    let identity: serde_json::Map<String, Value> =
+        TARGETS.iter().filter(|t| fields.iter().any(|f| f == *t)).map(|t| ((*t).to_string(), json!(t))).collect();
+    if identity.contains_key("title") && identity.contains_key("content") {
+        up.mapping = Mapping::from_json(&Value::Object(identity)).ok();
+    }
+    Ok(up)
+}
+
 async fn read_items(up: &Upload) -> Result<Parsed, ApiError> {
     let (data, format, mapping, options) = (up.data.clone(), up.format, up.mapping.clone(), up.options.clone());
     let parsed = tokio::task::spawn_blocking(move || parse::read(&data, format, mapping.as_ref(), &options))
@@ -118,7 +138,7 @@ async fn read_items(up: &Upload) -> Result<Parsed, ApiError> {
 pub async fn preview_import(ctx: RouteCtx) -> Result<Value, ApiError> {
     let actor = actor(&ctx)?;
     owned_space(&ctx, &actor)?;
-    let up = read_upload(&ctx).await?;
+    let up = auto_mapping(read_upload(&ctx).await?).await?;
     if up.format.is_mapped() && up.mapping.is_none() {
         // a generic file without a mapping yet: only its fields, to build one
         let (data, format, options) = (up.data.clone(), up.format, up.options.clone());
@@ -203,7 +223,7 @@ pub async fn create_import(ctx: RouteCtx) -> Result<Value, ApiError> {
     let actor = actor(&ctx)?;
     let blog = owned_space(&ctx, &actor)?;
     let st = &ctx.state;
-    let up = read_upload(&ctx).await?;
+    let up = auto_mapping(read_upload(&ctx).await?).await?;
     // read it all now: a file that cannot be imported is refused at once, not in the worker
     let parsed = read_items(&up).await?;
     let id = Uuid::new_v4();

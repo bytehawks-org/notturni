@@ -313,6 +313,7 @@
     "newsletter": "Newsletter",
     "outline": "Indice",
     "import": "Importa",
+    "export": "Esporta",
     "git": "Git"
   },
   "Overview": {
@@ -3308,5 +3309,40 @@
     "counts": "{processed}/{total} letti · {created} creati · {skipped} saltati · {failed} con errori",
     "mediaCounts": "immagini: {imported} copiate, {failed} non riuscite",
     "itemErrors": "{count, plural, one {# elemento non importato} other {# elementi non importati}}"
+  },
+  "ExportTab": {
+    "intro": "Scarica i contenuti dello Spazio in un archivio ZIP, nel formato di un'altra piattaforma o in un file generico. L'archivio si prepara in background e resta scaricabile per qualche giorno.",
+    "unavailable": "L'esportazione non è attiva su questa piattaforma (modulo export spento).",
+    "newTitle": "Nuova esportazione",
+    "format": "Formato",
+    "formatHelp": {
+      "wordpress": "File WXR per Strumenti → Importa → WordPress: articoli, pagine wiki, categorie, tag e copertine.",
+      "ghost": "File JSON per Impostazioni → Labs → Importa. Ghost non ha categorie: la categoria diventa il primo tag.",
+      "drupal": "JSON con i campi di un nodo (title, body, path, field_tags…), per Feeds o Migrate.",
+      "joomla": "JSON con i campi della tabella degli articoli (title, alias, introtext, state…).",
+      "csv": "Una riga per post con title, slug, content, excerpt, status, published_at, tags, category, cover_image, locale.",
+      "json": "Un array di post con gli stessi campi del CSV.",
+      "xml": "Un elemento «post» per ogni post, con gli stessi campi del CSV."
+    },
+    "contentFormat": "Formato del testo",
+    "includeDrafts": "Includi bozze e testi in revisione",
+    "includeMedia": "Includi i file delle immagini della libreria",
+    "start": "Prepara l'archivio",
+    "queued": "Esportazione avviata.",
+    "oneAtATime": "Un'esportazione è in corso: puoi avviarne un'altra quando finisce.",
+    "historyTitle": "Esportazioni",
+    "noJobs": "Nessuna esportazione.",
+    "status": {
+      "queued": "In coda",
+      "running": "In corso",
+      "done": "Pronta",
+      "failed": "Non riuscita",
+      "expired": "Scaduta"
+    },
+    "counts": "{items, plural, one {# post} other {# post}} · {media, plural, one {# immagine} other {# immagini}} · {size}",
+    "mediaSkipped": "{count, plural, one {# immagine lasciata come link} other {# immagini lasciate come link}}",
+    "expires": "scaricabile fino al {date}",
+    "download": "Scarica",
+    "downloadFailed": "Download non riuscito. Riprova."
   }
 }

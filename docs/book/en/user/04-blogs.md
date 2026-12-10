@@ -30,6 +30,7 @@ posts is in [chapter 5](05-writing-posts.md). Comments and moderation are in
 - [4.13 The primary space (solo mode only)](#413-the-primary-space-solo-mode-only)
 - [4.14 Problems with spaces](#414-problems-with-spaces)
 - [4.15 Import contents from another site](#415-import-contents-from-another-site)
+- [4.16 Export contents to another site](#416-export-contents-to-another-site)
 
 ## 4.1 Create a space
 
@@ -200,13 +201,13 @@ The dashboard header shows the number of pending invitations, for example *1 col
 
 | Role | Who | Dashboard tabs visible |
 | --- | --- | --- |
-| **owner** | The creator of the space, or the account that received the ownership. | All tabs, including **Appearance**, **Import**, **Git**, **Collaborators** and **Settings**. |
+| **owner** | The creator of the space, or the account that received the ownership. | All tabs, including **Appearance**, **Import**, **Export**, **Git**, **Collaborators** and **Settings**. |
 | **co-author** | A collaborator that the owner invited. | **Overview**, **Posts**, **Outline**, **Pages**, **Publications**, **Notes**, **Media** and **Newsletter**. |
 | **mediator** | A collaborator that moderates comments. | **Overview** and **Comments**. |
 | **author** and **reviewer** | Roles that the backend supports. | **Overview**, **Posts** and **Outline** for a reviewer. Not offered in the dashboard. |
 
 - The **Overview** tab is always visible to every member.
-- The tabs **Appearance**, **Import**, **Git**, **Collaborators** and **Settings** are for the owner only.
+- The tabs **Appearance**, **Import**, **Export**, **Git**, **Collaborators** and **Settings** are for the owner only.
 - A collaborator can sign posts with an alias that the space allows (see [4.5](#45-default-author-name-and-your-alias-on-a-space)).
 - The dashboard header shows your role in the space, for example *you are co-author*.
 
@@ -419,6 +420,24 @@ You can bring the posts of another site into a space you own. Export the content
 Only one import at a time runs in a space. The texts become Markdown. Categories are created when the space has
 categories on. Imported posts do not send the newsletter to the subscribers. An image that cannot be downloaded keeps
 its original address.
+
+## 4.16 Export contents to another site
+
+> **Owner only.** The tab exists when the administrator keeps the `export` module on.
+
+The **Export** tab of a space prepares a ZIP archive with its posts, ready for another platform or for a copy of your
+own. It is different from **Export everything** in the danger zone (see [4.11.3](#4113-export-everything)), which gives
+the whole space in open formats at once.
+
+1. Choose the **Format**: WordPress, Ghost, Drupal, Joomla, or a CSV, JSON or XML file.
+2. For CSV, JSON and XML, choose the **Text format**: Markdown or HTML. The other formats always use HTML.
+3. Choose whether to include drafts and texts under review, and the image files of the media library.
+4. Select **Prepare the archive**. The archive is prepared in the background. When it is ready, select **Download**.
+
+The archive stays downloadable for some days (7 by default), then it is deleted. It contains the file of the format and,
+in the `media/` folder, the images with an `index.csv` file that links each address to its file. In WordPress, use
+**Tools → Import → WordPress**; in Ghost, **Settings → Labs → Import**. You can also import the archive file into
+another space of Notturni (see [4.15](#415-import-contents-from-another-site)).
 
 ---
 

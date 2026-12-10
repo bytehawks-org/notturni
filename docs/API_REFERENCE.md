@@ -1,6 +1,6 @@
 # API reference — endpoints by module
 
-List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (324 routes in total: 318 from the `api.toml` manifests of 30 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
+List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (328 routes in total: 322 from the `api.toml` manifests of 31 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
 This page complements [API.md](API.md), which describes payloads, domain rules and examples of the main flows. Here the goal is to
 know **which routes exist, with which verb, who can access them, and why they exist**. The complete machine-readable schema
 (request/response types) is served by `GET /api/v1/openapi.json` of the running backend.
@@ -310,6 +310,17 @@ Discovery: portal feed, trends, global search, Space directory, following blogs 
 | GET | `/blogs/{slug}/overview` | user | Overview (counts, reads over the last 30 days, storage): owner and members |  |
 | GET | `/blogs/{slug}/mentionable-users` | write on the Space | Suggestions for @mentions: owner, collaborators and followers (`q`, `limit` max 25) |  |
 | POST | `/posts/{post_id}/read` | public | Counts a read (aggregated per day, no reader data) | 204 |
+
+## export  (optional)
+
+Export of the posts and images of a Space as a ZIP archive, in the formats of WordPress (WXR), Ghost (JSON), Drupal and Joomla (JSON), or as generic CSV, JSON and XML files. The archive is prepared in the worker and kept in the private bucket until it expires.
+
+| Verb | Path | Access | Description | Notes |
+|---|---|---|---|---|
+| POST | `/blogs/{slug}/exports` | user | Starts an export in the worker (one active export per Space, `409` `export_running`; owner only) | 202 |
+| GET | `/blogs/{slug}/exports` | user | Last 20 exports of the Space (owner only) |  |
+| GET | `/blogs/{slug}/exports/{export_id}` | user | One export: status, counters, `downloadable`, expiry (poll while `queued`/`running`) |  |
+| GET | `/blogs/{slug}/exports/{export_id}/download` | user | The ZIP archive of a finished export that has not expired (owner only; `409` `export_not_ready` otherwise) | raw `application/zip` |
 
 ## federation  (optional)
 

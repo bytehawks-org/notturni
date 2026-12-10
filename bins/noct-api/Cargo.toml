@@ -46,6 +46,7 @@ noct-auth-mfa.workspace = true
 noct-newsletter.workspace = true
 noct-git-sync.workspace = true
 noct-import.workspace = true
+noct-export.workspace = true
 noct-graph.workspace = true
 image.workspace = true
 noct-legal.workspace = true

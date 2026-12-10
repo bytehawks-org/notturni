@@ -182,6 +182,8 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 | `NOCT_GIT_SYNC_KEYSCAN_BIN` | git_sync | `ssh-keyscan` | no | Scanner that detects the SSH host key during configuration, to pin it. Change it only for non-standard paths and in tests. | `/usr/bin/ssh-keyscan` |
 | `NOCT_IMPORT_ALLOW_PRIVATE` | import | `false` | no | Allows image downloads from private and loopback hosts during an import. **Disables the SSRF protection**: development and tests only. | `false` |
 | `NOCT_IMPORT_MAX_MEDIA` | import | `500` | no | Most images downloaded by one import; the others keep their original URL. | `500` |
+| `NOCT_EXPORT_MAX_MEDIA_BYTES` | export | `268435456` | no | Most bytes of image files put in one export archive (the archive is built in memory by the worker); the other images stay as URLs in the exported file. | `536870912` |
+| `NOCT_EXPORT_RETENTION_DAYS` | export | `7` | no | Days an export archive stays downloadable (1–365); then the hourly purge deletes it from the private bucket. | `3` |
 
 ## Federation
 

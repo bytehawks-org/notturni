@@ -30,6 +30,7 @@ La newsletter è nel [capitolo 9](09-newsletter.md).
 - [4.13 Lo spazio principale (solo in modalità solo)](#413-lo-spazio-principale-solo-in-modalità-solo)
 - [4.14 Problemi con gli spazi](#414-problemi-con-gli-spazi)
 - [4.15 Importa contenuti da un altro sito](#415-importa-contenuti-da-un-altro-sito)
+- [4.16 Esporta contenuti verso un altro sito](#416-esporta-contenuti-verso-un-altro-sito)
 
 ## 4.1 Crea uno spazio
 
@@ -197,13 +198,13 @@ L'intestazione della dashboard mostra il numero di inviti in sospeso, per esempi
 
 | Ruolo | Chi | Schede della dashboard visibili |
 | --- | --- | --- |
-| **proprietario** | Il creatore dello spazio, o l'account che ha ricevuto la proprietà. | Tutte le schede, compresi **Aspetto**, **Importa**, **Git**, **Collaboratori** e **Impostazioni**. |
+| **proprietario** | Il creatore dello spazio, o l'account che ha ricevuto la proprietà. | Tutte le schede, compresi **Aspetto**, **Importa**, **Esporta**, **Git**, **Collaboratori** e **Impostazioni**. |
 | **coautore** | Un collaboratore che il proprietario ha invitato. | **Panoramica**, **Post**, **Indice**, **Pagine**, **Pubblicazioni**, **Note**, **Media** e **Newsletter**. |
 | **mediatore** | Un collaboratore che modera i commenti. | **Panoramica** e **Commenti**. |
 | **autore** e **revisore** | Ruoli che il backend supporta. | **Panoramica**, **Post** e **Indice** per un revisore. Non sono offerti nella dashboard. |
 
 - La scheda **Panoramica** è sempre visibile a ogni membro.
-- Le schede **Aspetto**, **Importa**, **Git**, **Collaboratori** e **Impostazioni** sono riservate al proprietario.
+- Le schede **Aspetto**, **Importa**, **Esporta**, **Git**, **Collaboratori** e **Impostazioni** sono riservate al proprietario.
 - Un collaboratore può firmare i post con un alias che lo spazio consente (vedi [4.5](#45-nome-predefinito-dellautore-e-tuo-alias-nello-spazio)).
 - L'intestazione della dashboard mostra il tuo ruolo nello spazio, per esempio *sei coautore*.
 
@@ -412,6 +413,24 @@ apri la scheda **Importa** dello spazio.
 In uno spazio gira una sola importazione alla volta. I testi diventano Markdown. Le categorie vengono create quando lo
 spazio ha le categorie attive. I post importati non inviano la newsletter agli iscritti. Un'immagine che non si può
 scaricare mantiene l'indirizzo originale.
+
+## 4.16 Esporta contenuti verso un altro sito
+
+> **Solo il proprietario.** La scheda c'è quando l'amministratore tiene attivo il modulo `export`.
+
+La scheda **Esporta** di uno spazio prepara un archivio ZIP con i suoi post, pronto per un'altra piattaforma o per una
+tua copia. È diversa da **Esporta tutto** nella zona pericolosa (vedi [4.11.3](#4113-esporta-tutto)), che dà subito
+l'intero spazio in formati aperti.
+
+1. Scegli il **Formato**: WordPress, Ghost, Drupal, Joomla, oppure un file CSV, JSON o XML.
+2. Per CSV, JSON e XML scegli il **Formato del testo**: Markdown o HTML. Gli altri formati usano sempre HTML.
+3. Scegli se includere bozze e testi in revisione, e i file delle immagini della libreria media.
+4. Seleziona **Prepara l'archivio**. L'archivio si prepara in background. Quando è pronto, seleziona **Scarica**.
+
+L'archivio resta scaricabile per alcuni giorni (7 di default), poi viene cancellato. Contiene il file del formato e,
+nella cartella `media/`, le immagini con un file `index.csv` che collega ogni indirizzo al suo file. In WordPress usa
+**Strumenti → Importa → WordPress**; in Ghost, **Impostazioni → Labs → Importa**. Puoi anche importare il file
+dell'archivio in un altro spazio di Notturni (vedi [4.15](#415-importa-contenuti-da-un-altro-sito)).
 
 ---
 

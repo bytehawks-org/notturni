@@ -82,7 +82,8 @@ fn item(node: &Node, status: SourceStatus, language: Option<&str>, attachments: 
         tags,
         category,
         cover_url: meta(node, "_thumbnail_id").and_then(|id| attachments.get(id)).map(|u| u.to_string()),
-        locale: language.map(str::to_string),
+        // an archive of Notturni carries the language of each post
+        locale: meta(node, "_notturni_locale").and_then(convert::locale).or_else(|| language.map(str::to_string)),
     }))
 }
 

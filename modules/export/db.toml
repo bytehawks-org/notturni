@@ -1,0 +1,27 @@
+# Esportazioni di uno Spazio. L'archivio ZIP sta nel bucket privato (`file_key`) fino alla scadenza;
+# la riga resta come storico.
+[[table]]
+name = "export_jobs"
+timestamps = true
+columns = [
+  { name = "id", type = "uuid", pk = true, default = "gen_random_uuid()" },
+  { name = "blog_id", type = "uuid", ref = "blogs.id", on_delete = "cascade" },
+  { name = "user_id", type = "uuid", ref = "users.id", on_delete = "cascade" },
+  # wordpress | ghost | drupal | joomla | csv | json | xml
+  { name = "format", type = "varchar(16)" },
+  { name = "options", type = "jsonb", default = "'{}'" },
+  # queued | running | done | failed | expired
+  { name = "status", type = "varchar(16)", default = "'queued'" },
+  # chiave dell'archivio nel bucket privato; NULL prima della fine e dopo la scadenza
+  { name = "file_key", type = "varchar(512)", null = true },
+  { name = "file_size", type = "bigint", default = "0" },
+  { name = "items_count", type = "integer", default = "0" },
+  { name = "media_count", type = "integer", default = "0" },
+  # immagini lasciate fuori dall'archivio (limite di dimensione o file non leggibile): restano come URL
+  { name = "media_skipped", type = "integer", default = "0" },
+  { name = "error", type = "text", null = true },
+  { name = "started_at", type = "timestamptz", null = true },
+  { name = "finished_at", type = "timestamptz", null = true },
+  { name = "expires_at", type = "timestamptz", null = true },
+]
+indexes = [{ columns = ["blog_id", "created_at"] }, { columns = ["user_id"] }, { columns = ["status", "expires_at"] }]
