@@ -130,10 +130,6 @@ pub fn validate_post_slug(slug: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn permalink(blog_slug: &str, post_slug: &str) -> String {
-    format!("/{blog_slug}/{post_slug}")
-}
-
 // ---- content warning -----------------------------------------------------------------------------------
 
 /// Vocabulary of the "Add a content warning" modal (Bluesky style).
@@ -391,7 +387,6 @@ mod tests {
         for reserved in RESERVED_POST_SLUGS {
             assert!(validate_post_slug(reserved).unwrap_err().contains("riservato"), "{reserved}");
         }
-        assert_eq!(permalink("diario", "ciao"), "/diario/ciao");
     }
 
     #[test]

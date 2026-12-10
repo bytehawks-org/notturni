@@ -26,9 +26,15 @@ async fn desired(conn: &mut PgConnection, st: &AppState) -> Result<BTreeMap<Stri
         .collect())
 }
 
+/// Modules that `solo` mode turns off whatever their state: no route and no setting in use. They
+/// keep their tables and their place in the catalog (`enabled` unchanged), but are never `active`.
+const OFF_IN_SOLO: &[&str] = &["interests"];
+
 fn item(st: &AppState, m: &ModuleInfo, want: &BTreeMap<String, bool>, error: Option<&str>) -> Value {
     let enabled = want.get(&m.name).copied().unwrap_or(false);
-    let active = st.module_enabled(&m.name);
+    let running = st.module_enabled(&m.name);
+    let off_in_solo = st.is_solo() && OFF_IN_SOLO.contains(&m.name.as_str());
+    let active = running && !off_in_solo;
     let required_by: Vec<&str> = st
         .catalog
         .iter()
@@ -38,8 +44,8 @@ fn item(st: &AppState, m: &ModuleInfo, want: &BTreeMap<String, bool>, error: Opt
     json!({
         "name": m.name, "version": m.version, "kind": m.kind, "description": m.description,
         "requires": m.requires, "default_enabled": m.default_enabled, "enabled": enabled, "active": active,
-        "pending": enabled != active, "error": if enabled != active { error } else { None },
-        "required_by": required_by,
+        "pending": enabled != running, "error": if enabled != running { error } else { None },
+        "required_by": required_by, "off_in_solo": off_in_solo,
     })
 }
 

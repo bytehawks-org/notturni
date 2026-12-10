@@ -1,6 +1,6 @@
 [module]
 name = "publications"
-version = "0.3.15"
+version = "0.3.16"
 kind = "optional"
 default_enabled = true
 requires = ["blogs", "posts"]

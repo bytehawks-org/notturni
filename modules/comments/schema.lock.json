@@ -326,14 +326,6 @@
           "renamed_from": null
         },
         {
-          "name": "author_email",
-          "type": "varchar(255)",
-          "null": true,
-          "default": null,
-          "references": null,
-          "renamed_from": null
-        },
-        {
           "name": "author_email_hash",
           "type": "varchar(64)",
           "null": true,

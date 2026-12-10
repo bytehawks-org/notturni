@@ -296,3 +296,27 @@ async fn solo_primary_blog_cannot_be_deleted() {
     assert_eq!(s, StatusCode::OK, "{b}");
     env.teardown().await;
 }
+
+/// The site name saved from the web (`/admin/seo`) wins over `NOCT_SITE_NAME` when the primary
+/// blog is (re)created; an empty saved name falls back to the variable.
+#[tokio::test]
+async fn recreated_primary_blog_takes_the_site_name_saved_from_the_web() {
+    let env = setup(&["branding"], &[("NOCT_DEPLOYMENT_MODE", "solo"), ("NOCT_SITE_NAME", "Da Ambiente")]).await;
+    register(&env, "anna").await;
+    assert_eq!(blogs(&env.pool).await[0].1, "da-ambiente");
+    for (saved, slug) in [("", "da-ambiente"), ("Quaderno Notturno", "quaderno-notturno")] {
+        sqlx::query("DELETE FROM blogs").execute(&env.pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO site_branding (id, site_name) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET site_name = EXCLUDED.site_name",
+        )
+        .bind(saved)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+        env.registry.run_startup(&env.enabled, &env.state).await.unwrap();
+        let title: String = sqlx::query_scalar("SELECT title FROM blogs").fetch_one(&env.pool).await.unwrap();
+        assert_eq!(blogs(&env.pool).await[0].1, slug, "{saved:?}");
+        assert_eq!(title, if saved.is_empty() { "Da Ambiente" } else { saved });
+    }
+    env.teardown().await;
+}

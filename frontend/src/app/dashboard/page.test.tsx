@@ -78,7 +78,7 @@ describe("dashboard create-space form", () => {
 
   it("solo shows the backend collision error next to the slug field", async () => {
     const { ApiClientError } = await import("@/lib/api");
-    api.blogs.create.mockRejectedValue(new ApiClientError(400, "'admin' collides with a site page."));
+    api.blogs.create.mockRejectedValue(new ApiClientError(400, "'admin' collides with a site page.", "slug_invalid"));
     renderWithIntl(<DashboardHomePage />);
     const slug = await openCreateForm();
 
@@ -87,6 +87,24 @@ describe("dashboard create-space form", () => {
 
     const alert = await waitFor(() => screen.getByText("'admin' collides with a site page."));
     expect(slug).toHaveAttribute("aria-describedby", expect.stringContaining(alert.id));
+  });
+
+  it("platform shows a taken slug next to the field, other errors in the form alert", async () => {
+    flags.isSolo = false;
+    const { ApiClientError } = await import("@/lib/api");
+    api.blogs.create.mockRejectedValueOnce(new ApiClientError(409, "Slug already in use.", "slug_taken"));
+    renderWithIntl(<DashboardHomePage />);
+    const slug = await openCreateForm();
+
+    fireEvent.change(slug, { target: { value: "diario" } });
+    fireEvent.submit(slug.closest("form") as HTMLFormElement);
+    const alert = await waitFor(() => screen.getByText("Slug already in use."));
+    expect(slug).toHaveAttribute("aria-describedby", expect.stringContaining(alert.id));
+
+    api.blogs.create.mockRejectedValueOnce(new ApiClientError(400, "Subtitle too long."));
+    fireEvent.submit(slug.closest("form") as HTMLFormElement);
+    await waitFor(() => screen.getByText("Subtitle too long."));
+    expect(slug).toHaveAttribute("aria-describedby", "slug-help");
   });
 
   it("platform still requires 4 chars and shows the min-4 hint", async () => {

@@ -149,8 +149,8 @@ follow come from the code (`crates/noct-blogs/src/primary.rs` and the permalink 
 - **Creation.** The primary blog is created in the same transaction as the first registration. It is
   also created at API start, after the `NOCT_SUPER_ADMIN_*` bootstrap, for the oldest active Super
   Admin. The creation is idempotent: a second start does not create a second blog.
-- **Title and slug.** The title is `NOCT_SITE_NAME`, or the owner's username when it is empty or
-  blank. The slug is derived from the title. On a collision, the slug gets a suffix (`-2`, `-3`, and so
+- **Title and slug.** The title is the site name saved in **Administration → SEO** (`/admin/seo`), then
+  `NOCT_SITE_NAME`, or the owner's username when both are empty or blank. The slug is derived from the title. On a collision, the slug gets a suffix (`-2`, `-3`, and so
   on).
 - **Where content lives.**
   - The site root `/` shows the primary blog.
@@ -158,9 +158,9 @@ follow come from the code (`crates/noct-blogs/src/primary.rs` and the permalink 
   - Sub-pages are at the root: `/pagina/...`, `/pub/...`, `/bibliografia`, `/media`, `/link`, `/archivio` and `/search`.
   - The feed files `/feed.xml` and `/atom.xml` are at the root.
   - Other blogs, if they exist, are at `/<slug>/`.
-- **Name change.** Changing `NOCT_SITE_NAME` after the primary blog exists does not rename it. The
-  backend does not read the SEO settings of `/admin/seo`, so the primary blog keeps the name it got at
-  creation. Rename the blog from its own settings instead.
+- **Name change.** Changing `NOCT_SITE_NAME` or the SEO site name after the primary blog exists does not
+  rename it: the name is read only when the blog is created (or created again after a final deletion).
+  Rename the blog from its own settings instead.
 - **Deleted primary blog.** Account erasure keeps the blogs that the owner owns, so the marker stays
   valid. A blog in its 30-day grace period keeps the marker. The public configuration then returns
   `primary_blog_slug` as `null` until the blog is restored. After the purge job removes the blog, the

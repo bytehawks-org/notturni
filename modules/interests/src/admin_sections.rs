@@ -66,6 +66,10 @@ impl AdminSection for Interests {
     }
 
     async fn settings(&self, st: &AppState) -> Result<JsonMap, ApiError> {
+        // solo: no interest is offered, so the catalog is not shown (it stays in the database)
+        if st.is_solo() {
+            return Ok(JsonMap::new());
+        }
         let items: Option<Value> =
             sqlx::query_scalar("SELECT items FROM interests_settings WHERE id = 1").fetch_optional(&st.db).await?;
         let mut out = JsonMap::new();
@@ -76,12 +80,20 @@ impl AdminSection for Interests {
     async fn apply_settings(
         &self,
         conn: &mut PgConnection,
-        _st: &AppState,
+        st: &AppState,
         patch: &JsonMap,
     ) -> Result<JsonMap, ApiError> {
         let Some(Value::Array(items)) = patch.get("interests") else {
             return Err(ApiError::bad_request(noct_core::tr!("interests.not_list")));
         };
+        // solo: an empty list changes nothing; any other value is refused (like reserved_blog_names)
+        if st.is_solo() {
+            return if items.is_empty() {
+                Ok(JsonMap::new())
+            } else {
+                Err(ApiError::bad_request(noct_core::tr!("interests.solo_unavailable")))
+            };
+        }
         let cleaned = validate_list(items)?;
         let old: Value = sqlx::query_scalar("SELECT items FROM interests_settings WHERE id = 1 FOR UPDATE")
             .fetch_optional(&mut *conn)

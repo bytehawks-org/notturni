@@ -34,7 +34,16 @@ fn actor(ctx: &RouteCtx) -> Result<Actor, ApiError> {
 fn map_slug_conflict(err: sqlx::Error) -> ApiError {
     let is_slug_conflict = matches!(&err, sqlx::Error::Database(db)
         if db.code().as_deref() == Some("23505") && db.constraint() == Some("uq_blogs_slug"));
-    if is_slug_conflict { ApiError::conflict(noct_core::tr!("blogs.slug_taken")) } else { map_db_error(err, &[]) }
+    if is_slug_conflict {
+        ApiError::conflict(noct_core::tr!("blogs.slug_taken")).with_code("slug_taken")
+    } else {
+        map_db_error(err, &[])
+    }
+}
+
+/// A refused slug: `400` with code `slug_invalid`, so the client can show it under the field.
+fn slug_invalid(detail: String) -> ApiError {
+    ApiError::bad_request(detail).with_code("slug_invalid")
 }
 
 fn audit_err(e: noct_audit::AuditError) -> ApiError {
@@ -106,9 +115,9 @@ pub async fn create_blog(ctx: RouteCtx, body: BlogCreate) -> Result<Value, ApiEr
     let st = &ctx.state;
     let platform = noct_platform::get(&st.db).await?;
     if st.is_solo() {
-        rules::validate_slug_solo(&body.slug).map_err(ApiError::bad_request)?;
+        rules::validate_slug_solo(&body.slug).map_err(slug_invalid)?;
     } else {
-        rules::validate_slug(&body.slug, &platform.reserved_blog_names).map_err(ApiError::bad_request)?;
+        rules::validate_slug(&body.slug, &platform.reserved_blog_names).map_err(slug_invalid)?;
     }
     let fields = body_map(&ctx.body);
     let id = insert_space(&ctx, &body, &platform, Creation::SelfService { fields }).await?;
@@ -124,7 +133,7 @@ pub async fn create_space_as_admin(ctx: &RouteCtx, body: BlogCreate, owner: &str
     if st.is_solo() {
         return Err(ApiError::bad_request(noct_core::tr!("blogs.admin_create_solo_unavailable")));
     }
-    rules::validate_slug_admin(&body.slug).map_err(ApiError::bad_request)?;
+    rules::validate_slug_admin(&body.slug).map_err(slug_invalid)?;
     let owner = owner.trim();
     // a username cannot contain `@`, so the two lookups never overlap
     let (column, value) =

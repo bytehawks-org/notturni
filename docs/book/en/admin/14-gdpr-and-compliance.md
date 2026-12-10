@@ -209,7 +209,7 @@ These periods are in the code. You can change some of them in the admin settings
 | Refresh session | 30 days | `NOCT_JWT_REFRESH_TOKEN_TTL_DAYS` | The session expires. The user signs in again. |
 | Access token | 15 minutes | `NOCT_JWT_ACCESS_TOKEN_TTL_MINUTES` | The token expires. The frontend renews it. |
 | Pending reader sign-up | 30 minutes | Fixed in the code | The purge job `auth.reader_signup.purge` deletes the expired sign-ups every 15 minutes. |
-| Email of an anonymous commenter | Not stored in clear: a keyed hash is kept with the comment, for blocks | Fixed in the code | The job `comments.backfill_email_hash` (hourly) converts the emails stored by earlier versions and clears them. |
+| Email of an anonymous commenter | Not stored in clear: a keyed hash is kept with the comment, for blocks | Fixed in the code | Since 0.3.16 the clear-text column is dropped. An upgrade from a version before 0.3.2 must pass through a release from 0.3.2 to 0.3.15 first: its hourly job converts the stored emails, and the 0.3.16 migration stops while a clear email remains. |
 | Password reset code | 10 minutes | Fixed in the code | The code is invalid after expiry. |
 | Email MFA code | 10 minutes | Fixed in the code | The code is invalid after expiry. |
 | MFA challenge at sign-in | 5 minutes | Fixed in the code | The user signs in again. |

@@ -9,6 +9,17 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-10 (0.3.16)
+
+### Changed (technical debt)
+- **Comments**: the column `comments.author_email` is dropped (contract step of the 0.3.2 migration), with the job `comments.backfill_email_hash`. Blocking an anonymous author without a stored hash now answers `400` (`comments.author_unidentifiable`). The migration stops if a clear email is still stored: upgrade from a version before 0.3.2 through a release from 0.3.2 to 0.3.15 first.
+- **Media**: a bulk delete that waits more than 5 s for the reference lock answers `503` `media_busy` with `Retry-After`, not a server error.
+- **Create a Space**: slug errors carry the code `slug_invalid` (`400`) or `slug_taken` (`409`); the dashboard form shows them under the slug field in every mode.
+- **Solo**: `/admin/modules` reports `interests` with `active: false` and the new field `off_in_solo: true`; `GET /admin/config` omits `interests`, and `PATCH` accepts only an empty list.
+- **Solo primary blog**: the site name saved in `/admin/seo` wins over `NOCT_SITE_NAME` when the blog is created or created again.
+- `docs/API_REFERENCE.md`: fixed the path of the private media route and the totals (320 routes, 314 from the manifests); a new test fails when a manifest route has no row.
+- Removed the unused `noct_posts::rules::permalink`; fixed the flaky tamper test of the sealed secrets.
+
 ## 2026-12-10 (0.3.15)
 
 ### Added (wiki)

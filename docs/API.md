@@ -484,7 +484,9 @@ falls back to the profile preference of the author (`username` by default).
 - `private`: diary. Readable only by the owner and collaborators,
   **writable only by the owner** regardless of memberships.
 
-`400` if a rule is not respected, `409` if the slug is already in use. In `solo` the slug rules are
+`400` if a rule is not respected, `409` if the slug is already in use. A refused slug carries
+`"code": "slug_invalid"` and a taken one `"code": "slug_taken"` (also on `POST /admin/blogs`), so
+the client can show them under the slug field. In `solo` the slug rules are
 different (see "Solo mode" above): only the format and the collisions with site routes are checked.
 
 `BlogOut` (response of all blog endpoints) also includes
@@ -1081,7 +1083,7 @@ creates it in an idempotent way:
 - at startup, for the oldest active Super Admin, which also covers `NOCT_SUPER_ADMIN_*` and
   installations that have no blog yet.
 
-Title: `NOCT_SITE_NAME` if set and not blank, otherwise the owner's username. Slug: the title
+Title: the site name saved in `/admin/seo` (module `branding`) if not blank, then `NOCT_SITE_NAME` if set and not blank, otherwise the owner's username. Slug: the title
 slugified (lowercase ASCII letters, digits and hyphens, at most 55 characters before the
 suffix), then `-2`, `-3`, ... on a collision with an existing slug or a site route (see the
 slug rules below). The creation writes the audit event `blog.primary_created` (actor
@@ -2128,8 +2130,8 @@ Deletes the unused images and reports the others, without failing the whole requ
 single delete. Audit event `media.deleted` for the images removed.
 
 **Locking.** The delete takes share locks on every searched table, with a 5 second
-`lock_timeout`. Writes to those tables wait for it. A timeout returns a server error
-(not `409`). The reference check reads URLs as substrings, so an external URL that
+`lock_timeout`. Writes to those tables wait for it. A timeout returns `503` with code
+`media_busy` and `Retry-After: 5`; nothing is deleted. The reference check reads URLs as substrings, so an external URL that
 contains an image URL blocks its deletion, and percent-encoded URLs are not found.
 
 **`POST /api/v1/blogs/{slug}/media/{media_id}/edit`**: requires write access to the blog
@@ -2194,7 +2196,7 @@ Who can comment is governed by `comments_mode` (`everyone` | `members` | `closed
   ```
   `parent_id` is optional (a reply to a top-level comment of the same post). `author_display_name` in the response follows the profile preference `post_author_name_style` (username / first and last name / global alias / verified domain — not the blog alias, which applies only to posts: a comment always carries the person's name, not the blog's). It is **recalculated on each read**, not only on creation: a change of username or preference is reflected at once, including on past comments. `author_avatar_url` (always the author's real avatar, never an alias) follows the same logic: `null` for anonymous comments.
 - **without a session, `comments_mode="members"`:** `401`.
-- **without a session, `comments_mode="everyone"`:** requires `author_display_name`/`author_email` (otherwise `400`) and a valid `captcha_token` from the Cloudflare Turnstile widget, verified server-side — `400` if missing or invalid (fail closed: an unreachable Turnstile service blocks the comment). The comment is still created with status `pending`. The email is not stored in clear: the server keeps only its keyed hash (`comments.author_email_hash`), and `author_email` is left empty. Existing emails are converted by the job `comments.backfill_email_hash` (hourly).
+- **without a session, `comments_mode="everyone"`:** requires `author_display_name`/`author_email` (otherwise `400`) and a valid `captcha_token` from the Cloudflare Turnstile widget, verified server-side — `400` if missing or invalid (fail closed: an unreachable Turnstile service blocks the comment). The comment is still created with status `pending`. The email is not stored in clear: the server keeps only its keyed hash (`comments.author_email_hash`). Since 0.3.16 the clear-text column no longer exists (migration `0004_drop_author_email` of `comments`; it stops if a clear email is still stored: start a release from 0.3.2 to 0.3.15 first, so its hourly job converts them).
   On a platform where anonymous comments are turned off (`anonymous_comments_allowed` false, see Platform settings), every
   anonymous comment gets `403` ("I commenti anonimi sono disattivati su questa piattaforma."), also on a post or space already set to `everyone`.
   ```json
@@ -2333,8 +2335,9 @@ In `solo` mode no interests are offered: `GET /api/v1/interests` returns `[]`, t
 filter `?interest=` is ignored, and public profiles return `"interests": []`. `PATCH /api/v1/users/me`
 with a non-empty `interests` list answers `400` (the list is empty for the platform), while an
 empty array is accepted. Values already stored in `users.interests` stay in the database and in
-the GDPR export; the interests module and the admin editor of `platform_config.interests` are not
-changed by `solo`.
+the GDPR export. In the administration, `GET /admin/config` omits `interests`, `PATCH /admin/config`
+accepts only an empty list (`400` otherwise; the stored catalog is kept), and `GET /admin/modules`
+reports the module with `active: false` and `off_in_solo: true`.
 
 The only source of truth is `platform_config.interests`. It is seeded from `NOCT_DEFAULT_INTERESTS` (JSON, same schema) or from a curated built-in list at first installation, and then a Super Admin can change it at any time (`PATCH /api/v1/admin/config`, field `interests` — see the Platform administration section). The frontend resolves the translation in the current language itself (fallback `en`, then the first available, then `key`).
 
@@ -2704,8 +2707,10 @@ goes to the audit log (`module.enabled`/`module.disabled`).
 
 **`GET /api/v1/admin/modules`** — all modules compiled into the binary: `{name, version, kind:
 core|optional, description, requires[], default_enabled, enabled, active, pending, error,
-required_by[]}`. `enabled` is the desired state, `active` the one running in the replica that
-answers, `pending = enabled != active`; `error` explains why a change was not applied
+required_by[], off_in_solo}`. `enabled` is the desired state, `active` the one running in the replica that
+answers, `pending = enabled != active`. `off_in_solo` is `true` in `solo` for the modules that the
+mode turns off whatever their state (today `interests`): they are never `active` there, and
+`pending` ignores them; `error` explains why a change was not applied
 (e.g. failed migration; retried every 30 seconds).
 
 **`POST /api/v1/admin/modules/{name}/enable`** / **`.../disable`** — returns the module as above.

@@ -315,6 +315,8 @@ pending = "bool"
 error = { type = "string", nullable = true }
 # moduli attivi che dipendono da questo
 required_by = "string[]"
+# true in solo per i moduli che la modalità spegne comunque (es. interests)
+off_in_solo = "bool"
 
 [[route]]
 id = "list_modules"

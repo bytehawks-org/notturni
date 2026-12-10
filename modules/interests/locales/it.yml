@@ -4,3 +4,4 @@ interests:
   key_duplicate: "Chiave interesse duplicata: '%{key}'."
   no_translation: "L'interesse '%{key}' non ha nessuna traduzione."
   not_list: "`interests` deve essere un elenco."
+  solo_unavailable: "Nell'installazione solo gli interessi non sono usati: l'elenco deve restare vuoto."

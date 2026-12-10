@@ -213,7 +213,8 @@ export default function PlatformSettingsPage() {
           footer_column2_markdown: draft.footer_column2_markdown ?? "",
           footer_column3_markdown: draft.footer_column3_markdown ?? "",
           footer_bottom_bar_markdown: draft.footer_bottom_bar_markdown ?? "",
-          interests: draft.interests,
+          // Solo mode: the interests catalog is not used (the backend refuses a non-empty list).
+          ...(isSolo ? {} : { interests: draft.interests }),
           max_blog_storage_mb: draft.max_blog_storage_mb ?? 0,
           // In solo mode the verification fields are not sent (like reserved_blog_names).
           ...(isSolo

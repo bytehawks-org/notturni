@@ -15,7 +15,8 @@ pub const REGISTRATION_LOCK: i64 = 727_274_001;
 /// Site data used to name the primary blog.
 #[derive(Debug, Clone, Default)]
 pub struct SiteInfo {
-    /// `NOCT_SITE_NAME`; if missing, the owner's username is used.
+    /// `NOCT_SITE_NAME`. The name saved in `/admin/seo` wins over it; with neither, the owner's
+    /// username is used.
     pub name: Option<String>,
 }
 
@@ -64,6 +65,20 @@ async fn warn_route_collisions(conn: &mut PgConnection, primary: Option<Uuid>) -
     Ok(())
 }
 
+/// Site name saved from the web (`/admin/seo`, table `site_branding` of the optional `branding`
+/// module): it wins over `NOCT_SITE_NAME`. `None` without the table or without a value.
+async fn saved_site_name(conn: &mut PgConnection) -> Result<Option<String>, ApiError> {
+    let table: Option<String> =
+        sqlx::query_scalar("SELECT to_regclass('site_branding')::text").fetch_one(&mut *conn).await?;
+    if table.is_none() {
+        return Ok(None);
+    }
+    Ok(sqlx::query_scalar("SELECT site_name FROM site_branding WHERE id = 1")
+        .fetch_optional(&mut *conn)
+        .await?
+        .flatten())
+}
+
 /// Ensures that the primary blog exists. `Ok(None)` if it was already there (valid marker), `Ok(Some(id))`
 /// if it created it. The marker is valid only if it points to an existing blog: after a final deletion
 /// (`purge_deleted`) the blog is recreated at the next startup. A blog in its grace period
@@ -94,7 +109,13 @@ pub async fn ensure_primary_blog(
     }
     let username: String =
         sqlx::query_scalar("SELECT username FROM users WHERE id = $1").bind(owner_id).fetch_one(&mut *conn).await?;
-    let name = site.name.as_deref().map(str::trim).filter(|n| !n.is_empty()).unwrap_or(&username);
+    let saved = saved_site_name(conn).await?;
+    let name = [saved.as_deref(), site.name.as_deref()]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .find(|n| !n.is_empty())
+        .unwrap_or(&username);
     let title: String = name.chars().take(255).collect();
     let base = slugify(name);
     let mut n = 1u32;

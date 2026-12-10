@@ -215,7 +215,7 @@ Questi periodi sono nel codice. Alcuni si possono cambiare nelle impostazioni di
 | Sessione di refresh | 30 giorni | `NOCT_JWT_REFRESH_TOKEN_TTL_DAYS` | La sessione scade. L'utente accede di nuovo. |
 | Token di accesso | 15 minuti | `NOCT_JWT_ACCESS_TOKEN_TTL_MINUTES` | Il token scade. Il frontend lo rinnova. |
 | Registrazione di lettore in attesa | 30 minuti | Fisso nel codice | Il job di pulizia `auth.reader_signup.purge` elimina le registrazioni scadute ogni 15 minuti. |
-| Email di un commentatore anonimo | Non salvata in chiaro: resta un hash con chiave, per i blocchi | Fisso nel codice | Il job `comments.backfill_email_hash` (ogni ora) converte e cancella le email salvate dalle versioni precedenti. |
+| Email di un commentatore anonimo | Non salvata in chiaro: resta un hash con chiave, per i blocchi | Fisso nel codice | Dalla 0.3.16 la colonna in chiaro è eliminata. Un aggiornamento da una versione precedente alla 0.3.2 deve passare prima da una release tra la 0.3.2 e la 0.3.15: il suo job orario converte le email salvate, e la migrazione della 0.3.16 si ferma se resta una email in chiaro. |
 | Codice di reimpostazione password | 10 minuti | Fisso nel codice | Il codice non è più valido dopo la scadenza. |
 | Codice MFA via email | 10 minuti | Fisso nel codice | Il codice non è più valido dopo la scadenza. |
 | Sfida MFA all'accesso | 5 minuti | Fisso nel codice | L'utente accede di nuovo. |
