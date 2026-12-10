@@ -9,6 +9,23 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-10 (0.3.11)
+
+### Added
+- **Integrated wiki in blog Spaces.** A blog can turn on wiki pages next to its articles and publications (`wiki_enabled`, Settings → Features; experimental feature `wiki`). Wiki and docs Spaces stay "wiki only". See [docs/API.md](docs/API.md#wiki-and-documentation-spaces-wiki-module).
+- `posts.content_kind` (`article` | `wiki`): input on post create/update, output in `PostOut`; `?content_kind=` filter on `GET /blogs/{slug}/posts`. Article ↔ page conversion applies to the whole translation group.
+- Public `/{slug}/wiki` index and "Wiki" tab (root `/wiki` in solo); wiki pages of a blog use the wiki layout (tree, breadcrumbs, backlinks). Editor selector "Articolo / Pagina wiki".
+- Git export: the pages of a blog's integrated wiki go under `wiki/{lang}/…` with their tree.
+- Members-only blogs: the public pages show a "members-only content" page instead of `404`, with a **Sign up** link to `/register` when the instance accepts new accounts. The `/wiki` index uses the same gate.
+
+### Changed
+- The `wiki` module works on wiki pages (`content_kind = 'wiki'`) instead of the Space type: index, `PUT /outline` and revisions ignore articles; the articles of a blog with the wiki also record `[[links]]`.
+- The feed (`kind=blog`), blog home, archive and RSS list only articles. A wiki page cannot be a chapter of a publication.
+- Migration `posts` 0003 sets `content_kind = 'wiki'` on the existing posts of wiki and docs Spaces.
+- The post slug `wiki` is reserved, and in `solo` also the Space slug `wiki`.
+- Revision history (`GET /posts/{id}/revisions…`) is readable by owner, authors, co-authors and **reviewers**; other roles get `403 wiki.history_forbidden`. Restore stays for writers only.
+- User manual (`docs/book`, chapters 4 and 7): integrated wiki, content type, members-only page.
+
 ## 2026-12-08 (0.3.10)
 
 ### Security

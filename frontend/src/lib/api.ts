@@ -62,6 +62,7 @@ import type {
   RevisionSummary,
   SpaceDisplayMode,
   SpaceKind,
+  PostContentKind,
   Category,
   Comment,
   CommentStatus,
@@ -405,6 +406,8 @@ export const api = {
         visibility?: BlogVisibility;
         /** wiki/docs: `wiki` or `docs`. A blog always uses `feed`. */
         display_mode?: SpaceDisplayMode;
+        /** Blog only: integrated wiki. `false` gives 409 while the Space has wiki pages. */
+        wiki_enabled?: boolean;
         comments_mode?: CommentsMode;
         mentions_enabled?: boolean;
         static_pages_enabled?: boolean;
@@ -777,6 +780,8 @@ export const api = {
         notes?: PostNote[];
         /** Wiki/docs spaces: parent page (absent or null = root). */
         parent_id?: string | null;
+        /** Absent: `article` in a blog, `wiki` in wiki/docs. `wiki` in a blog needs its integrated wiki. */
+        content_kind?: PostContentKind;
       }
     ) => request<Post>(`/api/v1/blogs/${blogSlug}/posts`, { method: "POST", token, body: payload }),
     update: (
@@ -814,6 +819,8 @@ export const api = {
         parent_id?: string | null;
         /** Wiki/docs spaces: note that accompanies the revision created by this save. */
         revision_summary?: string;
+        /** Blog with its integrated wiki: article ↔ wiki page, for all the translations of the post. */
+        content_kind?: PostContentKind;
       }
     ) => request<Post>(`/api/v1/posts/${postId}`, { method: "PATCH", token, body: payload }),
     /** Publishes now, or schedules if `publishedAt` (ISO) is in the future. */

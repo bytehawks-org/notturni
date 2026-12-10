@@ -194,9 +194,15 @@ async fn insert_space(
         rules::resolve_display_mode(kind, body.display_mode.as_deref()).map_err(ApiError::bad_request)?;
     require_experimental(st, kind)?;
     require_experimental(st, display_mode)?;
+    if let Some(on) = body.wiki_enabled {
+        rules::validate_wiki_toggle(kind).map_err(ApiError::bad_request)?;
+        if on {
+            require_experimental(st, "wiki")?;
+        }
+    }
     let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO blogs (slug, title, subtitle, description, owner_id, visibility, default_locale, default_author_display_name, kind, display_mode)
-         VALUES ($1, $2, $3, $4, $5, $6::blog_visibility, $7, $8, $9::space_kind, $10::space_display_mode) RETURNING id",
+        "INSERT INTO blogs (slug, title, subtitle, description, owner_id, visibility, default_locale, default_author_display_name, kind, display_mode, wiki_enabled)
+         VALUES ($1, $2, $3, $4, $5, $6::blog_visibility, $7, $8, $9::space_kind, $10::space_display_mode, $11) RETURNING id",
     )
     .bind(&body.slug)
     .bind(&body.title)
@@ -208,6 +214,7 @@ async fn insert_space(
     .bind(body.default_author_display_name.clone().filter(|s| !s.is_empty()))
     .bind(kind)
     .bind(display_mode)
+    .bind(body.wiki_enabled.unwrap_or(false))
     .fetch_one(&mut *tx)
     .await
     .map_err(map_slug_conflict)?;
@@ -318,6 +325,22 @@ pub async fn update_blog(ctx: RouteCtx, body: BlogUpdate) -> Result<Value, ApiEr
         }
         None => None,
     };
+    if let Some(on) = body.wiki_enabled {
+        rules::validate_wiki_toggle(&kind).map_err(ApiError::bad_request)?;
+        if on {
+            require_experimental(st, "wiki")?;
+        } else {
+            // switching off would leave pages that no reader can reach: they must be converted or deleted first
+            let has_pages: bool =
+                sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM posts WHERE blog_id = $1 AND content_kind = 'wiki')")
+                    .bind(blog.id)
+                    .fetch_one(&mut *tx)
+                    .await?;
+            if has_pages {
+                return Err(ApiError::conflict(noct_core::tr!("blogs.wiki_pages_exist")));
+            }
+        }
+    }
     // the main language after this request: the new one if sent, otherwise the stored one
     let default_locale = body.default_locale.clone().unwrap_or(current_locale);
     let extra_locales = match &body.extra_locales {
@@ -344,6 +367,9 @@ pub async fn update_blog(ctx: RouteCtx, body: BlogUpdate) -> Result<Value, ApiEr
     }
     if let Some(v) = display_mode {
         qb.push(", display_mode = ").push_bind(v).push("::space_display_mode");
+    }
+    if let Some(v) = body.wiki_enabled {
+        qb.push(", wiki_enabled = ").push_bind(v);
     }
     if let Some(v) = body.mentions_enabled {
         qb.push(", mentions_enabled = ").push_bind(v);

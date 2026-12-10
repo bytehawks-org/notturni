@@ -77,7 +77,7 @@ auth = "user"
 kind = "custom"
 handler = "list_revisions"
 response = "RevisionSummary[]"
-summary = "Cronologia delle revisioni, dalla più recente (chi può scrivere nello Spazio)"
+summary = "Cronologia delle revisioni, dalla più recente (proprietario, autori, coautori e revisori dello Spazio)"
 
 [[route]]
 id = "get_revision"

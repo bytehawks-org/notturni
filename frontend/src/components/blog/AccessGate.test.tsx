@@ -9,6 +9,8 @@ const auth = vi.hoisted(() => ({
 const api = vi.hoisted(() => ({
   blogs: { get: vi.fn() },
   posts: { list: vi.fn() },
+  wiki: { outline: vi.fn() },
+  config: { get: vi.fn() },
 }));
 
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => auth.value }));
@@ -33,12 +35,15 @@ const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   auth.value = { user: null, loading: false, authFetch: vi.fn(async (fn: (t: string) => unknown) => fn("tok")) };
+  api.config.get.mockResolvedValue({ deployment_mode: "platform", registration_mode: "closed" });
 });
 afterEach(() => {
   cleanup();
   fetchMock.mockReset();
   api.blogs.get.mockReset();
   api.posts.list.mockReset();
+  api.wiki.outline.mockReset();
+  api.config.get.mockReset();
   vi.unstubAllGlobals();
 });
 
@@ -61,6 +66,34 @@ describe("AccessGate", () => {
     expect(screen.getByText("loginNotice")).toBeTruthy();
     expect(screen.getByRole("link", { name: "signIn" }).getAttribute("href")).toBe("/login?next=%2Fcircolo%2Fciao");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("offers the sign-up only where the instance accepts new accounts", async () => {
+    api.config.get.mockResolvedValue({ deployment_mode: "platform", registration_mode: "open" });
+    render(<AccessGate {...post} />);
+    await waitFor(() => expect(screen.getByRole("link", { name: "signUp" }).getAttribute("href")).toBe("/register"));
+    expect(screen.getByText("signUpNotice")).toBeTruthy();
+  });
+
+  it("gives no sign-up link when registration is closed", async () => {
+    render(<AccessGate {...post} />);
+    await waitFor(() => expect(api.config.get).toHaveBeenCalled());
+    expect(screen.queryByRole("link", { name: "signUp" })).toBeNull();
+  });
+
+  it("loads the wiki index of a members blog for a signed-in reader", async () => {
+    auth.value.user = { id: "u1" };
+    api.blogs.get.mockResolvedValue({ slug: "circolo", title: "Circolo", kind: "blog" });
+    api.wiki.outline.mockResolvedValue([
+      { id: "a", slug: "glossario", title: "Glossario", parent_id: null, depth: 0 },
+      { id: "b", slug: "termine", title: "Termine", parent_id: "a", depth: 1 },
+    ]);
+
+    render(<AccessGate kind="wiki" blogSlug="circolo" basePath="/circolo" />);
+
+    await waitFor(() => expect(screen.getByRole("link", { name: "Glossario" }).getAttribute("href")).toBe("/circolo/glossario"));
+    expect(screen.getByRole("link", { name: "Termine" })).toBeTruthy();
+    expect(api.config.get).not.toHaveBeenCalled();
   });
 
   it("loads a post for a signed-in reader through the route, with the token in the Authorization header", async () => {

@@ -5,7 +5,8 @@ use crate::{OutlineUpdate, extensions::parent_map, rules};
 use noct_audit::{Entry, user_actor};
 use noct_core::Timestamp;
 use noct_core::{
-    Actor, ApiError, AppState, BlogRef, RouteCtx, can_view_blog, can_write_blog, load_blog, parse_uuid, revalidate,
+    Actor, ApiError, AppState, BlogRef, RouteCtx, can_view_blog, can_write_blog, load_blog, membership_role,
+    parse_uuid, revalidate,
 };
 use noct_posts::VISIBLE_SQL;
 use serde_json::{Value, json};
@@ -54,20 +55,37 @@ async fn target(ctx: &RouteCtx) -> Result<Target, ApiError> {
     Ok(Target { id, slug, blog, publicly_visible })
 }
 
-/// Like [`target`], but only for users who can write in the Space.
-async fn writable_target(ctx: &RouteCtx) -> Result<Target, ApiError> {
+/// Like [`target`], but only for who can read the revision history: the owner and the members with the
+/// author, co-author or reviewer role (a reviewer reads the history to judge a change, but cannot restore it:
+/// a restore is a normal `PATCH`, which needs write access). A private Space is a diary: owner only.
+async fn history_target(ctx: &RouteCtx) -> Result<Target, ApiError> {
     let actor = actor(ctx)?;
     let t = target(ctx).await?;
-    if !can_write_blog(&ctx.state, Some(actor.user_id), &t.blog).await? {
-        return Err(ApiError::forbidden(noct_core::tr!("wiki.write_forbidden")));
+    let st = &ctx.state;
+    let allowed = if t.blog.is_suspended || t.blog.deleted_at.is_some() {
+        false
+    } else if t.blog.owner_id == actor.user_id {
+        true
+    } else if t.blog.visibility == "private" {
+        false
+    } else {
+        matches!(
+            membership_role(st, actor.user_id, t.blog.id).await?.as_deref(),
+            Some("autore" | "co_autore" | "revisore")
+        )
+    };
+    if !allowed {
+        return Err(ApiError::forbidden(noct_core::tr!("wiki.history_forbidden")));
     }
     Ok(t)
 }
 
-async fn is_space_kind(st: &AppState, blog: Uuid) -> Result<bool, ApiError> {
-    let kind: String =
-        sqlx::query_scalar("SELECT kind::text FROM blogs WHERE id = $1").bind(blog).fetch_one(&st.db).await?;
-    Ok(kind != "blog")
+/// The Space has wiki pages: wiki and docs always, a blog when its integrated wiki is on.
+async fn has_wiki(st: &AppState, blog: Uuid) -> Result<bool, ApiError> {
+    Ok(sqlx::query_scalar("SELECT kind <> 'blog' OR wiki_enabled FROM blogs WHERE id = $1")
+        .bind(blog)
+        .fetch_one(&st.db)
+        .await?)
 }
 
 // ---- indice ---------------------------------------------------------------------------------------------------------
@@ -84,13 +102,14 @@ struct Row {
     visible: bool,
 }
 
-/// The Space index in reading order (depth-first). Users who cannot write see only the posts
-/// that are published; a page whose parent is not visible moves up to the root.
+/// The Space index in reading order (depth-first), wiki pages only (the articles of a blog with an
+/// integrated wiki are not in the tree). Users who cannot write see only the pages that are
+/// published; a page whose parent is not visible moves up to the root.
 async fn outline(st: &AppState, blog: Uuid, locale: Option<&str>, writer: bool) -> Result<Vec<Value>, ApiError> {
     let rows: Vec<Row> = sqlx::query_as(&format!(
         "SELECT p.id, p.slug, p.title, p.locale, p.status::text AS status, o.parent_id, o.position, ({VISIBLE_SQL}) AS visible
          FROM posts p LEFT JOIN post_outline o ON o.post_id = p.id
-         WHERE p.blog_id = $1 AND ($2::text IS NULL OR p.locale = $2) AND ($3 OR ({VISIBLE_SQL}))
+         WHERE p.blog_id = $1 AND p.content_kind = 'wiki' AND ($2::text IS NULL OR p.locale = $2) AND ($3 OR ({VISIBLE_SQL}))
          ORDER BY o.position NULLS LAST, p.created_at, p.id"
     ))
     .bind(blog)
@@ -157,7 +176,7 @@ pub async fn put_outline(ctx: RouteCtx, body: OutlineUpdate) -> Result<Vec<Value
     let actor = actor(&ctx)?;
     let st = &ctx.state;
     let blog = scoped_blog(&ctx)?;
-    if !is_space_kind(st, blog.id).await? {
+    if !has_wiki(st, blog.id).await? {
         return Err(ApiError::bad_request(noct_core::tr!("wiki.index_wiki_only")));
     }
     let items = parse_items(&body.items)?;
@@ -230,7 +249,7 @@ struct RevisionRow {
 }
 
 pub async fn list_revisions(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
-    let t = writable_target(&ctx).await?;
+    let t = history_target(&ctx).await?;
     let rows: Vec<RevisionRow> = sqlx::query_as(&format!(
         "SELECT r.revision, r.title, {EDITOR_SQL} AS editor, r.summary, length(r.content) AS size, r.created_at
          FROM post_revisions r JOIN posts p ON p.id = r.post_id {REVISION_JOINS}
@@ -274,7 +293,7 @@ struct FullRevision {
 }
 
 pub async fn get_revision(ctx: RouteCtx) -> Result<Value, ApiError> {
-    let t = writable_target(&ctx).await?;
+    let t = history_target(&ctx).await?;
     let revision = revision_param(&ctx)?;
     let row: Option<FullRevision> = sqlx::query_as(&format!(
         "SELECT r.title, r.content, {EDITOR_SQL} AS editor, r.summary, r.created_at
@@ -293,7 +312,7 @@ pub async fn get_revision(ctx: RouteCtx) -> Result<Value, ApiError> {
 }
 
 pub async fn diff_revision(ctx: RouteCtx) -> Result<Value, ApiError> {
-    let t = writable_target(&ctx).await?;
+    let t = history_target(&ctx).await?;
     let to = revision_param(&ctx)?;
     let from = match ctx.query.get("against") {
         Some(a) => a

@@ -98,6 +98,8 @@ export interface Blog {
   description: string | null;
   kind: SpaceKind;
   display_mode: SpaceDisplayMode;
+  /** The Space has wiki pages: always true for wiki and docs, for a blog when its integrated wiki is on. */
+  wiki_enabled: boolean;
   visibility: BlogVisibility;
   custom_domain: string | null;
   comments_mode: CommentsMode;
@@ -261,6 +263,9 @@ export const MONOSPACE_FONTS = ["JetBrains Mono", "Fira Code", "IBM Plex Mono", 
  * state of its own: it is `published` with `published_at` in the future. See lib/post-status.ts. */
 export type PostStatus = "draft" | "pending_review" | "published";
 
+/** Nature of a post: an article of the feed or a page of the Space wiki (`posts.content_kind`). */
+export type PostContentKind = "article" | "wiki";
+
 export interface Post {
   id: string;
   blog_id: string;
@@ -270,6 +275,8 @@ export interface Post {
   author_avatar_url: string | null;
   locale: string;
   translation_group_id: string;
+  /** `article` (feed, home, RSS, publications) or `wiki` (page of the Space wiki tree). */
+  content_kind: PostContentKind;
   title: string;
   /** Optional plain-text subtitle (max 255 characters). */
   subtitle: string | null;

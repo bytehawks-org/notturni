@@ -136,6 +136,8 @@ pub struct ExportPost {
     pub tags: Vec<String>,
     pub parent_id: Option<Uuid>,
     pub position: i32,
+    /// `posts.content_kind = 'wiki'`: in a blog, a page of its integrated wiki
+    pub is_wiki: bool,
 }
 
 /// A safe path component: only `[A-Za-z0-9_-]` (there is no dot, so never `..`), never empty.
@@ -168,10 +170,13 @@ fn front_matter(p: &ExportPost, parent_slug: Option<&str>, tree: bool) -> String
 /// The repository files: `(path, content)` sorted by path. A blog has `{lang}/{slug}.md`;
 /// wiki and docs mirror the tree: a page with subpages becomes `{lang}/…/{slug}/index.md`, the
 /// others `{lang}/…/{slug}.md`. A page whose parent is not among the exported ones sits at the root.
+/// The pages of a blog's integrated wiki mirror their tree under `wiki/{lang}/…`, apart from the articles.
 pub fn build_files(kind: &str, space_slug: &str, posts: &[ExportPost]) -> Vec<(String, String)> {
-    let tree = kind != "blog";
+    let is_blog = kind == "blog";
     let by_id: HashMap<Uuid, &ExportPost> = posts.iter().map(|p| (p.id, p)).collect();
-    let parent_of = |p: &ExportPost| p.parent_id.filter(|id| by_id.get(id).is_some_and(|q| q.locale == p.locale));
+    let parent_of = |p: &ExportPost| {
+        p.parent_id.filter(|id| by_id.get(id).is_some_and(|q| q.locale == p.locale && q.is_wiki == p.is_wiki))
+    };
     let with_children: HashSet<Uuid> = posts.iter().filter_map(parent_of).collect();
 
     let mut files: Vec<(String, String)> = vec![(
@@ -180,6 +185,7 @@ pub fn build_files(kind: &str, space_slug: &str, posts: &[ExportPost]) -> Vec<(S
     )];
     let mut used: HashSet<String> = HashSet::from([MARKER_FILE.to_string()]);
     for p in posts {
+        let tree = !is_blog || p.is_wiki;
         let mut dirs: Vec<String> = Vec::new();
         if tree {
             let mut seen = HashSet::from([p.id]);
@@ -192,6 +198,9 @@ pub fn build_files(kind: &str, space_slug: &str, posts: &[ExportPost]) -> Vec<(S
             dirs.reverse();
         }
         let mut path = component(&p.locale);
+        if is_blog && p.is_wiki {
+            path = format!("wiki/{path}");
+        }
         for d in &dirs {
             path = format!("{path}/{d}");
         }
@@ -340,6 +349,7 @@ mod tests {
             tags: vec!["uno".into()],
             parent_id: parent.map(|p| p.id),
             position: 0,
+            is_wiki: false,
         }
     }
 
@@ -371,6 +381,20 @@ mod tests {
         assert!(deep.starts_with("---\ntitle: \"Titolo \\\"deep\\\"\"\n"), "{deep}");
         assert!(deep.contains("parent: \"install\"\n") && deep.contains("tags: [\"uno\"]\n"));
         assert!(deep.ends_with("---\n\ntesto di deep\n"));
+    }
+
+    #[test]
+    fn the_integrated_wiki_of_a_blog_keeps_its_tree_apart() {
+        let article = post("articolo", None, "it");
+        let page = ExportPost { is_wiki: true, ..post("glossario", None, "it") };
+        let term = ExportPost { is_wiki: true, ..post("termine", Some(&page), "it") };
+        let files = build_files("blog", "diario", &[article, page, term]);
+        assert_eq!(
+            paths(&files),
+            [".notturni.json", "it/articolo.md", "wiki/it/glossario/index.md", "wiki/it/glossario/termine.md"]
+        );
+        let article = &files.iter().find(|f| f.0 == "it/articolo.md").unwrap().1;
+        assert!(!article.contains("parent:"), "{article}");
     }
 
     #[test]

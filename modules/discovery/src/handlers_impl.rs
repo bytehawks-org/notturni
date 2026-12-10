@@ -81,8 +81,13 @@ pub async fn list_feed(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     if let Some(locale) = ctx.query.get("locale") {
         qb.push(" AND p.locale = ").push_bind(locale.clone());
     }
-    // Wiki and documentation pages are not feed articles: they enter only if requested
-    qb.push(" AND b.kind = ").push_bind(kind_param(&ctx)?.unwrap_or("blog")).push("::space_kind");
+    // Wiki and documentation pages are not feed articles: they enter only if requested. The same holds
+    // for the pages of a blog's integrated wiki, which never enter the feed of blogs.
+    let kind = kind_param(&ctx)?.unwrap_or("blog");
+    qb.push(" AND b.kind = ").push_bind(kind).push("::space_kind");
+    if kind == "blog" {
+        qb.push(" AND p.content_kind = 'article'");
+    }
     if let Some(tag) = ctx.query.get("tag") {
         qb.push(" AND EXISTS (SELECT 1 FROM post_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.post_id = p.id AND t.name = ")
             .push_bind(tag.clone())

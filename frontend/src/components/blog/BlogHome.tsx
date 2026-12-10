@@ -14,14 +14,14 @@ import { BlogHeaderActions } from "@/components/blog/PostHeaderActions";
 import { NewsletterSignup } from "@/components/NewsletterSignup";
 import { SensitiveImage } from "@/components/blog/SensitiveImage";
 import { BlogHeader } from "@/components/shell/BlogHeader";
+import { WikiIndex } from "@/components/space/WikiIndex";
 import { FilterChip } from "@/components/ui/Pill";
 import { blogAddress, isPrimaryBlog, siteHost, siteUrl, subdomainsEnabled } from "@/lib/site";
 import { currentBlogLinks } from "@/lib/blog-links";
 import { blogCardStyle, blogHomeView, blogStreamCount } from "@/lib/blog-home-view";
 import { sortPostsByDate } from "@/lib/blog-home-posts";
 import { coverFrameClass, coverObjectPosition } from "@/lib/cover-image";
-import { childrenOf } from "@/lib/outline-tree";
-import { effectiveDisplayMode } from "@/lib/space-mode";
+import { articlesOf, effectiveDisplayMode, hasIntegratedWiki } from "@/lib/space-mode";
 import { getPrimaryBlogSlug, getPublicOutline, getPublicPublications, getPublicBlog, getPublicBlogCategories, getPublicBlogConfig, getPublicBlogPosts } from "@/lib/server-api";
 
 export interface BlogHomeProps {
@@ -92,7 +92,7 @@ export async function BlogHome({ blogSlug, category }: BlogHomeProps) {
   if (blogIsOffline(blog)) {
     return (
       <BlogPageShell config={config}>
-        <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="posts" />
+        <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasWiki={hasIntegratedWiki(blog)} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="posts" />
         <BlogStateNotice blog={blog} />
       </BlogPageShell>
     );
@@ -101,47 +101,24 @@ export async function BlogHome({ blogSlug, category }: BlogHomeProps) {
     // Wiki and docs Spaces: the home is the Space index (top-level sections with their subpages)
     const tSpace = await getTranslations("SpacePage");
     const outline = await getPublicOutline(blogSlug, blog.default_locale).catch(() => []);
-    const roots = childrenOf(outline, null);
     return (
       <BlogPageShell config={config}>
-        <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="posts" actions={<BlogHeaderActions slug={blogSlug} />} />
+        <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasWiki={hasIntegratedWiki(blog)} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="posts" actions={<BlogHeaderActions slug={blogSlug} />} />
         <main className="mx-auto w-full max-w-[1000px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
           <header className="flex flex-col gap-2">
             <h1 className="font-serif text-[34px] font-medium leading-[1.12] tracking-tight text-foreground md:text-[44px]">{blog.title}</h1>
             {blog.subtitle && <p className="text-lg text-muted md:text-xl">{blog.subtitle}</p>}
             {blog.description && <p className="max-w-[680px] text-[15px] leading-relaxed text-foreground/80">{blog.description}</p>}
           </header>
-          {roots.length === 0 ? (
-            <p className="py-10 text-sm text-muted">{tSpace("noPages")}</p>
-          ) : (
-            <div className="mt-10 grid gap-5 sm:grid-cols-2">
-              {roots.map((root) => (
-                <section key={root.id} className="flex flex-col gap-2 rounded-xl border border-border bg-surface px-5 py-4">
-                  <h2 className="font-serif text-xl">
-                    <Link href={`${basePath}/${root.slug}`} className="text-foreground no-underline hover:text-primary">
-                      {root.title}
-                    </Link>
-                  </h2>
-                  <ul className="flex flex-col gap-1 text-[14px]">
-                    {childrenOf(outline, root.id).map((child) => (
-                      <li key={child.id}>
-                        <Link href={`${basePath}/${child.slug}`} className="text-primary no-underline hover:underline">
-                          {child.title}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-            </div>
-          )}
+          <WikiIndex outline={outline} basePath={basePath} emptyLabel={tSpace("noPages")} />
         </main>
       </BlogPageShell>
     );
   }
   if (!posts) notFound();
   // Newest first (published_at, falling back to created_at), then the optional category filter.
-  const sorted = sortPostsByDate(posts);
+  // a blog with its integrated wiki: the home lists the articles, the pages have their own index
+  const sorted = sortPostsByDate(articlesOf(blog, posts));
   const visible = category ? sorted.filter((p) => p.category?.slug === category) : sorted;
   const view = blogHomeView(config);
   const cardStyle = blogCardStyle(config);
@@ -150,7 +127,7 @@ export async function BlogHome({ blogSlug, category }: BlogHomeProps) {
 
   return (
     <BlogPageShell config={config}>
-      <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="posts" actions={<BlogHeaderActions slug={blogSlug} />} />
+      <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasWiki={hasIntegratedWiki(blog)} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="posts" actions={<BlogHeaderActions slug={blogSlug} />} />
       <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
         {blog.cover_image_url && (
           <SensitiveImage

@@ -1,6 +1,8 @@
-//! Extension of `posts` for the wiki and docs Spaces: position in the tree (`parent_id`, `position`),
-//! snapshot of title and content on each change (`revision_summary` as input, `revisions`
-//! as output) and internal links. For `blog` Spaces it does nothing and rejects the tree fields.
+//! Extension of `posts` for wiki pages (`posts.content_kind = 'wiki'`: every post of a wiki or docs Space,
+//! and the pages of a blog with the integrated wiki): position in the tree (`parent_id`, `position`),
+//! snapshot of title and content on each change (`revision_summary` as input, `revisions` as output)
+//! and internal links. Articles reject the tree fields; in a Space with a wiki their `[[links]]` are
+//! still tracked, so an article shows among the backlinks of the pages it cites.
 
 use crate::rules::{self, MAX_REVISIONS};
 use async_trait::async_trait;
@@ -16,10 +18,11 @@ pub fn all() -> Vec<Arc<dyn EntityExtension>> {
 
 const SUMMARY_MAX: usize = 300;
 
-/// `post → parent` of all the posts of the Space.
+/// `page → parent` of all the wiki pages of the Space (articles are not in the tree).
 pub async fn parent_map(conn: &mut PgConnection, blog: Uuid) -> Result<HashMap<Uuid, Option<Uuid>>, ApiError> {
     let rows: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as(
-        "SELECT p.id, o.parent_id FROM posts p LEFT JOIN post_outline o ON o.post_id = p.id WHERE p.blog_id = $1",
+        "SELECT p.id, o.parent_id FROM posts p LEFT JOIN post_outline o ON o.post_id = p.id
+         WHERE p.blog_id = $1 AND p.content_kind = 'wiki'",
     )
     .bind(blog)
     .fetch_all(conn)
@@ -130,6 +133,27 @@ impl PostWiki {
         Ok(content)
     }
 
+    /// After a conversion page → article (whole translation group): the articles of the group leave the
+    /// index, and the pages under them move up to the root.
+    async fn leave_outline(conn: &mut PgConnection, post: Uuid) -> Result<(), ApiError> {
+        let articles: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM posts WHERE content_kind = 'article'
+               AND translation_group_id = (SELECT translation_group_id FROM posts WHERE id = $1)",
+        )
+        .bind(post)
+        .fetch_all(&mut *conn)
+        .await?;
+        if articles.is_empty() {
+            return Ok(());
+        }
+        sqlx::query("UPDATE post_outline SET parent_id = NULL, updated_at = now() WHERE parent_id = ANY($1)")
+            .bind(&articles)
+            .execute(&mut *conn)
+            .await?;
+        sqlx::query("DELETE FROM post_outline WHERE post_id = ANY($1)").bind(&articles).execute(conn).await?;
+        Ok(())
+    }
+
     async fn sync_links(conn: &mut PgConnection, post: Uuid, content: &str) -> Result<(), ApiError> {
         sqlx::query("DELETE FROM post_wikilinks WHERE post_id = $1").bind(post).execute(&mut *conn).await?;
         let links = rules::extract_wikilinks(content);
@@ -158,13 +182,22 @@ impl EntityExtension for PostWiki {
     }
 
     async fn apply(&self, conn: &mut PgConnection, ctx: &ExtCtx<'_>, input: &JsonMap) -> Result<(), ApiError> {
-        let kind: String = sqlx::query_scalar("SELECT kind::text FROM blogs WHERE id = $1")
-            .bind(ctx.blog.id)
-            .fetch_one(&mut *conn)
-            .await?;
-        if kind == "blog" {
+        let (content_kind, has_wiki, content): (String, bool, String) = sqlx::query_as(
+            "SELECT p.content_kind::text, (b.kind <> 'blog' OR b.wiki_enabled), p.content
+             FROM posts p JOIN blogs b ON b.id = p.blog_id WHERE p.id = $1",
+        )
+        .bind(ctx.entity_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        if content_kind != "wiki" {
             if input.get("parent_id").is_some_and(|v| !v.is_null()) || input.contains_key("position") {
                 return Err(ApiError::bad_request(noct_core::tr!("wiki.hierarchy_wiki_only")));
+            }
+            // an article of a Space with a wiki can cite its pages; elsewhere `[[...]]` is plain text
+            if has_wiki {
+                // a page converted to article (with its translations) leaves the index
+                Self::leave_outline(&mut *conn, ctx.entity_id).await?;
+                return Self::sync_links(conn, ctx.entity_id, &content).await;
             }
             return Ok(());
         }

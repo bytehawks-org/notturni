@@ -81,6 +81,7 @@
   },
   "BlogNav": {
     "posts": "Posts",
+    "wiki": "Wiki",
     "publications": "Publications",
     "bibliography": "Bibliography",
     "media": "Media",
@@ -440,6 +441,8 @@
       "privateSub": "Only you. No followers, no comments, no newsletter."
     },
     "features": {
+      "wiki": "Integrated wiki",
+      "wikiSub": "Wiki pages next to the articles, with a tree index, revision history and [[page]] links, published at /wiki. Pages are not shown on the home, in the feed or in RSS. To turn it off, first convert or delete the wiki pages.",
       "mentions": "@mentions",
       "mentionsSub": "Autocomplete and profile links in posts",
       "fragments": "Fragments",
@@ -2315,6 +2318,7 @@
     "emptyBody": "Footnotes from your posts will show up here."
   },
   "OutlineTab": {
+    "newPage": "+ New wiki page",
     "emptyTitle": "No pages",
     "emptyBody": "Create the first page: it will show up here and you can arrange pages in a tree.",
     "hint": "Reorder pages and nest them as subpages. Changes apply once saved.",
@@ -2326,6 +2330,15 @@
     "saving": "Saving…",
     "discard": "Discard changes",
     "saved": "Outline saved"
+  },
+  "ContentKindSelect": {
+    "label": "Content type",
+    "article": "Article",
+    "wiki": "Wiki page",
+    "hint": {
+      "article": "Shown on the home, in the feed and in RSS; it can be part of a publication.",
+      "wiki": "Listed in the wiki index, with revision history; not shown in the feed."
+    }
   },
   "PageParentSelect": {
     "label": "Parent page",
@@ -2343,7 +2356,8 @@
     "previous": "Previous",
     "next": "Next",
     "onThisPage": "On this page",
-    "noPages": "No published pages."
+    "noPages": "No published pages.",
+    "wikiIntro": "The wiki pages of {blog}, organized by topic."
   },
   "GitSyncTab": {
     "intro": "Exports the published texts of this space as Markdown files to a dedicated branch of a Git repository (GitHub, GitLab, Forgejo…), so you have a copy elsewhere. Export only: manual changes in the repository never come back here and get overwritten.",
@@ -3156,12 +3170,15 @@
   },
   "AccessGate": {
     "loading": "Loading…",
-    "title": "Members only",
-    "loginNotice": "This content is available to signed-in members. Sign in to read it.",
+    "title": "Members-only content",
+    "loginNotice": "This content is not available to visitors without an account. Sign in to read it.",
     "signIn": "Sign in",
     "loadError": "This content could not be loaded. Try again later.",
     "postsHeading": "Posts",
     "noPosts": "No posts yet.",
-    "author": "By {name}"
+    "author": "By {name}",
+    "signUp": "Sign up",
+    "signUpNotice": "No account yet? Sign up: once signed in you can read the content reserved for members.",
+    "noPages": "No wiki pages."
   }
 }

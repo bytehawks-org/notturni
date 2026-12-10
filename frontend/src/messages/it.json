@@ -81,6 +81,7 @@
   },
   "BlogNav": {
     "posts": "Post",
+    "wiki": "Wiki",
     "publications": "Pubblicazioni",
     "bibliography": "Bibliografia",
     "media": "Media",
@@ -440,6 +441,8 @@
       "privateSub": "Solo tu. Niente follower, commenti o newsletter."
     },
     "features": {
+      "wiki": "Wiki integrata",
+      "wikiSub": "Pagine wiki accanto agli articoli, con indice ad albero, cronologia delle revisioni e collegamenti [[pagina]], pubblicate in /wiki. Le pagine non compaiono nella home, nel feed e nell’RSS. Per disattivarla converti o elimina prima le pagine wiki.",
       "mentions": "@menzioni",
       "mentionsSub": "Autocompletamento e link al profilo nei post",
       "fragments": "Frammenti",
@@ -2315,6 +2318,7 @@
     "emptyBody": "Le note a piè di pagina dei tuoi post compariranno qui."
   },
   "OutlineTab": {
+    "newPage": "+ Nuova pagina wiki",
     "emptyTitle": "Nessuna pagina",
     "emptyBody": "Crea la prima pagina: comparirà qui e potrai disporla ad albero.",
     "hint": "Riordina le pagine e annidale come sottopagine. Le modifiche valgono dopo il salvataggio.",
@@ -2326,6 +2330,15 @@
     "saving": "Salvataggio…",
     "discard": "Annulla modifiche",
     "saved": "Indice salvato"
+  },
+  "ContentKindSelect": {
+    "label": "Tipo di contenuto",
+    "article": "Articolo",
+    "wiki": "Pagina wiki",
+    "hint": {
+      "article": "Compare nella home, nel feed e nell’RSS; può far parte di una pubblicazione.",
+      "wiki": "Sta nell’indice della wiki, con cronologia delle revisioni; non compare nel feed."
+    }
   },
   "PageParentSelect": {
     "label": "Pagina padre",
@@ -2343,7 +2356,8 @@
     "previous": "Precedente",
     "next": "Successiva",
     "onThisPage": "In questa pagina",
-    "noPages": "Nessuna pagina pubblicata."
+    "noPages": "Nessuna pagina pubblicata.",
+    "wikiIntro": "Le pagine wiki di {blog}, organizzate per argomento."
   },
   "GitSyncTab": {
     "intro": "Esporta i testi pubblicati di questo spazio come file Markdown in un branch dedicato di un repository Git (GitHub, GitLab, Forgejo…), per averne una copia altrove. È solo un’esportazione: modifiche fatte a mano nel repository non tornano qui e vengono sovrascritte.",
@@ -3156,12 +3170,15 @@
   },
   "AccessGate": {
     "loading": "Caricamento…",
-    "title": "Solo per i soci",
-    "loginNotice": "Questo contenuto è riservato agli utenti registrati. Accedi per leggerlo.",
+    "title": "Contenuto riservato agli iscritti",
+    "loginNotice": "Questo contenuto non è disponibile agli utenti non iscritti. Accedi con il tuo account per leggerlo.",
     "signIn": "Accedi",
     "loadError": "Impossibile caricare il contenuto. Riprova più tardi.",
     "postsHeading": "Articoli",
     "noPosts": "Nessun articolo.",
-    "author": "Di {name}"
+    "author": "Di {name}",
+    "signUp": "Registrati",
+    "signUpNotice": "Non hai un account? Registrati: dopo l’accesso potrai leggere i contenuti riservati agli iscritti.",
+    "noPages": "Nessuna pagina wiki."
   }
 }

@@ -18,6 +18,7 @@ import { excerpt } from "@/lib/markdown";
 import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicBlogPosts, getPublicPublications } from "@/lib/server-api";
 import { spaceHref } from "@/lib/site";
 import type { Post } from "@/lib/types";
+import { articlesOf, hasIntegratedWiki } from "@/lib/space-mode";
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-primary";
 /** Characters of the content searched by the text filter (the excerpt is cut before matching). */
@@ -66,6 +67,7 @@ export default async function BlogArchivePage({ params, searchParams }: { params
     homeHref: links.homeHref,
     name: blog.title,
     hasMap: blog.public_map_enabled,
+    hasWiki: hasIntegratedWiki(blog),
     hasBibliography: blog.public_bibliography_enabled,
     hasMedia: blog.public_media_enabled,
     hasLinks: blog.public_links_enabled,
@@ -82,7 +84,7 @@ export default async function BlogArchivePage({ params, searchParams }: { params
   }
   if (!allPosts) notFound();
 
-  const dated = allPosts.filter((post) => publishedAt(post) !== null);
+  const dated = articlesOf(blog, allPosts).filter((post) => publishedAt(post) !== null);
   // Newest first; the sort is stable, so posts with the same date keep the API order.
   const sorted = [...dated].sort((a, b) => Date.parse(publishedAt(b) as string) - Date.parse(publishedAt(a) as string));
   const posts = filterArchive(

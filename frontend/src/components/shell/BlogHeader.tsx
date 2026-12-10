@@ -19,8 +19,10 @@ export interface BlogNavProps {
    * `basePath` only for the primary blog in solo mode. Its home is `/`, even though its subpages live under `/{slug}`. */
   homeHref?: string;
   name: string;
-  current: "posts" | "publications" | "bibliography" | "media" | "links" | "map" | "search";
+  current: "posts" | "wiki" | "publications" | "bibliography" | "media" | "links" | "map" | "search";
   hasPublications?: boolean;
+  /** "Wiki" item (`/{slug}/wiki`): a blog with its integrated wiki (see `hasIntegratedWiki`). */
+  hasWiki?: boolean;
   /** "Map" item (`/{slug}/mappa`). Shown only if the owner enabled the public map. */
   hasMap?: boolean;
   /** "Bibliography" item (`/{slug}/bibliografia`). Default true. Hidden if the owner disabled it. */
@@ -44,6 +46,7 @@ export async function BlogHeader({
   name,
   current,
   hasPublications,
+  hasWiki,
   hasMap,
   hasBibliography = true,
   hasMedia = true,
@@ -54,6 +57,7 @@ export async function BlogHeader({
   const home = homeHref ?? (basePath || "/");
   const items: [BlogNavProps["current"], string, string][] = [
     ["posts", t("posts"), home],
+    ...(hasWiki ? ([["wiki", t("wiki"), `${basePath}/wiki`]] as [BlogNavProps["current"], string, string][]) : []),
     ...(hasPublications ? ([["publications", t("publications"), `${basePath}/pub`]] as [BlogNavProps["current"], string, string][]) : []),
     ...(hasBibliography ? ([["bibliography", t("bibliography"), `${basePath}/bibliografia`]] as [BlogNavProps["current"], string, string][]) : []),
     ...(hasMedia ? ([["media", t("media"), `${basePath}/media`]] as [BlogNavProps["current"], string, string][]) : []),

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 
 import { FEED_HEADERS, buildAtom, postToFeedItem } from "@/lib/feed";
 import { getPublicBlog, getPublicBlogPosts } from "@/lib/server-api";
+import { articlesOf } from "@/lib/space-mode";
 import { siteUrl } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,7 @@ export async function GET(_request: Request, { params }: { params: Promise<Route
       feedUrl: `${siteUrl()}/${blogSlug}/atom.xml`,
       language: blog.default_locale,
     },
-    posts.map((post) => postToFeedItem(post))
+    articlesOf(blog, posts).map((post) => postToFeedItem(post))
   );
   return new Response(xml, { headers: FEED_HEADERS.atom });
 }

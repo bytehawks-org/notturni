@@ -25,3 +25,7 @@ posts:
   value_invalid: "`%{name}` is invalid."
   param_invalid: "Parameter `%{key}` is invalid."
   field_boolean_or_null: "The field `%{key}` must be a boolean or null."
+  wiki_not_enabled: "Turn on the integrated wiki in the space settings to create wiki pages in this space."
+  wiki_space_pages_only: "Wiki and docs spaces contain only wiki pages."
+  content_kind_invalid: "`content_kind` must be `article` or `wiki`."
+  content_kind_blog_only: "Articles and wiki pages can be converted only in blog spaces with the integrated wiki."

@@ -97,7 +97,7 @@ export default function BlogDetailPage() {
   const isWriter = isOwner || role === "autore" || role === "co_autore";
   const isModerator = isOwner || role === "mediatore";
   // The index exists only in wiki and docs spaces
-  const visibleTabs = tabsForRole(isOwner, role).filter((id) => id !== "outline" || blog.kind !== "blog");
+  const visibleTabs = tabsForRole(isOwner, role).filter((id) => id !== "outline" || blog.wiki_enabled);
   const tab: Tab = visibleTabs.includes(tabParam as Tab) ? (tabParam as Tab) : "overview";
   const setTab = (next: Tab) => router.replace(`/dashboard/blogs/${slug}${next === "overview" ? "" : `?tab=${next}`}`);
 

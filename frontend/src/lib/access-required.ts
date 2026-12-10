@@ -1,3 +1,5 @@
+import type { InstanceConfig } from "./types";
+
 /** What the API asks of an anonymous caller for content that exists but is gated. Mirrors `requires` in the
  * `401 access_required` body; only `login` exists today. */
 export type AccessRequirement = "login";
@@ -43,4 +45,10 @@ export function safeNextPath(value: string | null | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+/** A visitor can create an account from `/register`: in `solo` only when reader sign-up is on, in
+ * `platform` when registration is open (an invitation-only instance gives no public sign-up link). */
+export function canSignUp(config: Pick<InstanceConfig, "deployment_mode" | "registration_mode" | "reader_signup_enabled">): boolean {
+  return config.deployment_mode === "solo" ? config.reader_signup_enabled === true : config.registration_mode === "open";
 }

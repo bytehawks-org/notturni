@@ -74,6 +74,9 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
   const [displayMode, setDisplayMode] = useState<SpaceDisplayMode>(effectiveDisplayMode(blog));
   const [commentsMode, setCommentsMode] = useState<CommentsMode>(blog.comments_mode);
   const [mentionsEnabled, setMentionsEnabled] = useState(blog.mentions_enabled);
+  // blog only: integrated wiki (experimental, like wiki and docs Spaces)
+  const [wikiEnabled, setWikiEnabled] = useState(blog.wiki_enabled);
+  const canToggleWiki = blog.kind === "blog" && (blog.wiki_enabled || experimental.includes("wiki"));
   const [staticPagesEnabled, setStaticPagesEnabled] = useState(blog.static_pages_enabled);
   const [publicMapEnabled, setPublicMapEnabled] = useState(blog.public_map_enabled);
   const [publicBibliographyEnabled, setPublicBibliographyEnabled] = useState(blog.public_bibliography_enabled);
@@ -191,6 +194,8 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
           description,
           visibility,
           ...(blog.kind !== "blog" ? { display_mode: displayMode } : {}),
+          // sent only when changed: switching off is refused (409) while the blog has wiki pages
+          ...(blog.kind === "blog" && wikiEnabled !== blog.wiki_enabled ? { wiki_enabled: wikiEnabled } : {}),
           comments_mode: commentsMode,
           mentions_enabled: mentionsEnabled,
           static_pages_enabled: staticPagesEnabled,
@@ -547,6 +552,12 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
         <section id="settings-features" className="flex scroll-mt-6 flex-col gap-4">
           <CardTitle>{t("sections.features")}</CardTitle>
           <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface px-4 py-3">
+            {canToggleWiki && (
+              <>
+                <Toggle checked={wikiEnabled} onChange={(v) => canEdit && setWikiEnabled(v)} label={t("features.wiki")} />
+                <span className="-mt-2 text-[13px] text-muted">{t("features.wikiSub")}</span>
+              </>
+            )}
             <Toggle checked={mentionsEnabled} onChange={(v) => canEdit && setMentionsEnabled(v)} label={t("features.mentions")} />
             <span className="-mt-2 text-[13px] text-muted">{t("features.mentionsSub")}</span>
             <Toggle checked={staticPagesEnabled} onChange={(v) => canEdit && setStaticPagesEnabled(v)} label={t("features.pages")} />

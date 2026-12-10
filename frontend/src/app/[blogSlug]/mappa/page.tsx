@@ -13,6 +13,7 @@ import { BlogHeader } from "@/components/shell/BlogHeader";
 import { currentBlogLinks } from "@/lib/blog-links";
 import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicBlogGraph, getPublicPublications } from "@/lib/server-api";
 import { spaceHref } from "@/lib/site";
+import { hasIntegratedWiki } from "@/lib/space-mode";
 
 interface PageParams {
   blogSlug: string;
@@ -48,7 +49,7 @@ export default async function BlogMapPage({ params }: { params: Promise<PagePara
   if (blogIsOffline(blog)) {
     return (
       <BlogPageShell config={config}>
-        <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasPublications={hasPublications} hasMap current="map" />
+        <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasPublications={hasPublications} hasWiki={hasIntegratedWiki(blog)} hasMap current="map" />
         <BlogStateNotice blog={blog} />
       </BlogPageShell>
     );
@@ -57,7 +58,7 @@ export default async function BlogMapPage({ params }: { params: Promise<PagePara
 
   return (
     <BlogPageShell config={config}>
-      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasPublications={hasPublications} hasMap current="map" actions={<BlogHeaderActions slug={blogSlug} />} />
+      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasPublications={hasPublications} hasWiki={hasIntegratedWiki(blog)} hasMap current="map" actions={<BlogHeaderActions slug={blogSlug} />} />
       <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
         <PublicIndexHeader title={t("title")} description={t("subtitle", { nodes: graph.nodes.length, edges: graph.edges.length })} />
         {graph.nodes.length === 0 ? (

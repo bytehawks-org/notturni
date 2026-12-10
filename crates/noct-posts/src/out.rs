@@ -18,6 +18,7 @@ pub struct PostRow {
     pub author_display_name: String,
     pub locale: String,
     pub translation_group_id: Uuid,
+    pub content_kind: String,
     pub title: String,
     pub subtitle: Option<String>,
     pub slug: String,
@@ -45,7 +46,7 @@ pub struct PostRow {
 impl PostRow {
     /// Columns of `PostRow` (alias `p` for the post, `b` for the blog).
     pub const SELECT: &str = "SELECT p.id, p.blog_id, p.author_id, p.author_display_name, p.locale, \
-        p.translation_group_id, p.title, p.subtitle, p.slug, p.content, p.cover_image_url, p.cover_image_is_sensitive, \
+        p.translation_group_id, p.content_kind::text AS content_kind, p.title, p.subtitle, p.slug, p.content, p.cover_image_url, p.cover_image_is_sensitive, \
         p.cover_image_categories, p.cover_image_alt_text, p.manual_tags, p.status::text AS status, p.published_at, \
         p.created_at, p.is_hidden, p.search_indexing_enabled, p.ai_crawling_enabled, \
         b.slug AS blog_slug, b.default_locale AS blog_default_locale, b.owner_id AS blog_owner_id, \
@@ -139,6 +140,7 @@ pub async fn render(st: &AppState, rows: Vec<PostRow>) -> Result<Vec<Value>, Api
             "author_avatar_url": avatar,
             "locale": r.locale,
             "translation_group_id": r.translation_group_id,
+            "content_kind": r.content_kind,
             "title": r.title,
             "subtitle": r.subtitle,
             "slug": r.slug,

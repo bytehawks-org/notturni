@@ -153,7 +153,7 @@ The **Visibility** card in the **Settings** tab controls who can read the space.
 | Option | Label | Effect |
 | --- | --- | --- |
 | Public | **Public** | Anyone can read. The space is listed in the directory when indexing is on. |
-| Members only | **Members only** | Only signed-in users of Notturni can read. |
+| Members only | **Members only** | Only signed-in users of Notturni can read. Visitors who are not signed in see the page *"Members-only content"*, with **Sign in** and, when the instance accepts new accounts, **Sign up**. |
 | Private diary | **Private diary** | Only you. There are no followers, no comments and no newsletter. |
 
 Two toggles follow the visibility card:

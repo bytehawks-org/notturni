@@ -2,6 +2,7 @@ import { getPublicBlog, getPublicBlogPosts, getPrimaryBlogSlug, getSitemapPage, 
 import type { SitemapEntry } from "@/lib/types";
 import { postToFeedItem, type FeedItem, type FeedMeta } from "@/lib/feed";
 import { siteUrl } from "@/lib/site";
+import { articlesOf } from "@/lib/space-mode";
 
 /** Primary blog feed for the platform paths `/feed.xml` and `/atom.xml` in solo mode: same content as the
  * home `/`. `null` if not in solo mode, there is no primary blog, or the blog is not visible; the route falls back to the platform
@@ -21,7 +22,7 @@ export async function getPrimaryBlogFeed(
       feedUrl: `${siteUrl()}${feedPath}`,
       language: blog.default_locale,
     },
-    items: posts.map((post) => postToFeedItem(post)),
+    items: articlesOf(blog, posts).map((post) => postToFeedItem(post)),
   };
 }
 

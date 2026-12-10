@@ -150,7 +150,7 @@ La card **Visibilità** nella scheda **Impostazioni** controlla chi può leggere
 | Opzione | Etichetta | Effetto |
 | --- | --- | --- |
 | Pubblico | **Pubblico** | Chiunque può leggere. Lo spazio è elencato nella directory quando l'indicizzazione è attiva. |
-| Solo iscritti | **Solo iscritti** | Solo gli utenti di Notturni con accesso effettuato possono leggere. |
+| Solo iscritti | **Solo iscritti** | Solo gli utenti di Notturni con accesso effettuato possono leggere. I visitatori senza accesso vedono la pagina *"Contenuto riservato agli iscritti"*, con **Accedi** e, se l'istanza accetta nuovi account, **Registrati**. |
 | Diario privato | **Diario privato** | Solo tu. Non ci sono follower, commenti né newsletter. |
 
 Dopo la card visibilità ci sono due interruttori:

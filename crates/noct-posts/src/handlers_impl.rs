@@ -210,6 +210,7 @@ async fn emit_saved(
 struct NewPost<'a> {
     id: Uuid,
     group: Uuid,
+    content_kind: &'a str,
     locale: &'a str,
     slug: &'a str,
     title: &'a str,
@@ -227,8 +228,8 @@ async fn insert_post(conn: &mut PgConnection, blog: &BlogRef, author: Uuid, p: &
     let name = author_name(conn, author, blog.id).await?;
     sqlx::query(
         "INSERT INTO posts (id, blog_id, author_id, author_display_name, locale, translation_group_id, title, subtitle, slug, content,
-                            cover_image_url, cover_image_is_sensitive, cover_image_categories, cover_image_alt_text, manual_tags)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+                            cover_image_url, cover_image_is_sensitive, cover_image_categories, cover_image_alt_text, manual_tags, content_kind)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::post_content_kind)",
     )
     .bind(p.id)
     .bind(blog.id)
@@ -245,6 +246,7 @@ async fn insert_post(conn: &mut PgConnection, blog: &BlogRef, author: Uuid, p: &
     .bind(&p.cover_categories)
     .bind(p.cover_alt)
     .bind(&p.manual_tags)
+    .bind(p.content_kind)
     .execute(&mut *conn)
     .await
     .map_err(map_slug_conflict)?;
@@ -258,8 +260,13 @@ pub async fn create_post(ctx: RouteCtx, body: PostCreate) -> Result<Value, ApiEr
     let actor = actor(&ctx)?;
     let st = &ctx.state;
     let blog = scoped_blog(&ctx)?;
-    let default_locale: String =
-        sqlx::query_scalar("SELECT default_locale FROM blogs WHERE id = $1").bind(blog.id).fetch_one(&st.db).await?;
+    let (default_locale, space_kind, wiki_enabled): (String, String, bool) =
+        sqlx::query_as("SELECT default_locale, kind::text, wiki_enabled FROM blogs WHERE id = $1")
+            .bind(blog.id)
+            .fetch_one(&st.db)
+            .await?;
+    let content_kind = rules::resolve_content_kind(&space_kind, wiki_enabled, body.content_kind.as_deref())
+        .map_err(ApiError::bad_request)?;
     let locale = body.locale.clone().unwrap_or(default_locale);
     noct_blogs::rules::validate_locale(&locale).map_err(ApiError::bad_request)?;
     rules::validate_post_slug(&body.slug).map_err(ApiError::bad_request)?;
@@ -278,6 +285,7 @@ pub async fn create_post(ctx: RouteCtx, body: PostCreate) -> Result<Value, ApiEr
         &NewPost {
             id,
             group: id,
+            content_kind,
             locale: &locale,
             slug: &body.slug,
             title: &body.title,
@@ -334,6 +342,8 @@ pub async fn add_translation(ctx: RouteCtx, body: PostTranslation) -> Result<Val
         &NewPost {
             id,
             group: original.translation_group_id,
+            // the whole translation group has the same nature
+            content_kind: &original.content_kind,
             locale: &body.locale,
             slug: &body.slug,
             title: &body.title,
@@ -413,6 +423,14 @@ pub async fn list_posts(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     qb.push_bind(blog.id);
     if let Some(locale) = ctx.query.get("locale") {
         qb.push(" AND p.locale = ").push_bind(locale);
+    }
+    // `article` for the home, RSS and archive of a blog with an integrated wiki; `wiki` for its pages
+    match ctx.query.get("content_kind").map(String::as_str) {
+        None | Some("") => {}
+        Some(kind @ ("article" | "wiki")) => {
+            qb.push(" AND p.content_kind = ").push_bind(kind.to_owned()).push("::post_content_kind");
+        }
+        Some(_) => return Err(ApiError::unprocessable(noct_core::tr!("posts.content_kind_invalid"))),
     }
     if !writer {
         qb.push(format!(" AND {VISIBLE_SQL}"));
@@ -527,6 +545,9 @@ pub async fn update_post(ctx: RouteCtx, body: PostUpdate) -> Result<Value, ApiEr
 
     let mut tx = st.db.begin().await?;
     let row = fetch_row(&mut tx, found.id, true).await?.ok_or_else(not_found)?;
+    if let Some(requested) = body.content_kind.as_deref().filter(|k| *k != row.content_kind) {
+        convert_content_kind(&mut tx, &row, requested).await?;
+    }
     let content = body.content.clone().unwrap_or_else(|| row.content.clone());
     if body.content.is_some() {
         rules::validate_galleries(&content).map_err(ApiError::bad_request)?;
@@ -605,6 +626,30 @@ pub async fn update_post(ctx: RouteCtx, body: PostUpdate) -> Result<Value, ApiEr
         revalidate_post(st, &updated);
     }
     render_one(st, updated).await
+}
+
+/// Article ↔ wiki page, only in a blog with the integrated wiki: the whole translation group changes,
+/// so the feed never shows one language of a page. The `wiki` extension then moves the pages in or
+/// out of the Space index.
+async fn convert_content_kind(conn: &mut PgConnection, row: &PostRow, requested: &str) -> Result<(), ApiError> {
+    let (space_kind, wiki_enabled): (String, bool) =
+        sqlx::query_as("SELECT kind::text, wiki_enabled FROM blogs WHERE id = $1")
+            .bind(row.blog_id)
+            .fetch_one(&mut *conn)
+            .await?;
+    if space_kind != "blog" || !wiki_enabled {
+        return Err(ApiError::bad_request(noct_core::tr!("posts.content_kind_blog_only")));
+    }
+    let kind =
+        rules::resolve_content_kind(&space_kind, wiki_enabled, Some(requested)).map_err(ApiError::bad_request)?;
+    sqlx::query(
+        "UPDATE posts SET content_kind = $2::post_content_kind, updated_at = now() WHERE translation_group_id = $1",
+    )
+    .bind(row.translation_group_id)
+    .bind(kind)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 // ---- states ------------------------------------------------------------------------------------------------------------

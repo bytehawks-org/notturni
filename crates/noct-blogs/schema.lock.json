@@ -377,6 +377,14 @@
           "renamed_from": null
         },
         {
+          "name": "wiki_enabled",
+          "type": "boolean",
+          "null": false,
+          "default": "false",
+          "references": null,
+          "renamed_from": null
+        },
+        {
           "name": "visibility",
           "type": "enum:blog_visibility",
           "null": false,

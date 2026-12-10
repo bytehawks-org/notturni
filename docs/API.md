@@ -457,6 +457,12 @@ type applies. It can be changed with `PATCH /blogs/{slug}`. A value not allowed 
 the public home of a `blog` Space (see the configuration section below). For the tree, the revisions and the internal links of wiki/docs Spaces, see
 the section "Wiki and documentation spaces".
 
+`wiki_enabled` (bool, `blog` only) turns on the **integrated wiki** of a blog: wiki pages next to its articles
+(see "Integrated wiki of a blog" in the section "Wiki and documentation spaces"). Accepted on `POST` and `PATCH`.
+On a `wiki` or `docs` Space any value → `400`. `true` needs the experimental feature `wiki` (otherwise `400`).
+`false` → `409` while the blog still has wiki pages (convert them to articles or delete them first). In `BlogOut`,
+`wiki_enabled` tells whether the Space has wiki pages: always `true` for `wiki` and `docs`, for a blog the switch.
+
 → `201`. Applies the domain rules (see
 [ROADMAP.md](../ROADMAP.md#1-product-and-domain-rules)): slug of at least 4
 alphanumeric characters or hyphens, at most 63 characters, not in the blacklist (names reserved by the platform
@@ -1042,6 +1048,12 @@ reader gets the post body from the browser:
 - Errors: `401 {"code": "unauthenticated"}` (no valid Bearer, or no session), `404 {"code": "not_found"}`,
   `400 {"code": "bad_request"}`, `502 {"code": "unavailable"}`.
 - Headers: `Cache-Control: private, no-store` and `Vary: Authorization`.
+
+The gate replaces the `404` with a page that says the content is reserved for members. For an anonymous
+visitor it shows **Sign in** (`/login?next=…`) and, when the instance accepts new accounts, a **Sign up**
+link to `/register` (`GET /api/v1/config`: `registration_mode: "open"` in `platform`,
+`reader_signup_enabled: true` in `solo`). The `/{blog}/wiki` index of a `members` blog with the
+integrated wiki uses the same gate: a signed-in reader gets the page tree from `GET /blogs/{slug}/outline`.
 - No per-IP rate limit is applied in the route. Rate limiting is left to the ingress.
 
 The login page accepts `?next=<path>`. It redirects there after sign-in only when the path is on the same site
@@ -1537,10 +1549,28 @@ attiva": "The experimental feature … is not enabled"). `GET /config` exposes `
 offers only the active types. Turning them off later does not delete or hide
 the spaces already created.
 
-These rules apply to Spaces with `kind` = `wiki` or `docs` (see `POST /blogs`).
-For `blog` Spaces the module does nothing. A non-null `parent_id` or a
-`position` on posts is rejected (`400`). No revision and no internal link is
-recorded.
+These rules apply to **wiki pages**: posts with `content_kind` = `wiki`. Every post of a
+`wiki` or `docs` Space is a wiki page; a `blog` holds articles (`content_kind` = `article`) and,
+with its integrated wiki on, also wiki pages. On an article a non-null `parent_id` or a
+`position` is rejected (`400`) and no revision is recorded. The `[[links]]` of an article are
+recorded only in a blog with the integrated wiki, so the article appears among the backlinks of
+the pages it cites.
+
+**Nature of a post (`content_kind`, core field of `posts`).** `article` | `wiki`, in `PostOut` and
+accepted by `POST /blogs/{slug}/posts` and `PATCH /posts/{id}`:
+
+- Creation: absent = `article` in a blog, `wiki` in wiki/docs. `article` in wiki/docs → `400`;
+  `wiki` in a blog without the integrated wiki → `400`. A translation inherits the value of the original.
+- `PATCH`: only in a blog with the integrated wiki (otherwise `400`). The change applies to the
+  **whole translation group**. A page that becomes an article leaves the index and its subpages move
+  up to the root; an article that becomes a page joins the index as the last root.
+- A wiki page is never a chapter of a publication: `publication_id` on a page → `400`; in a blog,
+  converting a chapter to a page → `400` (remove it from the publication first).
+- Wiki pages are not feed articles: `GET /feed/posts` with `kind=blog` (the default) lists only
+  `article` posts. `GET /blogs/{slug}/posts` accepts `?content_kind=article|wiki` (other value → `422`);
+  the frontend shows only articles on the home, archive and RSS of a blog, and the pages at `/{slug}/wiki`.
+- The post slug `wiki` is reserved (it is the public index route `/{slug}/wiki`), and in `solo`
+  `wiki` is also a reserved Space slug (root page `/wiki` of the primary blog).
 
 **Post fields** (extension of `POST /blogs/{slug}/posts`, `PATCH /posts/{id}`, and
 of the responses):
@@ -1558,18 +1588,20 @@ A cycle, a parent from another Space, or more than 8 levels of subpages returns
 in reading order (depth-first): `{id, slug, title, locale, status, parent_id,
 position, depth, is_visible}`. Equal stored positions are ordered by creation time and then
 post ID. Pages without outline metadata appear last among the roots and return position `0`.
-Users who can write see all posts. Others see only published posts. A page whose parent is not visible moves up to the root. Each
+Only wiki pages (`content_kind` = `wiki`). Users who can write see all of them. Others see only published ones. A page whose parent is not visible moves up to the root. Each
 translation is a node of its own.
 
 **`PUT /api/v1/blogs/{slug}/outline`**: requires a session with write access. Body:
 `{"items": [{"id": "...", "parent_id": null}, ...]}`. The order of the list sets
-the position among siblings. The list must contain **all** posts of the Space,
-each exactly once. Otherwise it returns `409` (the index has changed; reload).
-Cycles or excessive depth return `400`. On a `blog` Space it returns `400`. It
+the position among siblings. The list must contain **all** wiki pages of the Space (articles are
+not in the index), each exactly once. Otherwise it returns `409` (the index has changed; reload).
+Cycles or excessive depth return `400`. On a `blog` Space without the integrated wiki it returns `400`. It
 returns the updated index and records `wiki.outline_updated` in the audit log.
 
-**Revisions**: only for users who can write in the Space (otherwise `401` or
-`403`). Every save that changes the title or the content (including creation)
+**Revisions**: readable by the owner and by members with the role `autore`, `co_autore`
+or `revisore` (otherwise `401`, or `403` with `code: wiki.history_forbidden`; a `private` Space:
+owner only). A restore needs write access: it is a `PATCH`, so a `revisore` can read and compare
+revisions but not restore them. Every save that changes the title or the content (including creation)
 stores a snapshot. If the text is identical to the last revision, no new revision
 is created. At most 200 revisions are kept per post. A restore is a normal
 `PATCH` with the title and content of the chosen revision.
@@ -1645,7 +1677,8 @@ repository flows back to the platform.
   is running, `400` if disabled). The result appears in `GET`. Also, an hourly run
   queues all active configurations.
 
-**What is written.** For a blog: `{language}/{slug}.md`. For wiki and docs: the
+**What is written.** For a blog: `{language}/{slug}.md`; the pages of its integrated wiki mirror
+their tree under `wiki/{language}/…`. For wiki and docs: the
 page tree, with an `index.md` for pages that have subpages (for example
 `{language}/intro/index.md` and `{language}/intro/install.md`). Each file has a
 YAML front matter (title, slug, language, status, dates, author with the public
@@ -3025,7 +3058,7 @@ archived are on storage, and can be re-imported with
 `members`/`private` visibility are excluded — see `visibility` in the Blogs section), newest first. It is meant for the platform home page
 (product rule: the home page collects articles in the user's language, dev.to style; see `docs/ABSTRACT.md`).
 
-Optional query params: `kind` (`blog`|`wiki`|`docs`; **by default only `blog` Spaces**, wiki and documentation pages are not feed articles; unknown value → `422`), `locale` (filters one language, otherwise all
+Optional query params: `kind` (`blog`|`wiki`|`docs`; **by default only `blog` Spaces**, wiki and documentation pages are not feed articles, and neither are the pages of a blog's integrated wiki; unknown value → `422`), `locale` (filters one language, otherwise all
 together), `tag` (filters by normalized tag, e.g. `poesia`, not `#Poesia` —
 see the "Tags" section above), `category` (filters by category slug — see the
 "Categories" section above; since categories are per blog, different blogs with

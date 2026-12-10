@@ -180,7 +180,7 @@ async fn blogs_have_no_hierarchy_and_readers_see_only_published_pages() {
             json!({"slug": "a", "title": "A", "content": "x", "parent_id": Uuid::new_v4()}),
         )
         .await;
-    assert_eq!((s, detail(&b).contains("wiki e docs")), (StatusCode::BAD_REQUEST, true), "{b}");
+    assert_eq!((s, detail(&b).contains("pagine wiki")), (StatusCode::BAD_REQUEST, true), "{b}");
     let p = page(&env, anna, "diario", "a", json!({})).await;
     assert_eq!(p["revisions"], 0, "nei blog non ci sono revisioni");
     assert_eq!(env.put("/blogs/diario/outline", Some(anna), json!({"items": []})).await.0, StatusCode::BAD_REQUEST);
@@ -256,6 +256,22 @@ async fn revisions_record_changes_with_diffs_and_are_for_writers_only() {
 
     assert_eq!(env.get(&format!("{url}/revisions"), None).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(env.get(&format!("{url}/revisions"), Some(bruno)).await.0, StatusCode::FORBIDDEN);
+
+    // co-authors and reviewers read the history; a reviewer cannot restore (no write access); a mediator sees nothing
+    let blog: Uuid =
+        sqlx::query_scalar("SELECT id FROM blogs WHERE slug = 'guida'").fetch_one(&env.pool).await.unwrap();
+    let (carla, dario, elena) =
+        (env.user("carla", "utente").await, env.user("dario", "utente").await, env.user("elena", "utente").await);
+    env.member(blog, carla, "co_autore").await;
+    env.member(blog, dario, "revisore").await;
+    env.member(blog, elena, "mediatore").await;
+    for who in [carla, dario] {
+        let (s, list) = env.get(&format!("{url}/revisions"), Some(who)).await;
+        assert_eq!((s, list.as_array().map(Vec::len)), (StatusCode::OK, Some(4)), "{list}");
+        assert_eq!(env.get(&format!("{url}/revisions/2/diff"), Some(who)).await.0, StatusCode::OK);
+    }
+    assert_eq!(env.patch(&url, Some(dario), json!({"content": "x"})).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(env.get(&format!("{url}/revisions"), Some(elena)).await.0, StatusCode::FORBIDDEN);
     env.teardown().await;
 }
 
@@ -290,5 +306,153 @@ async fn wikilinks_produce_backlinks_for_visible_pages_only() {
     // the unpublished target page is invisible to readers
     let hidden = page(&env, anna, "guida", "nascosta", json!({})).await;
     assert_eq!(env.get(&format!("/posts/{}/backlinks", id(&hidden)), None).await.0, StatusCode::NOT_FOUND);
+    env.teardown().await;
+}
+
+fn slug_list(v: &Value) -> Vec<String> {
+    v.as_array().unwrap().iter().map(|p| p["slug"].as_str().unwrap().to_string()).collect()
+}
+
+#[tokio::test]
+async fn a_blog_with_the_integrated_wiki_keeps_pages_apart_from_articles() {
+    let env = setup(&["wiki", "discovery", "publications"], &[("NOCT_EXPERIMENTAL_FEATURES", "wiki")]).await;
+    let anna = env.user("anna", "utente").await;
+    space(&env, anna, "diario", "blog").await;
+
+    // pages need the integrated wiki, which only the experimental feature unlocks
+    let (s, b) = env
+        .post(
+            "/blogs/diario/posts",
+            Some(anna),
+            json!({"slug": "p", "title": "P", "content": "x", "content_kind": "wiki"}),
+        )
+        .await;
+    assert_eq!((s, detail(&b).contains("wiki integrata")), (StatusCode::BAD_REQUEST, true), "{b}");
+    let (s, b) = env.patch("/blogs/diario", Some(anna), json!({"wiki_enabled": true})).await;
+    assert_eq!((s, b["wiki_enabled"].clone()), (StatusCode::OK, json!(true)), "{b}");
+
+    let article = page(&env, anna, "diario", "articolo", json!({"content": "Vedi [[Glossario]]."})).await;
+    assert_eq!((article["content_kind"].clone(), article["revisions"].clone()), (json!("article"), json!(0)));
+    let glossary = page(&env, anna, "diario", "glossario", json!({"content_kind": "wiki"})).await;
+    assert_eq!((glossary["content_kind"].clone(), glossary["revisions"].clone()), (json!("wiki"), json!(1)));
+    let term = page(&env, anna, "diario", "termine", json!({"content_kind": "wiki", "parent_id": id(&glossary)})).await;
+    assert_eq!(term["parent_id"], json!(id(&glossary)));
+    // an article is not in the tree and cannot be the parent of a page
+    let (s, _) = env.patch(&format!("/posts/{}", id(&article)), Some(anna), json!({"parent_id": id(&glossary)})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = env.patch(&format!("/posts/{}", id(&term)), Some(anna), json!({"parent_id": id(&article)})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    let (_, o) = env.get("/blogs/diario/outline", Some(anna)).await;
+    assert_eq!(slugs(&o), pairs(&[("glossario", 0), ("termine", 1)]), "solo le pagine wiki nell'indice");
+    let items = json!({"items": [{"id": id(&term), "parent_id": null}, {"id": id(&glossary), "parent_id": null}]});
+    let (s, o) = env.put("/blogs/diario/outline", Some(anna), items).await;
+    assert_eq!((s, slugs(&o)), (StatusCode::OK, pairs(&[("termine", 0), ("glossario", 0)])), "{o}");
+
+    for p in [&article, &glossary, &term] {
+        publish(&env, anna, p).await;
+    }
+    let (_, articles) = env.get("/blogs/diario/posts?content_kind=article", None).await;
+    assert_eq!(slug_list(&articles), ["articolo"]);
+    let (_, pages) = env.get("/blogs/diario/posts?content_kind=wiki", None).await;
+    assert_eq!(slug_list(&pages), ["glossario", "termine"]);
+    assert_eq!(env.get("/blogs/diario/posts?content_kind=x", None).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    let (_, feed) = env.get("/feed/posts", None).await;
+    assert_eq!(slug_list(&feed), ["articolo"], "le pagine wiki non entrano nel feed");
+
+    // an article citing a page appears among its backlinks
+    let (_, back) = env.get(&format!("/posts/{}/backlinks", id(&glossary)), None).await;
+    assert_eq!(slug_list(&back), ["articolo"]);
+
+    // a page cannot be a chapter of a publication
+    let (s, publication) =
+        env.post("/blogs/diario/publications", Some(anna), json!({"name": "serie", "title": "Serie"})).await;
+    assert_eq!(s, StatusCode::CREATED, "{publication}");
+    let (s, _) =
+        env.patch(&format!("/posts/{}", id(&glossary)), Some(anna), json!({"publication_id": id(&publication)})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) =
+        env.patch(&format!("/posts/{}", id(&article)), Some(anna), json!({"publication_id": id(&publication)})).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, _) = env.patch(&format!("/posts/{}", id(&article)), Some(anna), json!({"content_kind": "wiki"})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "un capitolo non diventa pagina");
+
+    // page → article: it leaves the index and its children move up to the root
+    let (_, moved) = env.patch(&format!("/posts/{}", id(&term)), Some(anna), json!({"parent_id": id(&glossary)})).await;
+    assert_eq!(moved["parent_id"], json!(id(&glossary)));
+    let (s, b) = env.patch(&format!("/posts/{}", id(&glossary)), Some(anna), json!({"content_kind": "article"})).await;
+    assert_eq!((s, b["content_kind"].clone()), (StatusCode::OK, json!("article")), "{b}");
+    let (_, o) = env.get("/blogs/diario/outline", Some(anna)).await;
+    assert_eq!(slugs(&o), pairs(&[("termine", 0)]));
+    let rows: Vec<(Uuid, Option<Uuid>)> =
+        sqlx::query_as("SELECT post_id, parent_id FROM post_outline ORDER BY position")
+            .fetch_all(&env.pool)
+            .await
+            .unwrap();
+    assert_eq!(rows, [(Uuid::parse_str(&id(&term)).unwrap(), None)], "nessuna riga orfana nell'indice");
+    let (_, feed) = env.get("/feed/posts", None).await;
+    assert_eq!(slug_list(&feed).len(), 2, "{feed}");
+
+    // the wiki stays on while pages exist
+    let (s, _) = env.patch("/blogs/diario", Some(anna), json!({"wiki_enabled": false})).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    let (s, _) = env.patch(&format!("/posts/{}", id(&term)), Some(anna), json!({"content_kind": "article"})).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, b) = env.patch("/blogs/diario", Some(anna), json!({"wiki_enabled": false})).await;
+    assert_eq!((s, b["wiki_enabled"].clone()), (StatusCode::OK, json!(false)), "{b}");
+    let (s, _) = env.patch(&format!("/posts/{}", id(&term)), Some(anna), json!({"content_kind": "wiki"})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "senza wiki integrata non si converte");
+    env.teardown().await;
+}
+
+#[tokio::test]
+async fn wiki_spaces_hold_only_pages_and_translations_share_the_nature() {
+    let env = setup(&["wiki"], &[("NOCT_EXPERIMENTAL_FEATURES", "wiki")]).await;
+    let anna = env.user("anna", "utente").await;
+    space(&env, anna, "sapere", "wiki").await;
+    let (_, b) = env.get("/blogs/sapere", Some(anna)).await;
+    assert_eq!(b["wiki_enabled"], true, "wiki e docs hanno sempre pagine wiki");
+    let (s, _) = env.patch("/blogs/sapere", Some(anna), json!({"wiki_enabled": false})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = env
+        .post(
+            "/blogs/sapere/posts",
+            Some(anna),
+            json!({"slug": "a", "title": "A", "content": "x", "content_kind": "article"}),
+        )
+        .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let p = page(&env, anna, "sapere", "voce", json!({})).await;
+    assert_eq!(p["content_kind"], "wiki");
+    let (s, _) = env.patch(&format!("/posts/{}", id(&p)), Some(anna), json!({"content_kind": "article"})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // translations inherit the nature; a conversion changes the whole group
+    space(&env, anna, "misto", "blog").await;
+    env.patch("/blogs/misto", Some(anna), json!({"wiki_enabled": true})).await;
+    let it = page(&env, anna, "misto", "ciao", json!({})).await;
+    let (s, en) = env
+        .post(
+            &format!("/posts/{}/translations", id(&it)),
+            Some(anna),
+            json!({"slug": "hello", "locale": "en", "title": "Hello", "content": "x"}),
+        )
+        .await;
+    assert_eq!((s, en["content_kind"].clone()), (StatusCode::CREATED, json!("article")), "{en}");
+    env.patch(&format!("/posts/{}", id(&it)), Some(anna), json!({"content_kind": "wiki"})).await;
+    let (_, en) = env.get(&format!("/posts/{}", id(&en)), Some(anna)).await;
+    assert_eq!(en["content_kind"], "wiki");
+    env.teardown().await;
+}
+
+#[tokio::test]
+async fn the_integrated_wiki_is_an_experimental_feature() {
+    let env = setup(&["wiki"], &[]).await;
+    let anna = env.user("anna", "utente").await;
+    space(&env, anna, "diario", "blog").await;
+    let (s, b) = env.patch("/blogs/diario", Some(anna), json!({"wiki_enabled": true})).await;
+    assert_eq!((s, detail(&b).contains("NOCT_EXPERIMENTAL_FEATURES")), (StatusCode::BAD_REQUEST, true), "{b}");
+    let (_, b) = env.get("/blogs/diario", Some(anna)).await;
+    assert_eq!(b["wiki_enabled"], false);
     env.teardown().await;
 }

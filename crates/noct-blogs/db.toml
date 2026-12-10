@@ -37,6 +37,9 @@ columns = [
   { name = "owner_id", type = "uuid", ref = "users.id" },
   { name = "kind", type = "enum:space_kind", default = "'blog'" },
   { name = "display_mode", type = "enum:space_display_mode", default = "'feed'" },
+  # Spazi `blog`: wiki integrata (pagine wiki accanto agli articoli, vedi `posts.content_kind`).
+  # Ignorato per wiki e docs, dove ogni contenuto è già una pagina wiki.
+  { name = "wiki_enabled", type = "boolean", default = "false" },
   { name = "visibility", type = "enum:blog_visibility", default = "'public'" },
   # lingua principale e secondarie (informative: i post possono usare qualunque lingua)
   { name = "default_locale", type = "varchar(2)", default = "'it'" },

@@ -31,7 +31,7 @@ import { getPrimaryBlogSlug, getPublicBacklinks, getPublicBlog, getPublicOutline
 import { siteUrl, spaceHref } from "@/lib/site";
 import { blogLinks } from "@/lib/blog-path";
 import { ancestorsOf, neighbours } from "@/lib/outline-tree";
-import { effectiveDisplayMode } from "@/lib/space-mode";
+import { effectiveDisplayMode, hasIntegratedWiki, isWikiPage } from "@/lib/space-mode";
 import { SpaceNav } from "@/components/space/SpaceNav";
 import { Breadcrumbs, PrevNext } from "@/components/space/SpacePageChrome";
 
@@ -132,11 +132,14 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
   const chapterIndex = publication ? publication.chapters.findIndex((c) => c.post_id === post.id) : -1;
   const chapter = chapterIndex >= 0 && publication ? { current: chapterIndex + 1, total: publication.chapters.length, prev: publication.chapters[chapterIndex - 1], next: publication.chapters[chapterIndex + 1] } : null;
 
-  const isWikiSpace = !!blog && blog.kind !== "blog";
+  // wiki page: every post of a wiki/docs Space, and the pages of a blog's integrated wiki
+  const isWikiSpace = isWikiPage(blog, post);
+  // `[[links]]` resolve wherever the Space has wiki pages, so an article can cite them too
+  const spaceHasWiki = isWikiSpace || hasIntegratedWiki(blog);
   const backlinks = isWikiSpace ? await getPublicBacklinks(post.id).catch(() => []) : [];
   const { html, headings } = await renderPost(post.content, {
     mentions: post.mentions_enabled,
-    wikiLinks: isWikiSpace ? { hrefFor: (slug) => `${basePath}/${slug}` } : undefined,
+    wikiLinks: spaceHasWiki ? { hrefFor: (slug) => `${basePath}/${slug}` } : undefined,
     tags: post.tags,
     notes: post.notes,
     footnoteLabels: { title: tPost("notes"), backToText: tPost("backToText") },
@@ -233,7 +236,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
       <BlogPageShell config={config}>
         <JsonLd data={jsonLd} />
         <LightboxMetadata items={post.image_metadata} />
-        <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blogTitle} hasMap={blog?.public_map_enabled} hasBibliography={blog?.public_bibliography_enabled} hasMedia={blog?.public_media_enabled} hasLinks={blog?.public_links_enabled} current="posts" hasPublications={publications.length > 0} actions={<BlogHeaderActions slug={blogSlug} />} />
+        <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blogTitle} hasMap={blog?.public_map_enabled} hasWiki={hasIntegratedWiki(blog)} hasBibliography={blog?.public_bibliography_enabled} hasMedia={blog?.public_media_enabled} hasLinks={blog?.public_links_enabled} current={hasIntegratedWiki(blog) ? "wiki" : "posts"} hasPublications={publications.length > 0} actions={<BlogHeaderActions slug={blogSlug} />} />
         <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 py-8 lg:px-10 lg:py-12">
           <div
             className={`grid gap-8 lg:gap-12 ${
@@ -250,8 +253,8 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
 
             <article className="min-w-0 max-w-[760px]">
               <Breadcrumbs
-                spaceName={blogTitle}
-                spaceHref={basePath || "/"}
+                spaceName={hasIntegratedWiki(blog) ? `${blogTitle} · Wiki` : blogTitle}
+                spaceHref={hasIntegratedWiki(blog) ? `${basePath}/wiki` : basePath || "/"}
                 trail={trail}
                 hrefFor={hrefFor}
                 label={tSpace("breadcrumb")}
@@ -327,7 +330,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
     <BlogPageShell config={config}>
       <JsonLd data={jsonLd} />
       <LightboxMetadata items={post.image_metadata} />
-      <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blogTitle} hasMap={blog?.public_map_enabled} hasBibliography={blog?.public_bibliography_enabled} hasMedia={blog?.public_media_enabled} hasLinks={blog?.public_links_enabled} current={chapter ? "publications" : "posts"} hasPublications={publications.length > 0} actions={<BlogHeaderActions slug={blogSlug} />} />
+      <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blogTitle} hasMap={blog?.public_map_enabled} hasWiki={hasIntegratedWiki(blog)} hasBibliography={blog?.public_bibliography_enabled} hasMedia={blog?.public_media_enabled} hasLinks={blog?.public_links_enabled} current={chapter ? "publications" : "posts"} hasPublications={publications.length > 0} actions={<BlogHeaderActions slug={blogSlug} />} />
       {chapter && <ChapterProgress current={chapter.current} total={chapter.total} />}
       <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
         <div

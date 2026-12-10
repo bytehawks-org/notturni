@@ -52,7 +52,16 @@ export function OutlineTab({ blogSlug, canWrite }: { blogSlug: string; canWrite:
   if (error && !nodes) return <Alert kind="error">{error}</Alert>;
   if (!nodes) return <SkeletonRows rows={4} />;
   if (nodes.length === 0) {
-    return <EmptyState title={t("emptyTitle")} body={t("emptyBody")} />;
+    return (
+      <div className="flex flex-col gap-4">
+        <EmptyState title={t("emptyTitle")} body={t("emptyBody")} />
+        {canWrite && (
+          <Link href={`/dashboard/blogs/${blogSlug}/posts/new?content_kind=wiki`} className="self-start text-sm font-medium text-primary no-underline hover:underline">
+            {t("newPage")}
+          </Link>
+        )}
+      </div>
+    );
   }
 
   const dirty = signature(nodes) !== saved;
@@ -79,6 +88,11 @@ export function OutlineTab({ blogSlug, canWrite }: { blogSlug: string; canWrite:
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted">{t("hint")}</p>
+      {canWrite && (
+        <Link href={`/dashboard/blogs/${blogSlug}/posts/new?content_kind=wiki`} className="self-start text-sm font-medium text-primary no-underline hover:underline">
+          {t("newPage")}
+        </Link>
+      )}
       {error && <Alert kind="error">{error}</Alert>}
       <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-surface">
         {nodes.map((n, i) => (

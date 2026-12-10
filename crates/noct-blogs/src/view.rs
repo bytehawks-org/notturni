@@ -8,7 +8,8 @@ use uuid::Uuid;
 
 /// Columns of `BlogOut`. `favicon_url` still holds the object key: the URL is
 /// resolved in [`render`].
-pub const BLOG_COLUMNS: &str = "b.id, b.slug, b.title, b.subtitle, b.description, b.kind::text AS kind, b.display_mode::text AS display_mode, b.visibility::text AS visibility, \
+pub const BLOG_COLUMNS: &str = "b.id, b.slug, b.title, b.subtitle, b.description, b.kind::text AS kind, b.display_mode::text AS display_mode, \
+    (b.kind <> 'blog' OR b.wiki_enabled) AS wiki_enabled, b.visibility::text AS visibility, \
     b.default_locale, b.extra_locales, b.mentions_enabled, b.search_indexing_enabled, b.ai_crawling_enabled, \
     b.is_paused, b.is_suspended, b.public_map_enabled, \
     b.public_bibliography_enabled, b.public_media_enabled, b.public_links_enabled, \

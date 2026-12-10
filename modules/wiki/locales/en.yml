@@ -1,9 +1,9 @@
 wiki:
   against_invalid: "Invalid `against`."
   depth_exceeded: "The tree can have at most %{max} levels of subpages."
-  hierarchy_wiki_only: "The page hierarchy exists only in wiki and docs spaces."
+  hierarchy_wiki_only: "Only wiki pages have a hierarchy: articles are not in the index."
   index_changed: "The index changed in the meantime: reload the page and try again."
-  index_wiki_only: "The index exists only in wiki and docs spaces."
+  index_wiki_only: "The index exists only in wiki and docs spaces and in blogs with the integrated wiki."
   items_invalid: "`items` must be a list of {id, parent_id}."
   not_authenticated: "Authentication required."
   parent_cycle: "A page cannot be placed under itself or under one of its subpages."
@@ -16,4 +16,4 @@ wiki:
   revision_not_found: "Revision not found."
   space_not_found: "Space not found."
   summary_too_long: "`revision_summary` must be a text of at most %{max} characters."
-  write_forbidden: "You do not have permission to write in this space."
+  history_forbidden: "The revision history is visible only to the owner, authors, co-authors and reviewers of the space."

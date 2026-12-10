@@ -25,3 +25,7 @@ posts:
   value_invalid: "`%{name}` non valido."
   param_invalid: "Parametro `%{key}` non valido."
   field_boolean_or_null: "Il campo `%{key}` deve essere un booleano o null."
+  wiki_not_enabled: "Per creare pagine wiki in questo spazio attiva prima la wiki integrata nelle impostazioni."
+  wiki_space_pages_only: "Gli spazi wiki e docs contengono solo pagine wiki."
+  content_kind_invalid: "`content_kind` deve essere `article` o `wiki`."
+  content_kind_blog_only: "Articoli e pagine wiki si convertono solo negli spazi blog con wiki integrata."

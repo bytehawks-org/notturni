@@ -22,7 +22,9 @@ import { ApiClientError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type { SensitivityCategory } from "@/lib/content-media";
 import { displayPostStatus } from "@/lib/post-status";
-import { type CommentsMode, type Post, type PostNote, type PostTranslationSummary } from "@/lib/types";
+import { type CommentsMode, type Post, type PostContentKind, type PostNote, type PostTranslationSummary } from "@/lib/types";
+import { ContentKindSelect } from "@/components/editor/ContentKindSelect";
+import { hasIntegratedWiki } from "@/lib/space-mode";
 
 const FORM_ID = "edit-post-form";
 
@@ -61,6 +63,12 @@ export default function PostEditorPage() {
   const [notes, setNotes] = useState<PostNote[]>([]);
   // Wiki/docs spaces: parent page, revision note, history
   const [isWikiSpace, setIsWikiSpace] = useState(false);
+  // blog with its integrated wiki: article ↔ wiki page (the change applies to all the translations)
+  const [hasWiki, setHasWiki] = useState(false);
+  const [contentKind, setContentKind] = useState<PostContentKind>("article");
+  const isPage = isWikiSpace || (hasWiki && contentKind === "wiki");
+  // a reviewer reads the history but cannot restore a revision (a restore is a save, which needs write access)
+  const [canRestore, setCanRestore] = useState(true);
   const [parentId, setParentId] = useState<string | null>(null);
   const [revisionSummary, setRevisionSummary] = useState("");
   const [historyKey, setHistoryKey] = useState(0);
@@ -92,14 +100,27 @@ export default function PostEditorPage() {
         setAiCrawlingEnabled(p.ai_crawling_enabled);
         setNotes(p.notes ?? []);
         setParentId(p.parent_id ?? null);
+        setContentKind(p.content_kind);
       })
       .catch((err) => setError(errorMessage(err, tc("unexpectedError"))));
     api.posts.translations(params.postId).then(setTranslations).catch(() => undefined);
     api.blogs
       .get(params.slug, accessToken)
-      .then((b) => setIsWikiSpace(b.kind !== "blog"))
+      .then((b) => {
+        setIsWikiSpace(b.kind !== "blog");
+        setHasWiki(hasIntegratedWiki(b));
+        // `owner_id` is returned to the owner only: anyone else is a member, whose role decides
+        if (!b.owner_id) {
+          authFetch((token) => api.blogs.memberOf(token))
+            .then((list) => {
+              const role = list.find((m) => m.blog.slug === b.slug)?.role;
+              setCanRestore(role === "autore" || role === "co_autore");
+            })
+            .catch(() => undefined);
+        }
+      })
       .catch(() => undefined);
-  }, [params.postId, params.slug, accessToken, tc]);
+  }, [params.postId, params.slug, accessToken, authFetch, tc]);
 
   // The fallback languages of the profile (see dashboard/profile) fill the
   // language selector in "Aggiungi traduzione", so users do not have to type the code.
@@ -130,12 +151,14 @@ export default function PostEditorPage() {
           cover_image_alt_text: coverImageAltText,
           tags,
           category_id: categoryId,
-          publication_id: publicationId,
+          // a wiki page is never a chapter of a publication
+          publication_id: isPage ? null : publicationId,
           comments_mode: commentsMode,
           search_indexing_enabled: searchIndexingEnabled,
           ai_crawling_enabled: aiCrawlingEnabled,
           notes,
-          ...(isWikiSpace ? { parent_id: parentId, revision_summary: revisionSummary || undefined } : {}),
+          ...(hasWiki && post && contentKind !== post.content_kind ? { content_kind: contentKind } : {}),
+          ...(isPage ? { parent_id: parentId, revision_summary: revisionSummary || undefined } : {}),
         })
       );
       setPost(updated);
@@ -301,8 +324,9 @@ export default function PostEditorPage() {
                     </span>
                   </div>
                   <CategorySelect blogSlug={params.slug} value={categoryId} onChange={setCategoryId} />
-                  <PublicationSelect blogSlug={params.slug} value={publicationId} onChange={setPublicationId} />
-                  {isWikiSpace && (
+                  {hasWiki && <ContentKindSelect value={contentKind} onChange={setContentKind} />}
+                  {!isPage && <PublicationSelect blogSlug={params.slug} value={publicationId} onChange={setPublicationId} />}
+                  {isPage && (
                     <>
                       <PageParentSelect blogSlug={params.slug} postId={post.id} value={parentId} onChange={setParentId} />
                       <label className="flex flex-col gap-1">
@@ -331,14 +355,14 @@ export default function PostEditorPage() {
                 </>
               ),
             },
-            ...(isWikiSpace
+            ...(isPage
               ? [
                   {
                     id: "history",
                     label: t("historyTab"),
                     badge: post.revisions ?? 0,
                     content: (
-                      <RevisionsPanel postId={post.id} refreshKey={historyKey} canRestore onRestore={handleRestore} />
+                      <RevisionsPanel postId={post.id} refreshKey={historyKey} canRestore={canRestore} onRestore={handleRestore} />
                     ),
                   },
                 ]
