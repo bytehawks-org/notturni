@@ -108,6 +108,17 @@ subdomains:
   # and NOCT_SUBDOMAINS_ENABLED=true. Needs a wildcard certificate (DNS-01).
   enabled: false
 
+# ---- personal domains of the Spaces (platform only, custom_domains module) ---------------------
+customDomains:
+  # true = the job `custom_domains.tls` (worker; API pod when nats.enabled=false) creates one Ingress per
+  # verified Space domain, with the cert-manager annotation that issues its certificate (HTTP-01).
+  # Adds a ServiceAccount with a Role limited to `ingresses` in the release namespace. Needs mode=platform
+  # and cert-manager with the ClusterIssuer below. Each domain owner points the domain (CNAME or A/AAAA)
+  # to the ingress controller.
+  ingress:
+    enabled: false
+    clusterIssuer: letsencrypt-prod
+
 # ---- storage -----------------------------------------------------------------------------------
 storage:
   # local = filesystem PVC served by the backend at /storage (single replica); s3 = S3-compatible.

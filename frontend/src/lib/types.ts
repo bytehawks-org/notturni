@@ -2170,3 +2170,25 @@ export interface LayoutResponse {
   snippets: SnippetResult[];
   updated_at: string | null;
 }
+
+/** `GET /domains`: an active personal domain (verified, public Space) and its Space. */
+export interface DomainMapping {
+  domain: string;
+  slug: string;
+}
+
+export type BlogDomainStatus = "pending" | "verified" | "failed";
+
+/** `GET|PUT /blogs/{slug}/domain`, `POST /blogs/{slug}/domain/verify`: personal domain of a Space (owner only). */
+export interface BlogDomain {
+  domain: string;
+  status: BlogDomainStatus;
+  /** TXT record to publish: `_notturni-challenge.{domain}` = `notturni-verify={token}`. */
+  txt_record_name: string;
+  txt_record_value: string;
+  /** Name to point the domain to with a CNAME (`{slug}.{host}`, or `{host}` without subdomains). */
+  cname_target: string;
+  /** Verified and the Space is public: only then the domain serves the Space. */
+  active: boolean;
+  verified_at: string | null;
+}

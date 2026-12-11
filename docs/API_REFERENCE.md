@@ -1,6 +1,6 @@
 # API reference — endpoints by module
 
-List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (353 routes in total: 347 from the `api.toml` manifests of 34 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
+List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (358 routes in total: 352 from the `api.toml` manifests of 34 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
 This page complements [API.md](API.md), which describes payloads, domain rules and examples of the main flows. Here the goal is to
 know **which routes exist, with which verb, who can access them, and why they exist**. The complete machine-readable schema
 (request/response types) is served by `GET /api/v1/openapi.json` of the running backend.
@@ -281,13 +281,18 @@ Post comments: registered users without moderation, anonymous users (captcha) wi
 
 ## custom_domains  (optional)
 
-The user's personal domain, verified with a TXT record in DNS: grants the "bronze" verification badge and makes the profile reachable from the domain too.
+Personal domains verified with a TXT record in DNS: the user's (grants the "bronze" verification badge and makes the profile reachable from the domain too) and one per Space (the Space is served on the domain, which becomes its canonical address).
 
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
 | POST | `/users/me/domain` | user | Registers (or replaces) the domain, pending verification, and returns the TXT record to publish | rate limit 20/1 h per user |
 | POST | `/users/me/domain/verify` | user | Queries DNS: if the TXT record matches, verifies the domain and grants the bronze badge | rate limit 5/10 min per user |
 | DELETE | `/users/me/domain` | user | Removes the domain (also if verified) | 204 |
+| GET | `/blogs/{slug}/domain` | user | Personal domain of the Space with status, DNS records and `active` (`404` if not set) | owner only; `400` in solo |
+| PUT | `/blogs/{slug}/domain` | user | Registers (or replaces) the Space domain, pending verification; the same domain again keeps its token | owner only; rate limit 20/1 h per user; `409` if verified by another Space |
+| POST | `/blogs/{slug}/domain/verify` | user | Queries DNS: if the TXT record matches, the domain serves the Space (when public) | owner only; rate limit 5/10 min per user |
+| DELETE | `/blogs/{slug}/domain` | user | Removes the Space domain (also if verified) | owner only; 204 |
+| GET | `/domains` | public | Active Space domains `[{domain, slug}]` (verified, public Space), read by the frontend proxy; `[]` in solo |  |
 
 ## custom_fields  (optional)
 

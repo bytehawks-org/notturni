@@ -35,6 +35,7 @@ import type {
   BibliographyEntry,
   BlockedAuthor,
   Blog,
+  BlogDomain,
   BlogAdminAction,
   BlogComment,
   BlogConfig,
@@ -409,6 +410,16 @@ export const api = {
   },
 
   blogs: {
+    /** Personal domain of a Space (`custom_domains` module, owner only; 404 when not set or module off). */
+    domain: {
+      get: (token: string, slug: string) => request<BlogDomain>(`/api/v1/blogs/${slug}/domain`, { token }),
+      set: (token: string, slug: string, domain: string) =>
+        request<BlogDomain>(`/api/v1/blogs/${slug}/domain`, { method: "PUT", token, body: { domain } }),
+      verify: (token: string, slug: string) =>
+        request<BlogDomain>(`/api/v1/blogs/${slug}/domain/verify`, { method: "POST", token }),
+      remove: (token: string, slug: string) =>
+        request<void>(`/api/v1/blogs/${slug}/domain`, { method: "DELETE", token }),
+    },
     listMine: (token: string) => request<Blog[]>("/api/v1/blogs/mine", { token }),
     /** Other people's blogs on which the user has a membership. */
     memberOf: (token: string) => request<MembershipBlog[]>("/api/v1/blogs/member-of", { token }),

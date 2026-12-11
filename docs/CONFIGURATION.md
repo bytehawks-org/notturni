@@ -163,6 +163,12 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 |---|---|---|---|---|---|
 | `NOCT_DNS_SERVER` | custom_domains, federation | — (system resolver) | no | DNS server (`ip` or `ip:port`) for the TXT verification of personal domains and of federation peers. Read by the core, used by both. | `1.1.1.1:53` |
 | `NOCT_DNS_TIMEOUT_MS` | custom_domains | `5000` | no | DNS verification timeout. The federation lookups have a fixed 5 s timeout. | `5000` |
+| `NOCT_CUSTOM_DOMAINS_K8S_ENABLED` | custom_domains | `false` | no | Kubernetes reconciler of the Space personal domains (job `custom_domains.tls`): one Ingress + cert-manager certificate (HTTP-01) per active domain. Needs the Role of `k8s/custom-domains-rbac.yaml` on the pod that runs the jobs. | `true` |
+| `NOCT_CUSTOM_DOMAINS_K8S_NAMESPACE` | custom_domains | — (namespace of the pod service account) | no | Namespace of the generated Ingress resources. | `notturni` |
+| `NOCT_CUSTOM_DOMAINS_K8S_CLUSTER_ISSUER` | custom_domains | `letsencrypt-prod` | no | cert-manager ClusterIssuer of the certificates. | `letsencrypt-prod` |
+| `NOCT_CUSTOM_DOMAINS_K8S_INGRESS_CLASS` | custom_domains | `traefik` | no | IngressClass of the generated Ingress resources. | `traefik` |
+| `NOCT_CUSTOM_DOMAINS_K8S_SERVICE`, `NOCT_CUSTOM_DOMAINS_K8S_SERVICE_PORT` | custom_domains | `frontend`, `3000` | no | Frontend Service that serves the Spaces. | `frontend` |
+| `NOCT_CUSTOM_DOMAINS_K8S_MIDDLEWARES` | custom_domains | — | no | Traefik middlewares of the generated Ingress resources (`router.middlewares` annotation). | `notturni-security-headers@kubernetescrd` |
 | `NOCT_FEDERATION_ALLOW_PRIVATE` | federation | `false` | no | Allows private addresses, plain `http` and `host:port` peers (all peer traffic then uses `http`), and single-label or IPv4 peer names. A warning is logged at module startup. **Disables the SSRF protection**: development and tests only. | `false` |
 | `NOCT_FEDERATION_MAX_FANOUT` | federation | `25` | no | Most linked peers asked by one federated search. Values are clamped to 0-25; `0` sends no search. | `25` |
 | `NOCT_FEDERATION_MAX_LINKS` | core | `10` | no | Open links of a platform, whatever their direction (active links and own pending requests). `0` allows none. Invalid values stop the startup. | `10` |

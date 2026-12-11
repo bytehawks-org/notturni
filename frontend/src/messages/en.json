@@ -403,9 +403,6 @@
     "primary": "{lang} · primary",
     "addLanguage": "+ Add from your profile languages",
     "languagesNote": "Readers see posts in their language first; untranslated posts fall back to the primary.",
-    "customDomain": "Custom domain",
-    "verifyDns": "Verify DNS",
-    "domainNote": "CNAME → {host}. Certificate issued automatically. Disabled until subdomain routing lands.",
     "dangerZone": "Danger zone",
     "danger": {
       "delete": "Delete this space",
@@ -3643,5 +3640,29 @@
       }
     },
     "unavailable": "Layouts are not available: the `layouts` module is off."
+  },
+  "SpaceDomain": {
+    "label": "Domain",
+    "save": "Set domain",
+    "verify": "Verify DNS",
+    "remove": "Remove domain",
+    "copy": "Copy",
+    "intro": "Serve the Space on a domain of yours (e.g. journal.example.com). Once verified it becomes the main address of the Space.",
+    "txtHelp": "1. Publish this TXT record in the domain's DNS, then press “Verify DNS”.",
+    "cnameHelp": "2. Point the domain to the platform with a CNAME (for an apex domain use the A/AAAA records given by the administrator).",
+    "redirectNote": "With the domain active, the Space's platform addresses redirect (308) to your domain. Sign-in and dashboard stay on the platform: on your domain readers browse as guests.",
+    "verified": "Domain verified: the TLS certificate can take a few minutes.",
+    "notPublic": "The domain is verified but the Space is not public: it will serve the Space only once the Space is public.",
+    "unavailable": "Personal domains are not enabled on this instance.",
+    "ownerOnly": "Only the Space owner can set its domain.",
+    "activeReadOnly": "The Space is served on {domain}.",
+    "removeTitle": "Remove the domain?",
+    "removeBody": "The Space goes back to the platform addresses. Type the domain to confirm.",
+    "status": {
+      "pending": "pending verification",
+      "verified": "verified",
+      "failed": "verification failed",
+      "active": "active"
+    }
   }
 }

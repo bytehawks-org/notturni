@@ -285,6 +285,26 @@ fn full_render_covers_external_services_and_existing_secret() {
 }
 
 #[test]
+fn space_domains_reconciler_gets_a_scoped_service_account() {
+    need_helm!();
+    let d = docs(&render("full-values.yaml", &[]).unwrap());
+    assert_eq!(config_value(&d, "NOCT_CUSTOM_DOMAINS_K8S_ENABLED").as_deref(), Some("true"));
+    assert_eq!(config_value(&d, "NOCT_CUSTOM_DOMAINS_K8S_CLUSTER_ISSUER").as_deref(), Some("letsencrypt-staging"));
+    let role = find(&d, "Role", "-custom-domains").expect("Role");
+    assert!(role.text.contains("ingresses") && !role.text.contains("secrets"), "{}", role.text);
+    assert!(
+        find(&d, "RoleBinding", "-custom-domains").is_some() && find(&d, "ServiceAccount", "-custom-domains").is_some()
+    );
+    // with NATS the jobs run in the worker, which gets the account; the API does not
+    assert!(find(&d, "Deployment", "-worker").unwrap().text.contains("serviceAccountName"));
+    assert!(!find(&d, "Deployment", "-backend").unwrap().text.contains("serviceAccountName"));
+
+    let off = docs(&render("platform-values.yaml", &[]).unwrap());
+    assert_eq!(config_value(&off, "NOCT_CUSTOM_DOMAINS_K8S_ENABLED").as_deref(), Some("false"));
+    assert!(find(&off, "Role", "-custom-domains").is_none());
+}
+
+#[test]
 fn moderation_flag_and_module_list_stay_consistent() {
     need_helm!();
     let off =
@@ -308,8 +328,9 @@ fn smtp_host_alone_configures_external_smtp() {
 #[test]
 fn invalid_combinations_fail_to_render() {
     need_helm!();
-    let cases: [(&str, &[&str], &str); 7] = [
+    let cases: [(&str, &[&str], &str); 8] = [
         ("solo + subdomains", &["subdomains.enabled=true"], "mode=platform"),
+        ("solo + space domains", &["customDomains.ingress.enabled=true"], "mode=platform"),
         ("local storage + 2 replicas", &["backend.replicaCount=2"], "replicaCount must be 1"),
         ("s3 without endpoint", &["storage.type=s3"], "storage.s3.endpointUrl"),
         ("s3 without public url", &["storage.type=s3", "storage.s3.endpointUrl=https://s3.example.com"], "publicUrl"),

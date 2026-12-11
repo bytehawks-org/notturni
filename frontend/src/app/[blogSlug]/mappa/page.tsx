@@ -12,7 +12,7 @@ import { PublicMapGraph } from "@/components/graph/PublicMapGraph";
 import { BlogHeader } from "@/components/shell/BlogHeader";
 import { currentBlogLinks } from "@/lib/blog-links";
 import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicBlogGraph, getPublicPublications } from "@/lib/server-api";
-import { spaceHref } from "@/lib/site";
+import { spaceHref, spaceCanonical } from "@/lib/site";
 import { hasIntegratedWiki } from "@/lib/space-mode";
 
 interface PageParams {
@@ -27,9 +27,9 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
   const href = spaceHref(blogSlug, "/mappa", primary);
   return {
     title,
-    alternates: { canonical: href },
+    alternates: { canonical: spaceCanonical(blog, href) },
     robots: blog.search_indexing_enabled ? undefined : { index: false, follow: false },
-    openGraph: await withSiteOpenGraph(parent, { title, type: "website", url: href }),
+    openGraph: await withSiteOpenGraph(parent, { title, type: "website", url: spaceCanonical(blog, href) }),
   };
 }
 

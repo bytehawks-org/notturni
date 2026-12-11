@@ -9,7 +9,7 @@ import { BlogHeader } from "@/components/shell/BlogHeader";
 import { currentBlogLinks } from "@/lib/blog-links";
 import { excerpt, renderMarkdown } from "@/lib/markdown";
 import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPage, getPublicPublications } from "@/lib/server-api";
-import { spaceHref } from "@/lib/site";
+import { spaceHref, spaceCanonical } from "@/lib/site";
 import { hasIntegratedWiki } from "@/lib/space-mode";
 
 interface PageParams {
@@ -36,9 +36,9 @@ export async function generateMetadata({
   return {
     title: await spaceTitleOf({ page: page.title, ...(blog ? { title: blog.title, subtitle: blog.subtitle } : {}) }),
     description,
-    alternates: { canonical: href },
+    alternates: { canonical: spaceCanonical(blog, href) },
     robots: blog?.search_indexing_enabled === false ? { index: false, follow: false } : undefined,
-    openGraph: await withSiteOpenGraph(parent, { title: page.title, description, type: "website", url: href }),
+    openGraph: await withSiteOpenGraph(parent, { title: page.title, description, type: "website", url: spaceCanonical(blog, href) }),
   };
 }
 

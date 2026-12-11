@@ -31,7 +31,8 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatDate } from "@/lib/format";
 import { COMMON_LANGUAGES, languageName } from "@/lib/languages";
-import { blogAddress, isPrimaryBlog, siteHost, siteUrl, subdomainsEnabled } from "@/lib/site";
+import { isPrimaryBlog, siteHost, siteUrl, subdomainsEnabled } from "@/lib/site";
+import { SpaceDomainCard } from "@/components/dashboard/blog/SpaceDomainCard";
 import { useExperimentalFeatures } from "@/lib/experimental";
 import { effectiveDisplayMode } from "@/lib/space-mode";
 import type {
@@ -53,7 +54,7 @@ const DISPLAY_MODES: SpaceDisplayMode[] = ["wiki", "docs"];
 const COMMENT_MODES: CommentsMode[] = ["members", "everyone", "closed"];
 
 /** Settings tab (mockup 5c). It covers identity, visibility, languages, features,
- * domain (disabled until subdomain routing is available) and the danger zone. The danger zone
+ * personal domain (`SpaceDomainCard`, owner only) and the danger zone. The danger zone
  * has transfer to a co-author, pause, ZIP export, deletion with a 30-day grace period, and restore. */
 export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit: boolean; onUpdated: (blog: Blog) => void }) {
   const { user, authFetch } = useAuth();
@@ -598,15 +599,11 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
           </div>
         </section>
 
-        {/* Custom domain is platform-only: the box is hidden in solo (API unchanged). */}
+        {/* Personal domain: platform only, hidden in solo (the API refuses it there). */}
         {!isSolo && (
-          <section id="settings-domain" className="flex scroll-mt-6 flex-col gap-3 opacity-70">
+          <section id="settings-domain" className="flex scroll-mt-6 flex-col gap-3">
             <CardTitle>{t("sections.domain")}</CardTitle>
-            <FieldGroup className="mb-0 max-w-md">
-              <Label htmlFor="blog-domain">{t("customDomain")}</Label>
-              <Input id="blog-domain" disabled value={blog.custom_domain ?? ""} placeholder={`${blog.slug}.example.eu`} />
-            </FieldGroup>
-            <span className="text-[13px] text-muted">{t("domainNote", { host: isPrimaryBlog(blog.slug, primarySlug) ? (subdomainsEnabled() ? siteHost() : siteUrl()) : blogAddress(blog.slug) })}</span>
+            <SpaceDomainCard blog={blog} isOwner={!!user && user.id === blog.owner_id} />
           </section>
         )}
 

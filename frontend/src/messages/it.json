@@ -403,9 +403,6 @@
     "primary": "{lang} · principale",
     "addLanguage": "+ Aggiungi dalle lingue del tuo profilo",
     "languagesNote": "I lettori vedono prima i post nella loro lingua; quelli non tradotti ricadono sulla principale.",
-    "customDomain": "Dominio personalizzato",
-    "verifyDns": "Verifica DNS",
-    "domainNote": "CNAME → {host}. Certificato emesso automaticamente. Disattivato finché non arriva il routing per sottodominio.",
     "dangerZone": "Zona pericolosa",
     "danger": {
       "delete": "Elimina questo spazio",
@@ -3643,5 +3640,29 @@
       }
     },
     "unavailable": "L'impaginazione non è disponibile: il modulo `layouts` è spento."
+  },
+  "SpaceDomain": {
+    "label": "Dominio",
+    "save": "Imposta dominio",
+    "verify": "Verifica DNS",
+    "remove": "Rimuovi dominio",
+    "copy": "Copia",
+    "intro": "Servi lo Spazio su un tuo dominio (es. diario.example.com). Una volta verificato diventa l'indirizzo principale dello Spazio.",
+    "txtHelp": "1. Pubblica questo record TXT nel DNS del dominio, poi premi «Verifica DNS».",
+    "cnameHelp": "2. Punta il dominio alla piattaforma con un CNAME (per un dominio di secondo livello usa i record A/AAAA indicati dall'amministratore).",
+    "redirectNote": "Con il dominio attivo, gli indirizzi dello Spazio sulla piattaforma rimandano (308) al tuo dominio. Accesso e dashboard restano sulla piattaforma: sul tuo dominio i lettori navigano come ospiti.",
+    "verified": "Dominio verificato: il certificato TLS può richiedere qualche minuto.",
+    "notPublic": "Il dominio è verificato ma lo Spazio non è pubblico: lo servirà solo quando lo Spazio sarà pubblico.",
+    "unavailable": "I domini personali non sono attivi su questa istanza.",
+    "ownerOnly": "Solo il proprietario dello Spazio può impostarne il dominio.",
+    "activeReadOnly": "Lo Spazio è servito su {domain}.",
+    "removeTitle": "Rimuovere il dominio?",
+    "removeBody": "Lo Spazio torna agli indirizzi della piattaforma. Digita il dominio per confermare.",
+    "status": {
+      "pending": "in attesa di verifica",
+      "verified": "verificato",
+      "failed": "verifica non riuscita",
+      "active": "attivo"
+    }
   }
 }

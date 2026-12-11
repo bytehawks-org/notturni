@@ -13,6 +13,7 @@ mod hooks;
 pub mod i18n;
 pub mod media_access;
 pub mod media_meta;
+pub mod origins;
 mod patch;
 pub mod permalink;
 mod rate_limit;

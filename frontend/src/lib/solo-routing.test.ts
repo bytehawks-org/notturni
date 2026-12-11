@@ -160,7 +160,8 @@ describe("proxy in solo mode", () => {
     for (const path of ["/media", "/foo/media"]) {
       expect((await call(path)).headers.get("x-middleware-next")).toBe("1");
     }
-    expect(fetchMock).not.toHaveBeenCalled();
+    // the primary slug is never read (the platform proxy only reads the Space domains)
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/api/v1/config"))).toEqual([]);
   });
 
   it("keeps the subdomain rewrite, without redirects", async () => {

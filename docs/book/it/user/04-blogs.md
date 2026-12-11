@@ -33,6 +33,7 @@ La newsletter è nel [capitolo 9](09-newsletter.md).
 - [4.16 Esporta contenuti verso un altro sito](#416-esporta-contenuti-verso-un-altro-sito)
 - [4.17 Campi personalizzati](#417-campi-personalizzati)
 - [4.18 Impaginazione della home](#418-impaginazione-della-home)
+- [4.19 Dominio personale dello spazio](#419-dominio-personale-dello-spazio)
 
 ## 4.1 Crea uno spazio
 
@@ -472,6 +473,28 @@ predefinita.
 Lo **Schema della pagina** a destra mostra la posizione dei blocchi; cliccane uno per aprirlo. **Ripristina predefinita**
 elimina l'impaginazione e torna alla home predefinita. Un blocco **Post** con **Segue i filtri della pagina** mostra i post
 della categoria scelta con il blocco **Categorie**.
+
+## 4.19 Dominio personale dello spazio
+
+Puoi servire uno spazio pubblico su un tuo dominio, per esempio `diario.example.com`. Solo il proprietario lo
+imposta, e solo in modalità piattaforma.
+
+1. Apri lo spazio nella dashboard, scheda **Impostazioni**, sezione **Dominio**.
+2. Scrivi il dominio e premi **Imposta dominio**.
+3. Pubblica nel DNS del dominio il record TXT mostrato (`_notturni-challenge.<dominio>`).
+4. Punta il dominio alla piattaforma con il CNAME mostrato. Per un dominio di secondo livello (senza `www.` o altro
+   prefisso) chiedi all'amministratore i record A/AAAA.
+5. Premi **Verifica DNS**. Il certificato TLS può richiedere qualche minuto.
+
+Con il dominio attivo:
+
+- il dominio diventa l'indirizzo principale dello spazio: `<slug>.<piattaforma>` e `<piattaforma>/<slug>` rimandano
+  al dominio;
+- link canonici, feed, sitemap e link delle newsletter usano il dominio;
+- accesso e dashboard restano sulla piattaforma: sul tuo dominio i lettori navigano come ospiti;
+- se lo spazio non è pubblico il dominio resta verificato ma non lo serve.
+
+Per tornare agli indirizzi della piattaforma premi **Rimuovi dominio**.
 
 ---
 

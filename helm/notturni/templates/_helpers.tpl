@@ -106,6 +106,9 @@ imagePullSecrets:
 {{- if and .Values.subdomains.enabled (ne .Values.mode "platform") -}}
 {{- fail "subdomains.enabled=true needs mode=platform (solo serves blogs on /<slug> paths only)" -}}
 {{- end -}}
+{{- if and .Values.customDomains.ingress.enabled (ne .Values.mode "platform") -}}
+{{- fail "customDomains.ingress.enabled=true needs mode=platform (solo has no Space domains)" -}}
+{{- end -}}
 {{- if and (include "notturni.isLocal" .) (gt (int .Values.backend.replicaCount) 1) -}}
 {{- fail "storage.type=local keeps objects on a ReadWriteOnce volume: backend.replicaCount must be 1 (use storage.type=s3 to scale)" -}}
 {{- end -}}

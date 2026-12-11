@@ -48,7 +48,7 @@ with the message `A core module is always active and cannot be disabled.`
 | `profiles` | Public profiles |
 | `users` | Accounts and roles |
 
-**Optional modules** live under `modules/`. There are 28 of them, all at version 0.3.22. Each one has a
+**Optional modules** live under `modules/`. There are 28 of them, all at version 0.3.23. Each one has a
 `module.toml` file. It declares the module name, `kind = "optional"`, `default_enabled`, the `requires`
 list, the configuration keys (with their environment variables), the jobs, the events and the lifecycle
 hooks. The `modules/sandbox` module is a test bench and is not a product feature.
@@ -177,7 +177,7 @@ The dependencies of all optional modules, from their `module.toml` files:
 | `backup` | `users`, `blogs`, `posts`, `events` |
 | `branding` | `users`, `audit`, `platform`, `media` |
 | `comments` | `users`, `blogs`, `posts`, `audit` |
-| `custom_domains` | `users`, `profiles`, `audit` |
+| `custom_domains` | `users`, `profiles`, `blogs`, `audit` |
 | `custom_fields` | `users`, `blogs`, `posts`, `audit` |
 | `directory` | `federation` (which requires `users`, `blogs`, `posts`, `audit`, `platform`, `events`) |
 | `discovery` | `users`, `blogs`, `posts` |
@@ -390,21 +390,36 @@ cross-blog panel is `GET /admin/comments`, for `moderatore` and above.
 
 **Purpose.** A user can attach a personal domain to the profile. The owner proves control of the domain with a
 TXT record in DNS. A verified domain gives the "bronze" verification seal, and the profile is also reachable
-from that domain.
+from that domain. The owner of a Space can also serve the Space on a domain of their own (`platform` mode only):
+verified with the same TXT record, the domain becomes the canonical address of the public Space, and the platform
+addresses answer `308` to the domain.
 
-**Default:** on. **Requires:** `users`, `profiles`, `audit`. **Mode:** both.
+**Default:** on. **Requires:** `users`, `profiles`, `blogs`, `audit`. **Mode:** both (Space domains: `platform` only).
 
 | Setting | Environment variable | Default | Meaning |
 | --- | --- | --- | --- |
 | `dns_server` | `NOCT_DNS_SERVER` | empty (system resolver) | DNS server to query, as `ip` or `ip:port`. Use it when the instance has an internal resolver. |
 | `dns_timeout_ms` | `NOCT_DNS_TIMEOUT_MS` | `5000` | Maximum time for one verification, in milliseconds. |
+| `k8s_enabled` | `NOCT_CUSTOM_DOMAINS_K8S_ENABLED` | `false` | On Kubernetes, the job `custom_domains.tls` creates one Ingress with a cert-manager certificate (HTTP-01) per active Space domain and removes the ones no longer active. |
+| `k8s_namespace` | `NOCT_CUSTOM_DOMAINS_K8S_NAMESPACE` | empty (pod namespace) | Namespace of the Ingress resources. |
+| `k8s_cluster_issuer` | `NOCT_CUSTOM_DOMAINS_K8S_CLUSTER_ISSUER` | `letsencrypt-prod` | cert-manager ClusterIssuer. |
+| `k8s_ingress_class` | `NOCT_CUSTOM_DOMAINS_K8S_INGRESS_CLASS` | `traefik` | IngressClass of the generated Ingress resources. |
+| `k8s_service`, `k8s_service_port` | `NOCT_CUSTOM_DOMAINS_K8S_SERVICE`, `..._SERVICE_PORT` | `frontend`, `3000` | Frontend Service. |
+| `k8s_middlewares` | `NOCT_CUSTOM_DOMAINS_K8S_MIDDLEWARES` | empty | Traefik middlewares of the generated Ingress resources. |
 
 **Routes.** `POST /users/me/domain` registers or replaces the domain (pending) and returns the TXT record to
 publish. `POST /users/me/domain/verify` queries DNS and verifies the domain if the record matches.
 `DELETE /users/me/domain` removes the domain, also when verified.
+`GET`, `PUT`, `DELETE /blogs/{slug}/domain` and `POST /blogs/{slug}/domain/verify` manage the domain of a Space (owner only).
+`GET /domains` lists the active domains with the Space slug (public: the frontend proxy reads it).
 
-**Lifecycle.** `personal_data` (the module takes part in the GDPR export and erasure), `extensions` (adds the pending
-domain status to the private profile in `GET /users/me`).
+**Job.** `custom_domains.tls` (every minute): reconciles the Ingress resources of the Space domains. It does nothing with
+`k8s_enabled` off. The pod that runs the jobs (the worker, or the API without NATS) needs the ServiceAccount of
+`k8s/custom-domains-rbac.yaml` (Helm: `customDomains.ingress.enabled`). Outside Kubernetes the route and the certificate of
+each domain are configured by hand.
+
+**Lifecycle.** `startup` (loads the list of active domains accepted by the API CORS and refreshes it every 30 seconds), `personal_data` (the module takes part in the GDPR export and erasure), `extensions` (adds the pending
+domain status to the private profile in `GET /users/me` and the `custom_domain` field to the Spaces).
 
 **When off.** The domain routes return 404. The stored domain data stays in the database.
 

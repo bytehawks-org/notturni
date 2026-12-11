@@ -48,7 +48,7 @@ con il messaggio `Un modulo core è sempre attivo e non si può disattivare.`
 | `profiles` | Profili pubblici |
 | `users` | Account e ruoli |
 
-I **moduli opzionali** si trovano sotto `modules/`. Sono 28, tutti alla versione 0.3.22. Ognuno ha un file
+I **moduli opzionali** si trovano sotto `modules/`. Sono 28, tutti alla versione 0.3.23. Ognuno ha un file
 `module.toml`. Il file dichiara il nome del modulo, `kind = "optional"`, `default_enabled`, la lista `requires`,
 le chiavi di configurazione (con le loro variabili d'ambiente), i job, gli eventi e gli hook di ciclo di vita. Il modulo
 `modules/sandbox` è un banco di prova e non è una funzione del prodotto.
@@ -170,7 +170,7 @@ Le dipendenze di tutti i moduli opzionali, dai rispettivi file `module.toml`:
 | `backup` | `users`, `blogs`, `posts`, `events` |
 | `branding` | `users`, `audit`, `platform`, `media` |
 | `comments` | `users`, `blogs`, `posts`, `audit` |
-| `custom_domains` | `users`, `profiles`, `audit` |
+| `custom_domains` | `users`, `profiles`, `blogs`, `audit` |
 | `custom_fields` | `users`, `blogs`, `posts`, `audit` |
 | `directory` | `federation` (che richiede `users`, `blogs`, `posts`, `audit`, `platform`, `events`) |
 | `discovery` | `users`, `blogs`, `posts` |
@@ -379,21 +379,35 @@ trasversale agli spazi è `GET /admin/comments`, per `moderatore` e ruoli superi
 
 **Scopo.** Un utente può collegare al proprio profilo un dominio personale. Il proprietario dimostra il controllo del dominio con un
 record TXT nel DNS. Un dominio verificato dà il sigillo di verifica "bronzo", e il profilo è raggiungibile anche
-da quel dominio.
+da quel dominio. Il proprietario di uno Spazio può inoltre servire lo Spazio su un proprio dominio (solo in modalità
+`platform`): verificato con lo stesso record TXT, il dominio diventa l'indirizzo canonico dello Spazio pubblico, e gli
+indirizzi della piattaforma rispondono `308` verso il dominio.
 
-**Predefinito:** attivo. **Richiede:** `users`, `profiles`, `audit`. **Modalità:** entrambe.
+**Predefinito:** attivo. **Richiede:** `users`, `profiles`, `blogs`, `audit`. **Modalità:** entrambe (domini degli Spazi: solo `platform`).
 
 | Impostazione | Variabile d'ambiente | Predefinito | Significato |
 | --- | --- | --- | --- |
 | `dns_server` | `NOCT_DNS_SERVER` | vuoto (resolver di sistema) | Server DNS da interrogare, come `ip` o `ip:port`. Usalo quando l'istanza ha un resolver interno. |
 | `dns_timeout_ms` | `NOCT_DNS_TIMEOUT_MS` | `5000` | Tempo massimo per una verifica, in millisecondi. |
+| `k8s_enabled` | `NOCT_CUSTOM_DOMAINS_K8S_ENABLED` | `false` | Su Kubernetes, il job `custom_domains.tls` crea un Ingress con certificato cert-manager (HTTP-01) per ogni dominio di Spazio attivo e rimuove quelli non più attivi. |
+| `k8s_namespace` | `NOCT_CUSTOM_DOMAINS_K8S_NAMESPACE` | vuoto (namespace del pod) | Namespace degli Ingress. |
+| `k8s_cluster_issuer` | `NOCT_CUSTOM_DOMAINS_K8S_CLUSTER_ISSUER` | `letsencrypt-prod` | ClusterIssuer di cert-manager. |
+| `k8s_ingress_class` | `NOCT_CUSTOM_DOMAINS_K8S_INGRESS_CLASS` | `traefik` | IngressClass degli Ingress generati. |
+| `k8s_service`, `k8s_service_port` | `NOCT_CUSTOM_DOMAINS_K8S_SERVICE`, `..._SERVICE_PORT` | `frontend`, `3000` | Service del frontend. |
+| `k8s_middlewares` | `NOCT_CUSTOM_DOMAINS_K8S_MIDDLEWARES` | vuoto | Middleware Traefik degli Ingress generati. |
 
 **Route.** `POST /users/me/domain` registra o sostituisce il dominio (in attesa) e restituisce il record TXT da pubblicare.
 `POST /users/me/domain/verify` interroga il DNS e verifica il dominio se il record corrisponde.
 `DELETE /users/me/domain` rimuove il dominio, anche quando è verificato.
+`GET`, `PUT`, `DELETE /blogs/{slug}/domain` e `POST /blogs/{slug}/domain/verify` gestiscono il dominio di uno Spazio (solo il proprietario).
+`GET /domains` elenca i domini attivi con lo slug dello Spazio (pubblica: la legge il proxy del frontend).
 
-**Ciclo di vita.** `personal_data` (il modulo partecipa all'esportazione e alla cancellazione GDPR), `extensions` (aggiunge lo stato del dominio
-in attesa al profilo privato in `GET /users/me`).
+**Job.** `custom_domains.tls` (ogni minuto): riconcilia gli Ingress dei domini degli Spazi. Non fa nulla con `k8s_enabled` spento.
+Il pod che esegue i job (il worker, oppure l'API senza NATS) ha bisogno della ServiceAccount di `k8s/custom-domains-rbac.yaml`
+(Helm: `customDomains.ingress.enabled`). Fuori da Kubernetes rotta e certificato di ogni dominio si configurano a mano.
+
+**Ciclo di vita.** `startup` (carica l'elenco dei domini attivi accettati dal CORS dell'API e lo aggiorna ogni 30 secondi), `personal_data` (il modulo partecipa all'esportazione e alla cancellazione GDPR), `extensions` (aggiunge lo stato del dominio
+in attesa al profilo privato in `GET /users/me` e il campo `custom_domain` agli Spazi).
 
 **Quando spento.** Le route dei domini restituiscono 404. I dati del dominio salvati restano nel database.
 

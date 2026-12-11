@@ -30,7 +30,7 @@ import { AccessRequiredError } from "@/lib/access-required";
 import { renderPost } from "@/lib/markdown";
 import { postSummary } from "@/lib/feed";
 import { getPrimaryBlogSlug, getPublicBacklinks, getPublicBlog, getPublicOutline, getPublicBlogConfig, getPublicPostByPermalink, getPublicPostTranslations, getPublicPublication, getPublicPublications, getPublicVersions } from "@/lib/server-api";
-import { siteUrl, spaceHref } from "@/lib/site";
+import { siteUrl, spaceCanonical, spaceHref } from "@/lib/site";
 import { blogLinks } from "@/lib/blog-path";
 import { ancestorsOf, neighbours } from "@/lib/outline-tree";
 import { effectiveDisplayMode, hasIntegratedWiki, isWikiPage } from "@/lib/space-mode";
@@ -65,7 +65,7 @@ export async function generatePostMetadata(
     title: await spaceTitleOf(blog ? { page: post.title, title: blog.title, subtitle: blog.subtitle } : { page: post.title }),
     ...(root ? { icons: spaceIcons(blog?.favicon_url) } : {}),
     description,
-    alternates: { canonical: post.permalink },
+    alternates: { canonical: spaceCanonical(blog, post.permalink) },
     // Per-crawler opt-out (app/domain/seo.py::effective_search_indexing).
     // Blocking specific AI/LLM crawlers goes through robots.txt
     // (frontend/src/app/robots.ts), not through this meta tag.
@@ -75,7 +75,7 @@ export async function generatePostMetadata(
       title: post.title,
       description,
       type: "article",
-      url: post.permalink,
+      url: spaceCanonical(blog, post.permalink),
       publishedTime: post.published_at ?? undefined,
       authors: [post.author_display_name],
       images: post.cover_image_url && !post.cover_image_is_sensitive ? [post.cover_image_url] : undefined,

@@ -18,7 +18,7 @@ import { currentBlogLinks } from "@/lib/blog-links";
 import { ARCHIVE_IMAGE_PAGE_SIZE, archiveHref, parseArchiveQuery, type ArchiveParams } from "@/lib/archive";
 import { formatDate } from "@/lib/format";
 import { getBlogMediaBibliographyPage, getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPublications } from "@/lib/server-api";
-import { spaceHref } from "@/lib/site";
+import { spaceHref, spaceCanonical } from "@/lib/site";
 import type { MediaBibliographyEntry } from "@/lib/types";
 import { hasIntegratedWiki } from "@/lib/space-mode";
 
@@ -34,9 +34,9 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
   const href = spaceHref(blogSlug, "/media", primary);
   return {
     title,
-    alternates: { canonical: href },
+    alternates: { canonical: spaceCanonical(blog, href) },
     robots: blog.search_indexing_enabled ? undefined : { index: false, follow: false },
-    openGraph: await withSiteOpenGraph(parent, { title, type: "website", url: href }),
+    openGraph: await withSiteOpenGraph(parent, { title, type: "website", url: spaceCanonical(blog, href) }),
   };
 }
 

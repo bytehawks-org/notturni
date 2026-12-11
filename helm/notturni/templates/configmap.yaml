@@ -56,6 +56,19 @@ data:
   NOCT_SESSION_COOKIE_DOMAIN: {{ printf ".%s" .Values.ingress.host | quote }}
   {{- end }}
 
+  # Kubernetes reconciler of the Space personal domains (custom_domains module)
+  NOCT_CUSTOM_DOMAINS_K8S_ENABLED: {{ .Values.customDomains.ingress.enabled | quote }}
+  {{- if .Values.customDomains.ingress.enabled }}
+  NOCT_CUSTOM_DOMAINS_K8S_NAMESPACE: {{ .Release.Namespace | quote }}
+  NOCT_CUSTOM_DOMAINS_K8S_CLUSTER_ISSUER: {{ .Values.customDomains.ingress.clusterIssuer | quote }}
+  NOCT_CUSTOM_DOMAINS_K8S_INGRESS_CLASS: {{ .Values.ingress.className | quote }}
+  NOCT_CUSTOM_DOMAINS_K8S_SERVICE: {{ include "notturni.cname" (list . "frontend") | quote }}
+  NOCT_CUSTOM_DOMAINS_K8S_SERVICE_PORT: "3000"
+  {{- if .Values.ingress.traefik.securityHeaders }}
+  NOCT_CUSTOM_DOMAINS_K8S_MIDDLEWARES: {{ printf "%s-%s@kubernetescrd" .Release.Namespace (include "notturni.cname" (list . "security-headers")) | quote }}
+  {{- end }}
+  {{- end }}
+
   # bus and cache: variables are absent (not empty) when the component is off
   {{- if .Values.nats.enabled }}
   NOCT_NATS_URL: {{ printf "nats://%s:4222" (include "notturni.cname" (list . "nats")) | quote }}

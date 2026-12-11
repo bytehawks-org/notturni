@@ -7,6 +7,7 @@ import { AccessRequiredError, isAccessRequired } from "./access-required";
 import { REVALIDATE_SECONDS, revalidateTags } from "./revalidate";
 import { isSolo } from "./site";
 import type {
+  DomainMapping,
   ArchiveResult,
   Backlink,
   BibliographyEntry,
@@ -699,6 +700,21 @@ export async function getSitemapPage(offset: number, limit: number): Promise<Sit
     return res.ok ? ((await res.json()) as SitemapPage) : null;
   } catch {
     return null;
+  }
+}
+
+/** Active personal domains of the Spaces (`GET /domains`, `custom_domains` module): slug → domain. Empty on error
+ * and with the module off. Used to write canonical addresses in the portal feeds and sitemaps. */
+export async function getSpaceDomains(): Promise<Map<string, string>> {
+  try {
+    const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/domains`, {
+      next: { revalidate: 60, tags: [revalidateTags.feed()] },
+    });
+    if (!res.ok) return new Map();
+    const rows = (await res.json()) as DomainMapping[];
+    return new Map(rows.map((r) => [r.slug, r.domain]));
+  } catch {
+    return new Map();
   }
 }
 

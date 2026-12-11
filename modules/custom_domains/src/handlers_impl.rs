@@ -16,14 +16,14 @@ fn user_id(ctx: &RouteCtx) -> Result<Uuid, ApiError> {
         .ok_or_else(|| ApiError::unauthorized(noct_core::tr!("custom_domains.auth_required")))
 }
 
-fn dns_server(ctx: &RouteCtx) -> String {
+pub(crate) fn dns_server(ctx: &RouteCtx) -> String {
     match ctx.state.module_config.get("custom_domains").and_then(|c| c.get("dns_server")) {
         Some(ConfigValue::String(s)) => s.clone(),
         _ => String::new(),
     }
 }
 
-fn dns_timeout(ctx: &RouteCtx) -> Duration {
+pub(crate) fn dns_timeout(ctx: &RouteCtx) -> Duration {
     match ctx.state.module_config.get("custom_domains").and_then(|c| c.get("dns_timeout_ms")) {
         Some(ConfigValue::Int(ms)) if *ms > 0 => Duration::from_millis(*ms as u64),
         _ => Duration::from_secs(5),

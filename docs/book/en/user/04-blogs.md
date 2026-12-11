@@ -33,6 +33,7 @@ posts is in [chapter 5](05-writing-posts.md). Comments and moderation are in
 - [4.16 Export contents to another site](#416-export-contents-to-another-site)
 - [4.17 Custom fields](#417-custom-fields)
 - [4.18 Home page layout](#418-home-page-layout)
+- [4.19 Personal domain of a space](#419-personal-domain-of-a-space)
 
 ## 4.1 Create a space
 
@@ -479,6 +480,28 @@ The **Home** tab of a Space builds its home page from blocks. Without a saved la
 The **Page outline** on the right shows where the blocks are; click one to open it. **Restore the default** deletes the
 layout and goes back to the default home page. A **Posts** block with **Follows the page filters** shows the posts of the
 category chosen with the **Categories** block.
+
+## 4.19 Personal domain of a space
+
+You can serve a public space on a domain of yours, for example `journal.example.com`. Only the owner sets it, and
+only in platform mode.
+
+1. Open the space in the dashboard, tab **Settings**, section **Domain**.
+2. Type the domain and press **Set domain**.
+3. Publish the TXT record shown (`_notturni-challenge.<domain>`) in the domain's DNS.
+4. Point the domain to the platform with the CNAME shown. For an apex domain (no `www.` or other prefix) ask the
+   administrator for the A/AAAA records.
+5. Press **Verify DNS**. The TLS certificate can take a few minutes.
+
+With the domain active:
+
+- the domain becomes the main address of the space: `<slug>.<platform>` and `<platform>/<slug>` redirect to the
+  domain;
+- canonical links, feeds, sitemaps and newsletter links use the domain;
+- sign-in and dashboard stay on the platform: on your domain readers browse as guests;
+- if the space is not public the domain stays verified but does not serve it.
+
+To go back to the platform addresses press **Remove domain**.
 
 ---
 

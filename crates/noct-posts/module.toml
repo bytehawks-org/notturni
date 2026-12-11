@@ -1,6 +1,6 @@
 [module]
 name = "posts"
-version = "0.3.22"
+version = "0.3.23"
 kind = "core"
 requires = ["users", "blogs", "events"]
 description = "Post: bozze, revisione, pubblicazione e pianificazione, traduzioni, tag, media e link citati, permalink"

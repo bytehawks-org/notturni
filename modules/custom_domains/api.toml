@@ -43,3 +43,78 @@ kind = "custom"
 handler = "delete_domain"
 status = 204
 summary = "Rimuove il dominio (anche verificato)"
+
+# Dominio personale di uno Spazio (solo proprietario, solo in modalità platform). Il dominio
+# verificato appare anche nel campo `custom_domain` dello Spazio.
+
+[type.BlogDomainOut]
+domain = "string"
+status = "enum:custom_domain_status"
+txt_record_name = "string"
+txt_record_value = "string"
+# nome a cui puntare il dominio con un CNAME (`{slug}.<host>`, oppure `<host>` senza sottodomini)
+cname_target = "string"
+# `true` se il dominio è verificato e lo Spazio è pubblico: solo allora il dominio serve lo Spazio
+active = "bool"
+verified_at = "timestamp?"
+
+[type.DomainMapping]
+domain = "string"
+slug = "string"
+
+[[route]]
+id = "get_blog_domain"
+method = "GET"
+path = "/blogs/{slug}/domain"
+auth = "user"
+kind = "custom"
+handler = "get_blog_domain"
+scope = { blog = "slug" }
+response = "BlogDomainOut"
+summary = "Dominio personale dello Spazio con lo stato e le istruzioni DNS (404 se non impostato)"
+
+[[route]]
+id = "set_blog_domain"
+method = "PUT"
+path = "/blogs/{slug}/domain"
+auth = "user"
+kind = "custom"
+handler = "set_blog_domain"
+scope = { blog = "slug" }
+request = "DomainRequest"
+response = "BlogDomainOut"
+rate_limit = { key = "user", max = 20, window = "1h" }
+summary = "Registra (o sostituisce) il dominio dello Spazio, in attesa di verifica"
+
+[[route]]
+id = "verify_blog_domain"
+method = "POST"
+path = "/blogs/{slug}/domain/verify"
+auth = "user"
+kind = "custom"
+handler = "verify_blog_domain"
+scope = { blog = "slug" }
+response = "BlogDomainOut"
+rate_limit = { key = "user", max = 5, window = "10m" }
+summary = "Interroga il DNS: se il record TXT combacia il dominio serve lo Spazio"
+
+[[route]]
+id = "delete_blog_domain"
+method = "DELETE"
+path = "/blogs/{slug}/domain"
+auth = "user"
+kind = "custom"
+handler = "delete_blog_domain"
+scope = { blog = "slug" }
+status = 204
+summary = "Rimuove il dominio dello Spazio (anche verificato)"
+
+[[route]]
+id = "list_domain_mappings"
+method = "GET"
+path = "/domains"
+auth = "public"
+kind = "custom"
+handler = "list_domain_mappings"
+response = "DomainMapping[]"
+summary = "Domini attivi (verificati, Spazio pubblico) con lo slug dello Spazio: li legge il proxy del frontend"

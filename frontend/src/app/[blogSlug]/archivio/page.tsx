@@ -16,7 +16,7 @@ import { ARCHIVE_PAGE_SIZE, archiveHref, filterArchive, listArchiveYears, pagina
 import { formatDate } from "@/lib/format";
 import { excerpt } from "@/lib/markdown";
 import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicBlogPosts, getPublicPublications } from "@/lib/server-api";
-import { spaceHref } from "@/lib/site";
+import { spaceHref, spaceCanonical } from "@/lib/site";
 import type { Post } from "@/lib/types";
 import { articlesOf, hasIntegratedWiki } from "@/lib/space-mode";
 
@@ -36,9 +36,9 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
   const href = spaceHref(blogSlug, "/archivio", primary);
   return {
     title,
-    alternates: { canonical: href },
+    alternates: { canonical: spaceCanonical(blog, href) },
     robots: blog.search_indexing_enabled ? undefined : { index: false, follow: false },
-    openGraph: await withSiteOpenGraph(parent, { title, type: "website", url: href }),
+    openGraph: await withSiteOpenGraph(parent, { title, type: "website", url: spaceCanonical(blog, href) }),
   };
 }
 

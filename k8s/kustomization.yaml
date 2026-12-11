@@ -18,6 +18,7 @@ resources:
   - s3-public.yaml
   #- smtp-relay.yaml
   - backend.yaml
+  - custom-domains-rbac.yaml
   - worker.yaml
   - moderation.yaml
   - frontend.yaml
@@ -51,8 +52,8 @@ configMapGenerator:
 # valido (l'ultimo pubblicato) per chi li applica senza passare da kustomize.
 images:
   - name: ghcr.io/bytehawks-org/notturni-backend
-    newTag: 0.3.22
+    newTag: 0.3.23
   - name: ghcr.io/bytehawks-org/notturni-frontend
-    newTag: 0.3.22
+    newTag: 0.3.23
   - name: ghcr.io/bytehawks-org/notturni-moderation
-    newTag: 0.3.22
+    newTag: 0.3.23

@@ -452,8 +452,8 @@ fn rewrite_spaces_alias(req: &mut Request) {
     }
 }
 
-/// CORS for the frontend in the browser: exact origins plus the optional subdomain regex, with
-/// credentials (the session cookie travels with the requests). Methods and headers are mirrored from the
+/// CORS for the frontend in the browser: exact origins, the optional subdomain regex and the
+/// verified personal domains of the Spaces ([`noct_core::origins`]), with credentials (the session cookie travels with the requests). Methods and headers are mirrored from the
 /// preflight request: with credentials, `*` is not allowed.
 fn cors_layer(cfg: &Config) -> tower_http::cors::CorsLayer {
     use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
@@ -462,7 +462,9 @@ fn cors_layer(cfg: &Config) -> tower_http::cors::CorsLayer {
     CorsLayer::new()
         .allow_origin(AllowOrigin::predicate(move |origin: &HeaderValue, _| {
             let Ok(origin) = origin.to_str() else { return false };
-            exact.iter().any(|o| o == origin) || pattern.as_ref().is_some_and(|p| p.is_match(origin))
+            exact.iter().any(|o| o == origin)
+                || pattern.as_ref().is_some_and(|p| p.is_match(origin))
+                || noct_core::origins::is_extra(origin)
         }))
         .allow_credentials(true)
         .allow_methods(AllowMethods::mirror_request())

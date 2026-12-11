@@ -2762,7 +2762,7 @@ There is no `email` field in `ProfileUpdateRequest`/`PATCH /users/me`. The email
 
 ### Custom domain verified via DNS (Bluesky style)
 
-One domain per user (`custom_domains`, unique `user_id`), verified by proving possession: the user publishes a TXT record in their own DNS. There is no HTTP dependency and no SSRF surface, only DNS lookups (`hickory-resolver`). A successful verification assigns the `bronze` badge (it never downgrades a higher tier already assigned by other logic in the future) and copies the domain to `users.verified_domain` (a denormalized column, cleared when the domain is removed). The platform username always remains the fallback identifier, citable and resolvable. The domain is an addition, not hard-wired into routing or permalinks (the per-blog subdomain remains `⚪` in ROADMAP.md §3). However, it **can be resolved** in place of the username in `GET /api/v1/users/{username}` and in the related public endpoints (see above), and it can be selected as `post_author_name_style` to sign posts and comments (`verified_domain`, falling back to the username if the domain is not verified).
+One domain per user (`custom_domains`, unique `user_id`), verified by proving possession: the user publishes a TXT record in their own DNS. There is no HTTP dependency and no SSRF surface, only DNS lookups (`hickory-resolver`). A successful verification assigns the `bronze` badge (it never downgrades a higher tier already assigned by other logic in the future) and copies the domain to `users.verified_domain` (a denormalized column, cleared when the domain is removed). The platform username always remains the fallback identifier, citable and resolvable. The domain is an addition, not hard-wired into routing or permalinks (a domain that serves a Space is a separate feature, see "Personal domain of a Space" below). However, it **can be resolved** in place of the username in `GET /api/v1/users/{username}` and in the related public endpoints (see above), and it can be selected as `post_author_name_style` to sign posts and comments (`verified_domain`, falling back to the username if the domain is not verified).
 
 **`POST /api/v1/users/me/domain`** — requires a session. `{"domain": "iltuodominio.it"}` → `200`. Creates or replaces the domain, in `pending` status:
 
@@ -2817,6 +2817,35 @@ Reserved for the owner: this is the only endpoint where the real identity and th
 ```json
 {"follow_lists_private": true}
 ```
+
+### Personal domain of a Space (`custom_domains` module)
+
+One domain per Space (`blog_domains`, unique `blog_id` and `domain`), verified with the same TXT record as the user domain (`_notturni-challenge.<domain>` = `notturni-verify=<token>`). Owner only, platform mode only (`400` in `solo`, where the site domain is the instance one). A domain is **active** when it is verified and the Space is public, not suspended and not deleted: only then it serves the Space, and the Space field `custom_domain` (on `GET /blogs/{slug}` and every Space response) carries it; otherwise `null`.
+
+**`PUT /api/v1/blogs/{slug}/domain`** — `{"domain": "diario.example.com"}` → `200`:
+
+```json
+{
+  "domain": "diario.example.com", "status": "pending",
+  "txt_record_name": "_notturni-challenge.diario.example.com",
+  "txt_record_value": "notturni-verify=<token>",
+  "cname_target": "diario.notturni.eu", "active": false, "verified_at": null
+}
+```
+
+`cname_target` is the Space subdomain (`{slug}.<host>`), or the site host with `NOCT_SUBDOMAINS_ENABLED=false`. The same domain again returns the current state with the same token. `400` for an invalid hostname or a (sub)domain of the platform; `403` for members who are not the owner; `409` if another Space already verified the domain. A pending claim of another Space on the same domain is taken over. Audit `blog.domain_set`.
+
+**`POST /api/v1/blogs/{slug}/domain/verify`** — `200` with `status: "verified"` when the TXT record matches (audit `blog.domain_verified`), otherwise `400` and `status: "failed"`. Rate limit 5 per 10 minutes per user. **`GET /api/v1/blogs/{slug}/domain`** reads the state (`404` if none); **`DELETE`** removes it (`204`, audit `blog.domain_removed`).
+
+**`GET /api/v1/domains`** — public: `[{"domain": "diario.example.com", "slug": "diario"}]`, the active domains only (`[]` in solo). The frontend proxy reads it (cached 30 s per process):
+
+- a request on the domain is served as the Space (`/x` → `/{slug}/x`); `/{slug}/x` on the domain answers `308` to `/x`; platform pages (`/login`, `/dashboard`, `/u/...`, ...) answer `308` to the platform host, where the session cookie lives. On the domain readers browse as guests;
+- `{slug}.<host>/x` and `<host>/{slug}/x` answer `308` to `https://<domain>/x` (platform-only paths excepted);
+- canonical links, Open Graph URLs, the Space feeds, sitemap and `robots.txt`, the portal sitemap and feeds, and the newsletter links use the domain. Feed item `guid`s stay the portal addresses, so readers do not see old items as new.
+
+The API accepts `https://<domain>` as a CORS origin for active domains (allowlist refreshed on change and every 30 s on each replica). ActivityPub/federation identifiers stay on the platform host.
+
+**TLS and routing.** On Kubernetes, with `NOCT_CUSTOM_DOMAINS_K8S_ENABLED=true` the job `custom_domains.tls` (every minute, worker) creates one Ingress per active domain (label `app.kubernetes.io/managed-by=notturni-custom-domains`, frontend Service, annotation `cert-manager.io/cluster-issuer`) and deletes the ones of domains no longer active; cert-manager issues the certificate with HTTP-01 into `<ingress-name>-tls`. It needs the Role of `k8s/custom-domains-rbac.yaml` (Helm: `customDomains.ingress.enabled`). Settings: `NOCT_CUSTOM_DOMAINS_K8S_*` in [CONFIGURATION.md](CONFIGURATION.md). Elsewhere (Podman, bare metal) the route and the certificate of each domain are configured by hand on the reverse proxy.
 
 ### GDPR (ROADMAP.md §1)
 

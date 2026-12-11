@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { FEED_HEADERS, buildAtom, postToFeedItem } from "@/lib/feed";
 import { getPublicBlog, getPublicBlogPosts } from "@/lib/server-api";
 import { articlesOf } from "@/lib/space-mode";
-import { siteUrl } from "@/lib/site";
+import { spaceAbsoluteUrl } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -24,11 +24,11 @@ export async function GET(_request: Request, { params }: { params: Promise<Route
     {
       title: blog.title,
       description: blog.description ?? blog.subtitle ?? `Post pubblicati su ${blog.title}.`,
-      link: `${siteUrl()}/${blogSlug}`,
-      feedUrl: `${siteUrl()}/${blogSlug}/atom.xml`,
+      link: spaceAbsoluteUrl(blog, `/${blogSlug}`),
+      feedUrl: spaceAbsoluteUrl(blog, `/${blogSlug}/atom.xml`),
       language: blog.default_locale,
     },
-    articlesOf(blog, posts).map((post) => postToFeedItem(post))
+    articlesOf(blog, posts).map((post) => postToFeedItem(post, blog))
   );
   return new Response(xml, { headers: FEED_HEADERS.atom });
 }

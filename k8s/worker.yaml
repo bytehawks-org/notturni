@@ -22,12 +22,14 @@ spec:
       labels:
         app: worker
     spec:
+      # esegue il job `custom_domains.tls` (Ingress dei domini degli Spazi, custom-domains-rbac.yaml)
+      serviceAccountName: custom-domains
       securityContext:
         runAsNonRoot: true
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: worker
-          image: ghcr.io/bytehawks-org/notturni-backend:0.3.22
+          image: ghcr.io/bytehawks-org/notturni-backend:0.3.23
           imagePullPolicy: Always
           securityContext:
             allowPrivilegeEscalation: false

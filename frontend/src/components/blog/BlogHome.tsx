@@ -19,6 +19,7 @@ import { blogCardStyle, blogHomeView, blogStreamCount } from "@/lib/blog-home-vi
 import { sortPostsByDate } from "@/lib/blog-home-posts";
 import { articlesOf, effectiveDisplayMode, hasIntegratedWiki } from "@/lib/space-mode";
 import { getPrimaryBlogSlug, getPublicOutline, getPublicPublications, getPublicBlog, getPublicBlogCategories, getPublicBlogConfig, getPublicBlogPosts, getSpaceLayout } from "@/lib/server-api";
+import { spaceCanonical } from "@/lib/site";
 
 export interface BlogHomeProps {
   blogSlug: string;
@@ -41,16 +42,15 @@ export async function blogHomeMetadata(
   }
   if (!blog) return {};
   const description = blog.description ?? blog.subtitle ?? undefined;
-  const url = root ? "/" : `/${blogSlug}`;
+  const url = root ? "/" : spaceCanonical(blog, `/${blogSlug}`);
+  const feeds = (name: string) => (root ? `/${name}` : spaceCanonical(blog, `/${blogSlug}/${name}`));
   return {
     title: await spaceTitleOf({ title: blog.title, subtitle: blog.subtitle }),
     icons: spaceIcons(blog.favicon_url),
     description,
     alternates: {
       canonical: url,
-      types: root
-        ? { "application/rss+xml": "/feed.xml", "application/atom+xml": "/atom.xml" }
-        : { "application/rss+xml": `/${blogSlug}/feed.xml`, "application/atom+xml": `/${blogSlug}/atom.xml` },
+      types: { "application/rss+xml": feeds("feed.xml"), "application/atom+xml": feeds("atom.xml") },
     },
     robots: blog.search_indexing_enabled ? undefined : { index: false, follow: false },
     openGraph: await withSiteOpenGraph(parent, { title: blog.title, description, type: "website", url }),

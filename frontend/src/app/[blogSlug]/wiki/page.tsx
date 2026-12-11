@@ -13,7 +13,7 @@ import { WikiIndex } from "@/components/space/WikiIndex";
 import { AccessRequiredError } from "@/lib/access-required";
 import { currentBlogLinks } from "@/lib/blog-links";
 import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicOutline, getPublicPublications } from "@/lib/server-api";
-import { spaceHref } from "@/lib/site";
+import { spaceHref, spaceCanonical } from "@/lib/site";
 import { hasIntegratedWiki } from "@/lib/space-mode";
 
 interface PageParams {
@@ -36,9 +36,9 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
   const href = spaceHref(blogSlug, "/wiki", primary);
   return {
     title,
-    alternates: { canonical: href },
+    alternates: { canonical: spaceCanonical(blog, href) },
     robots: blog.search_indexing_enabled ? undefined : { index: false, follow: false },
-    openGraph: await withSiteOpenGraph(parent, { title, type: "website", url: href }),
+    openGraph: await withSiteOpenGraph(parent, { title, type: "website", url: spaceCanonical(blog, href) }),
   };
 }
 

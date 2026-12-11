@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { isPrimaryBlog, siteHost, subdomainsEnabled } from "@/lib/site";
+import { SPACE_DOMAIN_HEADER } from "@/lib/space-domain";
 
 export interface BlogLinks {
   /** Prefix to prepend to internal links *built by hand* (for example
@@ -25,10 +26,12 @@ export interface BlogLinks {
   fromPermalink: (permalink: string) => string;
 }
 
-/** `true` if the request comes from the blog subdomain (`{blogSlug}.{host}`). */
+/** `true` if the request comes from the blog's own host: its subdomain (`{blogSlug}.{host}`) or its personal
+ * domain (`proxy.ts` rewrote it and set `SPACE_DOMAIN_HEADER`). Links are then built without the slug. */
 export async function isOnBlogSubdomain(blogSlug: string): Promise<boolean> {
-  const host = (await headers()).get("host") ?? "";
-  const hostname = host.split(":")[0];
+  const h = await headers();
+  if (h.get(SPACE_DOMAIN_HEADER)) return true;
+  const hostname = (h.get("host") ?? "").split(":")[0];
   return subdomainsEnabled() && hostname === `${blogSlug}.${siteHost()}`;
 }
 

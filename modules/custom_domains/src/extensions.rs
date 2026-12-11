@@ -1,4 +1,5 @@
-//! Extension of the private profile: status of a domain not yet verified.
+//! Extensions: status of a user domain not yet verified (private profile) and the active domain of a
+//! Space (`custom_domain`, public).
 
 use crate::rules;
 use async_trait::async_trait;
@@ -9,7 +10,7 @@ use std::{collections::HashMap, sync::Arc};
 use uuid::Uuid;
 
 pub fn all() -> Vec<Arc<dyn EntityExtension>> {
-    vec![Arc::new(UserDomain)]
+    vec![Arc::new(UserDomain), Arc::new(SpaceDomain)]
 }
 
 struct UserDomain;
@@ -52,6 +53,43 @@ impl EntityExtension for UserDomain {
                 });
                 (user, fields.as_object().cloned().unwrap_or_default())
             })
+            .collect())
+    }
+}
+
+/// `custom_domain` of the Space: its domain when active (verified, public Space), otherwise `null`.
+/// Read-only: the domain has its own routes, the field is ignored on input.
+struct SpaceDomain;
+
+#[async_trait]
+impl EntityExtension for SpaceDomain {
+    fn module(&self) -> &'static str {
+        "custom_domains"
+    }
+    fn entity(&self) -> Entity {
+        Entity::Blog
+    }
+    fn fields(&self) -> &'static [&'static str] {
+        &["custom_domain"]
+    }
+
+    async fn apply(&self, _: &mut PgConnection, _: &ExtCtx<'_>, _: &JsonMap) -> Result<(), ApiError> {
+        Ok(())
+    }
+
+    async fn enrich(&self, db: &PgPool, ids: &[Uuid]) -> Result<HashMap<Uuid, JsonMap>, ApiError> {
+        let rows: Vec<(Uuid, String)> = sqlx::query_as(
+            "SELECT d.blog_id, d.domain FROM blog_domains d JOIN blogs b ON b.id = d.blog_id
+             WHERE d.blog_id = ANY($1) AND d.status = 'verified' AND b.visibility = 'public'
+               AND NOT b.is_suspended AND b.deleted_at IS NULL",
+        )
+        .bind(ids)
+        .fetch_all(db)
+        .await?;
+        let mut by_id: HashMap<Uuid, String> = rows.into_iter().collect();
+        Ok(ids
+            .iter()
+            .map(|id| (*id, json!({"custom_domain": by_id.remove(id)}).as_object().cloned().unwrap_or_default()))
             .collect())
     }
 }

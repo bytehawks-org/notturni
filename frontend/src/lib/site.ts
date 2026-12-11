@@ -97,3 +97,26 @@ export const postHref = (blogSlug: string, postSlug: string, primarySlug: string
 
 /** Public address shown for a blog: `{slug}.{host}` with subdomains enabled, otherwise `{siteUrl}/{slug}`. */
 export const blogAddress = (slug: string) => (subdomainsEnabled() ? `${slug}.${siteHost()}` : `${siteUrl()}/${slug}`);
+
+/** `path` (a `/{slug}/...` permalink or space path) as served on the Space's own host: without the slug prefix
+ * (`/` for the home). Same rule as `on_own_domain` in crates/noct-core/src/permalink.rs. */
+export function onOwnDomain(slug: string, path: string): string {
+  const prefix = `/${slug}`;
+  if (path === prefix) return "/";
+  if (path.startsWith(`${prefix}/`) || path.startsWith(`${prefix}?`)) return path.slice(prefix.length);
+  return path;
+}
+
+type SpaceLike = { slug: string; custom_domain?: string | null } | null | undefined;
+
+/** Canonical href of a Space page. A Space with an active personal domain (`custom_domain`) is served there:
+ * `https://{domain}{path without the slug}`; otherwise `path` unchanged (relative, resolved by `metadataBase`). */
+export function spaceCanonical(blog: SpaceLike, path: string): string {
+  return blog?.custom_domain ? `https://${blog.custom_domain}${onOwnDomain(blog.slug, path)}` : path;
+}
+
+/** Absolute URL of a Space page (feeds, sitemaps): the personal domain when active, otherwise the site URL. */
+export function spaceAbsoluteUrl(blog: SpaceLike, path: string): string {
+  const canonical = spaceCanonical(blog, path);
+  return canonical.startsWith("https://") ? canonical : `${siteUrl()}${path}`;
+}

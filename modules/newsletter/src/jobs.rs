@@ -157,7 +157,7 @@ async fn build_content(
         return Ok(Outcome::Skip("canceled", "il post non è più pubblicato"));
     }
     let excerpt = content::excerpt(&strip_tags(&content));
-    let url = format!("https://{}{}", fqdn(st), links.of(blog_slug, &slug));
+    let url = noct_core::permalink::absolute_url(st, blog_slug, &links.of(blog_slug, &slug)).await;
     Ok(Outcome::Send(Content {
         subject,
         text: format!("{title}\n\n{excerpt}\n\nLeggi tutto: {url}"),

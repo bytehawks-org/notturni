@@ -9,6 +9,15 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-11 (0.3.23)
+
+### Added (personal domain of a Space)
+- The `custom_domains` module serves a Space on a domain of its owner: `GET/PUT/DELETE /blogs/{slug}/domain` and `POST /blogs/{slug}/domain/verify` (owner only, platform mode only), verified with the same TXT record as the profile domain. A verified domain of a public Space is active: the Space field `custom_domain`, public list `GET /domains`. Claims, verifications and removals are audited (`blog.domain_set`, `blog.domain_verified`, `blog.domain_removed`).
+- The domain is the canonical address of the Space: the frontend proxy serves the Space there and answers `308` from `{slug}.<host>` and `<host>/{slug}`; sign-in, dashboard and profiles stay on the platform host. Canonical links, Open Graph URLs, feeds, sitemaps, `robots.txt` and newsletter links use the domain.
+- The API accepts the active domains as CORS origins, without listing them in the configuration.
+- Kubernetes: the worker job `custom_domains.tls` (opt-in `NOCT_CUSTOM_DOMAINS_K8S_ENABLED`) keeps one Ingress per active domain with the cert-manager annotation that issues its certificate (HTTP-01), and removes the ones no longer needed. New `k8s/custom-domains-rbac.yaml` (ServiceAccount and Role limited to `ingresses`) and Helm values `customDomains.ingress.*`.
+- Dashboard: the **Domain** card of the Space settings, until now a disabled field, sets the domain, shows the TXT and CNAME records, verifies and removes it.
+
 ## 2026-12-11 (0.3.22)
 
 ### Added (visual builder, first block)

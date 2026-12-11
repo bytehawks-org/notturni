@@ -13,7 +13,7 @@ import { BlogHeader } from "@/components/shell/BlogHeader";
 import { Button } from "@/components/ui/Button";
 import { currentBlogLinks } from "@/lib/blog-links";
 import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPublication } from "@/lib/server-api";
-import { spaceHref } from "@/lib/site";
+import { spaceHref, spaceCanonical } from "@/lib/site";
 import { hasIntegratedWiki } from "@/lib/space-mode";
 
 interface PageParams {
@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
   return {
     title: await spaceTitleOf({ page: pub.title, title: blog.title, subtitle: blog.subtitle }),
     description: pub.description ?? undefined,
-    alternates: { canonical: spaceHref(blogSlug, `/pub/${name}`, primary) },
+    alternates: { canonical: spaceCanonical(blog, spaceHref(blogSlug, `/pub/${name}`, primary)) },
   };
 }
 
