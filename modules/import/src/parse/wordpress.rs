@@ -84,6 +84,12 @@ fn item(node: &Node, status: SourceStatus, language: Option<&str>, attachments: 
         cover_url: meta(node, "_thumbnail_id").and_then(|id| attachments.get(id)).map(|u| u.to_string()),
         // an archive of Notturni carries the language of each post
         locale: meta(node, "_notturni_locale").and_then(convert::locale).or_else(|| language.map(str::to_string)),
+        // public post meta (WordPress hides the keys that start with `_`)
+        custom_fields: node
+            .children_named("wp:postmeta")
+            .map(|m| (m.text_of("wp:meta_key").trim().to_string(), m.text_of("wp:meta_value").to_string()))
+            .filter(|(k, _)| !k.is_empty() && !k.starts_with('_'))
+            .collect(),
     }))
 }
 
@@ -108,6 +114,7 @@ mod tests {
     <category domain="category" nicename="viaggi"><![CDATA[Viaggi]]></category>
     <category domain="post_tag" nicename="mare"><![CDATA[mare]]></category>
     <wp:postmeta><wp:meta_key><![CDATA[_thumbnail_id]]></wp:meta_key><wp:meta_value><![CDATA[11]]></wp:meta_value></wp:postmeta>
+    <wp:postmeta><wp:meta_key><![CDATA[isbn]]></wp:meta_key><wp:meta_value><![CDATA[978-88]]></wp:meta_value></wp:postmeta>
   </item>
   <item>
     <title>Bozza</title><content:encoded><![CDATA[<p>testo</p>]]></content:encoded>
@@ -133,6 +140,7 @@ mod tests {
         assert_eq!(first.cover_url.as_deref(), Some("https://example.com/wp-content/uploads/cover.jpg"));
         assert_eq!(first.excerpt.as_deref(), Some("Riassunto"));
         assert_eq!(first.locale.as_deref(), Some("it"));
+        assert_eq!(first.custom_fields, vec![("isbn".to_string(), "978-88".to_string())], "private meta left out");
         let Entry::Item(second) = &parsed.entries[1] else { panic!() };
         assert_eq!(second.status, SourceStatus::Draft);
         let with_pages = parse(SAMPLE, &Options { include_pages: true, ..Options::default() }).unwrap();

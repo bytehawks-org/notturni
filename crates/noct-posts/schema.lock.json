@@ -358,6 +358,14 @@
           "renamed_from": null
         },
         {
+          "name": "password_hash",
+          "type": "text",
+          "null": true,
+          "default": null,
+          "references": null,
+          "renamed_from": null
+        },
+        {
           "name": "created_at",
           "type": "timestamptz",
           "null": false,

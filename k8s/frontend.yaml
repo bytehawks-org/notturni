@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: ghcr.io/bytehawks-org/notturni-frontend:0.3.19
+          image: ghcr.io/bytehawks-org/notturni-frontend:0.3.20
           imagePullPolicy: Always
           ports:
             - containerPort: 3000

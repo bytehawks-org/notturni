@@ -123,17 +123,35 @@ async fn reimport(
 
 #[tokio::test]
 async fn an_export_is_a_zip_with_the_file_of_the_format_and_the_images() {
-    let env = setup(&["export", "import", "taxonomy"], &[]).await;
+    let env = setup(&["export", "import", "taxonomy", "custom_fields"], &[]).await;
     let anna = env.user("anna", "utente").await;
     let bruno = env.user("bruno", "utente").await;
     let blog = env.blog("diario", anna, "public").await;
     env.member(blog, bruno, "co_autore").await;
     env.blog("copia", anna, "public").await;
+    // custom fields: `pagine` exists only in the source Space, so it is not imported
+    for (space, key, ty) in [
+        ("diario", "isbn", "text"),
+        ("diario", "finito", "boolean"),
+        ("diario", "pagine", "number"),
+        ("copia", "isbn", "text"),
+        ("copia", "finito", "boolean"),
+    ] {
+        let (s, f) = env
+            .post(
+                &format!("/blogs/{space}/custom-fields"),
+                Some(anna),
+                json!({"key": key, "label": key, "field_type": ty}),
+            )
+            .await;
+        assert_eq!(s, StatusCode::CREATED, "{f}");
+    }
     let image = upload_png(&env, anna).await;
     let url = image["url"].as_str().unwrap().to_string();
     let (_, cat) = env.post("/blogs/diario/categories", Some(anna), json!({"name": "Viaggi", "slug": "viaggi"})).await;
     let body = json!({"slug": "primo", "title": "Primo & <ultimo>", "subtitle": "Sotto", "content": format!("Ciao #mare\n\n![foto]({url})"),
-                      "cover_image_url": url, "category_id": cat["id"], "tags": ["sole"]});
+                      "cover_image_url": url, "category_id": cat["id"], "tags": ["sole"],
+                      "custom_fields": {"isbn": "978-88-04", "finito": true, "pagine": 320}});
     let (s, first) = env.post("/blogs/diario/posts", Some(anna), body).await;
     assert_eq!(s, StatusCode::CREATED, "{first}");
     let (s, b) = env.post(&format!("/posts/{}/publish", first["id"].as_str().unwrap()), Some(anna), json!({})).await;
@@ -226,6 +244,20 @@ async fn an_export_is_a_zip_with_the_file_of_the_format_and_the_images() {
             row.3.sort();
         }
         assert_eq!(got, expected(format), "{format}");
+        let custom: Vec<(String, String)> = sqlx::query_as(
+            "SELECT f.key, v.value FROM post_custom_values v JOIN space_custom_fields f ON f.id = v.field_id
+             JOIN blogs b ON b.id = f.blog_id WHERE b.slug = 'copia' ORDER BY f.key",
+        )
+        .fetch_all(&env.pool)
+        .await
+        .unwrap();
+        // Ghost has no custom fields
+        let want: Vec<(String, String)> = if format == "ghost" {
+            vec![]
+        } else {
+            vec![("finito".into(), "true".into()), ("isbn".into(), "978-88-04".into())]
+        };
+        assert_eq!(custom, want, "{format}");
     }
 
     // only published texts, Markdown text in the generic formats

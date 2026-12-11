@@ -52,6 +52,7 @@ import type {
   CustomFieldInput,
   CustomFieldValues,
   ExportJob,
+  ModuleInfo,
   ImportFormat,
   ImportJob,
   ImportMapping,
@@ -852,6 +853,8 @@ export const api = {
         parent_id?: string | null;
         /** Absent: `article` in a blog, `wiki` in wiki/docs. `wiki` in a blog needs its integrated wiki. */
         content_kind?: PostContentKind;
+        /** Reading password (4-200 characters); absent = none. */
+        password?: string;
       }
     ) => request<Post>(`/api/v1/blogs/${blogSlug}/posts`, { method: "POST", token, body: payload }),
     update: (
@@ -893,8 +896,16 @@ export const api = {
         revision_summary?: string;
         /** Blog with its integrated wiki: article ↔ wiki page, for all the translations of the post. */
         content_kind?: PostContentKind;
+        /** Reading password: absent = unchanged; null or "" = removed; a string = new password. */
+        password?: string | null;
       }
     ) => request<Post>(`/api/v1/posts/${postId}`, { method: "PATCH", token, body: payload }),
+    /** Checks the reading password of a protected post: a short-lived token for `x-noct-post-unlock`. */
+    unlock: (postId: string, password: string) =>
+      request<{ token: string; expires_at: string; header: string }>(`/api/v1/posts/${postId}/unlock`, {
+        method: "POST",
+        body: { password },
+      }),
     /** Publishes now, or schedules if `publishedAt` (ISO) is in the future. */
     publish: (token: string, postId: string, publishedAt?: string) =>
       request<Post>(`/api/v1/posts/${postId}/publish`, {
@@ -1231,6 +1242,14 @@ export const api = {
     overview: (token: string) => request<AdminOverview>("/api/v1/admin/overview", { token }),
     /** B6: platform settings (super admin only) and the GDPR queue. */
     getConfig: (token: string) => request<PlatformConfig>("/api/v1/admin/config", { token }),
+    /** Compiled modules with wanted and running state (super admin only). A switch needs a fresh step-up. */
+    modules: {
+      list: (token: string) => request<ModuleInfo[]>("/api/v1/admin/modules", { token }),
+      enable: (token: string, name: string) =>
+        request<ModuleInfo>(`/api/v1/admin/modules/${name}/enable`, { method: "POST", token, stepUp: true }),
+      disable: (token: string, name: string) =>
+        request<ModuleInfo>(`/api/v1/admin/modules/${name}/disable`, { method: "POST", token, stepUp: true }),
+    },
     updateConfig: (token: string, payload: Partial<Omit<PlatformConfig, "sso_configured" | "reserved_builtin" | "updated_at" | "infrastructure">>) =>
       request<PlatformConfig>("/api/v1/admin/config", { method: "PATCH", token, body: payload, stepUp: true }),
     /** Proves the identity again. 200 with a token, or 202 when an MFA code is needed. */

@@ -9,6 +9,24 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-11 (0.3.20)
+
+### Added (password-protected posts)
+- A post can have a **reading password**: `password` in post create and update (4-200 characters, stored as an Argon2id hash; on PATCH absent = unchanged, `null` or `""` = removed). `PostOut` gains `password_protected` and `locked`. A translation of a protected post gets the same password.
+- New route `POST /posts/{post_id}/unlock` (public, 10 calls a minute per IP): a token valid 12 hours, sent back in the `x-noct-post-unlock` header of the post reads. A new or removed password invalidates the tokens already issued. Codes `password_wrong` (403) and `not_protected` (422).
+- Owner and members of the Space always read the whole post. For the others it is locked in every read (single post, lists, feed, search, profile): no text, subtitle, hashtags or module fields. The text of a protected post is not searched and is left out of the media and link bibliographies, the federation, the public history of wiki pages, documentation snapshots and fragments; the newsletter notification has no excerpt.
+- Frontend: password form in place of the body (token kept for the browser tab), unlock through `/api/gated-post`, which now also accepts the unlock token; reading-password field in the post editor.
+
+### Added (archives)
+- Server-side search, filters and pagination for the public bibliography, media and link pages: `GET /blogs/{slug}/bibliography/page`, `.../media-bibliography/page`, `.../links-bibliography/page` (`q`, `year`, `month`, `page`, `page_size`; `kind` and `sort=cited` for the bibliography). The full-list endpoints are unchanged.
+
+### Added (administration)
+- Page **Moduli** in the administration (`/admin/moduli`, super admin): optional modules turned on and off from the web, with the reason when a toggle is blocked by a dependency; core modules read-only.
+
+### Added (custom fields in export and import)
+- The export writes the custom field values in every format except Ghost: WordPress `wp:postmeta`, Drupal `field_<key>`, Joomla `fields`, generic CSV/JSON/XML `cf_<key>`.
+- The import reads them back (public WordPress meta, `cf_`/`field_` fields, Joomla `fields`) for the fields defined in the target Space, validated per type; unknown keys and invalid values are dropped.
+
 ## 2026-12-10 (0.3.19)
 
 ### Added (custom fields)

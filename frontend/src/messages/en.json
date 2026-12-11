@@ -48,6 +48,7 @@
     "auditRegister": "Audit register",
     "gdprRequests": "GDPR requests",
     "platformSettings": "Platform settings",
+    "modules": "Modules",
     "administration": "ADMINISTRATION",
     "myDashboard": "My dashboard",
     "register": "Audit register",
@@ -1285,7 +1286,17 @@
     "restoreConfirm": "Restore revision #{revision}? Unsaved changes in the editor will be lost.",
     "restoreSummary": "Restored revision #{revision}",
     "subtitleLabel": "Subtitle (optional)",
-    "subtitlePlaceholder": "Subtitle (optional)"
+    "subtitlePlaceholder": "Subtitle (optional)",
+    "password": "Reading password",
+    "passwordNone": "None: anyone can read the post.",
+    "passwordActive": "Active: readers must enter it.",
+    "passwordWillBeSet": "It will be set on save.",
+    "passwordWillBeRemoved": "It will be removed on save.",
+    "passwordPlaceholder": "Set a password (min 4)",
+    "passwordNewPlaceholder": "New password (leave empty to keep it)",
+    "passwordRemove": "Remove password",
+    "passwordKeep": "Undo removal",
+    "passwordHint": "Title and cover stay visible; text and subtitle only after unlocking. The owner and the members of the space always read it."
   },
   "NewPostPage": {
     "titlePlaceholder": "Title",
@@ -3395,5 +3406,35 @@
     "title": "Details",
     "yes": "Yes",
     "no": "No"
+  },
+  "AdminModules": {
+    "title": "Modules",
+    "intro": "Optional modules of the platform. A switch applies at once for everyone (routes, consumers and database schema); the data of a module that is off stays intact. A fresh identity check is needed.",
+    "lastError": "The last change was not applied: {error}",
+    "pending": "Change in progress: the replicas apply it within seconds.",
+    "optionalTitle": "Optional modules",
+    "coreTitle": "Core modules",
+    "coreIntro": "Always on, they cannot be switched off.",
+    "requires": "Requires: {modules}",
+    "defaultOn": "on by default",
+    "defaultOff": "off by default",
+    "offInSolo": "off in solo mode",
+    "blockedRequires": "To switch it on, first switch on: {modules}.",
+    "blockedRequiredBy": "To switch it off, first switch off: {modules}.",
+    "stateActive": "On",
+    "stateInactive": "Off",
+    "statePending": "Applying",
+    "enabled": "Module {name} switched on.",
+    "disabled": "Module {name} switched off."
+  },
+  "PasswordGate": {
+    "notice": "This content is password protected. Enter the password to read it.",
+    "label": "Password",
+    "submit": "Unlock",
+    "opening": "Opening…",
+    "wrong": "Wrong password.",
+    "tooMany": "Too many attempts: try again in a minute.",
+    "error": "The content could not be opened. Try again.",
+    "badge": "Password protected"
   }
 }

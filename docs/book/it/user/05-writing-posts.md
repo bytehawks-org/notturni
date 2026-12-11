@@ -558,6 +558,21 @@ La moderazione dei commenti è nel [capitolo 8](08-comments-and-moderation.md).
 
 > **Nota:** L'impostazione dei crawler IA chiede ai crawler di saltare il post con regole in stile `robots.txt`. Non è un blocco tecnico.
 
+### 5.14.1 Password di lettura
+
+Nella colonna laterale dell'editor, **Password di lettura** protegge un singolo post:
+
+1. Scrivi una password (da 4 a 200 caratteri) e salva.
+2. Per toglierla, seleziona **Rimuovi password** e salva.
+
+Chi non è proprietario o membro dello spazio vede titolo, copertina, autore e data, poi un
+modulo che chiede la password. Dopo lo sblocco il testo resta leggibile nella stessa scheda del
+browser per 12 ore al massimo. Se cambi o togli la password, gli sblocchi già fatti non valgono più.
+
+Un post protetto non mostra estratti negli elenchi e nei feed, la ricerca trova solo il suo
+titolo, e le sue immagini e i suoi link non entrano nelle pagine Media e Link. La notifica della
+newsletter non contiene estratti. Una traduzione creata da un post protetto ha la stessa password.
+
 ## 5.15 Stato: bozza, in revisione, pubblicato, pianificato
 
 Ogni post ha uno di questi stati:

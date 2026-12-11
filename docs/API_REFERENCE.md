@@ -1,6 +1,6 @@
 # API reference — endpoints by module
 
-List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (333 routes in total: 327 from the `api.toml` manifests of 32 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
+List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (337 routes in total: 331 from the `api.toml` manifests of 32 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
 This page complements [API.md](API.md), which describes payloads, domain rules and examples of the main flows. Here the goal is to
 know **which routes exist, with which verb, who can access them, and why they exist**. The complete machine-readable schema
 (request/response types) is served by `GET /api/v1/openapi.json` of the running backend.
@@ -182,7 +182,10 @@ Posts: drafts, review, publishing and scheduling, translations, tags, cited medi
 | GET | `/blogs/{slug}/posts/{post_slug}` | public | Resolves the public permalink /{blog}/{post} |  |
 | GET | `/blogs/{slug}/media-bibliography` | public | Images cited in published posts, grouped by URL | `404` when `public_media_enabled` is off |
 | GET | `/blogs/{slug}/links-bibliography` | public | Links cited in published posts, grouped by URL | `404` when `public_links_enabled` is off |
-| GET | `/posts/{post_id}` | public | Post details by id (404 if not visible) |  |
+| GET | `/blogs/{slug}/media-bibliography/page` | public | One page of the media bibliography, searched and filtered on the server (`q`, `year`, `month`, `page`, `page_size` max 100, default 24) | `404` when `public_media_enabled` is off |
+| GET | `/blogs/{slug}/links-bibliography/page` | public | One page of the cited links, searched on the server and grouped by host (`q`, `year`, `month`, `page`, `page_size` max 100, default 20) | `404` when `public_links_enabled` is off |
+| GET | `/posts/{post_id}` | public | Post details by id (404 if not visible); a password-protected post is `locked` without the `x-noct-post-unlock` token |  |
+| POST | `/posts/{post_id}/unlock` | public | Checks the reading password of a post: token valid 12 hours for the `x-noct-post-unlock` header (403 `password_wrong`) | rate limit 10/1 min per ip |
 | PATCH | `/posts/{post_id}` | user | Edits a post |  |
 | POST | `/posts/{post_id}/translations` | user | Adds a translation of a post | 201 |
 | GET | `/posts/{post_id}/translations` | public | Published translations of a post (for the language selector) |  |
@@ -516,6 +519,7 @@ Footnotes of posts, the blog's notes library (duplicates, merge, BibTeX) and bib
 | DELETE | `/blogs/{slug}/notes/{note_id}` | write on the Space | Deletes a note not cited by any post (409 otherwise) | 204 |
 | POST | `/blogs/{slug}/notes/{note_id}/merge` | write on the Space | Merges the note into another: citations move to the target |  |
 | GET | `/blogs/{slug}/bibliography` | public | Bibliography of published posts, grouped by identical text | `404` when `public_bibliography_enabled` is off |
+| GET | `/blogs/{slug}/bibliography/page` | public | One page of the bibliography, searched and filtered on the server (`q`, `kind`, `year`, `month`, `sort=cited`, `page`, `page_size` max 100, default 20) | `404` when `public_bibliography_enabled` is off |
 | GET | `/users/me/bibliography` | user | Notes of all posts (any status) across all my blogs |  |
 
 ## pages  (optional)

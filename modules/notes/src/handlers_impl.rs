@@ -418,7 +418,53 @@ const CITATION_SELECT: &str =
      LEFT JOIN blog_notes bn ON bn.id = pn.note_id";
 
 pub async fn get_blog_bibliography(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
-    let blog = blog_of(&ctx)?;
+    blog_bibliography(&ctx).await
+}
+
+/// One page of the public bibliography, searched and filtered on the server: `kind` (book, article, web,
+/// note), `sort=cited` (most cited first), and the archive parameters `q`, `year`, `month`, `page`,
+/// `page_size` (default 20). `kinds` lists the types present in the whole bibliography.
+pub async fn get_blog_bibliography_page(ctx: RouteCtx) -> Result<Value, ApiError> {
+    use noct_core::archive::{self, ArchiveQuery};
+    let query = ArchiveQuery::from_params(&ctx.query, 20);
+    let all = blog_bibliography(&ctx).await?;
+    let kinds: Vec<&str> =
+        ["book", "article", "web", "note"].into_iter().filter(|k| all.iter().any(|e| e["kind"] == *k)).collect();
+    let kind_counts: serde_json::Map<String, Value> = kinds
+        .iter()
+        .map(|k| (k.to_string(), serde_json::json!(all.iter().filter(|e| e["kind"] == *k).count())))
+        .collect();
+    let all_total = all.len();
+    let post_count = all
+        .iter()
+        .flat_map(|e| archive::strings_at(e, &["/citations/*/permalink"]))
+        .collect::<std::collections::HashSet<_>>()
+        .len();
+    let kind = ctx.query.get("kind").map(|k| k.trim()).filter(|k| !k.is_empty());
+    let dates = |v: &Value| archive::strings_at(v, &["/citations/*/used_at"]);
+    let of_kind: Vec<Value> = all.into_iter().filter(|e| kind.is_none_or(|k| e["kind"] == k)).collect();
+    let years = archive::years(&of_kind.iter().flat_map(dates).collect::<Vec<_>>());
+    let mut found: Vec<Value> = of_kind
+        .into_iter()
+        .filter(|v| {
+            let text = archive::strings_at(v, &["/content", "/title", "/author", "/source", "/citations/*/post_title"]);
+            archive::matches(&query, &text, &dates(v))
+        })
+        .collect();
+    if ctx.query.get("sort").map(String::as_str) == Some("cited") {
+        // stable: on a tie, the original order (newest citation first)
+        found.sort_by_key(|e| std::cmp::Reverse(e["citations"].as_array().map_or(0, Vec::len)));
+    }
+    let mut out = archive::page(found, &query, years);
+    out["kinds"] = serde_json::json!(kinds);
+    out["kind_counts"] = Value::Object(kind_counts);
+    out["all_total"] = serde_json::json!(all_total);
+    out["post_count"] = serde_json::json!(post_count);
+    Ok(out)
+}
+
+async fn blog_bibliography(ctx: &RouteCtx) -> Result<Vec<Value>, ApiError> {
+    let blog = blog_of(ctx)?;
     let on: Option<bool> = sqlx::query_scalar("SELECT public_bibliography_enabled FROM blogs WHERE id = $1")
         .bind(blog.id)
         .fetch_optional(&ctx.state.db)

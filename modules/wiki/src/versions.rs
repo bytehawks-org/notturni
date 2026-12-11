@@ -6,7 +6,7 @@
 use crate::{DocVersionCreate, DocVersionPageUpdate, DocVersionUpdate, tree};
 use noct_audit::{Entry, user_actor};
 use noct_core::{ApiError, AppState, BlogRef, RouteCtx, Timestamp, parse_uuid, revalidate};
-use noct_posts::VISIBLE_SQL;
+use noct_posts::{UNPROTECTED_SQL, VISIBLE_SQL};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -142,7 +142,7 @@ pub async fn create_version(ctx: RouteCtx, body: DocVersionCreate) -> Result<Val
     let places = tree::group_places(&pages);
     let visible: Vec<(Uuid, Uuid, String, String, String, String)> = sqlx::query_as(&format!(
         "SELECT p.id, p.translation_group_id, p.slug, p.locale, p.title, p.content FROM posts p
-         WHERE p.blog_id = $1 AND p.content_kind = 'wiki' AND ({VISIBLE_SQL})
+         WHERE p.blog_id = $1 AND p.content_kind = 'wiki' AND ({VISIBLE_SQL}) AND {UNPROTECTED_SQL}
          ORDER BY p.created_at, p.id"
     ))
     .bind(b.id)

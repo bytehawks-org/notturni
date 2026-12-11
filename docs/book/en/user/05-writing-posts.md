@@ -561,6 +561,21 @@ Comment moderation is in [chapter 8](08-comments-and-moderation.md).
 
 > **Note:** The AI crawler setting asks crawlers to skip the post through `robots.txt`-style rules. It is not a technical block.
 
+### 5.14.1 Reading password
+
+In the side column of the editor, **Reading password** protects a single post:
+
+1. Type a password (4 to 200 characters) and save.
+2. To remove it, select **Remove password** and save.
+
+Those who are not owner or members of the space see the title, cover, author and date, then a form
+that asks for the password. After unlocking, the text stays readable in the same browser tab for 12
+hours at most. If you change or remove the password, the unlocks already done no longer work.
+
+A protected post shows no excerpt in lists and feeds, the search finds only its title, and its
+images and links are not in the Media and Link pages. The newsletter notification has no excerpt. A
+translation created from a protected post has the same password.
+
 ## 5.15 Status: draft, in review, published, scheduled
 
 Every post has one of these states:

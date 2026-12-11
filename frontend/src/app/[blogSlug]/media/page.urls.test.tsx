@@ -11,7 +11,7 @@ vi.mock("@/lib/server-api", () => ({
   getPublicBlog: vi.fn(async () => ({ title: "Diario", search_indexing_enabled: true })),
   getPublicBlogConfig: vi.fn(async () => ({})),
   getPublicPublications: vi.fn(async () => []),
-  getBlogMediaBibliography: vi.fn(async () => []),
+  getBlogMediaBibliographyPage: vi.fn(async (_slug: string, q: object) => (await import("@/test/archive-server")).mediaPage([], q)),
   getSiteSeo: vi.fn(async () => null),
 }));
 

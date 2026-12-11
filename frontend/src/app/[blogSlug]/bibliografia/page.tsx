@@ -12,10 +12,10 @@ import { PublicIndexHeader } from "@/components/blog/PublicIndexHeader";
 import { BlogHeader } from "@/components/shell/BlogHeader";
 import { PublicEmptyState, PublicFilterDisclosure, PublicFilterGroup, PublicFilterLink, PublicToolbar } from "@/components/blog/PublicIndexParts";
 import { ArchivePager, ArchiveSearchForm, archiveActiveFilterCount, archiveControlLabels } from "@/components/blog/ArchiveControls";
-import { ARCHIVE_PAGE_SIZE, archiveHref, filterArchive, listArchiveYears, paginateArchive, parseArchiveQuery, type ArchiveParams } from "@/lib/archive";
+import { ARCHIVE_PAGE_SIZE, archiveHref, parseArchiveQuery, type ArchiveParams } from "@/lib/archive";
 import { renderNoteInline } from "@/lib/markdown";
 import { currentBlogLinks } from "@/lib/blog-links";
-import { getBlogBibliography, getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPublications } from "@/lib/server-api";
+import { getBlogBibliographyPage, getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPublications } from "@/lib/server-api";
 import { spaceHref } from "@/lib/site";
 import { hasIntegratedWiki } from "@/lib/space-mode";
 
@@ -52,9 +52,9 @@ export default async function BlogBibliographyPage({
   const [{ blogSlug }, sp] = await Promise.all([params, searchParams]);
   const { sort, kind } = sp;
   const query = parseArchiveQuery(sp);
-  const [blog, entries, config, t, tf, locale, links] = await Promise.all([
+  const [blog, result, config, t, tf, locale, links] = await Promise.all([
     getPublicBlog(blogSlug),
-    getBlogBibliography(blogSlug),
+    getBlogBibliographyPage(blogSlug, { q: query.q, year: query.year, month: query.month, page: query.page, page_size: ARCHIVE_PAGE_SIZE, kind, sort }),
     getPublicBlogConfig(blogSlug),
     getTranslations("BibliographyPage"),
     getTranslations("ArchiveControls"),
@@ -73,32 +73,25 @@ export default async function BlogBibliographyPage({
       </BlogPageShell>
     );
   }
-  if (!entries) notFound();
+  if (!result) notFound();
   const tb = await getTranslations("Bibliography");
   const path = `${links.basePath}/bibliografia`;
-  const filtered = kind ? entries.filter((e) => e.kind === kind) : entries;
-  const searched = filterArchive(
-    filtered,
-    {
-      text: (e) => [e.content, e.title, e.author, e.source, ...e.citations.map((c) => c.post_title)],
-      dates: (e) => e.citations.map((c) => c.used_at),
-    },
-    query,
-  );
-  const sorted = sort === "cited" ? [...searched].sort((a, b) => b.citations.length - a.citations.length) : searched;
-  const pageData = paginateArchive(sorted, query.page, ARCHIVE_PAGE_SIZE);
-  const years = listArchiveYears(filtered, (e) => e.citations.map((c) => c.used_at));
+  // searched, filtered (kind), sorted and paginated by the API (`/bibliography/page`)
+  const pageData = { items: result.items, page: result.page, pageCount: result.page_count, offset: result.offset };
+  const years = result.years;
   const filterActive = query.q !== "" || query.year !== null || query.month !== null;
   const { form: formLabels, pager } = archiveControlLabels(tf);
-  const kinds = (["book", "article", "web", "note"] as const).filter((k) => entries.some((e) => e.kind === k));
+  const kinds = (result.kinds ?? []) as ("book" | "article" | "web" | "note")[];
+  const kindCounts = result.kind_counts ?? {};
+  const allTotal = result.all_total ?? result.total;
   const href = (next: { kind?: string; sort?: string }) => archiveHref(path, sp, { kind: next.kind ?? kind, sort: next.sort ?? sort, page: "" });
-  const postCount = new Set(entries.flatMap((e) => e.citations.map((c) => c.permalink))).size;
+  const postCount = result.post_count ?? 0;
 
   return (
     <BlogPageShell config={config}>
       <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasWiki={hasIntegratedWiki(blog)} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="bibliography" actions={<BlogHeaderActions slug={blogSlug} />} />
       <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
-        <PublicIndexHeader title={t("title")} description={t("subtitle", { notes: entries.length, posts: postCount })} />
+        <PublicIndexHeader title={t("title")} description={t("subtitle", { notes: allTotal, posts: postCount })} />
         <PublicFilterDisclosure label={formLabels.legend} activeCount={archiveActiveFilterCount(query, (kind ? 1 : 0) + (sort === "cited" ? 1 : 0))} open={filterActive || Boolean(kind) || sort === "cited"}>
           <ArchiveSearchForm
             action={path}
@@ -112,11 +105,11 @@ export default async function BlogBibliographyPage({
           <PublicToolbar>
             <PublicFilterGroup label={t("filterLabel")}>
               <PublicFilterLink href={href({ kind: "" })} active={!kind}>
-                {t("all", { count: entries.length })}
+                {t("all", { count: allTotal })}
               </PublicFilterLink>
               {kinds.map((k) => (
                 <PublicFilterLink key={k} href={href({ kind: k })} active={kind === k}>
-                  {tb(`kind.${k}`)} · {entries.filter((e) => e.kind === k).length}
+                  {tb(`kind.${k}`)} · {kindCounts[k] ?? 0}
                 </PublicFilterLink>
               ))}
             </PublicFilterGroup>
@@ -130,7 +123,7 @@ export default async function BlogBibliographyPage({
             </PublicFilterGroup>
           </PublicToolbar>
         </PublicFilterDisclosure>
-        {sorted.length === 0 ? (
+        {result.total === 0 ? (
           <PublicEmptyState>{filterActive ? tf("emptyFiltered") : t("empty")}</PublicEmptyState>
         ) : (
           <>

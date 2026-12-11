@@ -48,6 +48,7 @@
     "auditRegister": "Registro",
     "gdprRequests": "Richieste GDPR",
     "platformSettings": "Impostazioni piattaforma",
+    "modules": "Moduli",
     "administration": "AMMINISTRAZIONE",
     "myDashboard": "La mia dashboard",
     "register": "Registro",
@@ -1285,7 +1286,17 @@
     "restoreConfirm": "Ripristinare la revisione #{revision}? Le modifiche non salvate nell’editor andranno perse.",
     "restoreSummary": "Ripristino della revisione #{revision}",
     "subtitleLabel": "Sottotitolo (facoltativo)",
-    "subtitlePlaceholder": "Sottotitolo (facoltativo)"
+    "subtitlePlaceholder": "Sottotitolo (facoltativo)",
+    "password": "Password di lettura",
+    "passwordNone": "Nessuna: il post è leggibile da tutti.",
+    "passwordActive": "Attiva: i lettori devono inserirla.",
+    "passwordWillBeSet": "Sarà impostata al salvataggio.",
+    "passwordWillBeRemoved": "Sarà rimossa al salvataggio.",
+    "passwordPlaceholder": "Imposta una password (min 4)",
+    "passwordNewPlaceholder": "Nuova password (lascia vuoto per non cambiarla)",
+    "passwordRemove": "Rimuovi password",
+    "passwordKeep": "Annulla rimozione",
+    "passwordHint": "Titolo e copertina restano visibili; testo e sottotitolo solo dopo lo sblocco. Proprietario e membri dello spazio leggono sempre."
   },
   "NewPostPage": {
     "titlePlaceholder": "Titolo",
@@ -3395,5 +3406,35 @@
     "title": "Dettagli",
     "yes": "Sì",
     "no": "No"
+  },
+  "AdminModules": {
+    "title": "Moduli",
+    "intro": "Moduli opzionali della piattaforma. Il cambio vale subito per tutti (rotte, consumer e schema del database); i dati di un modulo spento restano intatti. Serve una nuova conferma dell'identità.",
+    "lastError": "L'ultimo cambio non è stato applicato: {error}",
+    "pending": "Cambio in corso: le repliche lo applicano entro pochi secondi.",
+    "optionalTitle": "Moduli opzionali",
+    "coreTitle": "Moduli core",
+    "coreIntro": "Sempre attivi, non si possono spegnere.",
+    "requires": "Richiede: {modules}",
+    "defaultOn": "attivo di default",
+    "defaultOff": "spento di default",
+    "offInSolo": "spento in modalità solo",
+    "blockedRequires": "Per attivarlo accendi prima: {modules}.",
+    "blockedRequiredBy": "Per spegnerlo spegni prima: {modules}.",
+    "stateActive": "Attivo",
+    "stateInactive": "Spento",
+    "statePending": "In applicazione",
+    "enabled": "Modulo {name} attivato.",
+    "disabled": "Modulo {name} spento."
+  },
+  "PasswordGate": {
+    "notice": "Questo contenuto è protetto da password. Inseriscila per leggerlo.",
+    "label": "Password",
+    "submit": "Sblocca",
+    "opening": "Apertura…",
+    "wrong": "Password non corretta.",
+    "tooMany": "Troppi tentativi: riprova tra un minuto.",
+    "error": "Impossibile aprire il contenuto. Riprova.",
+    "badge": "Protetto da password"
   }
 }

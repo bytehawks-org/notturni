@@ -11,7 +11,7 @@ import { CategorySelect } from "@/components/editor/CategorySelect";
 import { CoverImageUpload } from "@/components/editor/CoverImageUpload";
 import { CustomFieldsPanel } from "@/components/editor/CustomFieldsPanel";
 import { EditorRail } from "@/components/editor/EditorRail";
-import { PostCommentsModeControl, PostCrawlingControl } from "@/components/editor/PostMetaControls";
+import { PostCommentsModeControl, PostCrawlingControl, PostPasswordControl } from "@/components/editor/PostMetaControls";
 import { PageParentSelect } from "@/components/editor/PageParentSelect";
 import { PostStatusControl } from "@/components/editor/PostStatusControl";
 import { PublicationSelect } from "@/components/editor/PublicationSelect";
@@ -63,6 +63,8 @@ export default function PostEditorPage() {
   const [commentsMode, setCommentsMode] = useState<CommentsMode | null>(null);
   const [searchIndexingEnabled, setSearchIndexingEnabled] = useState<boolean | null>(null);
   const [aiCrawlingEnabled, setAiCrawlingEnabled] = useState<boolean | null>(null);
+  /** `undefined`: unchanged; `null`: removed; string: new password (sent only when set). */
+  const [password, setPassword] = useState<string | null | undefined>(undefined);
   const [notes, setNotes] = useState<PostNote[]>([]);
   // Wiki/docs spaces: parent page, revision note, history
   const [isWikiSpace, setIsWikiSpace] = useState(false);
@@ -160,6 +162,7 @@ export default function PostEditorPage() {
           comments_mode: commentsMode,
           search_indexing_enabled: searchIndexingEnabled,
           ai_crawling_enabled: aiCrawlingEnabled,
+          ...(password !== undefined ? { password } : {}),
           notes,
           ...(hasWiki && post && contentKind !== post.content_kind ? { content_kind: contentKind } : {}),
           ...(isPage ? { parent_id: parentId, revision_summary: revisionSummary || undefined } : {}),
@@ -167,6 +170,7 @@ export default function PostEditorPage() {
       );
       setPost(updated);
       setNotes(updated.notes ?? []);
+      setPassword(undefined);
       setSaved(true);
       setRevisionSummary("");
       setHistoryKey((k) => k + 1);
@@ -357,6 +361,11 @@ export default function PostEditorPage() {
                     onChange={setSearchIndexingEnabled}
                   />
                   <PostCrawlingControl label={t("aiCrawlers")} value={aiCrawlingEnabled} onChange={setAiCrawlingEnabled} />
+                  <PostPasswordControl
+                    protectedNow={post.password_protected ?? false}
+                    value={password}
+                    onChange={setPassword}
+                  />
                 </>
               ),
             },

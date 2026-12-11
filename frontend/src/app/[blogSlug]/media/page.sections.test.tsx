@@ -21,7 +21,7 @@ vi.mock("@/lib/server-api", () => ({
   getPublicBlog: vi.fn(),
   getPublicBlogConfig: vi.fn(async () => ({})),
   getPublicPublications: vi.fn(async () => []),
-  getBlogMediaBibliography: vi.fn(async () => []),
+  getBlogMediaBibliographyPage: vi.fn(async (_slug: string, q: object) => (await import("@/test/archive-server")).mediaPage([], q)),
 }));
 
 import MediaPage from "@/app/[blogSlug]/media/page";

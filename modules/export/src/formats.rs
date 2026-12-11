@@ -195,6 +195,17 @@ pub fn wxr(space: &Space, posts: &[Post], media: &[Media]) -> String {
             "<wp:postmeta><wp:meta_key>_notturni_locale</wp:meta_key><wp:meta_value>{}</wp:meta_value></wp:postmeta>",
             cdata(&p.locale)
         );
+        // custom fields: one meta per value, with the key of the field
+        for key in &space.custom_fields {
+            if let Some(value) = p.custom.get(key) {
+                let _ = writeln!(
+                    x,
+                    "<wp:postmeta><wp:meta_key>{}</wp:meta_key><wp:meta_value>{}</wp:meta_value></wp:postmeta>",
+                    cdata(key),
+                    cdata(value)
+                );
+            }
+        }
         x.push_str("</item>\n");
     }
     x.push_str("</channel>\n</rss>\n");
@@ -248,7 +259,9 @@ pub fn ghost(space: &Space, posts: &[Post], exported_at: Timestamp) -> Value {
 }
 
 /// One record per post, with the field names of the format, in a fixed order.
-pub fn records(format: Format, posts: &[Post], markdown: bool) -> Vec<Vec<(&'static str, String)>> {
+/// Custom fields (module `custom_fields`) follow the fixed fields: `field_<key>` for Drupal, one JSON
+/// object `fields` for Joomla, `cf_<key>` for the generic formats.
+pub fn records(format: Format, keys: &[String], posts: &[Post], markdown: bool) -> Vec<Vec<(String, String)>> {
     posts
         .iter()
         .map(|p| {
@@ -256,71 +269,90 @@ pub fn records(format: Format, posts: &[Post], markdown: bool) -> Vec<Vec<(&'sta
             let category = p.category.as_ref().map(|(n, _)| n.clone()).unwrap_or_default();
             let cover = p.cover.clone().unwrap_or_default();
             let subtitle = p.subtitle.clone().unwrap_or_default();
-            match format {
+            let custom = |prefix: &str| -> Vec<(String, String)> {
+                keys.iter()
+                    .map(|key| (format!("{prefix}{key}"), p.custom.get(key).cloned().unwrap_or_default()))
+                    .collect()
+            };
+            let mut record = match format {
                 Format::Drupal => vec![
-                    ("nid", p.id.to_string()),
-                    ("type", if p.kind == "wiki" { "page" } else { "article" }.into()),
-                    ("title", p.title.clone()),
-                    ("body", p.html.clone()),
-                    ("path", format!("/{}", p.slug)),
-                    ("status", if p.published { "1" } else { "0" }.into()),
-                    ("created", p.date().unix().to_string()),
-                    ("changed", p.updated_at.unix().to_string()),
-                    ("field_tags", tags),
-                    ("field_category", category),
-                    ("field_image", cover),
-                    ("langcode", p.locale.clone()),
+                    (k("nid"), p.id.to_string()),
+                    (k("type"), if p.kind == "wiki" { "page" } else { "article" }.into()),
+                    (k("title"), p.title.clone()),
+                    (k("body"), p.html.clone()),
+                    (k("path"), format!("/{}", p.slug)),
+                    (k("status"), if p.published { "1" } else { "0" }.into()),
+                    (k("created"), p.date().unix().to_string()),
+                    (k("changed"), p.updated_at.unix().to_string()),
+                    (k("field_tags"), tags),
+                    (k("field_category"), category),
+                    (k("field_image"), cover),
+                    (k("langcode"), p.locale.clone()),
                 ],
                 Format::Joomla => vec![
-                    ("id", p.id.to_string()),
-                    ("title", p.title.clone()),
-                    ("alias", p.slug.clone()),
-                    ("introtext", p.html.clone()),
-                    ("fulltext", String::new()),
-                    ("state", if p.published { "1" } else { "0" }.into()),
-                    ("created", sql_date(p.created_at)),
-                    ("publish_up", sql_date(p.date())),
-                    ("modified", sql_date(p.updated_at)),
-                    ("metakey", tags),
-                    ("metadesc", subtitle),
+                    (k("id"), p.id.to_string()),
+                    (k("title"), p.title.clone()),
+                    (k("alias"), p.slug.clone()),
+                    (k("introtext"), p.html.clone()),
+                    (k("fulltext"), String::new()),
+                    (k("state"), if p.published { "1" } else { "0" }.into()),
+                    (k("created"), sql_date(p.created_at)),
+                    (k("publish_up"), sql_date(p.date())),
+                    (k("modified"), sql_date(p.updated_at)),
+                    (k("metakey"), tags),
+                    (k("metadesc"), subtitle),
                     (
-                        "images",
+                        k("images"),
                         if cover.is_empty() { String::new() } else { json!({"image_intro": cover}).to_string() },
                     ),
-                    ("language", p.locale.clone()),
+                    (k("language"), p.locale.clone()),
                 ],
                 _ => vec![
-                    ("title", p.title.clone()),
-                    ("slug", p.slug.clone()),
-                    ("content", if markdown { p.markdown.clone() } else { p.html.clone() }),
-                    ("excerpt", subtitle),
-                    ("status", if p.published { "published" } else { "draft" }.into()),
-                    ("published_at", p.published_at.map(|t| t.to_rfc3339()).unwrap_or_default()),
-                    ("tags", tags),
-                    ("category", category),
-                    ("cover_image", cover),
-                    ("locale", p.locale.clone()),
-                    ("kind", p.kind.clone()),
+                    (k("title"), p.title.clone()),
+                    (k("slug"), p.slug.clone()),
+                    (k("content"), if markdown { p.markdown.clone() } else { p.html.clone() }),
+                    (k("excerpt"), subtitle),
+                    (k("status"), if p.published { "published" } else { "draft" }.into()),
+                    (k("published_at"), p.published_at.map(|t| t.to_rfc3339()).unwrap_or_default()),
+                    (k("tags"), tags),
+                    (k("category"), category),
+                    (k("cover_image"), cover),
+                    (k("locale"), p.locale.clone()),
+                    (k("kind"), p.kind.clone()),
                 ],
+            };
+            match format {
+                Format::Drupal => record.extend(custom("field_")),
+                Format::Joomla if !keys.is_empty() => {
+                    let fields: Map<String, Value> =
+                        p.custom.iter().map(|(k, v)| (k.clone(), Value::String(v.clone()))).collect();
+                    record.push((
+                        k("fields"),
+                        if fields.is_empty() { String::new() } else { Value::Object(fields).to_string() },
+                    ));
+                }
+                Format::Joomla => {}
+                _ => record.extend(custom("cf_")),
             }
+            record
         })
         .collect()
 }
 
-pub fn to_json(records: &[Vec<(&'static str, String)>]) -> Value {
+fn k(name: &str) -> String {
+    name.to_string()
+}
+
+pub fn to_json(records: &[Vec<(String, String)>]) -> Value {
     Value::Array(
         records
             .iter()
-            .map(|r| {
-                Value::Object(
-                    r.iter().map(|(k, v)| ((*k).to_string(), Value::String(v.clone()))).collect::<Map<_, _>>(),
-                )
-            })
+            .map(|r| Value::Object(r.iter().map(|(k, v)| (k.clone(), Value::String(v.clone()))).collect::<Map<_, _>>()))
             .collect(),
     )
 }
 
-pub fn to_csv(records: &[Vec<(&'static str, String)>], header: &[&str]) -> Result<Vec<u8>, String> {
+pub fn to_csv(records: &[Vec<(String, String)>], header: &[String]) -> Result<Vec<u8>, String> {
     let mut w = csv::Writer::from_writer(Vec::new());
     w.write_record(header).map_err(|e| e.to_string())?;
     for r in records {
@@ -330,7 +362,7 @@ pub fn to_csv(records: &[Vec<(&'static str, String)>], header: &[&str]) -> Resul
 }
 
 /// `<posts><post><field>…</field></post></posts>`; texts go in CDATA sections.
-pub fn to_xml(records: &[Vec<(&'static str, String)>]) -> String {
+pub fn to_xml(records: &[Vec<(String, String)>]) -> String {
     let mut x = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<posts>\n");
     for r in records {
         x.push_str("  <post>\n");
@@ -348,7 +380,7 @@ pub fn to_xml(records: &[Vec<(&'static str, String)>]) -> String {
 }
 
 /// Header of the records of a format (also for an empty export).
-pub fn header(format: Format) -> Vec<&'static str> {
+pub fn header(format: Format, keys: &[String]) -> Vec<String> {
     let sample = Post {
         id: uuid::Uuid::nil(),
         title: String::new(),
@@ -366,8 +398,9 @@ pub fn header(format: Format) -> Vec<&'static str> {
         category: None,
         cover: None,
         link: String::new(),
+        custom: Default::default(),
     };
-    records(format, &[sample], true).remove(0).into_iter().map(|(k, _)| k).collect()
+    records(format, keys, &[sample], true).remove(0).into_iter().map(|(k, _)| k).collect()
 }
 
 /// The main file of the archive.
@@ -382,9 +415,13 @@ pub fn main_file(
     match format {
         Format::WordPress => Ok(wxr(space, posts, media).into_bytes()),
         Format::Ghost => pretty(&ghost(space, posts, Timestamp::now())),
-        Format::Drupal | Format::Joomla | Format::Json => pretty(&to_json(&records(format, posts, markdown))),
-        Format::Csv => to_csv(&records(format, posts, markdown), &header(format)),
-        Format::Xml => Ok(to_xml(&records(format, posts, markdown)).into_bytes()),
+        Format::Drupal | Format::Joomla | Format::Json => {
+            pretty(&to_json(&records(format, &space.custom_fields, posts, markdown)))
+        }
+        Format::Csv => {
+            to_csv(&records(format, &space.custom_fields, posts, markdown), &header(format, &space.custom_fields))
+        }
+        Format::Xml => Ok(to_xml(&records(format, &space.custom_fields, posts, markdown)).into_bytes()),
     }
 }
 
@@ -411,6 +448,7 @@ mod tests {
             category: Some(("Viaggi".into(), "viaggi".into())),
             cover: Some("https://example.com/c.png".into()),
             link: format!("https://example.com/blog/{slug}"),
+            custom: [("isbn".to_string(), "978-88".to_string())].into_iter().collect(),
         }
     }
 
@@ -442,7 +480,12 @@ mod tests {
             content_type: "image/png".into(),
             file: None,
         }];
-        let x = wxr(&space(), &[post("uno", true), post("due", false)], &media);
+        let mut sp = space();
+        sp.custom_fields = vec!["isbn".into()];
+        let x = wxr(&sp, &[post("uno", true), post("due", false)], &media);
+        assert!(
+            x.contains("<wp:meta_key><![CDATA[isbn]]></wp:meta_key><wp:meta_value><![CDATA[978-88]]></wp:meta_value>")
+        );
         assert!(x.contains("<title>Il &lt;blog&gt;</title>"));
         assert!(x.contains("<wp:category_nicename>viaggi</wp:category_nicename>"));
         assert!(x.contains("<wp:tag_slug>citt-vecchia</wp:tag_slug>"));
@@ -469,21 +512,28 @@ mod tests {
     #[test]
     fn records_follow_the_format() {
         let posts = [post("uno", true)];
-        let generic = &records(Format::Csv, &posts, true)[0];
-        assert_eq!(generic[2], ("content", "Testo **forte** ]]> fine".into()));
-        assert_eq!(&records(Format::Json, &posts, false)[0][2].1, &posts[0].html);
-        let drupal = &records(Format::Drupal, &posts, true)[0];
-        assert!(drupal.contains(&("path", "/uno".into())) && drupal.contains(&("status", "1".into())));
-        let joomla = &records(Format::Joomla, &posts, true)[0];
-        assert!(joomla.contains(&("publish_up", "2023-11-14 22:13:20".into())));
+        let none: &[String] = &[];
+        let keys = ["isbn".to_string(), "pages".to_string()];
+        let pair = |k: &str, v: &str| (k.to_string(), v.to_string());
+        let generic = &records(Format::Csv, none, &posts, true)[0];
+        assert_eq!(generic[2], pair("content", "Testo **forte** ]]> fine"));
+        assert_eq!(&records(Format::Json, none, &posts, false)[0][2].1, &posts[0].html);
+        let drupal = &records(Format::Drupal, &keys, &posts, true)[0];
+        assert!(drupal.contains(&pair("path", "/uno")) && drupal.contains(&pair("status", "1")));
+        assert!(drupal.contains(&pair("field_isbn", "978-88")) && drupal.contains(&pair("field_pages", "")));
+        let joomla = &records(Format::Joomla, &keys, &posts, true)[0];
+        assert!(joomla.contains(&pair("publish_up", "2023-11-14 22:13:20")));
+        assert!(joomla.contains(&pair("fields", r#"{"isbn":"978-88"}"#)));
+        assert!(!records(Format::Joomla, none, &posts, true)[0].iter().any(|(k, _)| k == "fields"));
         let csv =
-            String::from_utf8(to_csv(&records(Format::Csv, &posts, true), &header(Format::Csv)).unwrap()).unwrap();
-        assert!(
-            csv.starts_with("title,slug,content,excerpt,status,published_at,tags,category,cover_image,locale,kind\n")
-        );
-        let xml = to_xml(&records(Format::Xml, &posts, false));
+            String::from_utf8(to_csv(&records(Format::Csv, &keys, &posts, true), &header(Format::Csv, &keys)).unwrap())
+                .unwrap();
+        assert!(csv.starts_with(
+            "title,slug,content,excerpt,status,published_at,tags,category,cover_image,locale,kind,cf_isbn,cf_pages\n"
+        ));
+        let xml = to_xml(&records(Format::Xml, none, &posts, false));
         assert!(xml.contains("<slug>uno</slug>") && xml.contains("<content><![CDATA[<p>Testo"));
-        let md = to_xml(&records(Format::Xml, &posts, true));
+        let md = to_xml(&records(Format::Xml, none, &posts, true));
         assert!(md.contains("<content>Testo **forte** ]]&gt; fine</content>"));
     }
 }

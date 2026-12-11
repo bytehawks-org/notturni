@@ -294,6 +294,10 @@ export interface Post {
   cover_image_alt_text: string;
   /** Single post only. */
   image_metadata?: ImageMetadataMap;
+  /** The post has a reading password. */
+  password_protected?: boolean;
+  /** Protected and not opened for this reader: `content` is "", `subtitle` null, only the manual tags. */
+  locked?: boolean;
   status: PostStatus;
   published_at: string | null;
   created_at: string;
@@ -1971,6 +1975,49 @@ export interface ExportInput {
   content_format?: "markdown" | "html";
   include_drafts?: boolean;
   include_media?: boolean;
+}
+
+/** One page of a public archive (`GET /blogs/{slug}/{bibliography|media-bibliography|links-bibliography}/page`):
+ * searched, filtered and paginated on the server. */
+export interface ArchiveResult<T> {
+  items: T[];
+  /** Entries after the filters. */
+  total: number;
+  /** Effective page, clamped to the valid range. */
+  page: number;
+  page_count: number;
+  page_size: number;
+  offset: number;
+  /** Years with at least one citation, newest first. */
+  years: number[];
+  /** Bibliography only: the types present in the whole bibliography. */
+  kinds?: string[];
+  /** Bibliography only: entries per type, entries and distinct citing posts of the whole bibliography. */
+  kind_counts?: Record<string, number>;
+  all_total?: number;
+  post_count?: number;
+  /** Links only: distinct sites among the entries after the filters. */
+  hosts?: number;
+}
+
+/** A module compiled in the binary (`GET /admin/modules`). */
+export interface ModuleInfo {
+  name: string;
+  version: string;
+  kind: "core" | "optional";
+  description: string;
+  requires: string[];
+  default_enabled: boolean;
+  /** Wanted by the administrator. */
+  enabled: boolean;
+  /** Running in this replica (the others converge within seconds). */
+  active: boolean;
+  pending: boolean;
+  error: string | null;
+  /** Active modules that depend on this one. */
+  required_by: string[];
+  /** In solo, the mode switches it off anyway. */
+  off_in_solo: boolean;
 }
 
 export type CustomFieldType = "text" | "textarea" | "number" | "date" | "url" | "boolean" | "select";

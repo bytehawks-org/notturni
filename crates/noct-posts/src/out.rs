@@ -34,6 +34,8 @@ pub struct PostRow {
     pub is_hidden: bool,
     pub search_indexing_enabled: Option<bool>,
     pub ai_crawling_enabled: Option<bool>,
+    /// Hash of the reading password ([`crate::protection`]); never serialized.
+    pub password_hash: Option<String>,
     pub blog_slug: String,
     pub blog_default_locale: String,
     pub blog_owner_id: Uuid,
@@ -48,7 +50,7 @@ impl PostRow {
     pub const SELECT: &str = "SELECT p.id, p.blog_id, p.author_id, p.author_display_name, p.locale, \
         p.translation_group_id, p.content_kind::text AS content_kind, p.title, p.subtitle, p.slug, p.content, p.cover_image_url, p.cover_image_is_sensitive, \
         p.cover_image_categories, p.cover_image_alt_text, p.manual_tags, p.status::text AS status, p.published_at, \
-        p.created_at, p.is_hidden, p.search_indexing_enabled, p.ai_crawling_enabled, \
+        p.created_at, p.is_hidden, p.search_indexing_enabled, p.ai_crawling_enabled, p.password_hash, \
         b.slug AS blog_slug, b.default_locale AS blog_default_locale, b.owner_id AS blog_owner_id, \
         b.mentions_enabled AS blog_mentions_enabled, b.search_indexing_enabled AS blog_search_indexing_enabled, \
         b.ai_crawling_enabled AS blog_ai_crawling_enabled, b.default_author_display_name AS blog_default_author_name \
@@ -59,6 +61,17 @@ impl PostRow {
         !self.is_hidden && self.status == "published" && self.published_at.is_none_or(|t| t <= Timestamp::now())
     }
 }
+
+impl PostRow {
+    /// The post has a reading password.
+    pub fn is_protected(&self) -> bool {
+        self.password_hash.is_some()
+    }
+}
+
+/// Posts without a reading password (alias `p`): the public reads that expose text or data drawn from it
+/// (search in the text, bibliographies, federation, newsletter excerpt) add it.
+pub const UNPROTECTED_SQL: &str = "p.password_hash IS NULL";
 
 /// SQL equivalent of [`PostRow::is_publicly_visible`] (alias `p`).
 pub const VISIBLE_SQL: &str =
@@ -76,11 +89,21 @@ struct AuthorRow {
     avatar_object_key: Option<String>,
 }
 
-/// Public form of a list of posts.
+/// Public form of a list of posts; the password-protected ones are locked (see [`render_open`]).
+pub async fn render(st: &AppState, rows: Vec<PostRow>) -> Result<Vec<Value>, ApiError> {
+    render_open(st, rows, |_| false).await
+}
+
+/// Public form of a list of posts. A protected post for which `open` is `false` is locked: no text,
+/// subtitle, hashtags of the text or fields of the modules, and `locked: true`.
 ///
 /// The author name is recalculated at each read (not taken from the column): a membership or
 /// blog alias changed after publication is reflected at once on all posts.
-pub async fn render(st: &AppState, rows: Vec<PostRow>) -> Result<Vec<Value>, ApiError> {
+pub async fn render_open(
+    st: &AppState,
+    rows: Vec<PostRow>,
+    open: impl Fn(&PostRow) -> bool,
+) -> Result<Vec<Value>, ApiError> {
     if rows.is_empty() {
         return Ok(Vec::new());
     }
@@ -163,10 +186,24 @@ pub async fn render(st: &AppState, rows: Vec<PostRow>) -> Result<Vec<Value>, Api
             "effective_search_indexing_enabled": rules::effective_flag(r.blog_search_indexing_enabled, r.search_indexing_enabled),
             "effective_ai_crawling_enabled": rules::effective_flag(r.blog_ai_crawling_enabled, r.ai_crawling_enabled),
         });
-        if let (Some(obj), Some(fields)) = (v.as_object_mut(), extra.remove(&r.id)) {
+        let locked = r.is_protected() && !open(&r);
+        v["password_protected"] = json!(r.is_protected());
+        v["locked"] = json!(locked);
+        let fields = extra.remove(&r.id);
+        if locked {
+            redact(&mut v, &r);
+        } else if let (Some(obj), Some(fields)) = (v.as_object_mut(), fields) {
             obj.extend(fields);
         }
         out.push(v);
     }
     Ok(out)
+}
+
+/// Locks a serialized post: title, cover and metadata stay, the text and what is drawn from it go away.
+/// The fields of the modules are not added at all (they may come from the text: notes, footnotes, …).
+fn redact(v: &mut Value, r: &PostRow) {
+    v["content"] = json!("");
+    v["subtitle"] = Value::Null;
+    v["tags"] = json!(r.manual_tags);
 }

@@ -1,5 +1,7 @@
 //! Formats, options and the contents handed to the writers.
 
+use std::collections::BTreeMap;
+
 use noct_core::Timestamp;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -107,6 +109,8 @@ pub struct Space {
     pub link: String,
     pub author_login: String,
     pub author_name: String,
+    /// Keys of the custom fields of the Space (module `custom_fields`), by position.
+    pub custom_fields: Vec<String>,
 }
 
 /// One post (a translation is a post of its own).
@@ -130,6 +134,8 @@ pub struct Post {
     pub category: Option<(String, String)>,
     pub cover: Option<String>,
     pub link: String,
+    /// Values of the custom fields, by key (only the fields with a value).
+    pub custom: BTreeMap<String, String>,
 }
 
 impl Post {

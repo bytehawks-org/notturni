@@ -21,6 +21,8 @@ tags = "string[]?"
 # assente = `article` negli Spazi blog, `wiki` negli Spazi wiki/docs (dove `article` è rifiutato);
 # `wiki` in uno Spazio blog richiede la wiki integrata (`wiki_enabled`). Le traduzioni la ereditano.
 content_kind = { type = "enum:post_content_kind", optional = true }
+# password di lettura del post (4-200 caratteri; `null`/assente = nessuna); salvata come hash
+password = "string?"
 
 [type.PostTranslation]
 slug = { type = "string", max = 255 }
@@ -50,6 +52,18 @@ search_indexing_enabled = "bool?"
 ai_crawling_enabled = "bool?"
 # solo Spazi blog con wiki integrata: converte articolo ↔ pagina wiki, per tutto il gruppo di traduzioni
 content_kind = { type = "enum:post_content_kind", optional = true }
+# tri-stato: assente = invariata; `null` o `""` = rimossa; stringa = nuova password (4-200 caratteri).
+# Cambiarla o rimuoverla invalida i token di sblocco già emessi
+password = "string?"
+
+[type.UnlockRequest]
+password = { type = "string", max = 200 }
+
+[type.UnlockToken]
+# da rimandare nell'header `x-noct-post-unlock` delle letture del post; vale 12 ore
+token = "string"
+expires_at = "timestamp"
+header = "string"
 
 [type.PublishRequest]
 # futuro = pubblicazione pianificata
@@ -77,6 +91,10 @@ status = "enum:post_status"
 published_at = { type = "timestamp", nullable = true }
 created_at = "timestamp"
 is_hidden = "bool"
+# il post ha una password di lettura
+password_protected = "bool"
+# protetto e non aperto per chi legge: `content` vuoto, `subtitle` null, solo i tag manuali, nessun campo dei moduli
+locked = "bool"
 blog_slug = "string"
 permalink = "string"
 mentions_enabled = "bool"
@@ -115,6 +133,30 @@ citations = "json"
 url = "string"
 link_text = "string"
 citations = "json"
+
+# Pagine delle bibliografie: items della pagina, totale dopo i filtri, pagina effettiva (limitata
+# all'intervallo valido), anni con almeno una citazione (dal più recente)
+[type.MediaBibliographyPage]
+# MediaBibliographyEntry[]
+items = "json"
+total = "int"
+page = "int"
+page_count = "int"
+page_size = "int"
+offset = "int"
+years = "json"
+
+[type.LinkBibliographyPage]
+# LinkBibliographyEntry[]
+items = "json"
+total = "int"
+page = "int"
+page_count = "int"
+page_size = "int"
+offset = "int"
+years = "json"
+# siti distinti (host senza www.) tra i link dopo i filtri
+hosts = "int"
 
 [[route]]
 id = "create_post"
@@ -186,6 +228,28 @@ response = "LinkBibliographyEntry[]"
 summary = "Link citati nei post pubblicati, raggruppati per URL"
 
 [[route]]
+id = "media_bibliography_page"
+method = "GET"
+path = "/blogs/{slug}/media-bibliography/page"
+auth = "public"
+kind = "custom"
+handler = "media_bibliography_page"
+scope = { blog = "slug" }
+response = "MediaBibliographyPage"
+summary = "Una pagina della bibliografia media, cercata e filtrata sul server (`q`, `year`, `month`, `page`, `page_size` max 100, default 24)"
+
+[[route]]
+id = "links_bibliography_page"
+method = "GET"
+path = "/blogs/{slug}/links-bibliography/page"
+auth = "public"
+kind = "custom"
+handler = "links_bibliography_page"
+scope = { blog = "slug" }
+response = "LinkBibliographyPage"
+summary = "Una pagina dei link citati, cercata sul server e raggruppata per host (`q`, `year`, `month`, `page`, `page_size` max 100, default 20)"
+
+[[route]]
 id = "get_post"
 method = "GET"
 path = "/posts/{post_id}"
@@ -194,6 +258,18 @@ kind = "custom"
 handler = "get_post"
 response = "PostOut"
 summary = "Dettaglio di un post per id (404 se non visibile)"
+
+[[route]]
+id = "unlock_post"
+method = "POST"
+path = "/posts/{post_id}/unlock"
+auth = "public"
+kind = "custom"
+handler = "unlock_post"
+request = "UnlockRequest"
+response = "UnlockToken"
+rate_limit = { key = "ip", max = 10, window = "1m" }
+summary = "Sblocca un post protetto da password: token a breve scadenza per l'header `x-noct-post-unlock` (403 `password_wrong`)"
 
 [[route]]
 id = "update_post"

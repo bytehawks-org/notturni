@@ -48,7 +48,7 @@ con il messaggio `Un modulo core è sempre attivo e non si può disattivare.`
 | `profiles` | Profili pubblici |
 | `users` | Account e ruoli |
 
-I **moduli opzionali** si trovano sotto `modules/`. Sono 28, tutti alla versione 0.3.19. Ognuno ha un file
+I **moduli opzionali** si trovano sotto `modules/`. Sono 28, tutti alla versione 0.3.20. Ognuno ha un file
 `module.toml`. Il file dichiara il nome del modulo, `kind = "optional"`, `default_enabled`, la lista `requires`,
 le chiavi di configurazione (con le loro variabili d'ambiente), i job, gli eventi e gli hook di ciclo di vita. Il modulo
 `modules/sandbox` è un banco di prova e non è una funzione del prodotto.
@@ -97,6 +97,10 @@ Entrambe le route richiedono un token di un utente con il ruolo di piattaforma `
 | `GET` | `/api/v1/admin/modules` | Elenca tutti i moduli (core e opzionali) con il loro stato |
 | `POST` | `/api/v1/admin/modules/{name}/enable` | Imposta `enabled` a `true` |
 | `POST` | `/api/v1/admin/modules/{name}/disable` | Imposta `enabled` a `false` |
+
+Dall'interfaccia web: **Amministrazione → Moduli** (`/admin/moduli`, solo `super_admin`). Ogni modulo opzionale ha un
+interruttore. Un interruttore bloccato mostra il motivo (manca un modulo richiesto, oppure un modulo attivo lo richiede).
+I moduli core sono solo in lettura. Mentre una modifica è in applicazione, la pagina si aggiorna ogni 3 secondi.
 
 Ogni voce dell'elenco ha questi campi: `name`, `version`, `kind`, `description`, `requires`,
 `default_enabled`, `enabled`, `active`, `pending`, `error` e `required_by`. `required_by` elenca i moduli attivi che richiedono questo modulo.

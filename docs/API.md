@@ -834,8 +834,22 @@ grouped by identical text (comparison ignoring case and spacing) and sorted by t
 published posts are listed). The personal view (`GET /api/v1/users/me/bibliography`) returns
 the same field, which is `null` for unpublished posts.
 
-The public pages `/bibliografia`, `/link` and `/media`, and the matching dashboard lists, search,
-filter and paginate in the browser. These endpoints take no query parameters and return the full list.
+These endpoints take no query parameters and return the full list (the dashboard lists use them). The
+public pages `/bibliografia`, `/link` and `/media` read instead one page at a time, searched and filtered
+on the server:
+
+| Endpoint | Default `page_size` | Search (`q`) on | Extra parameters | Extra fields |
+|---|---|---|---|---|
+| `GET /blogs/{slug}/bibliography/page` | 20 | text, title, author, source, titles of the citing posts | `kind`, `sort=cited` (most cited first) | `kinds` (types present in the whole bibliography), `kind_counts`, `all_total`, `post_count` (distinct citing posts) |
+| `GET /blogs/{slug}/media-bibliography/page` | 24 | title, alt, caption, tags and inherited tags, titles of the citing posts | | |
+| `GET /blogs/{slug}/links-bibliography/page` | 20 | URL, link text, titles of the citing posts | | `hosts` (distinct hosts, without `www.`); items grouped by host, largest group first |
+
+Common parameters: `q` (at most 100 characters; accents and case are ignored), `year`, `month` (on the
+`used_at` of the citations), `page` (from 1, clamped to the last page), `page_size` (1-100). Answer:
+`{items, total, page, page_count, page_size, offset, years}`; `items` has the shape of the matching full
+list, `years` (newest first) the years with citations. Authorization and section toggles are those of
+the full lists (`404` when the section is off). The database still reads the whole list: what is paged
+is the answer and the rendering, not the query.
 
 **`GET /api/v1/blogs/{slug}/media-bibliography`**: same authorization and
 same principle as the bibliography above (also `404` when `public_media_enabled` is `false`),
@@ -884,7 +898,8 @@ of the post that cites it.
 ]
 ```
 
-The data of both endpoints come from the same source of truth as the
+Posts with a reading password ([Password-protected posts](#password-protected-posts)) are left out of
+both lists and of their `/page` variants. The data of both endpoints come from the same source of truth as the
 Markdown content of the post (tables `post_media`/`post_links`, rewritten
 in full on every save, like `post_tags`/`post_notes`. Not a
 list supplied separately by the client).
@@ -1076,8 +1091,8 @@ Anonymous requests keep `404` in every other case:
 
 Rules for clients:
 
-- `requires` is an enum. Only `login` is defined today. A future value (for example a password) would reuse
-  this response shape. Password protection is **not implemented**.
+- `requires` is an enum. Only `login` is defined today. Password-protected posts do not use it: they
+  answer `200` with `locked: true` (see [Password-protected posts](#password-protected-posts)).
 - The response has no `WWW-Authenticate` header. The `401` is not a Bearer challenge.
 - The `401` reveals that a `members` blog and its published posts exist. This was accepted in E18.
 
@@ -1092,11 +1107,15 @@ reader gets the post body from the browser:
   not accept the token as a session. It then reads the post from the API.
 - Response `200`: `{id, title, author_display_name, published_at, html}`. The `html` is sanitized with the same
   renderer as the public post page. The v1 gated layout shows only the title, author, date and body.
-- Errors: `401 {"code": "unauthenticated"}` (no valid Bearer, or no session), `404 {"code": "not_found"}`,
+- **Password-protected posts**: the route also accepts, in place of or with the Bearer token, the unlock token
+  in `x-noct-post-unlock` (shape `<uuid>.<expiry>.<64 hex>`, anything else is ignored). With only that token
+  there is no session check, and only a post with `password_protected: true` is rendered. A post that stays
+  locked answers `403 {"code": "locked"}`. Members of the Space open it with the Bearer token alone.
+- Errors: `401 {"code": "unauthenticated"}` (no valid Bearer nor unlock token, or no session), `404 {"code": "not_found"}`,
   `400 {"code": "bad_request"}`, `502 {"code": "unavailable"}`, `429 {"code": "rate_limited"}` with `Retry-After`
   (more than 60 calls a minute from one address; the address is the last `X-Forwarded-For` value. The counter
   lives in each frontend replica).
-- Headers: `Cache-Control: private, no-store` and `Vary: Authorization`.
+- Headers: `Cache-Control: private, no-store` and `Vary: Authorization, x-noct-post-unlock`.
 
 The gate replaces the `404` with a page that says the content is reserved for members. For an anonymous
 visitor it shows **Sign in** (`/login?next=…`) and, when the instance accepts new accounts, a **Sign up**
@@ -1483,6 +1502,37 @@ inherit) and `effective_search_indexing_enabled` and
 `effective_ai_crawling_enabled`. The effective fields are always set. They
 already account for the cascading block.
 
+### Password-protected posts
+
+A post can have a **reading password** (WordPress style), set by whoever can write it:
+`password` in `POST /blogs/{slug}/posts` (4-200 characters) and in `PATCH /posts/{post_id}`
+(tri-state: absent = unchanged; `null` or `""` = removed; a string = new password). The password is
+stored as an Argon2id hash and never returned; `PostOut` says `password_protected`. A translation
+created from a protected post gets the same password.
+
+**Who reads it.** The owner and the members of the Space (any role) always get the whole post. For
+the others the post is **locked** in every read that returns `PostOut` (single post by id or by
+permalink, lists of the Space, global feed, search, profile): `locked: true`, `content: ""`,
+`subtitle: null`, `tags` = the manual tags only (no hashtags of the text), no fields of the optional
+modules (they may come from the text), `image_metadata` only for the cover. Title, cover, author and
+dates stay visible. A locked post is still `200`, not `401`.
+
+**`POST /api/v1/posts/{post_id}/unlock`** (public, `{"password": "..."}`, 10 calls a minute per IP) →
+`{token, expires_at, header}`. The token is valid 12 hours and goes back in the
+`x-noct-post-unlock` header of `GET /posts/{post_id}` and `GET /blogs/{slug}/posts/{post_slug}`, which
+then return the post unlocked. It is a signature (no table) that also covers the current hash: a new
+or removed password invalidates every token issued. `403` with code `password_wrong` for a wrong
+password, `422` with code `not_protected` for a post without one; visibility rules are those of the
+post (`404`, or `401 access_required` on a `members` blog).
+
+**What else changes.** The search (`/blogs/{slug}/search`, `/search/posts`) looks only in the title of
+a protected post. Protected posts are left out of the media and link bibliographies, of the
+federation, of the public history of wiki pages (left to their editors), of documentation version
+snapshots and of fragments; the newsletter notification carries no excerpt. The owner's export keeps
+them whole. The frontend shows a password form in place of the body (route `/api/gated-post` with the
+token, see [Gated post](#gated-post-in-the-frontend-get-apigated-post)) and keeps the token for the
+browser tab only.
+
 ### Content warning
 
 In addition to the automatic flag (see "Automatic image moderation" below),
@@ -1851,6 +1901,14 @@ created in the Space when the `taxonomy` module is on (the first one per item);
 tags beyond the per-post limit are dropped. The language falls back to the
 default language of the Space.
 
+**Custom fields.** With the `custom_fields` module on, the values are read from
+the public post meta of WordPress (keys that do not start with `_`), from the
+`cf_<key>` and `field_<key>` fields of the generic, Drupal and Joomla files (fields
+already used by the mapping excepted) and from the JSON object `fields` of Joomla.
+Only the keys of the fields already defined in the target Space are applied, with
+the validation of the field type (booleans also as `1`/`0`, `yes`/`no`, `on`/`off`);
+unknown keys and invalid values are dropped. Ghost has no custom fields.
+
 **Media.** With `import_media`, the images of the text and the cover are
 downloaded (`http`/`https`, at most 3 redirects, 25 MiB and 30 s each) into the
 media library of the Space and their URLs are rewritten; an image already copied
@@ -1899,14 +1957,16 @@ as it is.
 
 | File | Content |
 |---|---|
-| `wordpress.xml` | WXR 1.2: attachments (library images and covers, with `wp:attachment_url`), categories, tags, posts (`post_type` `post`; wiki pages as `page`), `_thumbnail_id` for the cover, `_notturni_locale` with the language of each post |
+| `wordpress.xml` | WXR 1.2: attachments (library images and covers, with `wp:attachment_url`), categories, tags, posts (`post_type` `post`; wiki pages as `page`), `_thumbnail_id` for the cover, `_notturni_locale` with the language of each post, one `wp:postmeta` per custom field value (key of the field as `meta_key`) |
 | `ghost.json` | Ghost import file (`db[0].data`): `posts` with `html`, `feature_image`, `custom_excerpt`, `type` and `status`; `tags` (the category first, Ghost has none) and `posts_tags` |
-| `drupal.json` | Array of nodes: `nid`, `type`, `title`, `body`, `path`, `status`, `created`, `changed`, `field_tags`, `field_category`, `field_image`, `langcode` |
-| `joomla.json` | Array of articles: `id`, `title`, `alias`, `introtext`, `fulltext`, `state`, `created`, `publish_up`, `modified`, `metakey`, `metadesc`, `images`, `language` |
-| `posts.csv` / `posts.json` / `posts.xml` | One record per post: `title`, `slug`, `content`, `excerpt`, `status`, `published_at`, `tags`, `category`, `cover_image`, `locale`, `kind` |
+| `drupal.json` | Array of nodes: `nid`, `type`, `title`, `body`, `path`, `status`, `created`, `changed`, `field_tags`, `field_category`, `field_image`, `langcode`, then `field_<key>` for each custom field of the Space |
+| `joomla.json` | Array of articles: `id`, `title`, `alias`, `introtext`, `fulltext`, `state`, `created`, `publish_up`, `modified`, `metakey`, `metadesc`, `images`, `language`, and `fields` (JSON object key → value) when the Space has custom fields |
+| `posts.csv` / `posts.json` / `posts.xml` | One record per post: `title`, `slug`, `content`, `excerpt`, `status`, `published_at`, `tags`, `category`, `cover_image`, `locale`, `kind`, then `cf_<key>` for each custom field of the Space (empty when the post has no value) |
 | `media/index.csv` | Every image of the library: `url`, `file` (path in the archive, empty if left out), `title`, `alt_text`, `content_type` |
 | `media/…` | The image files (stored, not compressed again) |
 
+Custom fields ([`custom_fields` module](#custom-fields-custom_fields-module)) are exported with all their
+values, public or not, in the order of the fields; Ghost has no custom fields, so its file has none.
 Image URLs of the platform are written as absolute URLs (base
 `NOCT_API_PUBLIC_URL`). Each translation is a record of its own. Each format can
 be imported again with the `import` module; a generic file with these field
@@ -2864,6 +2924,10 @@ mode turns off whatever their state (today `interests`): they are never `active`
 dependency is missing, and for a deactivation of a module required by another active module.
 Idempotent. `NOCT_MODULES` is only used to seed the first installation. Disabling `auth_mfa` needs
 [step-up](#step-up-authentication).
+
+The web interface is `/admin/moduli` (super admin, section System): optional modules with a toggle (a toggle
+whose dependency is off, or that other active modules require, is disabled with the reason), the core
+modules read-only, and the state refreshed every 3 seconds while a change is being applied.
 
 ### Step-up authentication
 

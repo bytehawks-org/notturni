@@ -18,6 +18,7 @@ noct-http.workspace = true
 noct-markdown.workspace = true
 noct-media.workspace = true
 noct-posts.workspace = true
+noct-custom-fields.workspace = true
 axum.workspace = true
 bytes.workspace = true
 futures.workspace = true

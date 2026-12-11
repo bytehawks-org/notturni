@@ -12,9 +12,9 @@ import { PublicEmptyState, PublicFilterDisclosure } from "@/components/blog/Publ
 import { ArchivePager, ArchiveSearchForm, archiveActiveFilterCount, archiveControlLabels } from "@/components/blog/ArchiveControls";
 import { BlogHeader } from "@/components/shell/BlogHeader";
 import { currentBlogLinks } from "@/lib/blog-links";
-import { ARCHIVE_PAGE_SIZE, archiveHref, filterArchive, listArchiveYears, paginateArchive, parseArchiveQuery, type ArchiveParams } from "@/lib/archive";
+import { ARCHIVE_PAGE_SIZE, archiveHref, parseArchiveQuery, type ArchiveParams } from "@/lib/archive";
 import { formatDate } from "@/lib/format";
-import { getBlogLinksBibliography, getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPublications } from "@/lib/server-api";
+import { getBlogLinksBibliographyPage, getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPublications } from "@/lib/server-api";
 import { spaceHref } from "@/lib/site";
 import type { LinkBibliographyEntry } from "@/lib/types";
 import { hasIntegratedWiki } from "@/lib/space-mode";
@@ -52,9 +52,9 @@ function hostOf(url: string): string {
 export default async function BlogLinksBibliographyPage({ params, searchParams }: { params: Promise<PageParams>; searchParams: Promise<ArchiveParams> }) {
   const [{ blogSlug }, sp] = await Promise.all([params, searchParams]);
   const query = parseArchiveQuery(sp);
-  const [blog, allEntries, config, t, tl, tb, tf, locale, links] = await Promise.all([
+  const [blog, result, config, t, tl, tb, tf, locale, links] = await Promise.all([
     getPublicBlog(blogSlug),
-    getBlogLinksBibliography(blogSlug),
+    getBlogLinksBibliographyPage(blogSlug, { q: query.q, year: query.year, month: query.month, page: query.page, page_size: ARCHIVE_PAGE_SIZE }),
     getPublicBlogConfig(blogSlug),
     getTranslations("LinksPage"),
     getTranslations("Links"),
@@ -75,33 +75,15 @@ export default async function BlogLinksBibliographyPage({ params, searchParams }
       </BlogPageShell>
     );
   }
-  if (!allEntries) notFound();
-  const entries = filterArchive(
-    allEntries,
-    {
-      text: (e) => [e.url, e.link_text, ...e.citations.map((c) => c.post_title)],
-      dates: (e) => e.citations.map((c) => c.used_at),
-    },
-    query,
-  );
-  const years = listArchiveYears(allEntries, (e) => e.citations.map((c) => c.used_at));
+  if (!result) notFound();
+  const total = result.total;
+  const years = result.years;
   const filterActive = query.q !== "" || query.year !== null || query.month !== null;
   const { form: formLabels, pager } = archiveControlLabels(tf);
   const basePath = `${links.basePath}/link`;
 
-  // Groups are built on the whole filtered list (for the header stats), then the
-  // entries are paginated in group order and regrouped for the page.
-  const groups = new Map<string, LinkBibliographyEntry[]>();
-  for (const entry of entries) {
-    const host = hostOf(entry.url);
-    groups.set(host, [...(groups.get(host) ?? []), entry]);
-  }
-  const orderedGroups = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
-  const pageData = paginateArchive(
-    orderedGroups.flatMap(([, items]) => items),
-    query.page,
-    ARCHIVE_PAGE_SIZE,
-  );
+  // The API searches, groups by site (largest first) and paginates; the page entries are regrouped here.
+  const pageData = { items: result.items, page: result.page, pageCount: result.page_count };
   const pageGroupMap = new Map<string, LinkBibliographyEntry[]>();
   for (const entry of pageData.items) {
     const host = hostOf(entry.url);
@@ -122,7 +104,7 @@ export default async function BlogLinksBibliographyPage({ params, searchParams }
         <PublicIndexHeader
           title={t("title")}
           description={t("subtitle")}
-          stats={entries.length > 0 && `${tl("count", { count: entries.length })} · ${tl("domains", { count: orderedGroups.length })}`}
+          stats={total > 0 && `${tl("count", { count: total })} · ${tl("domains", { count: result.hosts ?? 0 })}`}
         />
         <PublicFilterDisclosure label={formLabels.legend} activeCount={archiveActiveFilterCount(query)} open={filterActive}>
           <ArchiveSearchForm
@@ -135,7 +117,7 @@ export default async function BlogLinksBibliographyPage({ params, searchParams }
             labels={formLabels}
           />
         </PublicFilterDisclosure>
-        {entries.length === 0 ? (
+        {total === 0 ? (
           <PublicEmptyState>{filterActive ? tf("emptyFiltered") : t("empty")}</PublicEmptyState>
         ) : (
           <div className="mt-6 flex flex-col gap-6 border-t border-border pt-6 lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:items-start lg:gap-10">
@@ -206,7 +188,7 @@ export default async function BlogLinksBibliographyPage({ params, searchParams }
             </div>
           </div>
         )}
-        {entries.length > 0 && (
+        {total > 0 && (
           <ArchivePager
             page={pageData.page}
             pageCount={pageData.pageCount}

@@ -7,6 +7,7 @@ import { AccessRequiredError, isAccessRequired } from "./access-required";
 import { REVALIDATE_SECONDS, revalidateTags } from "./revalidate";
 import { isSolo } from "./site";
 import type {
+  ArchiveResult,
   Backlink,
   BibliographyEntry,
   Blog,
@@ -209,6 +210,42 @@ export async function getBlogLinksBibliography(slug: string): Promise<LinkBiblio
   if (!res.ok) throw new Error(`Errore ${res.status} nel recupero della bibliografia dei link.`);
   return (await res.json()) as LinkBibliographyEntry[];
 }
+
+/** Query of one archive page: search, period, page, and for the bibliography `kind` and `sort`. */
+export interface ArchivePageQuery {
+  q?: string;
+  year?: number | null;
+  month?: number | null;
+  page?: number;
+  page_size?: number;
+  kind?: string;
+  sort?: string;
+}
+
+async function getArchivePage<T>(slug: string, section: string, query: ArchivePageQuery, what: string): Promise<ArchiveResult<T> | null> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
+  }
+  const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/blogs/${slug}/${section}/page?${params}`, {
+    next: { revalidate: REVALIDATE_SECONDS, tags: [revalidateTags.blog(slug)] },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Errore ${res.status} nel recupero ${what}.`);
+  return (await res.json()) as ArchiveResult<T>;
+}
+
+/** One page of the bibliography, searched and filtered on the server. */
+export const getBlogBibliographyPage = (slug: string, query: ArchivePageQuery) =>
+  getArchivePage<BibliographyEntry>(slug, "bibliography", query, "della bibliografia");
+
+/** One page of the media bibliography, searched and filtered on the server. */
+export const getBlogMediaBibliographyPage = (slug: string, query: ArchivePageQuery) =>
+  getArchivePage<MediaBibliographyEntry>(slug, "media-bibliography", query, "della bibliografia dei media");
+
+/** One page of the links bibliography, searched on the server and ordered by host (largest groups first). */
+export const getBlogLinksBibliographyPage = (slug: string, query: ArchivePageQuery) =>
+  getArchivePage<LinkBibliographyEntry>(slug, "links-bibliography", query, "della bibliografia dei link");
 
 /** Multi-blog feed for the homepage: published posts of all blogs, newest first. */
 export async function getPublicFeed(

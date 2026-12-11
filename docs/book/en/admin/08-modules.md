@@ -48,7 +48,7 @@ with the message `A core module is always active and cannot be disabled.`
 | `profiles` | Public profiles |
 | `users` | Accounts and roles |
 
-**Optional modules** live under `modules/`. There are 28 of them, all at version 0.3.19. Each one has a
+**Optional modules** live under `modules/`. There are 28 of them, all at version 0.3.20. Each one has a
 `module.toml` file. It declares the module name, `kind = "optional"`, `default_enabled`, the `requires`
 list, the configuration keys (with their environment variables), the jobs, the events and the lifecycle
 hooks. The `modules/sandbox` module is a test bench and is not a product feature.
@@ -101,6 +101,10 @@ Both routes need a token of a user with the platform role `super_admin`. Adminis
 | `GET` | `/api/v1/admin/modules` | List all modules (core and optional) with their state |
 | `POST` | `/api/v1/admin/modules/{name}/enable` | Set `enabled` to `true` |
 | `POST` | `/api/v1/admin/modules/{name}/disable` | Set `enabled` to `false` |
+
+From the web interface: **Administration → Modules** (`/admin/moduli`, `super_admin` only). Each optional module has a
+toggle. A blocked toggle shows the reason (a required module is off, or an active module requires it). Core modules
+are read-only. While a change is being applied, the page refreshes every 3 seconds.
 
 Each entry of the list has these fields: `name`, `version`, `kind`, `description`, `requires`,
 `default_enabled`, `enabled`, `active`, `pending`, `error` and `required_by`. `required_by` lists the

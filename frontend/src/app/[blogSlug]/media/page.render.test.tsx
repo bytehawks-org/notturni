@@ -17,11 +17,12 @@ vi.mock("@/lib/server-api", () => ({
   getPublicBlog: vi.fn(async () => ({ title: "Diario", default_locale: "it", is_suspended: false, is_paused: false })),
   getPublicBlogConfig: vi.fn(async () => ({})),
   getPublicPublications: vi.fn(async () => []),
-  getBlogMediaBibliography: vi.fn(),
+  getBlogMediaBibliographyPage: vi.fn(),
 }));
 
 import MediaPage from "@/app/[blogSlug]/media/page";
-import { getBlogMediaBibliography } from "@/lib/server-api";
+import { getBlogMediaBibliographyPage } from "@/lib/server-api";
+import { mediaPage } from "@/test/archive-server";
 
 const citation = { permalink: "/p/uno", idx: 1, post_title: "Primo post", locale: "it", used_at: null };
 const image = (url: string, alt_text: string, sensitive = false) => ({
@@ -35,7 +36,7 @@ const image = (url: string, alt_text: string, sensitive = false) => ({
 });
 
 const render = async (entries: unknown[], view?: string, extra: Record<string, string> = {}) => {
-  vi.mocked(getBlogMediaBibliography).mockResolvedValue(entries as never);
+  vi.mocked(getBlogMediaBibliographyPage).mockImplementation(async (_slug, q) => mediaPage(entries as never, q) as never);
   return renderToStaticMarkup(await MediaPage({ params: Promise.resolve({ blogSlug: "diario" }), searchParams: Promise.resolve({ view, ...extra }) }));
 };
 

@@ -8,7 +8,7 @@ use crate::{
 use noct_core::{AppState, ConfigValue, RequestMeta, Timestamp, permalink::Permalinks};
 use serde_json::{Value, json};
 use sqlx::FromRow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write as _;
 use uuid::Uuid;
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
@@ -120,7 +120,7 @@ async fn build(st: &AppState, id: Uuid, job: &Job) -> Result<(), String> {
     .map_err(db)?
     .ok_or("lo Spazio non appartiene più a chi ha avviato l'esportazione")?;
     let links = Permalinks::load(st).await.map_err(|e| e.detail)?;
-    let space = Space {
+    let mut space = Space {
         link: absolute(st, &links.space(&head.slug, "")),
         slug: head.slug.clone(),
         title: head.title.clone(),
@@ -132,6 +132,7 @@ async fn build(st: &AppState, id: Uuid, job: &Job) -> Result<(), String> {
             .filter(|n| !n.trim().is_empty())
             .unwrap_or_else(|| head.username.clone()),
         author_login: head.username.clone(),
+        custom_fields: Vec::new(),
     };
 
     let rows: Vec<PostRow> = sqlx::query_as(
@@ -174,6 +175,31 @@ async fn build(st: &AppState, id: Uuid, job: &Job) -> Result<(), String> {
             categories.insert(post, (name, slug));
         }
     }
+    // custom fields exist only with the `custom_fields` module
+    let mut custom: HashMap<Uuid, BTreeMap<String, String>> = HashMap::new();
+    let has_custom: bool = sqlx::query_scalar("SELECT to_regclass('post_custom_values') IS NOT NULL")
+        .fetch_one(&st.db)
+        .await
+        .map_err(db)?;
+    if has_custom {
+        space.custom_fields =
+            sqlx::query_scalar("SELECT key FROM space_custom_fields WHERE blog_id = $1 ORDER BY position, key")
+                .bind(job.blog_id)
+                .fetch_all(&st.db)
+                .await
+                .map_err(db)?;
+        let rows: Vec<(Uuid, String, String)> = sqlx::query_as(
+            "SELECT v.post_id, f.key, v.value FROM post_custom_values v
+             JOIN space_custom_fields f ON f.id = v.field_id WHERE f.blog_id = $1",
+        )
+        .bind(job.blog_id)
+        .fetch_all(&st.db)
+        .await
+        .map_err(db)?;
+        for (post, key, value) in rows {
+            custom.entry(post).or_default().insert(key, value);
+        }
+    }
     let posts: Vec<Post> = rows
         .into_iter()
         .map(|r| {
@@ -202,6 +228,7 @@ async fn build(st: &AppState, id: Uuid, job: &Job) -> Result<(), String> {
                 updated_at: r.updated_at,
                 tags: tags.remove(&r.id).unwrap_or_default(),
                 category: categories.remove(&r.id),
+                custom: custom.remove(&r.id).unwrap_or_default(),
                 cover: r.cover_image_url.filter(|c| !c.trim().is_empty()).map(|c| absolute(st, &c)),
             }
         })

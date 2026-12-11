@@ -1,6 +1,10 @@
 posts:
   content_too_long: "Il contenuto supera la lunghezza massima consentita."
   title_invalid: "Il titolo del post non può essere vuoto (max 255 caratteri)."
+  password_invalid: "La password del post deve avere da %{min} a %{max} caratteri."
+  password_wrong: "Password non corretta."
+  not_protected: "Questo post non è protetto da password."
+  password_string_or_null: "Il campo password accetta una stringa o null."
   subtitle_too_long: "Il sottotitolo del post può avere al massimo 255 caratteri."
   auth_required: "Autenticazione richiesta."
   export_owner_only: "Solo il proprietario può esportare il blog."

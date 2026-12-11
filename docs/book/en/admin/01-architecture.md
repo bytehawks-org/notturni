@@ -5,7 +5,7 @@ through them, and where each setting and each piece of state lives. Read it befo
 change an instance. The next chapters use these terms: [Deployment modes](02-deployment-modes.md),
 [Installation](03-installation.md) and [Configuration](04-configuration.md).
 
-The chapter describes the code as it is in the repository (version `0.3.19`). Where a feature is
+The chapter describes the code as it is in the repository (version `0.3.20`). Where a feature is
 partial or experimental, the text says so.
 
 ## Contents

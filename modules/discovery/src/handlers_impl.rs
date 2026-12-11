@@ -3,7 +3,7 @@
 use crate::FollowListsUpdate;
 use noct_core::Timestamp;
 use noct_core::{ApiError, BlogRef, RouteCtx, can_view_blog, load_blog, membership_role, revalidate};
-use noct_posts::{PostRow, VISIBLE_SQL, render};
+use noct_posts::{PostRow, UNPROTECTED_SQL, VISIBLE_SQL, render};
 use serde_json::{Value, json};
 use sqlx::{Postgres, QueryBuilder};
 use std::collections::HashMap;
@@ -166,7 +166,7 @@ pub async fn search_posts(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let offset = int_param(&ctx, "offset", 0, 0, i64::MAX)?;
     let needle = format!("%{}%", like_escape(q));
     let rows: Vec<PostRow> = sqlx::query_as(&format!(
-        "{} WHERE {VISIBLE_SQL} AND {LISTABLE} AND (p.title ILIKE $1 OR p.content ILIKE $1)
+        "{} WHERE {VISIBLE_SQL} AND {LISTABLE} AND (p.title ILIKE $1 OR ({UNPROTECTED_SQL} AND p.content ILIKE $1))
          ORDER BY p.published_at DESC NULLS LAST, p.id LIMIT $2 OFFSET $3",
         PostRow::SELECT
     ))

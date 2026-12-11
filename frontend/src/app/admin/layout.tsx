@@ -84,6 +84,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       ? [{ href: "/admin/impostazioni", label: t("platformSettings"), icon: "⚙", mobile: false, section: t("sectionSystem") } as NavItem]
       : []),
     ...(user.platform_role === "super_admin"
+      ? [{ href: "/admin/moduli", label: t("modules"), icon: "▦", mobile: false, section: t("sectionSystem") } as NavItem]
+      : []),
+    ...(user.platform_role === "super_admin"
       ? [{ href: "/admin/git-sync", label: t("gitSync"), icon: "⑂", mobile: false, section: t("sectionSystem") } as NavItem]
       : []),
     ...(isSuperAdmin && federationEnabled

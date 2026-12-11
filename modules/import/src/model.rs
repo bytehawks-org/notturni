@@ -237,6 +237,9 @@ pub struct Item {
     pub category: Option<String>,
     pub cover_url: Option<String>,
     pub locale: Option<String>,
+    /// Candidate custom field values (key, raw value), first one wins: only the keys of the fields of the
+    /// target Space are applied (module `custom_fields`).
+    pub custom_fields: Vec<(String, String)>,
 }
 
 /// An item, or the reason why the record cannot become one.

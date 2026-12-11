@@ -37,6 +37,7 @@ pub use config::{
 pub use db::map_db_error;
 pub use error::{AccessRequirement, ApiError};
 pub use extension::{Entity, EntityExtension, ExtCtx, Extensions, JsonMap, Op};
+pub mod archive;
 pub mod catalog;
 pub use catalog::ModuleInfo;
 pub mod schedule;

@@ -77,8 +77,13 @@ async fn history_target(ctx: &RouteCtx) -> Result<Target, ApiError> {
         .bind(t.blog.id)
         .fetch_one(&st.db)
         .await?;
-    // `target` already checked that the caller can see the Space
-    if public_history && t.publicly_visible {
+    let protected: bool = sqlx::query_scalar("SELECT password_hash IS NOT NULL FROM posts WHERE id = $1")
+        .bind(t.id)
+        .fetch_one(&st.db)
+        .await?;
+    // `target` already checked that the caller can see the Space; the history of a page with a reading
+    // password stays to its editors
+    if public_history && t.publicly_visible && !protected {
         return Ok(t);
     }
     let Some(user) = user else {

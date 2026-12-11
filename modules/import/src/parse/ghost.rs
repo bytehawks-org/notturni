@@ -78,6 +78,8 @@ pub fn parse(text: &str, options: &Options) -> Result<Parsed, String> {
             category: None,
             cover_url: cover,
             locale: convert::locale(&str_of(p, "locale")),
+            // Ghost has no custom fields
+            custom_fields: Vec::new(),
         })));
     }
     parsed.entries.retain(|e| !matches!(e, Entry::Item(i) if i.status == SourceStatus::Trashed));

@@ -44,6 +44,9 @@ columns = [
   # override per post dei crawler del blog (null = eredita; un blog escluso non si riapre)
   { name = "search_indexing_enabled", type = "boolean", null = true },
   { name = "ai_crawling_enabled", type = "boolean", null = true },
+  # password di lettura del singolo post (hash Argon2id); NULL = nessuna password. Chi può scrivere
+  # nello Spazio legge sempre; gli altri ricevono titolo e metadati, mai testo e sottotitolo
+  { name = "password_hash", type = "text", null = true },
 ]
 uniques = [
   { name = "uq_post_blog_slug_locale", columns = ["blog_id", "slug", "locale"] },

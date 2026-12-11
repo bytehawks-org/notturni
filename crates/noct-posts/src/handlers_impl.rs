@@ -1,6 +1,6 @@
 use crate::{
     LinkBibliographyEntry, MediaBibliographyEntry, MyLinkEntry, PostCreate, PostRow, PostTranslation, PostUpdate,
-    PublishRequest, TranslationSummary, VISIBLE_SQL, render,
+    PublishRequest, TranslationSummary, UNPROTECTED_SQL, UnlockRequest, VISIBLE_SQL, protection, render_open,
     rules::{self, UserNames},
 };
 use noct_core::Timestamp;
@@ -62,12 +62,14 @@ async fn blog_of(st: &AppState, row: &PostRow) -> Result<BlogRef, ApiError> {
 }
 
 /// Single post, with the library metadata of the images it shows. The caller has already checked
-/// that the reader can see the post. Lists do not carry the metadata.
-async fn render_one(st: &AppState, row: PostRow) -> Result<Value, ApiError> {
+/// that the reader can see the post. Lists do not carry the metadata. `open`: a protected post is
+/// shown whole (see [`crate::out::render_open`]).
+async fn render_one(st: &AppState, row: PostRow, open: bool) -> Result<Value, ApiError> {
+    let locked = row.is_protected() && !open;
+    let text = if locked { "" } else { row.content.as_str() };
     let images =
-        noct_core::media_meta::for_content(&st.db, Some(row.blog_id), &row.content, row.cover_image_url.as_deref())
-            .await?;
-    let mut post = render(st, vec![row]).await?.pop().ok_or_else(not_found)?;
+        noct_core::media_meta::for_content(&st.db, Some(row.blog_id), text, row.cover_image_url.as_deref()).await?;
+    let mut post = render_open(st, vec![row], |_| open).await?.pop().ok_or_else(not_found)?;
     post["image_metadata"] = json!(images);
     Ok(post)
 }
@@ -275,6 +277,7 @@ pub async fn create_post(ctx: RouteCtx, body: PostCreate) -> Result<Value, ApiEr
         rules::resolve_tags(body.tags.as_deref().unwrap_or_default(), &body.content).map_err(ApiError::bad_request)?;
     let cover_categories = rules::validate_categories(body.cover_image_categories.as_deref().unwrap_or_default())
         .map_err(ApiError::bad_request)?;
+    let password = password_change(&body_map(&ctx.body))?.flatten();
 
     let id = Uuid::new_v4();
     let mut tx = st.db.begin().await?;
@@ -300,6 +303,9 @@ pub async fn create_post(ctx: RouteCtx, body: PostCreate) -> Result<Value, ApiEr
         },
     )
     .await?;
+    if let Some(hash) = &password {
+        sqlx::query("UPDATE posts SET password_hash = $2 WHERE id = $1").bind(id).bind(hash).execute(&mut *tx).await?;
+    }
     st.extensions
         .apply(
             &mut tx,
@@ -314,7 +320,7 @@ pub async fn create_post(ctx: RouteCtx, body: PostCreate) -> Result<Value, ApiEr
     if row.is_publicly_visible() {
         revalidate_post(st, &row);
     }
-    render_one(st, row).await
+    render_one(st, row, true).await
 }
 
 pub async fn add_translation(ctx: RouteCtx, body: PostTranslation) -> Result<Value, ApiError> {
@@ -358,6 +364,10 @@ pub async fn add_translation(ctx: RouteCtx, body: PostTranslation) -> Result<Val
         },
     )
     .await?;
+    // a translation of a protected post is protected with the same password
+    if let Some(hash) = &original.password_hash {
+        sqlx::query("UPDATE posts SET password_hash = $2 WHERE id = $1").bind(id).bind(hash).execute(&mut *tx).await?;
+    }
     st.extensions
         .apply(
             &mut tx,
@@ -379,7 +389,7 @@ pub async fn add_translation(ctx: RouteCtx, body: PostTranslation) -> Result<Val
     if row.is_publicly_visible() {
         revalidate_post(st, &row);
     }
-    render_one(st, row).await
+    render_one(st, row, true).await
 }
 
 pub async fn list_translations(ctx: RouteCtx) -> Result<Vec<TranslationSummary>, ApiError> {
@@ -437,7 +447,8 @@ pub async fn list_posts(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     }
     qb.push(" ORDER BY p.created_at, p.id");
     let rows: Vec<PostRow> = qb.build_query_as().fetch_all(&st.db).await?;
-    render(st, rows).await
+    let open = writer || opens_protected(st, ctx.actor.as_ref(), blog).await?;
+    render_open(st, rows, |_| open).await
 }
 
 pub async fn search_posts(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
@@ -454,7 +465,7 @@ pub async fn search_posts(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     // `%`, `_` and `\` in the searched text are literals
     let needle = format!("%{}%", q.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
     let rows: Vec<PostRow> = sqlx::query_as(&format!(
-        "{} WHERE p.blog_id = $1 AND {VISIBLE_SQL} AND (p.title ILIKE $2 OR p.content ILIKE $2)
+        "{} WHERE p.blog_id = $1 AND {VISIBLE_SQL} AND (p.title ILIKE $2 OR ({UNPROTECTED_SQL} AND p.content ILIKE $2))
          ORDER BY p.published_at DESC NULLS LAST, p.id LIMIT $3 OFFSET $4",
         PostRow::SELECT
     ))
@@ -464,7 +475,8 @@ pub async fn search_posts(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     .bind(offset)
     .fetch_all(&st.db)
     .await?;
-    render(st, rows).await
+    let open = opens_protected(st, ctx.actor.as_ref(), blog).await?;
+    render_open(st, rows, |_| open).await
 }
 
 /// A post not visible to the public is shown only to those who can write (404, not 403).
@@ -490,7 +502,8 @@ pub async fn get_post(ctx: RouteCtx) -> Result<Value, ApiError> {
             .unwrap_or_else(not_found));
     }
     visible_to(st, &ctx, &row, &blog).await?;
-    render_one(st, row).await
+    let open = unlocked(&ctx, &row, &blog).await?;
+    render_one(st, row, open).await
 }
 
 pub async fn get_post_by_permalink(ctx: RouteCtx) -> Result<Value, ApiError> {
@@ -512,7 +525,64 @@ pub async fn get_post_by_permalink(ctx: RouteCtx) -> Result<Value, ApiError> {
         return Err(if row.is_publicly_visible() { gate } else { not_found() });
     }
     visible_to(st, &ctx, &row, blog).await?;
-    render_one(st, row).await
+    let open = unlocked(&ctx, &row, blog).await?;
+    render_one(st, row, open).await
+}
+
+/// Who always reads the protected posts of a Space: the owner and its members (any role).
+async fn opens_protected(st: &AppState, actor: Option<&Actor>, blog: &BlogRef) -> Result<bool, ApiError> {
+    let Some(actor) = actor else { return Ok(false) };
+    Ok(blog.owner_id == actor.user_id || membership_role(st, actor.user_id, blog.id).await?.is_some())
+}
+
+/// `true` if the reader may see the whole post: not protected, a member of the Space, or a valid
+/// unlock token in the [`protection::UNLOCK_HEADER`] header.
+async fn unlocked(ctx: &RouteCtx, row: &PostRow, blog: &BlogRef) -> Result<bool, ApiError> {
+    let Some(hash) = row.password_hash.as_deref() else { return Ok(true) };
+    if let Some(token) = ctx.headers.get(protection::UNLOCK_HEADER).and_then(|v| v.to_str().ok())
+        && protection::verify(&ctx.state, row.id, hash, token)
+    {
+        return Ok(true);
+    }
+    opens_protected(&ctx.state, ctx.actor.as_ref(), blog).await
+}
+
+/// Checks the password of a protected post and returns a short-lived token that opens it.
+pub async fn unlock_post(ctx: RouteCtx, body: UnlockRequest) -> Result<Value, ApiError> {
+    let st = &ctx.state;
+    let row = row_or_404(st, path_uuid(&ctx, "post_id")?).await?;
+    let blog = blog_of(st, &row).await?;
+    if !can_view_blog(st, ctx.actor.as_ref().map(|a| a.user_id), &blog).await? {
+        return Err(access_gate(&blog, ctx.actor.is_some())
+            .filter(|_| row.is_publicly_visible())
+            .unwrap_or_else(not_found));
+    }
+    visible_to(st, &ctx, &row, &blog).await?;
+    let Some(hash) = row.password_hash.as_deref() else {
+        return Err(ApiError::unprocessable(noct_core::tr!("posts.not_protected")).with_code("not_protected"));
+    };
+    // Argon2 is slow on purpose: outside the async runtime
+    let (plain, stored) = (body.password.clone(), hash.to_string());
+    let ok = tokio::task::spawn_blocking(move || noct_security::password::verify_password(&plain, &stored))
+        .await
+        .unwrap_or(false);
+    if !ok {
+        return Err(ApiError::forbidden(noct_core::tr!("posts.password_wrong")).with_code("password_wrong"));
+    }
+    let (token, expires_at) = protection::issue(st, row.id, hash);
+    Ok(json!({"token": token, "expires_at": expires_at, "header": protection::UNLOCK_HEADER}))
+}
+
+/// The `password` field of a write: absent → `None`; `null` or `""` → `Some(None)` (removed); a string →
+/// `Some(Some(hash))`.
+fn password_change(raw: &noct_core::JsonMap) -> Result<Option<Option<String>>, ApiError> {
+    match raw.get("password") {
+        None => Ok(None),
+        Some(Value::Null) => Ok(Some(None)),
+        Some(Value::String(s)) if s.is_empty() => Ok(Some(None)),
+        Some(Value::String(s)) => Ok(Some(Some(protection::hash(s).map_err(ApiError::unprocessable)?))),
+        Some(_) => Err(ApiError::unprocessable(noct_core::tr!("posts.password_string_or_null"))),
+    }
 }
 
 // ---- editing ---------------------------------------------------------------------------------------------------
@@ -538,6 +608,7 @@ pub async fn update_post(ctx: RouteCtx, body: PostUpdate) -> Result<Value, ApiEr
     let raw = body_map(&ctx.body);
     let search = tristate_bool(&raw, "search_indexing_enabled")?;
     let ai = tristate_bool(&raw, "ai_crawling_enabled")?;
+    let password = password_change(&raw)?;
     let new_categories = match &body.cover_image_categories {
         Some(c) => Some(rules::validate_categories(c).map_err(ApiError::bad_request)?),
         None => None,
@@ -598,6 +669,10 @@ pub async fn update_post(ctx: RouteCtx, body: PostUpdate) -> Result<Value, ApiEr
     if let Some(v) = ai {
         qb.push(", ai_crawling_enabled = ").push_bind(v);
     }
+    // a new or removed password invalidates the unlock tokens already issued
+    if let Some(hash) = &password {
+        qb.push(", password_hash = ").push_bind(hash.clone());
+    }
     // when the author saves again, the public name is realigned to the current rules
     if actor.user_id == row.author_id {
         let name = author_name(&mut tx, actor.user_id, blog.id).await?;
@@ -625,7 +700,7 @@ pub async fn update_post(ctx: RouteCtx, body: PostUpdate) -> Result<Value, ApiEr
     if updated.is_publicly_visible() {
         revalidate_post(st, &updated);
     }
-    render_one(st, updated).await
+    render_one(st, updated, true).await
 }
 
 /// Article ↔ wiki page, only in a blog with the integrated wiki: the whole translation group changes,
@@ -671,7 +746,7 @@ pub async fn submit_for_review(ctx: RouteCtx) -> Result<Value, ApiError> {
     if done.rows_affected() == 0 {
         return Err(ApiError::bad_request(noct_core::tr!("posts.only_draft_to_review")));
     }
-    render_one(st, row_or_404(st, found.id).await?).await
+    render_one(st, row_or_404(st, found.id).await?, true).await
 }
 
 pub async fn return_to_draft(ctx: RouteCtx) -> Result<Value, ApiError> {
@@ -691,7 +766,7 @@ pub async fn return_to_draft(ctx: RouteCtx) -> Result<Value, ApiError> {
     if done.rows_affected() == 0 {
         return Err(ApiError::bad_request(noct_core::tr!("posts.not_in_review")));
     }
-    render_one(st, row_or_404(st, found.id).await?).await
+    render_one(st, row_or_404(st, found.id).await?, true).await
 }
 
 pub async fn publish_post(ctx: RouteCtx, body: PublishRequest) -> Result<Value, ApiError> {
@@ -712,7 +787,7 @@ pub async fn publish_post(ctx: RouteCtx, body: PublishRequest) -> Result<Value, 
     if row.status == "published" && scheduled.is_none() {
         // already published and no new time: idempotent no-op
         tx.commit().await?;
-        return render_one(st, row).await;
+        return render_one(st, row, true).await;
     }
     let published_at = scheduled.unwrap_or_else(Timestamp::now);
     sqlx::query("UPDATE posts SET status = 'published', published_at = $2, updated_at = now() WHERE id = $1")
@@ -736,7 +811,7 @@ pub async fn publish_post(ctx: RouteCtx, body: PublishRequest) -> Result<Value, 
     if updated.is_publicly_visible() {
         revalidate_post(st, &updated);
     }
-    render_one(st, updated).await
+    render_one(st, updated, true).await
 }
 
 /// Author of the post (write on the blog) required by `unpublish_post` and `delete_post`.
@@ -775,7 +850,7 @@ pub async fn unpublish_post(ctx: RouteCtx) -> Result<Value, ApiError> {
     .await?;
     tx.commit().await?;
     revalidate_post(st, &found);
-    render_one(st, row_or_404(st, found.id).await?).await
+    render_one(st, row_or_404(st, found.id).await?, true).await
 }
 
 pub async fn delete_post(ctx: RouteCtx) -> Result<(), ApiError> {
@@ -810,7 +885,32 @@ async fn section_enabled(st: &noct_core::AppState, blog_id: Uuid, column: &str) 
 }
 
 pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEntry>, ApiError> {
-    let blog = scoped_blog(&ctx)?;
+    media_entries(&ctx).await
+}
+
+/// One page of the media bibliography, searched and filtered on the server (same rules as the full list
+/// filtered by the public page).
+pub async fn media_bibliography_page(ctx: RouteCtx) -> Result<Value, ApiError> {
+    use noct_core::archive::{self, ArchiveQuery};
+    let query = ArchiveQuery::from_params(&ctx.query, 24);
+    let all: Vec<Value> = media_entries(&ctx).await?.into_iter().map(|e| json!(e)).collect();
+    let dates = |v: &Value| archive::strings_at(v, &["/citations/*/used_at"]);
+    let years = archive::years(&all.iter().flat_map(dates).collect::<Vec<_>>());
+    let items = all
+        .into_iter()
+        .filter(|v| {
+            let text = archive::strings_at(
+                v,
+                &["/title", "/alt_text", "/caption", "/tags/*", "/inherited_tags/*", "/citations/*/post_title"],
+            );
+            archive::matches(&query, &text, &dates(v))
+        })
+        .collect();
+    Ok(archive::page(items, &query, years))
+}
+
+async fn media_entries(ctx: &RouteCtx) -> Result<Vec<MediaBibliographyEntry>, ApiError> {
+    let blog = scoped_blog(ctx)?;
     if !section_enabled(&ctx.state, blog.id, "public_media_enabled").await? {
         return Err(ApiError::not_found(noct_core::tr!("posts.blog_not_found")));
     }
@@ -829,7 +929,7 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
     let rows: Vec<MediaRow> = sqlx::query_as(&format!(
         "SELECT p.id AS post_id, p.title, p.slug, p.locale, p.published_at, m.alt_text, m.categories, m.is_sensitive, m.url
          FROM posts p JOIN post_media m ON m.post_id = p.id
-         WHERE p.blog_id = $1 AND {VISIBLE_SQL}
+         WHERE p.blog_id = $1 AND {VISIBLE_SQL} AND {UNPROTECTED_SQL}
          ORDER BY p.published_at DESC NULLS LAST, p.id, m.position"
     ))
     .bind(blog.id)
@@ -898,7 +998,39 @@ pub async fn media_bibliography(ctx: RouteCtx) -> Result<Vec<MediaBibliographyEn
 }
 
 pub async fn links_bibliography(ctx: RouteCtx) -> Result<Vec<LinkBibliographyEntry>, ApiError> {
-    let blog = scoped_blog(&ctx)?;
+    link_entries(&ctx).await
+}
+
+/// One page of the link bibliography, searched on the server, grouped by host (largest groups first)
+/// like the public page.
+pub async fn links_bibliography_page(ctx: RouteCtx) -> Result<Value, ApiError> {
+    use noct_core::archive::{self, ArchiveQuery};
+    let query = ArchiveQuery::from_params(&ctx.query, 20);
+    let all: Vec<Value> = link_entries(&ctx).await?.into_iter().map(|e| json!(e)).collect();
+    let dates = |v: &Value| archive::strings_at(v, &["/citations/*/used_at"]);
+    let years = archive::years(&all.iter().flat_map(dates).collect::<Vec<_>>());
+    let found: Vec<Value> = all
+        .into_iter()
+        .filter(|v| {
+            archive::matches(
+                &query,
+                &archive::strings_at(v, &["/url", "/link_text", "/citations/*/post_title"]),
+                &dates(v),
+            )
+        })
+        .collect();
+    let hosts = found
+        .iter()
+        .map(|e| archive::host_of(e["url"].as_str().unwrap_or_default()))
+        .collect::<std::collections::HashSet<_>>()
+        .len();
+    let mut out = archive::page(archive::by_host(found), &query, years);
+    out["hosts"] = json!(hosts);
+    Ok(out)
+}
+
+async fn link_entries(ctx: &RouteCtx) -> Result<Vec<LinkBibliographyEntry>, ApiError> {
+    let blog = scoped_blog(ctx)?;
     if !section_enabled(&ctx.state, blog.id, "public_links_enabled").await? {
         return Err(ApiError::not_found(noct_core::tr!("posts.blog_not_found")));
     }
@@ -914,7 +1046,7 @@ pub async fn links_bibliography(ctx: RouteCtx) -> Result<Vec<LinkBibliographyEnt
     let rows: Vec<LinkRow> = sqlx::query_as(&format!(
         "SELECT p.title, p.slug, p.locale, p.published_at, l.link_text, l.url
          FROM posts p JOIN post_links l ON l.post_id = p.id
-         WHERE p.blog_id = $1 AND {VISIBLE_SQL}
+         WHERE p.blog_id = $1 AND {VISIBLE_SQL} AND {UNPROTECTED_SQL}
          ORDER BY p.published_at DESC NULLS LAST, p.id, l.position"
     ))
     .bind(blog.id)
@@ -952,7 +1084,8 @@ pub async fn my_posts(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
             .bind(user)
             .fetch_all(&ctx.state.db)
             .await?;
-    render(&ctx.state, rows).await
+    // only Spaces one owns or is a member of: their protected posts are open
+    render_open(&ctx.state, rows, |_| true).await
 }
 
 pub async fn my_links(ctx: RouteCtx) -> Result<Vec<MyLinkEntry>, ApiError> {

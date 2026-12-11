@@ -1,5 +1,5 @@
 [module]
 name = "events"
-version = "0.3.19"
+version = "0.3.20"
 kind = "core"
 description = "Outbox transazionale: eventi e job scritti insieme al dato di dominio e pubblicati sul bus dal relay"

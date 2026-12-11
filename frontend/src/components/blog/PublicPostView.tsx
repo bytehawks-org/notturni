@@ -25,6 +25,7 @@ import { TagPills } from "@/components/TagPills";
 import { formatDate, readingMinutes } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { AccessGate } from "@/components/blog/AccessGate";
+import { PasswordGate } from "@/components/blog/PasswordGate";
 import { AccessRequiredError } from "@/lib/access-required";
 import { renderPost } from "@/lib/markdown";
 import { postSummary } from "@/lib/feed";
@@ -312,13 +313,17 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
                 </details>
               )}
               <div style={{ fontSize: "var(--blog-body-size)" }}>
-                <FragmentReader
-                  postId={post.id}
-                  html={html}
-                  permalink={links.fromPermalink(post.permalink)}
-                  quoteAttribution={`${post.author_display_name}, ${post.title}`}
-                  className="notturni-prose notturni-prose--reading mt-8 leading-[1.7]"
-                />
+                {post.locked ? (
+                  <PasswordGate postId={post.id} blogSlug={blogSlug} postSlug={post.slug} />
+                ) : (
+                  <FragmentReader
+                    postId={post.id}
+                    html={html}
+                    permalink={links.fromPermalink(post.permalink)}
+                    quoteAttribution={`${post.author_display_name}, ${post.title}`}
+                    className="notturni-prose notturni-prose--reading mt-8 leading-[1.7]"
+                  />
+                )}
               </div>
               {post.custom_fields && post.custom_fields.length > 0 && (
                 <div className="mt-10">
@@ -347,7 +352,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
               {mode === "docs" && (
                 <PrevNext prev={prev} next={next} hrefFor={hrefFor} prevLabel={tSpace("previous")} nextLabel={tSpace("next")} />
               )}
-              {post.effective_comments_mode && <CommentsSection postId={post.id} mode={post.effective_comments_mode} />}
+              {post.effective_comments_mode && !post.locked && <CommentsSection postId={post.id} mode={post.effective_comments_mode} />}
               <ReadBeacon postId={post.id} />
             </article>
 
@@ -452,13 +457,17 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
             )}
 
             <div style={{ fontSize: "var(--blog-body-size)" }}>
-              <FragmentReader
-                postId={post.id}
-                html={html}
-                permalink={links.fromPermalink(post.permalink)}
-                quoteAttribution={`${post.author_display_name}, ${post.title}`}
-                className="notturni-prose notturni-prose--reading mt-8 leading-[1.7]"
-              />
+              {post.locked ? (
+                <PasswordGate postId={post.id} blogSlug={blogSlug} postSlug={post.slug} />
+              ) : (
+                <FragmentReader
+                  postId={post.id}
+                  html={html}
+                  permalink={links.fromPermalink(post.permalink)}
+                  quoteAttribution={`${post.author_display_name}, ${post.title}`}
+                  className="notturni-prose notturni-prose--reading mt-8 leading-[1.7]"
+                />
+              )}
             </div>
 
             {post.custom_fields && post.custom_fields.length > 0 && (
@@ -479,7 +488,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
               <ChapterNav prev={chapter.prev} next={chapter.next} index={{ title: publication.title, href: `${basePath}/pub/${publication.name}` }} resolvePermalink={links.fromPermalink} />
             )}
 
-            {post.effective_comments_mode && <CommentsSection postId={post.id} mode={post.effective_comments_mode} />}
+            {post.effective_comments_mode && !post.locked && <CommentsSection postId={post.id} mode={post.effective_comments_mode} />}
             <ReadBeacon postId={post.id} />
 
             <p className="mt-10 text-[13px] leading-relaxed text-muted">{t("privacyNote")}</p>

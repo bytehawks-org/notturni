@@ -16,6 +16,54 @@ use sqlx::{FromRow, PgConnection};
 use std::{collections::HashMap, time::Duration};
 use uuid::Uuid;
 
+/// Stores the custom field values of an imported post: only the keys of the fields of the Space, with a
+/// value valid for the type of the field (first one wins); the others are dropped.
+async fn custom_values(
+    conn: &mut PgConnection,
+    blog_id: Uuid,
+    post_id: Uuid,
+    values: &[(String, String)],
+) -> Result<(), sqlx::Error> {
+    use noct_custom_fields::model::{FieldType, Normalized, normalize};
+    let fields: Vec<(Uuid, String, String, Vec<String>)> =
+        sqlx::query_as("SELECT id, key, field_type, options FROM space_custom_fields WHERE blog_id = $1")
+            .bind(blog_id)
+            .fetch_all(&mut *conn)
+            .await?;
+    let mut done: Vec<Uuid> = Vec::new();
+    for (key, raw) in values {
+        let Some((field_id, _, ty, options)) = fields.iter().find(|(_, k, _, _)| k == key) else { continue };
+        let Some(ty) = FieldType::parse(ty) else { continue };
+        if done.contains(field_id) {
+            continue;
+        }
+        // the sources write booleans as text
+        let input = match (ty, raw.trim().to_ascii_lowercase().as_str()) {
+            (FieldType::Boolean, "true" | "1" | "yes" | "on") => Value::Bool(true),
+            (FieldType::Boolean, "false" | "0" | "no" | "off") => Value::Bool(false),
+            (FieldType::Boolean, "") => Value::Null,
+            _ => Value::String(raw.clone()),
+        };
+        match normalize(ty, options, &input) {
+            Ok(Normalized::Store(value)) => {
+                sqlx::query(
+                    "INSERT INTO post_custom_values (post_id, field_id, value) VALUES ($1, $2, $3)
+                     ON CONFLICT (post_id, field_id) DO UPDATE SET value = EXCLUDED.value",
+                )
+                .bind(post_id)
+                .bind(field_id)
+                .bind(&value)
+                .execute(&mut *conn)
+                .await?;
+                done.push(*field_id);
+            }
+            Ok(Normalized::Clear) => {}
+            Err(_) => tracing::info!(key = %key, "valore di campo personalizzato non valido, non importato"),
+        }
+    }
+    Ok(())
+}
+
 /// Largest image downloaded (same limit as an upload).
 const MAX_IMAGE_BYTES: usize = 25 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 3;
@@ -252,7 +300,12 @@ async fn import_one(
         }
     };
     let (created, skipped) = match outcome {
-        ImportOutcome::Created { .. } => (1, 0),
+        ImportOutcome::Created { id: post_id, .. } => {
+            if !item.custom_fields.is_empty() && st.module_enabled("custom_fields") {
+                custom_values(&mut tx, blog.id, post_id, &item.custom_fields).await.map_err(|e| e.to_string())?;
+            }
+            (1, 0)
+        }
         ImportOutcome::Skipped { .. } => (0, 1),
     };
     sqlx::query(

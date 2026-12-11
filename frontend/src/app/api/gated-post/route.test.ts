@@ -54,7 +54,7 @@ describe("GET /api/gated-post", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(res.headers.get("Vary")).toBe("Authorization");
+    expect(res.headers.get("Vary")).toBe("Authorization, x-noct-post-unlock");
     const [target, init] = vi.mocked(fetch).mock.calls[1];
     expect(String(target)).toBe("http://backend.test:8000/api/v1/blogs/circolo/posts/ciao");
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer secret-token-123");
@@ -144,5 +144,45 @@ describe("GET /api/gated-post", () => {
     expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
     expect((await GET(from("203.0.113.78"))).status).toBe(401);
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  describe("password-protected posts", () => {
+    const token = `${"a".repeat(8)}-${"b".repeat(4)}-${"c".repeat(4)}-${"d".repeat(4)}-${"e".repeat(12)}.1999999999.${"f".repeat(64)}`;
+    const withUnlock = (value = token) => ({ headers: { "x-noct-post-unlock": value } });
+
+    it("forwards a well-formed unlock token without a session check", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...upstreamPost, password_protected: true, locked: false }));
+
+      const res = await GET(new Request(url(), withUnlock()));
+
+      expect(res.status).toBe(200);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      const [, init] = vi.mocked(fetch).mock.calls[0];
+      expect(new Headers(init?.headers).get("x-noct-post-unlock")).toBe(token);
+      expect(new Headers(init?.headers).get("authorization")).toBeNull();
+    });
+
+    it("answers 401 for a malformed unlock token, without calling the backend", async () => {
+      const res = await GET(new Request(url(), withUnlock("x.1.00")));
+
+      expect(res.status).toBe(401);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("answers 403 when the post stays locked", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...upstreamPost, content: "", password_protected: true, locked: true }));
+
+      const res = await GET(new Request(url(), withUnlock()));
+
+      expect(res.status).toBe(403);
+    });
+
+    it("does not render a post that is not protected with only an unlock token", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...upstreamPost, password_protected: false, locked: false }));
+
+      const res = await GET(new Request(url(), withUnlock()));
+
+      expect(res.status).toBe(403);
+    });
   });
 });

@@ -146,7 +146,8 @@ async fn build_content(
         return Ok(Outcome::Skip("failed", "notifica senza post"));
     };
     let row: Option<(String, String, String, bool)> = sqlx::query_as(
-        "SELECT title, slug, content, (status = 'published' AND NOT is_hidden) FROM posts WHERE id = $1",
+        "SELECT title, slug, CASE WHEN password_hash IS NULL THEN content ELSE '' END,
+                (status = 'published' AND NOT is_hidden) FROM posts WHERE id = $1",
     )
     .bind(post)
     .fetch_optional(&st.db)

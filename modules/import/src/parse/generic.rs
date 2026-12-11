@@ -109,7 +109,35 @@ fn entry(r: &Record, mapping: &Mapping, body_format: ContentFormat) -> Option<En
             .filter(|c| !c.is_empty()),
         cover_url: first(r, mapping, "cover_image").map(|s| first_url(s).to_string()),
         locale: first(r, mapping, "locale").and_then(convert::locale),
+        custom_fields: custom_fields(r, mapping),
     })))
+}
+
+/// Custom field values of a record: `cf_<key>` (generic files of Notturni), `field_<key>` (Drupal) and the
+/// JSON object `fields` (Joomla). Fields already read through the mapping are left out.
+fn custom_fields(r: &Record, mapping: &Mapping) -> Vec<(String, String)> {
+    let mapped = |k: &str| mapping.0.iter().any(|(_, sources)| sources.iter().any(|s| s == k));
+    let mut out = Vec::new();
+    for (k, v) in r {
+        if mapped(k) {
+            continue;
+        }
+        if let Some(key) = k.strip_prefix("cf_").or_else(|| k.strip_prefix("field_")) {
+            out.push((key.to_string(), v.clone()));
+        } else if k == "fields"
+            && let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(v)
+        {
+            for (key, val) in obj {
+                let text = match val {
+                    Value::String(s) => s,
+                    Value::Null => continue,
+                    other => other.to_string(),
+                };
+                out.push((key, text));
+            }
+        }
+    }
+    out
 }
 
 /// A field may hold an `<img>` tag or several URLs: the first URL.
@@ -327,5 +355,19 @@ mod tests {
         )
         .unwrap();
         assert_eq!(records.fields, vec!["@id", "t", "c"]);
+    }
+
+    #[test]
+    fn custom_fields_of_the_three_shapes() {
+        let pair = |k: &str, v: &str| (k.to_string(), v.to_string());
+        let text = "title,content,cf_isbn,field_pages,field_tags,fields\nUno,x,978-88,12,a,\"{\"\"mood\"\":\"\"calmo\"\",\"\"n\"\":3}\"\n";
+        let m = mapping(json!({"title": "title", "content": "content", "tags": "field_tags"}));
+        let parsed = parse(text, Format::Csv, &m, &Options::default()).unwrap();
+        let it = items(&parsed);
+        assert_eq!(
+            it[0].custom_fields,
+            vec![pair("isbn", "978-88"), pair("pages", "12"), pair("mood", "calmo"), pair("n", "3")],
+            "mapped fields are not custom fields"
+        );
     }
 }

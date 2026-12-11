@@ -69,6 +69,22 @@ source = { type = "string", nullable = true }
 issued = { type = "string", nullable = true }
 citations = "json"
 
+# Una pagina della bibliografia pubblica: items (BibliographyEntry[]), totale dopo i filtri, pagina effettiva,
+# anni con citazioni (dal più recente, per il tipo scelto) e tipi presenti nell'intera bibliografia
+[type.BibliographyPage]
+items = "json"
+total = "int"
+page = "int"
+page_count = "int"
+page_size = "int"
+offset = "int"
+years = "json"
+kinds = "json"
+# voci per tipo nell'intera bibliografia, totale delle voci e post distinti che le citano
+kind_counts = "json"
+all_total = "int"
+post_count = "int"
+
 [[route]]
 id = "list_blog_notes"
 method = "GET"
@@ -163,6 +179,17 @@ handler = "get_blog_bibliography"
 scope = { blog = "slug" }
 response = "BibliographyEntry[]"
 summary = "Bibliografia dei post pubblicati, raggruppata per testo identico"
+
+[[route]]
+id = "get_blog_bibliography_page"
+method = "GET"
+path = "/blogs/{slug}/bibliography/page"
+auth = "public"
+kind = "custom"
+handler = "get_blog_bibliography_page"
+scope = { blog = "slug" }
+response = "BibliographyPage"
+summary = "Una pagina della bibliografia, cercata e filtrata sul server (`kind`, `sort=cited`, `q`, `year`, `month`, `page`, `page_size` max 100, default 20)"
 
 [[route]]
 id = "get_my_bibliography"
