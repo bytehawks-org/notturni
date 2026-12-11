@@ -1,0 +1,5 @@
+layouts:
+  not_authenticated: "Sign-in required."
+  owner_only: "Only the Space owner edits the layout."
+  page_unknown: "This page has no layout."
+  invalid: "Invalid layout: %{error}"

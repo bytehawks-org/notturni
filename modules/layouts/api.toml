@@ -1,0 +1,80 @@
+# Visual builder: impaginazione a blocchi della home di uno Spazio (proprietario) e della home
+# della piattaforma (amministratori). `page` oggi vale solo `home`. Senza impaginazione salvata
+# `layout` è `null` e il frontend mostra la home predefinita.
+
+[type.Layout]
+page = "string"
+# {main: [blocco], aside: [blocco]} oppure null (impaginazione predefinita)
+layout = "json?"
+# [{tag, name, html, text, error}] per i tag [[noct:...]] di tutti i blocchi `text`, solo con il modulo `snippets` attivo
+snippets = "json"
+updated_at = "timestamp?"
+
+[type.LayoutSave]
+# {main: [blocco], aside: [blocco]}; vedi docs/API.md per i tipi di blocco
+layout = "json"
+
+[[route]]
+id = "get_space_layout"
+method = "GET"
+path = "/blogs/{slug}/layouts/{page}"
+auth = "public"
+kind = "custom"
+handler = "get_space_layout"
+scope = { blog = "slug" }
+response = "Layout"
+summary = "Impaginazione a blocchi di una pagina dello Spazio (null = predefinita)"
+
+[[route]]
+id = "save_space_layout"
+method = "PUT"
+path = "/blogs/{slug}/layouts/{page}"
+auth = "user"
+kind = "custom"
+handler = "save_space_layout"
+scope = { blog = "slug" }
+request = "LayoutSave"
+response = "Layout"
+summary = "Salva l'impaginazione di una pagina dello Spazio (solo proprietario)"
+
+[[route]]
+id = "reset_space_layout"
+method = "DELETE"
+path = "/blogs/{slug}/layouts/{page}"
+auth = "user"
+kind = "custom"
+handler = "reset_space_layout"
+scope = { blog = "slug" }
+status = 204
+summary = "Torna all'impaginazione predefinita di una pagina dello Spazio (solo proprietario)"
+
+[[route]]
+id = "get_platform_layout"
+method = "GET"
+path = "/layouts/{page}"
+auth = "public"
+kind = "custom"
+handler = "get_platform_layout"
+response = "Layout"
+summary = "Impaginazione a blocchi di una pagina della piattaforma (null = predefinita)"
+
+[[route]]
+id = "save_platform_layout"
+method = "PUT"
+path = "/admin/layouts/{page}"
+auth = "platform_role:super_admin,amministratore"
+kind = "custom"
+handler = "save_platform_layout"
+request = "LayoutSave"
+response = "Layout"
+summary = "Salva l'impaginazione di una pagina della piattaforma"
+
+[[route]]
+id = "reset_platform_layout"
+method = "DELETE"
+path = "/admin/layouts/{page}"
+auth = "platform_role:super_admin,amministratore"
+kind = "custom"
+handler = "reset_platform_layout"
+status = 204
+summary = "Torna all'impaginazione predefinita di una pagina della piattaforma"

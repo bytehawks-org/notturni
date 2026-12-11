@@ -1,6 +1,6 @@
 # API reference — endpoints by module
 
-List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (347 routes in total: 341 from the `api.toml` manifests of 33 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
+List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (353 routes in total: 347 from the `api.toml` manifests of 34 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
 This page complements [API.md](API.md), which describes payloads, domain rules and examples of the main flows. Here the goal is to
 know **which routes exist, with which verb, who can access them, and why they exist**. The complete machine-readable schema
 (request/response types) is served by `GET /api/v1/openapi.json` of the running backend.
@@ -447,6 +447,19 @@ Public list of platform interests, chosen by users in their profile and used to 
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
 | GET | `/interests` | public | Platform interests selectable in the profile. Returns `[]` in solo | |
+
+## layouts  (optional)
+
+Visual builder: block layouts of the Space home (owner) and of the platform home (administrators). `{page}` is `home` (other values: 404). `layout` is `{main: [block], aside: [block]}` or `null` (the default page); `snippets` holds the expansion of the `[[noct:...]]` tags of the `text` blocks when the `snippets` module is on. Block types and limits: [API.md](API.md#layouts-layouts-module).
+
+| Verb | Path | Access | Description | Notes |
+|---|---|---|---|---|
+| GET | `/blogs/{slug}/layouts/{page}` | public | Layout of a Space page (`null` = default); a Space that is not visible answers 404 |  |
+| PUT | `/blogs/{slug}/layouts/{page}` | user | Saves the layout `{layout}` (owner only); validated and normalized (`400` with the path of the wrong block) | audited `layout.updated` |
+| DELETE | `/blogs/{slug}/layouts/{page}` | user | Back to the default page (owner only) | 204; audited `layout.reset` |
+| GET | `/layouts/{page}` | public | Layout of a platform page (`null` = default) |  |
+| PUT | `/admin/layouts/{page}` | role: super admin, administrator | Saves the layout of a platform page | audited `layout.updated` |
+| DELETE | `/admin/layouts/{page}` | role: super admin, administrator | Back to the default platform page | 204; audited `layout.reset` |
 
 ## legal  (optional)
 

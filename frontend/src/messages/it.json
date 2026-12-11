@@ -79,7 +79,8 @@
     "moreMenu": "Altro",
     "closeMenu": "Chiudi menu",
     "readerArea": "Il mio profilo",
-    "snippets": "Snippet"
+    "snippets": "Snippet",
+    "layout": "Home page"
   },
   "BlogNav": {
     "posts": "Post",
@@ -318,7 +319,8 @@
     "outline": "Indice",
     "import": "Importa",
     "export": "Esporta",
-    "git": "Git"
+    "git": "Git",
+    "layout": "Home"
   },
   "Overview": {
     "attention": {
@@ -3491,5 +3493,155 @@
     "guide": "Funzioni per leggere i dati pubblici dello Spazio: posts(limit=5, tag, category, lang) con title, url, date, excerpt; media(limit=6) con url, alt, post_title, post_url; links(limit=5) con url, text, post_title, post_url; field(chiave) con label e value del campo personalizzato pubblico del post. Si leggono solo post pubblicati, non nascosti e senza password; al massimo 20 letture per documento.",
     "panelTitle": "Snippet",
     "panelHelp": "Clicca un tag per copiarlo, poi incollalo nel testo. Nel codice non viene espanso."
+  },
+  "Layouts": {
+    "title": "Impaginazione della home",
+    "adminTitle": "Impaginazione della home della piattaforma",
+    "defaultInUse": "La home usa l'impaginazione predefinita.",
+    "customInUse": "La home usa questa impaginazione",
+    "startFromDefault": "Parti dall'impaginazione predefinita",
+    "startEmpty": "Parti da una pagina vuota",
+    "viewPage": "Vedi la pagina ↗",
+    "save": "Salva",
+    "saving": "Salvataggio…",
+    "saved": "Impaginazione salvata.",
+    "saveError": "Impossibile salvare l'impaginazione.",
+    "loadError": "Impossibile caricare l'impaginazione.",
+    "reset": "Ripristina predefinita",
+    "resetDone": "La home usa di nuovo l'impaginazione predefinita.",
+    "confirmReset": "Tornare all'impaginazione predefinita? L'impaginazione salvata viene eliminata.",
+    "blocksCount": "{count, plural, one {# blocco} other {# blocchi}}",
+    "help": "Trascina i blocchi o usa le frecce per ordinarli; clicca un blocco per le sue opzioni. Senza blocchi nella colonna laterale la colonna principale occupa tutta la larghezza.",
+    "regions": {
+      "main": "Colonna principale",
+      "aside": "Colonna laterale"
+    },
+    "asideEmpty": "Nessun blocco: la pagina è a colonna unica.",
+    "column": "Colonna",
+    "columnN": "Colonna {n}",
+    "blockType": "Tipo di blocco",
+    "add": "Aggiungi",
+    "moveUp": "Sposta su",
+    "moveDown": "Sposta giù",
+    "duplicate": "Duplica",
+    "remove": "Rimuovi",
+    "wireframe": "Schema della pagina",
+    "wikiNotice": "Questo Spazio è mostrato come wiki o documentazione: la sua home è l'indice delle pagine e l'impaginazione non viene usata finché la modalità di visualizzazione non è \"feed\".",
+    "markdownHelp": "Markdown. Puoi usare gli snippet: [[noct:nome]].",
+    "fields": {
+      "title": "Titolo (facoltativo)",
+      "markdown": "Testo",
+      "view": "Vista",
+      "limit": "Quanti elementi",
+      "tag": "Solo con il tag",
+      "category": "Solo nella categoria (slug)",
+      "locale": "Solo nella lingua (it, en, …)",
+      "filterable": "Segue i filtri della pagina (?tag=, ?category=)",
+      "url": "Indirizzo (https://… o /percorso)",
+      "alt": "Testo alternativo",
+      "caption": "Didascalia",
+      "link": "Collegamento (facoltativo)",
+      "label": "Testo del pulsante",
+      "style": "Stile",
+      "cover": "Mostra la copertina",
+      "columns": "Numero di colonne"
+    },
+    "views": {
+      "list": "Elenco",
+      "masonry": "Mosaico",
+      "featured": "In evidenza",
+      "index": "Indice",
+      "stream": "Flusso (articoli completi)"
+    },
+    "styles": {
+      "primary": "Principale",
+      "secondary": "Secondario"
+    },
+    "limits": {
+      "unknown": "Tipo di blocco sconosciuto.",
+      "total": "Raggiunto il numero massimo di blocchi (40).",
+      "region": "Questa colonna ha già il numero massimo di blocchi.",
+      "column": "Una colonna ha al massimo 10 blocchi.",
+      "place": "Questo blocco va solo nella colonna principale.",
+      "single": "Questo blocco può comparire una sola volta."
+    },
+    "errors": {
+      "emptyMain": "La colonna principale deve avere almeno un blocco.",
+      "textRequired": "Un blocco di testo è vuoto.",
+      "textTooLong": "Un blocco di testo supera i 20.000 caratteri.",
+      "urlInvalid": "Un indirizzo non è valido: usa https://…, mailto: o un percorso che inizia con /.",
+      "buttonInvalid": "Un pulsante non ha testo o ha un indirizzo non valido."
+    },
+    "types": {
+      "identity": {
+        "name": "Intestazione dello Spazio",
+        "help": "Copertina, icona, titolo, sottotitolo e descrizione dello Spazio."
+      },
+      "manifesto": {
+        "name": "Manifesto",
+        "help": "Il testo di presentazione della piattaforma. Come primo blocco occupa tutta la larghezza."
+      },
+      "text": {
+        "name": "Testo",
+        "help": "Testo libero in Markdown, con gli snippet."
+      },
+      "posts": {
+        "name": "Post",
+        "help": "Gli ultimi post, filtrati per tag, categoria o lingua, in una delle viste."
+      },
+      "feed": {
+        "name": "Feed",
+        "help": "Il feed completo: schede Ultimi/Seguiti, filtro per lingua e filtri della pagina."
+      },
+      "trending": {
+        "name": "Tag di tendenza",
+        "help": "I tag più usati negli ultimi 7 giorni."
+      },
+      "categories": {
+        "name": "Categorie",
+        "help": "I filtri per categoria dello Spazio."
+      },
+      "image": {
+        "name": "Immagine",
+        "help": "Un'immagine con testo alternativo, didascalia e collegamento facoltativi."
+      },
+      "button": {
+        "name": "Pulsante",
+        "help": "Un collegamento in evidenza."
+      },
+      "columns": {
+        "name": "Colonne",
+        "help": "Da 2 a 3 colonne affiancate, ognuna con i suoi blocchi (su mobile vanno una sotto l'altra)."
+      },
+      "newsletter": {
+        "name": "Iscrizione alla newsletter",
+        "help": "Il modulo di iscrizione alla newsletter."
+      },
+      "blogs": {
+        "name": "Elenco degli Spazi",
+        "help": "Gli Spazi più attivi."
+      },
+      "start": {
+        "name": "Apri il tuo blog",
+        "help": "Il riquadro che invita a registrarsi."
+      },
+      "archive": {
+        "name": "Archivio",
+        "help": "I post per anno e mese."
+      },
+      "about": {
+        "name": "Informazioni",
+        "help": "Numero di post, lingua, bibliografia e feed RSS."
+      },
+      "publications": {
+        "name": "Pubblicazioni",
+        "help": "Il collegamento alle pubblicazioni, se lo Spazio ne ha."
+      },
+      "divider": {
+        "name": "Separatore",
+        "help": "Una linea di separazione."
+      }
+    },
+    "unavailable": "L'impaginazione non è disponibile: il modulo `layouts` è spento."
   }
 }

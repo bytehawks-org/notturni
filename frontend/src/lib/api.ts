@@ -52,6 +52,8 @@ import type {
   CustomFieldInput,
   CustomFieldValues,
   SnippetCatalog,
+  LayoutResponse,
+  PageLayout,
   SnippetDef,
   SnippetInput,
   SnippetPreviewInput,
@@ -772,6 +774,23 @@ export const api = {
       /** `space`: slug of the Space whose data the preview reads (optional). */
       preview: (token: string, input: SnippetPreviewInput & { space?: string }) =>
         request<{ snippets: SnippetResult[] }>(`/api/v1/admin/snippets/preview`, { method: "POST", token, body: input }),
+    },
+  },
+  layouts: {
+    /** Layout of a Space page (`layout` null = default page). */
+    get: (token: string, slug: string, page = "home") =>
+      request<LayoutResponse>(`/api/v1/blogs/${slug}/layouts/${page}`, { token }),
+    /** Saves the layout (owner only); the answer has the normalized layout. */
+    save: (token: string, slug: string, layout: PageLayout, page = "home") =>
+      request<LayoutResponse>(`/api/v1/blogs/${slug}/layouts/${page}`, { method: "PUT", token, body: { layout } }),
+    /** Back to the default page (owner only). */
+    reset: (token: string, slug: string, page = "home") =>
+      request<void>(`/api/v1/blogs/${slug}/layouts/${page}`, { method: "DELETE", token }),
+    platform: {
+      get: (token: string, page = "home") => request<LayoutResponse>(`/api/v1/layouts/${page}`, { token }),
+      save: (token: string, layout: PageLayout, page = "home") =>
+        request<LayoutResponse>(`/api/v1/admin/layouts/${page}`, { method: "PUT", token, body: { layout } }),
+      reset: (token: string, page = "home") => request<void>(`/api/v1/admin/layouts/${page}`, { method: "DELETE", token }),
     },
   },
   customFields: {

@@ -32,6 +32,7 @@ La newsletter è nel [capitolo 9](09-newsletter.md).
 - [4.15 Importa contenuti da un altro sito](#415-importa-contenuti-da-un-altro-sito)
 - [4.16 Esporta contenuti verso un altro sito](#416-esporta-contenuti-verso-un-altro-sito)
 - [4.17 Campi personalizzati](#417-campi-personalizzati)
+- [4.18 Impaginazione della home](#418-impaginazione-della-home)
 
 ## 4.1 Crea uno spazio
 
@@ -451,6 +452,26 @@ Uno spazio ha al massimo 30 campi.
 Usa le frecce per cambiare l'ordine, **Modifica** per cambiare etichetta, scelte, aiuto o visibilità, ed **Elimina** per
 togliere un campo con i suoi valori in tutti i post. Chi scrive compila i campi nella scheda **Post** dell'editor; i
 campi pubblici con un valore compaiono sotto il post. Una traduzione parte con i valori del post originale.
+
+## 4.18 Impaginazione della home
+
+> **Solo proprietario.** La scheda esiste se l'amministratore tiene attivo il modulo `layouts`. Vale solo per gli spazi
+> mostrati come feed: uno spazio wiki o documentazione ha come home l'indice delle pagine.
+
+La scheda **Home** di uno spazio costruisce la sua home a blocchi. Senza impaginazione salvata la home resta quella
+predefinita.
+
+1. Scegli **Parti dall'impaginazione predefinita** (la home attuale, già divisa in blocchi) o **Parti da una pagina vuota**.
+2. In fondo a ogni colonna scegli un tipo di blocco e premi **Aggiungi**. La colonna principale accoglie tutti i blocchi;
+   la colonna laterale non accoglie **Colonne**. Se la colonna laterale è vuota, la pagina è a colonna unica.
+3. Clicca un blocco per le sue opzioni: per esempio il testo Markdown (con gli snippet `[[noct:...]]`), la vista e il numero
+   dei **Post**, il tag o la categoria da mostrare, l'indirizzo e il testo alternativo di un'**Immagine**.
+4. Trascina i blocchi o usa le frecce per cambiare l'ordine; usa ⧉ per duplicare e ✕ per rimuovere.
+5. Premi **Salva**. **Vedi la pagina** apre la home in una nuova scheda.
+
+Lo **Schema della pagina** a destra mostra la posizione dei blocchi; cliccane uno per aprirlo. **Ripristina predefinita**
+elimina l'impaginazione e torna alla home predefinita. Un blocco **Post** con **Segue i filtri della pagina** mostra i post
+della categoria scelta con il blocco **Categorie**.
 
 ---
 

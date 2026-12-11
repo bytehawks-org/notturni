@@ -1,0 +1,10 @@
+[module]
+name = "layouts"
+version = "0.3.22"
+kind = "optional"
+default_enabled = true
+requires = ["users", "blogs", "audit"]
+description = "Visual builder: block layouts for the Space home (owner) and the platform home (administrators); without a saved layout the default home is shown"
+
+[lifecycle]
+admin_sections = true

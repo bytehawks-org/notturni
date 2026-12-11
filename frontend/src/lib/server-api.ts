@@ -16,6 +16,7 @@ import type {
   Interest,
   GraphData,
   InstanceConfig,
+  LayoutResponse,
   LegalLink,
   LinkBibliographyEntry,
   MediaBibliographyEntry,
@@ -246,6 +247,35 @@ export const getBlogMediaBibliographyPage = (slug: string, query: ArchivePageQue
 /** One page of the links bibliography, searched on the server and ordered by host (largest groups first). */
 export const getBlogLinksBibliographyPage = (slug: string, query: ArchivePageQuery) =>
   getArchivePage<LinkBibliographyEntry>(slug, "links-bibliography", query, "della bibliografia dei link");
+
+/** Block layout of a Space page (visual builder, `layouts` module). `null` when the page has no saved
+ * layout, when the module is off or the Space is not visible: the caller shows the default page. */
+export async function getSpaceLayout(slug: string, page = "home"): Promise<LayoutResponse | null> {
+  try {
+    const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/blogs/${slug}/layouts/${page}`, {
+      next: { revalidate: REVALIDATE_SECONDS, tags: [revalidateTags.blog(slug)] },
+    });
+    if (!res.ok) return null;
+    const out = (await res.json()) as LayoutResponse;
+    return out.layout ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Block layout of a platform page; `null` as in `getSpaceLayout`. Tag `feed`: the backend invalidates it on save. */
+export async function getPlatformLayout(page = "home"): Promise<LayoutResponse | null> {
+  try {
+    const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/layouts/${page}`, {
+      next: { revalidate: REVALIDATE_SECONDS, tags: [revalidateTags.feed()] },
+    });
+    if (!res.ok) return null;
+    const out = (await res.json()) as LayoutResponse;
+    return out.layout ? out : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Multi-blog feed for the homepage: published posts of all blogs, newest first. */
 export async function getPublicFeed(

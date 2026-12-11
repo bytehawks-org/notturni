@@ -1,0 +1,5 @@
+layouts:
+  not_authenticated: "Accesso richiesto."
+  owner_only: "Solo il proprietario dello Spazio modifica l'impaginazione."
+  page_unknown: "Pagina non impaginabile."
+  invalid: "Impaginazione non valida: %{error}"

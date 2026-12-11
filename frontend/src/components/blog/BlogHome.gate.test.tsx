@@ -17,6 +17,7 @@ vi.mock("@/lib/blog-links", () => ({
 vi.mock("@/lib/server-api", () => ({
   getPrimaryBlogSlug: () => Promise.resolve(null),
   getPublicBlog: () => Promise.reject(new AccessRequiredError("login")),
+  getSpaceLayout: vi.fn(async () => null),
   getPublicBlogPosts: () => Promise.reject(new AccessRequiredError("login")),
   getPublicBlogCategories: () => Promise.resolve([]),
   getPublicBlogConfig: () => Promise.resolve(null),

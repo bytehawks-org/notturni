@@ -79,7 +79,8 @@
     "moreMenu": "More",
     "closeMenu": "Close menu",
     "readerArea": "My profile",
-    "snippets": "Snippets"
+    "snippets": "Snippets",
+    "layout": "Home page"
   },
   "BlogNav": {
     "posts": "Posts",
@@ -318,7 +319,8 @@
     "outline": "Outline",
     "import": "Import",
     "export": "Export",
-    "git": "Git"
+    "git": "Git",
+    "layout": "Home"
   },
   "Overview": {
     "attention": {
@@ -3491,5 +3493,155 @@
     "guide": "Functions to read the public data of the Space: posts(limit=5, tag, category, lang) with title, url, date, excerpt; media(limit=6) with url, alt, post_title, post_url; links(limit=5) with url, text, post_title, post_url; field(key) with label and value of the public custom field of the post. Only published, not hidden posts without a password are read; at most 20 reads per document.",
     "panelTitle": "Snippets",
     "panelHelp": "Click a tag to copy it, then paste it in the text. It is not expanded inside code."
+  },
+  "Layouts": {
+    "title": "Home page layout",
+    "adminTitle": "Platform home page layout",
+    "defaultInUse": "The home page uses the default layout.",
+    "customInUse": "The home page uses this layout",
+    "startFromDefault": "Start from the default layout",
+    "startEmpty": "Start from an empty page",
+    "viewPage": "View the page ↗",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Layout saved.",
+    "saveError": "The layout could not be saved.",
+    "loadError": "The layout could not be loaded.",
+    "reset": "Restore the default",
+    "resetDone": "The home page uses the default layout again.",
+    "confirmReset": "Go back to the default layout? The saved layout is deleted.",
+    "blocksCount": "{count, plural, one {# block} other {# blocks}}",
+    "help": "Drag the blocks or use the arrows to order them; click a block for its options. With no blocks in the side column, the main column uses the full width.",
+    "regions": {
+      "main": "Main column",
+      "aside": "Side column"
+    },
+    "asideEmpty": "No blocks: the page has one column.",
+    "column": "Column",
+    "columnN": "Column {n}",
+    "blockType": "Block type",
+    "add": "Add",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "duplicate": "Duplicate",
+    "remove": "Remove",
+    "wireframe": "Page outline",
+    "wikiNotice": "This Space is shown as a wiki or documentation: its home page is the page index, and the layout is not used until the display mode is \"feed\".",
+    "markdownHelp": "Markdown. You can use snippets: [[noct:name]].",
+    "fields": {
+      "title": "Title (optional)",
+      "markdown": "Text",
+      "view": "View",
+      "limit": "How many items",
+      "tag": "Only with the tag",
+      "category": "Only in the category (slug)",
+      "locale": "Only in the language (it, en, …)",
+      "filterable": "Follows the page filters (?tag=, ?category=)",
+      "url": "Address (https://… or /path)",
+      "alt": "Alternative text",
+      "caption": "Caption",
+      "link": "Link (optional)",
+      "label": "Button text",
+      "style": "Style",
+      "cover": "Show the cover",
+      "columns": "Number of columns"
+    },
+    "views": {
+      "list": "List",
+      "masonry": "Masonry",
+      "featured": "Featured",
+      "index": "Index",
+      "stream": "Stream (full articles)"
+    },
+    "styles": {
+      "primary": "Primary",
+      "secondary": "Secondary"
+    },
+    "limits": {
+      "unknown": "Unknown block type.",
+      "total": "The maximum number of blocks (40) is reached.",
+      "region": "This column already has the maximum number of blocks.",
+      "column": "A column has at most 10 blocks.",
+      "place": "This block goes only in the main column.",
+      "single": "This block can appear only once."
+    },
+    "errors": {
+      "emptyMain": "The main column needs at least one block.",
+      "textRequired": "A text block is empty.",
+      "textTooLong": "A text block has more than 20,000 characters.",
+      "urlInvalid": "An address is not valid: use https://…, mailto: or a path that starts with /.",
+      "buttonInvalid": "A button has no text or an address that is not valid."
+    },
+    "types": {
+      "identity": {
+        "name": "Space header",
+        "help": "Cover, icon, title, subtitle and description of the Space."
+      },
+      "manifesto": {
+        "name": "Manifesto",
+        "help": "The introduction text of the platform. As the first block it uses the full width."
+      },
+      "text": {
+        "name": "Text",
+        "help": "Free Markdown text, with snippets."
+      },
+      "posts": {
+        "name": "Posts",
+        "help": "The latest posts, filtered by tag, category or language, in one of the views."
+      },
+      "feed": {
+        "name": "Feed",
+        "help": "The full feed: Latest/Following tabs, language filter and page filters."
+      },
+      "trending": {
+        "name": "Trending tags",
+        "help": "The tags used most in the last 7 days."
+      },
+      "categories": {
+        "name": "Categories",
+        "help": "The category filters of the Space."
+      },
+      "image": {
+        "name": "Image",
+        "help": "An image with optional alternative text, caption and link."
+      },
+      "button": {
+        "name": "Button",
+        "help": "A highlighted link."
+      },
+      "columns": {
+        "name": "Columns",
+        "help": "2 or 3 columns side by side, each with its own blocks (on mobile they go one below the other)."
+      },
+      "newsletter": {
+        "name": "Newsletter signup",
+        "help": "The newsletter signup form."
+      },
+      "blogs": {
+        "name": "List of Spaces",
+        "help": "The most active Spaces."
+      },
+      "start": {
+        "name": "Start your blog",
+        "help": "The box that invites people to sign up."
+      },
+      "archive": {
+        "name": "Archive",
+        "help": "The posts by year and month."
+      },
+      "about": {
+        "name": "About",
+        "help": "Number of posts, language, bibliography and RSS feed."
+      },
+      "publications": {
+        "name": "Publications",
+        "help": "The link to the publications, when the Space has some."
+      },
+      "divider": {
+        "name": "Divider",
+        "help": "A separator line."
+      }
+    },
+    "unavailable": "Layouts are not available: the `layouts` module is off."
   }
 }

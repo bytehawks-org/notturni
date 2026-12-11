@@ -49,6 +49,7 @@ noct-import.workspace = true
 noct-export.workspace = true
 noct-custom-fields.workspace = true
 noct-snippets.workspace = true
+noct-layouts.workspace = true
 noct-graph.workspace = true
 image.workspace = true
 noct-legal.workspace = true

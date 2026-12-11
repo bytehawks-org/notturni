@@ -12,6 +12,8 @@ import { CollaboratorsTab } from "@/components/dashboard/blog/CollaboratorsTab";
 import { CommentsTab } from "@/components/dashboard/blog/CommentsTab";
 import { CustomFieldsTab } from "@/components/dashboard/blog/CustomFieldsTab";
 import { SnippetsTab } from "@/components/dashboard/blog/SnippetsTab";
+import { LayoutTab } from "@/components/dashboard/blog/LayoutTab";
+import { effectiveDisplayMode } from "@/lib/space-mode";
 import { ExportTab } from "@/components/dashboard/blog/ExportTab";
 import { GitSyncTab } from "@/components/dashboard/blog/GitSyncTab";
 import { ImportTab } from "@/components/dashboard/blog/ImportTab";
@@ -35,8 +37,8 @@ import { usePrimaryBlogSlug } from "@/lib/primary-blog-client";
 import { blogAddress, isPrimaryBlog, siteHost, spaceHref } from "@/lib/site";
 import { type Blog, type BlogRole } from "@/lib/types";
 
-type Tab = "overview" | "posts" | "outline" | "pages" | "publications" | "notes" | "media" | "newsletter" | "comments" | "appearance" | "fields" | "snippets" | "import" | "export" | "git" | "collaborators" | "settings";
-const TABS: Tab[] = ["overview", "posts", "outline", "pages", "publications", "notes", "media", "newsletter", "comments", "appearance", "fields", "snippets", "import", "export", "git", "collaborators", "settings"];
+type Tab = "overview" | "posts" | "outline" | "pages" | "publications" | "notes" | "media" | "newsletter" | "comments" | "appearance" | "layout" | "fields" | "snippets" | "import" | "export" | "git" | "collaborators" | "settings";
+const TABS: Tab[] = ["overview", "posts", "outline", "pages", "publications", "notes", "media", "newsletter", "comments", "appearance", "layout", "fields", "snippets", "import", "export", "git", "collaborators", "settings"];
 
 /** Tabs visible per role. They mirror the real capabilities
  * of the backend (`crates/noct-core/src/authz.rs`:
@@ -183,6 +185,9 @@ export default function BlogDetailPage() {
       {tab === "comments" && <CommentsTab blog={blog} canModerate={isModerator} onBlogUpdated={setBlog} />}
       {tab === "appearance" && isOwner && <AppearanceTab blogSlug={blog.slug} canEdit={isOwner} />}
       {tab === "fields" && isOwner && <CustomFieldsTab blogSlug={blog.slug} />}
+      {tab === "layout" && isOwner && (
+        <LayoutTab blogSlug={blog.slug} viewHref={spaceHref(blog.slug, "", primarySlug)} feedMode={effectiveDisplayMode(blog) === "feed"} />
+      )}
       {tab === "snippets" && <SnippetsTab blogSlug={blog.slug} isOwner={isOwner} />}
       {tab === "import" && isOwner && <ImportTab blogSlug={blog.slug} />}
       {tab === "export" && isOwner && <ExportTab blogSlug={blog.slug} />}

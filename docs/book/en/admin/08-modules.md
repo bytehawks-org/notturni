@@ -24,10 +24,10 @@ off. It has no admin page for switching modules: the switch is an API call (see 
   - [8.6.8 `directory`](#868-directory) · [8.6.9 `discovery`](#869-discovery) · [8.6.10 `export`](#8610-export) · [8.6.11 `federation`](#8611-federation)
   - [8.6.12 `fragments`](#8612-fragments) · [8.6.13 `gdpr`](#8613-gdpr) · [8.6.14 `git_sync`](#8614-git_sync)
   - [8.6.15 `graph`](#8615-graph) · [8.6.16 `image_moderation`](#8616-image_moderation) · [8.6.17 `import`](#8617-import) · [8.6.18 `interests`](#8618-interests)
-  - [8.6.19 `legal`](#8619-legal) · [8.6.20 `link_preview`](#8620-link_preview) · [8.6.21 `newsletter`](#8621-newsletter)
-  - [8.6.22 `notes`](#8622-notes) · [8.6.23 `pages`](#8623-pages) · [8.6.24 `publications`](#8624-publications)
-  - [8.6.25 `reports`](#8625-reports) · [8.6.26 `sandbox`](#8626-sandbox) · [8.6.27 `snippets`](#8627-snippets)
-  - [8.6.28 `taxonomy`](#8628-taxonomy) · [8.6.29 `wiki`](#8629-wiki)
+  - [8.6.19 `layouts`](#8619-layouts) · [8.6.20 `legal`](#8620-legal) · [8.6.21 `link_preview`](#8621-link_preview) · [8.6.22 `newsletter`](#8622-newsletter)
+  - [8.6.23 `notes`](#8623-notes) · [8.6.24 `pages`](#8624-pages) · [8.6.25 `publications`](#8625-publications)
+  - [8.6.26 `reports`](#8626-reports) · [8.6.27 `sandbox`](#8627-sandbox) · [8.6.28 `snippets`](#8628-snippets)
+  - [8.6.29 `taxonomy`](#8629-taxonomy) · [8.6.30 `wiki`](#8630-wiki)
 - [8.7 Common tasks](#87-common-tasks)
 
 ## 8.1 Core and optional modules
@@ -48,7 +48,7 @@ with the message `A core module is always active and cannot be disabled.`
 | `profiles` | Public profiles |
 | `users` | Accounts and roles |
 
-**Optional modules** live under `modules/`. There are 28 of them, all at version 0.3.21. Each one has a
+**Optional modules** live under `modules/`. There are 28 of them, all at version 0.3.22. Each one has a
 `module.toml` file. It declares the module name, `kind = "optional"`, `default_enabled`, the `requires`
 list, the configuration keys (with their environment variables), the jobs, the events and the lifecycle
 hooks. The `modules/sandbox` module is a test bench and is not a product feature.
@@ -190,6 +190,7 @@ The dependencies of all optional modules, from their `module.toml` files:
 | `image_moderation` | `media`, `platform` |
 | `import` | `users`, `blogs`, `posts`, `media`, `audit`, `events` |
 | `interests` | none |
+| `layouts` | `users`, `blogs`, `audit` |
 | `legal` | `users`, `audit`, `platform`, `blogs`, `pages` |
 | `link_preview` | none |
 | `newsletter` | `users`, `blogs`, `posts`, `events`, `audit` |
@@ -710,7 +711,34 @@ installation), the list is empty.
 
 **When off.** `GET /interests` returns 404.
 
-### 8.6.19 `legal`
+### 8.6.19 `layouts`
+
+**Purpose.** Visual builder: block layouts of the home page of a Space (the owner builds it in the **Home** tab of the
+dashboard) and of the platform home page (administrators build it in **Admin → Home page**). The page has a main column and an
+optional side column; blocks are added, dragged or moved with the arrows, duplicated and removed. Without a saved layout the
+home page stays the default one; **Restore the default** goes back to it.
+
+**Default:** on. **Requires:** `users`, `blogs`, `audit`. **Mode:** both. No settings.
+
+Common blocks: Markdown text (with snippets, when the `snippets` module is on), posts (views and filters), image, button,
+columns (2 or 3, one level), newsletter signup, divider. Spaces only: header, categories, archive, about, publications.
+Platform only: manifesto, trending tags, feed, list of Spaces, sign-up invitation. The backend validates and normalizes the
+layout: unknown keys are refused, default values are filled in, addresses are only `http(s)://`, `mailto:` or paths that start
+with `/`. Limits: 30 blocks in the main column, 15 in the side column, 40 in all, 60,000 characters of text.
+
+In `solo` mode with a primary blog the home page `/` is the blog home: the **Admin → Home page** page is not shown, and the
+**Home** tab of the Space is used. Wiki and documentation Spaces show the page index as home page: the layout applies only in
+the `feed` display mode.
+
+**Routes.** `GET /blogs/{slug}/layouts/{page}` (public; 404 if the Space is not visible), `PUT` and `DELETE
+/blogs/{slug}/layouts/{page}` (owner), `GET /layouts/{page}` (public), `PUT` and `DELETE /admin/layouts/{page}` (super admin,
+administrator). `{page}` is `home`. Changes are audited (`layout.updated`, `layout.reset`) and invalidate the frontend cache.
+
+**Lifecycle.** `admin_sections` (the layouts in the full export of the Space, `layouts.json`).
+
+**When off.** The routes return 404 and the home pages go back to the default ones. The saved layouts stay in the database.
+
+### 8.6.20 `legal`
 
 **Purpose.** The privacy notice and the cookie policy. The module provides multilingual templates. The templates adapt
 to the features that are active on the instance (for example, the reader sign-up or the federation). The
@@ -739,7 +767,7 @@ available). Administration (`super_admin` and `amministratore`): `GET /admin/leg
 **When off.** `/legal/public` returns 404, so the footer links to the published documents cannot load. Site pages that
 the module already published are stored in the `pages` module and stay there. See [6.11](06-admin-dashboard.md#611-privacy-and-cookies-adminlegale).
 
-### 8.6.20 `link_preview`
+### 8.6.21 `link_preview`
 
 **Purpose.** Previews of the links pasted in the editor and of the link cards in posts. The backend fetches the page and
 reads its Open Graph tags.
@@ -754,7 +782,7 @@ reads its Open Graph tags.
 
 **When off.** `GET /link-preview` returns 404.
 
-### 8.6.21 `newsletter`
+### 8.6.22 `newsletter`
 
 **Purpose.** A newsletter for each space and a platform digest. A reader subscribes with double opt-in: the
 subscriber confirms by a link in an email. The subscriber can unsubscribe or delete its data without a login, with a
@@ -799,7 +827,7 @@ Digest (`super_admin` and `amministratore`): `GET /admin/newsletter/stats`, `GET
 **When off.** The newsletter routes return 404. No confirmation or campaign is sent, and the queued campaigns stop. The
 subscriber lists stay in the database. See [6.12](06-admin-dashboard.md#612-newsletter-adminnewsletter).
 
-### 8.6.22 `notes`
+### 8.6.23 `notes`
 
 **Purpose.** Three features for scholarly writing: footnotes of a post, a library of notes for each space (with
 duplicate detection, merge and BibTeX import and export), and bibliographies built from the notes of the posts.
@@ -817,7 +845,7 @@ duplicate detection, merge and BibTeX import and export), and bibliographies bui
 **When off.** The notes routes return 404, and the bibliography pages (`/dashboard/bibliografia`, `/[blogSlug]/bibliografia`)
 cannot load their data. The notes data stays in the database.
 
-### 8.6.23 `pages`
+### 8.6.24 `pages`
 
 **Purpose.** Static pages, in two scopes:
 
@@ -840,7 +868,7 @@ Pages have one translation per language.
 **When off.** The page routes return 404. The site page list in `/admin/pagine` does not load. The `legal` module
 publishes its documents as site pages, so `legal` needs `pages`.
 
-### 8.6.24 `publications`
+### 8.6.25 `publications`
 
 **Purpose.** A publication is a collection of posts used as chapters. It has a public index and an explicit chapter order.
 A post belongs to a publication through the fields `publication_id` and `chapter_order`.
@@ -857,7 +885,7 @@ User: `GET /users/me/publications`.
 **When off.** The publication routes return 404, and the index pages `/[blogSlug]/pub` and `/dashboard/pubblicazioni`
 cannot load their data.
 
-### 8.6.25 `reports`
+### 8.6.26 `reports`
 
 **Purpose.** A registered reader reports a space or a published post. A report is made once for each target. The
 administrators close the reports from the admin panel.
@@ -875,7 +903,7 @@ it closes the open reports of the space).
 
 > **Note:** A report does not send an email to the owner of the reported content.
 
-### 8.6.26 `sandbox`
+### 8.6.27 `sandbox`
 
 **Purpose.** A reference module and test bench for the module system. It shows how a module declares routes, types,
 events, jobs and lifecycle hooks. It is not a product feature.
@@ -894,7 +922,7 @@ events, jobs and lifecycle hooks. It is not a product feature.
 
 **When off.** The sandbox routes return 404.
 
-### 8.6.27 `snippets`
+### 8.6.28 `snippets`
 
 **Purpose.** Snippets and short-tags in text. An author writes `[[noct:name]]`, `[[noct:name:value]]` (positional parameter)
 or `[[noct:name:k1=v1,k2=v2]]` (named parameters) in a post or a page; the backend expands the tag into HTML and text.
@@ -925,7 +953,7 @@ The same routes under `/admin/snippets` for platform snippets (super admin, admi
 **When off.** The routes return 404, posts and pages have no `snippets` field, newsletters remove the tags. The tags stay in the
 text and the frontend shows them as text.
 
-### 8.6.28 `taxonomy`
+### 8.6.29 `taxonomy`
 
 **Purpose.** Categories for each space. A post in a space can have one category. The post fields are `category_id` and
 `category`.
@@ -940,7 +968,7 @@ text and the frontend shows them as text.
 **When off.** The category routes return 404. The `category_id` and `category` fields are attached only while the
 module is active (see 8.5).
 
-### 8.6.29 `wiki`
+### 8.6.30 `wiki`
 
 **Purpose.** Wiki and documentation spaces (`kind` = `wiki` or `docs`). A page tree, internal links `[[page]]` with
 backlinks, and a revision history with diffs.

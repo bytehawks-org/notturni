@@ -24,10 +24,10 @@ amministrazione per attivare o disattivare i moduli: l'interruttore è una chiam
   - [8.6.8 `directory`](#868-directory) · [8.6.9 `discovery`](#869-discovery) · [8.6.10 `export`](#8610-export) · [8.6.11 `federation`](#8611-federation)
   - [8.6.12 `fragments`](#8612-fragments) · [8.6.13 `gdpr`](#8613-gdpr) · [8.6.14 `git_sync`](#8614-git_sync)
   - [8.6.15 `graph`](#8615-graph) · [8.6.16 `image_moderation`](#8616-image_moderation) · [8.6.17 `import`](#8617-import) · [8.6.18 `interests`](#8618-interests)
-  - [8.6.19 `legal`](#8619-legal) · [8.6.20 `link_preview`](#8620-link_preview) · [8.6.21 `newsletter`](#8621-newsletter)
-  - [8.6.22 `notes`](#8622-notes) · [8.6.23 `pages`](#8623-pages) · [8.6.24 `publications`](#8624-publications)
-  - [8.6.25 `reports`](#8625-reports) · [8.6.26 `sandbox`](#8626-sandbox) · [8.6.27 `snippets`](#8627-snippets)
-  - [8.6.28 `taxonomy`](#8628-taxonomy) · [8.6.29 `wiki`](#8629-wiki)
+  - [8.6.19 `layouts`](#8619-layouts) · [8.6.20 `legal`](#8620-legal) · [8.6.21 `link_preview`](#8621-link_preview) · [8.6.22 `newsletter`](#8622-newsletter)
+  - [8.6.23 `notes`](#8623-notes) · [8.6.24 `pages`](#8624-pages) · [8.6.25 `publications`](#8625-publications)
+  - [8.6.26 `reports`](#8626-reports) · [8.6.27 `sandbox`](#8627-sandbox) · [8.6.28 `snippets`](#8628-snippets)
+  - [8.6.29 `taxonomy`](#8629-taxonomy) · [8.6.30 `wiki`](#8630-wiki)
 - [8.7 Attività comuni](#87-attività-comuni)
 
 ## 8.1 Moduli core e opzionali
@@ -48,7 +48,7 @@ con il messaggio `Un modulo core è sempre attivo e non si può disattivare.`
 | `profiles` | Profili pubblici |
 | `users` | Account e ruoli |
 
-I **moduli opzionali** si trovano sotto `modules/`. Sono 28, tutti alla versione 0.3.21. Ognuno ha un file
+I **moduli opzionali** si trovano sotto `modules/`. Sono 28, tutti alla versione 0.3.22. Ognuno ha un file
 `module.toml`. Il file dichiara il nome del modulo, `kind = "optional"`, `default_enabled`, la lista `requires`,
 le chiavi di configurazione (con le loro variabili d'ambiente), i job, gli eventi e gli hook di ciclo di vita. Il modulo
 `modules/sandbox` è un banco di prova e non è una funzione del prodotto.
@@ -183,6 +183,7 @@ Le dipendenze di tutti i moduli opzionali, dai rispettivi file `module.toml`:
 | `image_moderation` | `media`, `platform` |
 | `import` | `users`, `blogs`, `posts`, `media`, `audit`, `events` |
 | `interests` | nessuno |
+| `layouts` | `users`, `blogs`, `audit` |
 | `legal` | `users`, `audit`, `platform`, `blogs`, `pages` |
 | `link_preview` | nessuno |
 | `newsletter` | `users`, `blogs`, `posts`, `events`, `audit` |
@@ -689,7 +690,37 @@ L'elenco è salvato in `interests_settings`. Si modifica in `/admin/impostazioni
 
 **Quando spento.** `GET /interests` restituisce 404.
 
-### 8.6.19 `legal`
+### 8.6.19 `layouts`
+
+**Scopo.** Visual builder: impaginazione a blocchi della home di uno Spazio (la crea il proprietario nella scheda **Home**
+della dashboard) e della home della piattaforma (la creano gli amministratori in **Admin → Home page**). La pagina ha una
+colonna principale e una colonna laterale facoltativa; i blocchi si aggiungono, si trascinano o si spostano con le frecce, si
+duplicano e si rimuovono. Senza impaginazione salvata la home resta quella predefinita; **Ripristina predefinita** torna a quella.
+
+**Predefinito:** attivo. **Richiede:** `users`, `blogs`, `audit`. **Modalità:** entrambe. Nessuna impostazione.
+
+Blocchi comuni: testo Markdown (con gli snippet, se il modulo `snippets` è attivo), post (viste e filtri), immagine, pulsante,
+colonne (2 o 3, un solo livello), iscrizione alla newsletter, separatore. Solo negli Spazi: intestazione, categorie, archivio,
+informazioni, pubblicazioni. Solo nella piattaforma: manifesto, tag di tendenza, feed, elenco degli Spazi, invito a registrarsi.
+Il backend valida e normalizza l'impaginazione: chiavi sconosciute rifiutate, valori predefiniti completati, indirizzi solo
+`http(s)://`, `mailto:` o percorsi che iniziano con `/`. Limiti: 30 blocchi nella colonna principale, 15 nella laterale, 40 in
+tutto, 60.000 caratteri di testo.
+
+In modalità `solo` con un blog principale la home `/` è quella del blog: la pagina **Admin → Home page** non compare e si usa la
+scheda **Home** dello Spazio. Gli Spazi wiki e documentazione mostrano come home l'indice delle pagine: l'impaginazione vale solo
+nella modalità di visualizzazione `feed`.
+
+**Route.** `GET /blogs/{slug}/layouts/{page}` (pubblica; 404 se lo Spazio non è visibile), `PUT` e `DELETE
+/blogs/{slug}/layouts/{page}` (proprietario), `GET /layouts/{page}` (pubblica), `PUT` e `DELETE /admin/layouts/{page}`
+(super admin, amministratore). `{page}` vale `home`. Le modifiche sono registrate nell'audit (`layout.updated`, `layout.reset`)
+e invalidano la cache del frontend.
+
+**Ciclo di vita.** `admin_sections` (le impaginazioni nell'export completo dello Spazio, `layouts.json`).
+
+**Quando spento.** Le route restituiscono 404 e le home tornano a quelle predefinite. Le impaginazioni salvate restano nel
+database.
+
+### 8.6.20 `legal`
 
 **Scopo.** L'informativa sulla privacy e la policy sui cookie. Il modulo fornisce modelli multilingua. I modelli si adattano
 alle funzioni attive sull'istanza (per esempio la registrazione dei lettori o la federazione). L'amministratore imposta i dati del titolare, modifica i testi e li pubblica come pagine del sito in `/p/privacy` e
@@ -716,7 +747,7 @@ il testo sulla federazione è diverso tra istanze solo e platform. Nessuna varia
 **Quando spento.** `/legal/public` restituisce 404, quindi i link del footer ai documenti pubblicati non si possono caricare. Le pagine del sito che
 il modulo ha già pubblicato sono salvate nel modulo `pages` e restano lì. Vedi [6.11](06-admin-dashboard.md#611-privacy-e-cookie-adminlegale).
 
-### 8.6.20 `link_preview`
+### 8.6.21 `link_preview`
 
 **Scopo.** Anteprime dei link incollati nell'editor e delle schede dei link nei post. Il backend scarica la pagina e
 legge i suoi tag Open Graph.
@@ -731,7 +762,7 @@ legge i suoi tag Open Graph.
 
 **Quando spento.** `GET /link-preview` restituisce 404.
 
-### 8.6.21 `newsletter`
+### 8.6.22 `newsletter`
 
 **Scopo.** Una newsletter per ogni spazio e un riepilogo di piattaforma. Un lettore si iscrive con doppio opt-in: l'iscritto conferma tramite un link in una email. L'iscritto può annullare l'iscrizione o eliminare i propri dati senza accedere, con un link firmato. Le notifiche dei nuovi post vengono inviate automaticamente. Il proprietario può anche creare campagne manuali, subito o pianificate.
 
@@ -773,7 +804,7 @@ Riepilogo (`super_admin` e `amministratore`): `GET /admin/newsletter/stats`, `GE
 **Quando spento.** Le route della newsletter restituiscono 404. Nessuna conferma o campagna viene inviata, e le campagne in coda si fermano. Gli
 elenchi degli iscritti restano nel database. Vedi [6.12](06-admin-dashboard.md#612-newsletter-adminnewsletter).
 
-### 8.6.22 `notes`
+### 8.6.23 `notes`
 
 **Scopo.** Tre funzioni per la scrittura scientifica: note a piè di pagina di un post, una biblioteca di note per ogni spazio (con rilevamento dei duplicati, unione e importazione ed esportazione BibTeX) e bibliografie costruite dalle note dei post.
 
@@ -790,7 +821,7 @@ elenchi degli iscritti restano nel database. Vedi [6.12](06-admin-dashboard.md#6
 **Quando spento.** Le route delle note restituiscono 404, e le pagine della bibliografia (`/dashboard/bibliografia`, `/[blogSlug]/bibliografia`)
 non possono caricare i loro dati. I dati delle note restano nel database.
 
-### 8.6.23 `pages`
+### 8.6.24 `pages`
 
 **Scopo.** Pagine statiche, in due ambiti:
 
@@ -813,7 +844,7 @@ Le pagine hanno una traduzione per lingua.
 **Quando spento.** Le route delle pagine restituiscono 404. L'elenco delle pagine del sito in `/admin/pagine` non si carica. Il modulo `legal`
 pubblica i suoi documenti come pagine del sito, quindi `legal` richiede `pages`.
 
-### 8.6.24 `publications`
+### 8.6.25 `publications`
 
 **Scopo.** Una pubblicazione è una raccolta di post usati come capitoli. Ha un indice pubblico e un ordine esplicito dei capitoli.
 Un post appartiene a una pubblicazione tramite i campi `publication_id` e `chapter_order`.
@@ -830,7 +861,7 @@ Utente: `GET /users/me/publications`.
 **Quando spento.** Le route delle pubblicazioni restituiscono 404, e le pagine dell'indice `/[blogSlug]/pub` e `/dashboard/pubblicazioni`
 non possono caricare i loro dati.
 
-### 8.6.25 `reports`
+### 8.6.26 `reports`
 
 **Scopo.** Un lettore registrato segnala uno spazio o un post pubblicato. Una segnalazione si fa una volta per ogni bersaglio. Gli
 amministratori chiudono le segnalazioni dal pannello di amministrazione.
@@ -848,7 +879,7 @@ chiude le segnalazioni aperte dello spazio).
 
 > **Nota:** una segnalazione non invia alcuna email al proprietario del contenuto segnalato.
 
-### 8.6.26 `sandbox`
+### 8.6.27 `sandbox`
 
 **Scopo.** Un modulo di riferimento e banco di prova per il sistema dei moduli. Mostra come un modulo dichiara route, tipi, eventi, job e hook di ciclo di vita.
 Non è una funzione del prodotto.
@@ -867,7 +898,7 @@ Non è una funzione del prodotto.
 
 **Quando spento.** Le route del sandbox restituiscono 404.
 
-### 8.6.27 `snippets`
+### 8.6.28 `snippets`
 
 **Scopo.** Snippet e short-tag nel testo. Un autore scrive `[[noct:nome]]`, `[[noct:nome:valore]]` (parametro posizionale)
 o `[[noct:nome:k1=v1,k2=v2]]` (parametri con nome) in un post o in una pagina; il backend espande il tag in HTML e in testo.
@@ -898,7 +929,7 @@ registrate nell'audit (`snippet.created`, `snippet.updated`, `snippet.deleted`).
 **Quando spento.** Le route restituiscono 404, i post e le pagine non hanno il campo `snippets`, le newsletter tolgono i tag. I tag
 restano nel testo e il frontend li mostra come testo.
 
-### 8.6.28 `taxonomy`
+### 8.6.29 `taxonomy`
 
 **Scopo.** Categorie per ogni spazio. Un post di uno spazio può avere una categoria. I campi del post sono `category_id` e `category`.
 
@@ -912,7 +943,7 @@ restano nel testo e il frontend li mostra come testo.
 **Quando spento.** Le route delle categorie restituiscono 404. I campi `category_id` e `category` vengono collegati solo mentre il
 modulo è attivo (vedi 8.5).
 
-### 8.6.29 `wiki`
+### 8.6.30 `wiki`
 
 **Scopo.** Spazi wiki e di documentazione (`kind` = `wiki` o `docs`). Un albero di pagine, collegamenti interni `[[pagina]]` con
 backlink, e uno storico delle revisioni con i confronti.

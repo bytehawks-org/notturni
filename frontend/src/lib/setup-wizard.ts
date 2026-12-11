@@ -63,7 +63,7 @@ export const PLATFORM_DEFAULTS: SetupAnswers = {
 export const BASE_MODULES = [
   "link_preview", "gdpr", "auth_mfa", "auth_sso", "pages", "backup", "comments", "discovery", "fragments",
   "git_sync", "graph", "import", "export", "interests", "legal", "newsletter", "notes", "publications", "reports", "taxonomy", "wiki",
-  "branding", "custom_domains", "custom_fields", "snippets",
+  "branding", "custom_domains", "custom_fields", "snippets", "layouts",
 ];
 
 export function modulesFor(answers: SetupAnswers): string[] {

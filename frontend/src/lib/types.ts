@@ -2129,3 +2129,44 @@ export interface SnippetPreviewInput {
   /** Unsaved definition, used in place of the saved one with the same name. */
   draft?: Pick<SnippetInput, "name" | "params" | "template_html" | "template_text">;
 }
+
+/** Who owns a layout: a Space (its owner) or the platform (administrators). */
+export type LayoutOwner = "space" | "platform";
+
+/** One block of a layout (visual builder). The keys besides `id` and `type` depend on the type:
+ * see `lib/layout.ts` (`BLOCK_TYPES`) and the validation in `modules/layouts/src/model.rs`. */
+export interface LayoutBlock {
+  id: string;
+  type: string;
+  title?: string;
+  markdown?: string;
+  view?: string;
+  limit?: number;
+  tag?: string;
+  category?: string;
+  locale?: string;
+  filterable?: boolean;
+  url?: string;
+  alt?: string;
+  caption?: string;
+  link?: string;
+  label?: string;
+  style?: "primary" | "secondary";
+  cover?: boolean;
+  columns?: LayoutBlock[][];
+}
+
+/** A page layout: blocks of the main column and of the side column (empty = full width). */
+export interface PageLayout {
+  main: LayoutBlock[];
+  aside: LayoutBlock[];
+}
+
+/** `GET .../layouts/{page}`: `layout` is null when the page uses the default layout. */
+export interface LayoutResponse {
+  page: string;
+  layout: PageLayout | null;
+  /** Expanded `[[noct:...]]` tags of the `text` blocks (`snippets` module on). */
+  snippets: SnippetResult[];
+  updated_at: string | null;
+}

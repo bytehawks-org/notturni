@@ -9,6 +9,17 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-11 (0.3.22)
+
+### Added (visual builder, first block)
+- New optional module `layouts` (on by default): the home page of a Space (owner) and of the platform (administrators) can be built from blocks in a main and a side column. Without a saved layout the default home is unchanged.
+- Block types: `text` (Markdown, with the `[[noct:...]]` snippets expanded by the backend), `posts` (five views on a Space, four on the platform; tag, category and language filters; optionally following the page filters), `image`, `button`, `columns` (2-3, one level), `newsletter`, `divider`; Space only `identity`, `categories`, `archive`, `about`, `publications`; platform only `manifesto`, `trending`, `feed`, `blogs`, `start`. The backend validates and normalizes the layout (unknown keys refused, defaults filled in, safe addresses only) with limits of 30/15/40 blocks and 60,000 characters of text.
+- API: `GET/PUT/DELETE /blogs/{slug}/layouts/{page}` and `GET /layouts/{page}`, `PUT/DELETE /admin/layouts/{page}` (`page` = `home`). Saving and resetting are audited (`layout.updated`, `layout.reset`) and invalidate the frontend cache of the page. The Space layouts are in the full export of the Space (`layouts.json`).
+- Frontend: tab **Home** in the Space dashboard (owner) and page `/admin/impaginazione` (administrators, not in `solo`) with the builder: add, drag and drop or arrow buttons, duplicate, remove, options per block, wireframe of the page, start from the default layout or from an empty page, restore the default.
+
+### Changed
+- The Space home and the platform home are split into shared parts (`components/blog/BlogHomeParts.tsx`, `components/home/PlatformFeed.tsx`), used by the default page and by the block layouts. No visible change.
+
 ## 2026-12-11 (0.3.21)
 
 ### Added (snippets and short-tags)

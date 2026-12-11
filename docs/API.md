@@ -1049,6 +1049,68 @@ data of a Space; without it the data functions return empty lists.
 
 The Space snippets are part of the full export of the Space (`snippets.json`).
 
+### Layouts (`layouts` module)
+
+Visual builder for the home page of a Space and of the platform. A layout is a list of blocks in two
+regions: `main` (main column) and `aside` (side column; empty = one full-width column). Without a
+saved layout, the page uses the default home. In `solo` mode with a primary blog, `/` is that blog's
+home, so the platform layout is not shown. Wiki and docs Spaces show their index as home, so a layout
+applies only to Spaces in the `feed` display mode.
+
+| Verb | Path | Access |
+| --- | --- | --- |
+| `GET` | `/api/v1/blogs/{slug}/layouts/{page}` | public (404 if the Space is not visible) |
+| `PUT` | `/api/v1/blogs/{slug}/layouts/{page}` | Space owner |
+| `DELETE` | `/api/v1/blogs/{slug}/layouts/{page}` | Space owner |
+| `GET` | `/api/v1/layouts/{page}` | public |
+| `PUT` | `/api/v1/admin/layouts/{page}` | `super_admin`, `amministratore` |
+| `DELETE` | `/api/v1/admin/layouts/{page}` | `super_admin`, `amministratore` |
+
+`{page}` is `home`; any other value returns `404`.
+
+**Response** (`GET` and `PUT`):
+
+```json
+{
+  "page": "home",
+  "layout": {"main": [{"id": "intro", "type": "text", "markdown": "Ciao [[noct:divider]]"}], "aside": []},
+  "snippets": [{"tag": "[[noct:divider]]", "name": "divider", "html": "<div class=\"noct-snippet noct-divider\"><hr></div>", "text": "----", "error": null}],
+  "updated_at": "2026-12-11T10:00:00Z"
+}
+```
+
+`layout` is `null` when the page uses the default home. `snippets` has the expansion of the
+`[[noct:...]]` tags of all `text` blocks (one call, so the limit of 20 tags is for the whole layout);
+it is `[]` when the `snippets` module is off.
+
+**Request** (`PUT`): `{"layout": {"main": [...], "aside": [...]}}`. The backend validates the layout and
+stores it normalized: unknown keys are an error, missing options get their default values. A wrong
+layout returns `400` with the path of the block (for example `main[2].limit: an integer between 1 and 50`).
+
+Every block has `id` (`^[a-z0-9_-]{1,40}$`, unique in the layout) and `type`:
+
+| Type | Owner | Options |
+| --- | --- | --- |
+| `text` | both | `title?` (120), `markdown` (required, 20,000) |
+| `posts` | both | `title?`, `view` (Space: `list`, `masonry`, `featured`, `index`, `stream`; platform: the first four; default `list`), `limit` (1-50, default 10), `tag?`, `category?` (slug), `locale?` (platform only), `filterable` (default `false`: when `true`, the `?tag=`/`?category=` of the page replace the fixed filters) |
+| `image` | both | `url` (required), `alt?`, `caption?`, `link?` |
+| `button` | both | `label` (required, 80), `url` (required), `style` (`primary`, `secondary`) |
+| `newsletter`, `divider` | both | none |
+| `columns` | both | `columns`: 2 or 3 lists of at most 10 blocks; only at the top level of `main`, not nested |
+| `identity` | Space | `cover` (default `true`): cover, icon, title, subtitle and description |
+| `categories`, `archive`, `about`, `publications` | Space | none |
+| `manifesto`, `start` | platform | none (`manifesto` as the first block of `main` is the full-width band) |
+| `trending` | platform | `limit` (1-20, default 8) |
+| `blogs` | platform | `limit` (1-24, default 6) |
+| `feed` | platform | `limit` (1-50, default 20); at most one, top level of `main`: the full feed with tabs and language filter |
+
+Addresses (`url`, `link`) are `http(s)://`, `mailto:` or a path that starts with one `/`.
+
+Limits: 30 blocks in `main`, 15 in `aside`, 40 in all (children of `columns` included), 60,000
+characters of text in all. Saving and resetting are audited (`layout.updated` with the number of
+top-level blocks, `layout.reset`) and invalidate the frontend cache of the page (tag `blog:{slug}` or
+`feed`). The Space layouts are in the full export of the Space (`layouts.json`).
+
 ### Static pages of the blog
 
 Opt-in feature per blog (`Blog.static_pages_enabled`, **off by

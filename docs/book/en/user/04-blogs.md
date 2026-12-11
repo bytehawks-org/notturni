@@ -32,6 +32,7 @@ posts is in [chapter 5](05-writing-posts.md). Comments and moderation are in
 - [4.15 Import contents from another site](#415-import-contents-from-another-site)
 - [4.16 Export contents to another site](#416-export-contents-to-another-site)
 - [4.17 Custom fields](#417-custom-fields)
+- [4.18 Home page layout](#418-home-page-layout)
 
 ## 4.1 Create a space
 
@@ -458,6 +459,26 @@ event. A space has at most 30 fields.
 Use the arrows to change the order, **Edit** to change the label, the choices, the help or the visibility, and **Delete**
 to remove a field with its values in every post. Writers fill the fields in the **Post** tab of the editor; the public
 fields with a value appear under the post. A translation starts with the values of the original post.
+
+## 4.18 Home page layout
+
+> **Owner only.** The tab exists if the administrator keeps the `layouts` module on. It applies only to Spaces shown as a
+> feed: a wiki or documentation Space has the page index as home page.
+
+The **Home** tab of a Space builds its home page from blocks. Without a saved layout the home page stays the default one.
+
+1. Choose **Start from the default layout** (the current home page, already split into blocks) or **Start from an empty
+   page**.
+2. At the bottom of each column choose a block type and press **Add**. The main column takes every block; the side column
+   does not take **Columns**. If the side column is empty, the page has one column.
+3. Click a block for its options: for example the Markdown text (with `[[noct:...]]` snippets), the view and the number of
+   **Posts**, the tag or category to show, the address and the alternative text of an **Image**.
+4. Drag the blocks or use the arrows to change the order; use ⧉ to duplicate and ✕ to remove.
+5. Press **Save**. **View the page** opens the home page in a new tab.
+
+The **Page outline** on the right shows where the blocks are; click one to open it. **Restore the default** deletes the
+layout and goes back to the default home page. A **Posts** block with **Follows the page filters** shows the posts of the
+category chosen with the **Categories** block.
 
 ---
 

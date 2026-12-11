@@ -201,6 +201,7 @@ modules:
   - custom_domains
   - custom_fields
   - snippets
+  - layouts
 
 # ---- persistence (DB and storage PVCs hold personal data: back them up) ------------------------
 persistence:
