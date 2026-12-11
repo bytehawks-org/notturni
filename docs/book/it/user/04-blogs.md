@@ -32,7 +32,7 @@ La newsletter è nel [capitolo 9](09-newsletter.md).
 - [4.15 Importa contenuti da un altro sito](#415-importa-contenuti-da-un-altro-sito)
 - [4.16 Esporta contenuti verso un altro sito](#416-esporta-contenuti-verso-un-altro-sito)
 - [4.17 Campi personalizzati](#417-campi-personalizzati)
-- [4.18 Impaginazione della home](#418-impaginazione-della-home)
+- [4.18 Impaginazione delle pagine](#418-impaginazione-delle-pagine)
 - [4.19 Dominio personale dello spazio](#419-dominio-personale-dello-spazio)
 
 ## 4.1 Crea uno spazio
@@ -454,13 +454,21 @@ Usa le frecce per cambiare l'ordine, **Modifica** per cambiare etichetta, scelte
 togliere un campo con i suoi valori in tutti i post. Chi scrive compila i campi nella scheda **Post** dell'editor; i
 campi pubblici con un valore compaiono sotto il post. Una traduzione parte con i valori del post originale.
 
-## 4.18 Impaginazione della home
+## 4.18 Impaginazione delle pagine
 
-> **Solo proprietario.** La scheda esiste se l'amministratore tiene attivo il modulo `layouts`. Vale solo per gli spazi
-> mostrati come feed: uno spazio wiki o documentazione ha come home l'indice delle pagine.
+> **Solo proprietario.** La scheda esiste se l'amministratore tiene attivo il modulo `layouts`.
 
-La scheda **Home** di uno spazio costruisce la sua home a blocchi. Senza impaginazione salvata la home resta quella
-predefinita.
+La scheda **Home** di uno spazio costruisce a blocchi tre pagine, una per linguetta:
+
+- **Home**: la pagina iniziale dello spazio. In uno spazio wiki o documentazione sostituisce l'indice delle pagine: usa il
+  blocco **Indice** per mostrarlo.
+- **Categoria**: la home filtrata per categoria (`?category=`). Il blocco **Contenuto della pagina** mostra i post della
+  categoria. Senza questa impaginazione si usa quella della home.
+- **Newsletter**: la cornice di ogni email della newsletter dello spazio. Accetta solo testo, post, immagine, pulsante e
+  separatore, in una colonna; il blocco **Contenuto della pagina** colloca la campagna o l'avviso del nuovo articolo. Il link
+  di disiscrizione è sempre aggiunto in fondo.
+
+Senza impaginazione salvata ogni pagina resta quella predefinita.
 
 1. Scegli **Parti dall'impaginazione predefinita** (la home attuale, già divisa in blocchi) o **Parti da una pagina vuota**.
 2. In fondo a ogni colonna scegli un tipo di blocco e premi **Aggiungi**. La colonna principale accoglie tutti i blocchi;
@@ -473,6 +481,10 @@ predefinita.
 Lo **Schema della pagina** a destra mostra la posizione dei blocchi; cliccane uno per aprirlo. **Ripristina predefinita**
 elimina l'impaginazione e torna alla home predefinita. Un blocco **Post** con **Segue i filtri della pagina** mostra i post
 della categoria scelta con il blocco **Categorie**.
+
+**Anteprima live** mostra sotto il builder la pagina con le modifiche non ancora salvate e la aggiorna dopo ogni modifica.
+Per la newsletter mostra l'email con un testo di esempio, anche nella versione testuale. Per la pagina **Categoria** scegli
+la categoria di esempio. Il link dell'anteprima vale 10 minuti.
 
 ## 4.19 Dominio personale dello spazio
 

@@ -2171,6 +2171,23 @@ export interface LayoutResponse {
   updated_at: string | null;
 }
 
+/** `POST .../layouts/{page}/preview`: a draft stored for 10 minutes under `token`. For the
+ * `newsletter` page `html` and `text` are the email around a sample body. */
+export interface LayoutPreview {
+  token: string;
+  expires_in: number;
+  html: string | null;
+  text: string | null;
+}
+
+/** `GET /layouts/previews/{token}`: the draft of a preview; `blog` is the Space slug (null = platform). */
+export interface LayoutDraft {
+  page: string;
+  blog: string | null;
+  layout: PageLayout;
+  snippets: SnippetResult[];
+}
+
 /** `GET /domains`: an active personal domain (verified, public Space) and its Space. */
 export interface DomainMapping {
   domain: string;

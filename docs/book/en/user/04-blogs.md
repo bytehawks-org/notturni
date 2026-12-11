@@ -32,7 +32,7 @@ posts is in [chapter 5](05-writing-posts.md). Comments and moderation are in
 - [4.15 Import contents from another site](#415-import-contents-from-another-site)
 - [4.16 Export contents to another site](#416-export-contents-to-another-site)
 - [4.17 Custom fields](#417-custom-fields)
-- [4.18 Home page layout](#418-home-page-layout)
+- [4.18 Page layouts](#418-page-layouts)
 - [4.19 Personal domain of a space](#419-personal-domain-of-a-space)
 
 ## 4.1 Create a space
@@ -461,12 +461,21 @@ Use the arrows to change the order, **Edit** to change the label, the choices, t
 to remove a field with its values in every post. Writers fill the fields in the **Post** tab of the editor; the public
 fields with a value appear under the post. A translation starts with the values of the original post.
 
-## 4.18 Home page layout
+## 4.18 Page layouts
 
-> **Owner only.** The tab exists if the administrator keeps the `layouts` module on. It applies only to Spaces shown as a
-> feed: a wiki or documentation Space has the page index as home page.
+> **Owner only.** The tab exists if the administrator keeps the `layouts` module on.
 
-The **Home** tab of a Space builds its home page from blocks. Without a saved layout the home page stays the default one.
+The **Home** tab of a Space builds three pages from blocks, one per tab:
+
+- **Home**: the home page of the space. In a wiki or documentation space it replaces the page index: use the **Index**
+  block to show it.
+- **Category**: the home page filtered by a category (`?category=`). The **Page content** block shows the posts of the
+  category. Without this layout the home layout is used.
+- **Newsletter**: the frame of every email of the space newsletter. It takes only text, posts, image, button and divider,
+  in one column; the **Page content** block places the campaign or the new-post notification. The unsubscribe link is always
+  added at the end.
+
+Without a saved layout every page stays the default one.
 
 1. Choose **Start from the default layout** (the current home page, already split into blocks) or **Start from an empty
    page**.
@@ -480,6 +489,10 @@ The **Home** tab of a Space builds its home page from blocks. Without a saved la
 The **Page outline** on the right shows where the blocks are; click one to open it. **Restore the default** deletes the
 layout and goes back to the default home page. A **Posts** block with **Follows the page filters** shows the posts of the
 category chosen with the **Categories** block.
+
+**Live preview** shows the page with the unsaved changes under the builder and updates it after every change. For the
+newsletter it shows the email with a sample text, also as plain text. For the **Category** page choose a sample category.
+The preview link works for 10 minutes.
 
 ## 4.19 Personal domain of a space
 

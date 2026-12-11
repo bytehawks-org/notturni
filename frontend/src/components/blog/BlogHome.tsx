@@ -18,12 +18,25 @@ import { currentBlogLinks } from "@/lib/blog-links";
 import { blogCardStyle, blogHomeView, blogStreamCount } from "@/lib/blog-home-view";
 import { sortPostsByDate } from "@/lib/blog-home-posts";
 import { articlesOf, effectiveDisplayMode, hasIntegratedWiki } from "@/lib/space-mode";
-import { getPrimaryBlogSlug, getPublicOutline, getPublicPublications, getPublicBlog, getPublicBlogCategories, getPublicBlogConfig, getPublicBlogPosts, getSpaceLayout } from "@/lib/server-api";
+import { getPrimaryBlogSlug, getPublicOutline, getPublicPublications, getPublicBlog, getPublicBlogCategories, getPublicBlogConfig, getPublicBlogPosts, getPageLayout } from "@/lib/server-api";
 import { spaceCanonical } from "@/lib/site";
 
 export interface BlogHomeProps {
   blogSlug: string;
   category?: string;
+  /** Token of a draft of the builder (`?layout_preview=`), shown in place of the saved layout. */
+  preview?: string;
+}
+
+/** The layout of the Space page: `category` when the home is filtered by category (falling back to
+ * the home layout), else `home`; the preview draft wins over the saved one. */
+async function spacePageLayout(blogSlug: string, category: string | undefined, preview: string | undefined) {
+  if (category) {
+    const layout = await getPageLayout("category", blogSlug, preview);
+    if (layout) return { page: "category" as const, layout };
+  }
+  const layout = await getPageLayout("home", blogSlug, preview);
+  return layout ? { page: "home" as const, layout } : null;
 }
 
 /** Metadata for the blog home page. With `root`, the canonical URL and feeds are the platform ones (`/`, `/feed.xml`,
@@ -60,7 +73,7 @@ export async function blogHomeMetadata(
 /** Public blog home page (mockup 3f): hero with initial, title, subtitle and
  * description, category chips, and the post feed. Custom palette comes from
  * BlogPageShell. Authors, publications and newsletter arrive with B1/B9. */
-export async function BlogHome({ blogSlug, category }: BlogHomeProps) {
+export async function BlogHome({ blogSlug, category, preview }: BlogHomeProps) {
   let loaded;
   try {
     loaded = await Promise.all([
@@ -95,9 +108,28 @@ export async function BlogHome({ blogSlug, category }: BlogHomeProps) {
     // Wiki and docs Spaces: the home is the Space index (top-level sections with their subpages)
     const tSpace = await getTranslations("SpacePage");
     const outline = await getPublicOutline(blogSlug, blog.default_locale).catch(() => []);
+    const wikiHeader = (
+      <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasWiki={hasIntegratedWiki(blog)} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="posts" actions={<BlogHeaderActions slug={blogSlug} />} />
+    );
+    // visual builder: a saved home layout replaces the index page (the `index` block places the index)
+    const wikiLayout = await getPageLayout("home", blogSlug, preview);
+    if (wikiLayout?.layout) {
+      return (
+        <BlogPageShell config={config}>
+          {wikiHeader}
+          <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
+            <SpaceLayout
+              layout={wikiLayout.layout}
+              snippets={wikiLayout.snippets}
+              ctx={{ blog, posts: sortPostsByDate(posts ?? []), categories, config, links, primarySlug, hasPublications, category, t, outline, noPagesLabel: tSpace("noPages") }}
+            />
+          </main>
+        </BlogPageShell>
+      );
+    }
     return (
       <BlogPageShell config={config}>
-        <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasWiki={hasIntegratedWiki(blog)} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="posts" actions={<BlogHeaderActions slug={blogSlug} />} />
+        {wikiHeader}
         <main className="mx-auto w-full max-w-[1000px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
           <header className="flex flex-col gap-2">
             <h1 className="font-serif text-[34px] font-medium leading-[1.12] tracking-tight text-foreground md:text-[44px]">{blog.title}</h1>
@@ -121,17 +153,24 @@ export async function BlogHome({ blogSlug, category }: BlogHomeProps) {
   const header = (
     <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasWiki={hasIntegratedWiki(blog)} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="posts" actions={<BlogHeaderActions slug={blogSlug} />} />
   );
-  // visual builder: a saved layout replaces the default home
-  const layout = await getSpaceLayout(blogSlug);
-  if (layout?.layout) {
+  // visual builder: a saved layout replaces the default page (home, or home filtered by category)
+  const built = await spacePageLayout(blogSlug, category, preview);
+  if (built?.layout.layout) {
+    // the category page: its own content is the filtered list, placed by the `content` block
+    const content =
+      built.page === "category" ? (
+        <section className="min-w-0">
+          <SpacePostsView posts={visible} view={view === "stream" ? "list" : view} cardStyle={cardStyle} links={links} t={t} />
+        </section>
+      ) : undefined;
     return (
       <BlogPageShell config={config}>
         {header}
         <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
           <SpaceLayout
-            layout={layout.layout}
-            snippets={layout.snippets}
-            ctx={{ blog, posts: sorted, categories, config, links, primarySlug, hasPublications, category, t }}
+            layout={built.layout.layout}
+            snippets={built.layout.snippets}
+            ctx={{ blog, posts: sorted, categories, config, links, primarySlug, hasPublications, category, t, content }}
           />
         </main>
       </BlogPageShell>

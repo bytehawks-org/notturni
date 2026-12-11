@@ -16,6 +16,19 @@ export const PLATFORM_VIEWS = ["list", "masonry", "featured", "index"] as const;
 
 export type Region = "main" | "aside";
 
+/** Pages with a layout, per owner: the same lists as `SPACE_PAGES` and `PLATFORM_PAGES` in the
+ * backend. Every page but `home` holds one `content` block (the page's own content). */
+export const SPACE_PAGES = ["home", "category", "newsletter"] as const;
+export const PLATFORM_PAGES = ["home", "blogs", "users", "tag", "category", "newsletter"] as const;
+export type LayoutPage = (typeof PLATFORM_PAGES)[number];
+
+export function pagesFor(owner: LayoutOwner): readonly LayoutPage[] {
+  return owner === "space" ? SPACE_PAGES : PLATFORM_PAGES;
+}
+
+/** Block types with an email rendering: the only ones of the `newsletter` page (no side column). */
+export const EMAIL_TYPES = ["content", "text", "image", "button", "divider", "posts"];
+
 /** A block type: who can use it, where, and its starting options. */
 export interface BlockType {
   type: string;
@@ -24,13 +37,17 @@ export interface BlockType {
   mainOnly?: boolean;
   /** At most one per layout. */
   single?: boolean;
+  /** Only in the pages other than `home` (the `content` block). */
+  notHome?: boolean;
   defaults: Omit<LayoutBlock, "id" | "type">;
 }
 
 const BOTH: readonly LayoutOwner[] = ["space", "platform"];
 
 export const BLOCK_TYPES: readonly BlockType[] = [
+  { type: "content", owners: BOTH, mainOnly: true, single: true, notHome: true, defaults: {} },
   { type: "identity", owners: ["space"], defaults: { cover: true } },
+  { type: "index", owners: ["space"], defaults: {} },
   { type: "manifesto", owners: ["platform"], defaults: {} },
   { type: "text", owners: BOTH, defaults: { markdown: "" } },
   { type: "posts", owners: BOTH, defaults: { view: "list", limit: 10, filterable: false } },
@@ -53,9 +70,16 @@ export function blockType(type: string): BlockType | undefined {
   return BLOCK_TYPES.find((b) => b.type === type);
 }
 
+/** Whether a block type exists in `page` (independently of where it goes). */
+export function inPage(def: BlockType, page: LayoutPage): boolean {
+  if (page === "newsletter") return EMAIL_TYPES.includes(def.type);
+  return page !== "home" || !def.notHome;
+}
+
 /** Types that can be added in a place of a layout of `owner`. */
-export function typesFor(owner: LayoutOwner, place: Region | "column"): BlockType[] {
-  return BLOCK_TYPES.filter((b) => b.owners.includes(owner) && (place === "main" || !b.mainOnly));
+export function typesFor(owner: LayoutOwner, place: Region | "column", page: LayoutPage = "home"): BlockType[] {
+  if (page === "newsletter" && place === "aside") return [];
+  return BLOCK_TYPES.filter((b) => b.owners.includes(owner) && (place === "main" || !b.mainOnly) && inPage(b, page));
 }
 
 /** Every block of the layout, columns children included. */
@@ -90,9 +114,16 @@ export function newBlock(layout: PageLayout, type: string): LayoutBlock {
 }
 
 /** Why a block cannot be added (i18n key of `Layouts.limits`), or null. */
-export function cannotAdd(layout: PageLayout, type: string, region: Region, column?: LayoutBlock[]): string | null {
+export function cannotAdd(
+  layout: PageLayout,
+  type: string,
+  region: Region,
+  column?: LayoutBlock[],
+  page: LayoutPage = "home",
+): string | null {
   const def = blockType(type);
   if (!def) return "unknown";
+  if (!inPage(def, page) || (page === "newsletter" && region === "aside")) return "place";
   if (allBlocks(layout).length >= MAX_BLOCKS) return "total";
   if (column) {
     if (def.mainOnly) return "place";
@@ -138,8 +169,26 @@ export function cloneBlock(layout: PageLayout, block: LayoutBlock): LayoutBlock 
   return copy(block);
 }
 
-/** The layout that reproduces the default home, as the starting point of the builder. */
-export function defaultLayout(owner: LayoutOwner): PageLayout {
+/** The layout that reproduces the default page, as the starting point of the builder. */
+export function defaultLayout(owner: LayoutOwner, page: LayoutPage = "home"): PageLayout {
+  if (page === "newsletter") return { main: [{ id: "content-1", type: "content" }], aside: [] };
+  if (page === "category" && owner === "space") {
+    return {
+      main: [
+        { id: "identity-1", type: "identity", cover: true },
+        { id: "categories-1", type: "categories" },
+        { id: "content-1", type: "content" },
+      ],
+      aside: [
+        { id: "archive-1", type: "archive" },
+        { id: "about-1", type: "about" },
+      ],
+    };
+  }
+  if (page === "category") {
+    return { main: [{ id: "trending-1", type: "trending", limit: 8 }, { id: "content-1", type: "content" }], aside: [{ id: "start-1", type: "start" }] };
+  }
+  if (page !== "home") return { main: [{ id: "content-1", type: "content" }], aside: [] };
   if (owner === "space") {
     return {
       main: [
@@ -171,8 +220,9 @@ export function defaultLayout(owner: LayoutOwner): PageLayout {
 
 /** Client-side check before saving (the backend validates everything again): the first problem
  * as an i18n key of `Layouts.errors`, with the id of the block. */
-export function checkLayout(layout: PageLayout): { key: string; block?: string } | null {
+export function checkLayout(layout: PageLayout, page: LayoutPage = "home"): { key: string; block?: string } | null {
   if (layout.main.length === 0) return { key: "emptyMain" };
+  if (page !== "home" && !layout.main.some((b) => b.type === "content")) return { key: "contentRequired" };
   for (const b of allBlocks(layout)) {
     if (b.type === "text" && !b.markdown?.trim()) return { key: "textRequired", block: b.id };
     if (b.type === "text" && (b.markdown?.length ?? 0) > MAX_TEXT) return { key: "textTooLong", block: b.id };

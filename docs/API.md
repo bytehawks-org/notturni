@@ -1051,11 +1051,12 @@ The Space snippets are part of the full export of the Space (`snippets.json`).
 
 ### Layouts (`layouts` module)
 
-Visual builder for the home page of a Space and of the platform. A layout is a list of blocks in two
-regions: `main` (main column) and `aside` (side column; empty = one full-width column). Without a
-saved layout, the page uses the default home. In `solo` mode with a primary blog, `/` is that blog's
-home, so the platform layout is not shown. Wiki and docs Spaces show their index as home, so a layout
-applies only to Spaces in the `feed` display mode.
+Visual builder for the pages of a Space and of the platform, and for the frame of the newsletter
+emails. A layout is a list of blocks in two regions: `main` (main column) and `aside` (side column;
+empty = one full-width column). Without a saved layout, the page uses its default layout. In `solo`
+mode with a primary blog, `/` is that blog's home, so the platform home layout is not shown. Wiki and
+docs Spaces show their index as home; a saved home layout replaces it, and the `index` block places
+the index.
 
 | Verb | Path | Access |
 | --- | --- | --- |
@@ -1065,8 +1066,24 @@ applies only to Spaces in the `feed` display mode.
 | `GET` | `/api/v1/layouts/{page}` | public |
 | `PUT` | `/api/v1/admin/layouts/{page}` | `super_admin`, `amministratore` |
 | `DELETE` | `/api/v1/admin/layouts/{page}` | `super_admin`, `amministratore` |
+| `POST` | `/api/v1/blogs/{slug}/layouts/{page}/preview` | Space owner (120 per 10 minutes) |
+| `POST` | `/api/v1/admin/layouts/{page}/preview` | `super_admin`, `amministratore` (120 per 10 minutes) |
+| `GET` | `/api/v1/layouts/previews/{token}` | public (the token is the capability) |
 
-`{page}` is `home`; any other value returns `404`.
+`{page}` is one of the pages of the owner; any other value returns `404`:
+
+| Page | Owner | What it is |
+| --- | --- | --- |
+| `home` | both | The home page |
+| `category` | both | The home filtered by `?category=`; without this layout the `home` layout is used |
+| `blogs` | platform | The directory of Spaces (`/blogs`) |
+| `users` | platform | The user directory (`/users`) |
+| `tag` | platform | The page of a tag (`/tag/{tag}`) |
+| `newsletter` | both | The frame of every email of the Space newsletter (or of the platform digest) |
+
+Every page but `home` holds exactly one `content` block, at the top level of `main`: the page's own
+content (the directory with its search and filters, the posts of the tag or category, the body of the
+campaign or the announcement of a new post).
 
 **Response** (`GET` and `PUT`):
 
@@ -1096,9 +1113,11 @@ Every block has `id` (`^[a-z0-9_-]{1,40}$`, unique in the layout) and `type`:
 | `image` | both | `url` (required), `alt?`, `caption?`, `link?` |
 | `button` | both | `label` (required, 80), `url` (required), `style` (`primary`, `secondary`) |
 | `newsletter`, `divider` | both | none |
+| `content` | both | none; pages other than `home` only, exactly once, top level of `main` |
 | `columns` | both | `columns`: 2 or 3 lists of at most 10 blocks; only at the top level of `main`, not nested |
 | `identity` | Space | `cover` (default `true`): cover, icon, title, subtitle and description |
 | `categories`, `archive`, `about`, `publications` | Space | none |
+| `index` | Space | `title?`: the index of the sections and pages (wiki and docs Spaces) |
 | `manifesto`, `start` | platform | none (`manifesto` as the first block of `main` is the full-width band) |
 | `trending` | platform | `limit` (1-20, default 8) |
 | `blogs` | platform | `limit` (1-24, default 6) |
@@ -1110,6 +1129,30 @@ Limits: 30 blocks in `main`, 15 in `aside`, 40 in all (children of `columns` inc
 characters of text in all. Saving and resetting are audited (`layout.updated` with the number of
 top-level blocks, `layout.reset`) and invalidate the frontend cache of the page (tag `blog:{slug}` or
 `feed`). The Space layouts are in the full export of the Space (`layouts.json`).
+
+**Newsletter frame** (`newsletter` page): only `content`, `text`, `image`, `button`, `divider` and
+`posts`, and no `aside`. When the Space (or, for the digest, the platform) has this layout, every
+campaign and every new-post notification is sent inside it: the backend renders email-safe HTML
+(one column, inline styles, tables for buttons and post lists) and a plaintext twin of every block.
+`text` blocks expand their snippets in both parts; `posts` lists the latest published articles of the
+Space (of the public Spaces for the platform) with the fixed `tag`, `category` and `locale` filters
+of the block, without password-protected posts. Paths (`/...`) become absolute URLs, on the Space
+domain when they are paths of a Space with an active personal domain. The footer with the
+unsubscribe link is always added after the frame.
+
+**Live preview**: `POST .../layouts/{page}/preview` with `{"layout": ...}` validates the draft like
+a save (same `400`), stores it for 10 minutes under a random 64-hex token and saves nothing:
+
+```json
+{"token": "3f0c…", "expires_in": 600, "html": null, "text": null}
+```
+
+For the `newsletter` page `html` and `text` are the email around a sample body. The web pages show
+the draft with `?layout_preview={token}` (for example `/{slug}?layout_preview=…`): the frontend reads
+`GET /layouts/previews/{token}` (`{page, blog, layout, snippets}`, `blog` = Space slug or `null`) and
+uses the draft only on the page and Space it was made for. An expired or unknown token returns `404`
+and the page shows the saved layout. A page with a valid-looking token may be framed by the platform
+origin (`frame-ancestors`), for the preview panel of the builder; every other page stays unframable.
 
 ### Static pages of the blog
 

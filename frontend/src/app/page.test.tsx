@@ -10,7 +10,7 @@ vi.mock("@/lib/server-api", () => ({
   getTrendingTags: vi.fn(async () => []),
   getPublicBlogs: vi.fn(async () => []),
   getFeedLocales: vi.fn(async () => []),
-  getPlatformLayout: vi.fn(async () => null),
+  getPageLayout: vi.fn(async () => null),
   getPublicBlog: vi.fn(async () => null),
 }));
 vi.mock("@/components/blog/BlogHome", () => ({

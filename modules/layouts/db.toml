@@ -1,7 +1,7 @@
 # Impaginazioni a blocchi (visual builder). Due tabelle con lo stesso schema, come snippet e
 # pagine: quelle di uno Spazio (`space_layouts`, gestite dal proprietario) e quelle della
-# piattaforma (`platform_layouts`, gestite dagli amministratori). `page` è la pagina impaginata:
-# oggi solo `home`. Nessuna riga = la pagina usa l'impaginazione predefinita del frontend.
+# piattaforma (`platform_layouts`, gestite dagli amministratori). `page` è la pagina impaginata
+# (`model::SPACE_PAGES`, `PLATFORM_PAGES`). Nessuna riga = la pagina usa l'impaginazione predefinita del frontend.
 
 [[table]]
 name = "space_layouts"

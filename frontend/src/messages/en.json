@@ -3492,10 +3492,10 @@
     "panelHelp": "Click a tag to copy it, then paste it in the text. It is not expanded inside code."
   },
   "Layouts": {
-    "title": "Home page layout",
-    "adminTitle": "Platform home page layout",
-    "defaultInUse": "The home page uses the default layout.",
-    "customInUse": "The home page uses this layout",
+    "title": "Page layout",
+    "adminTitle": "Platform page layouts",
+    "defaultInUse": "This page uses the default layout.",
+    "customInUse": "This page uses this layout",
     "startFromDefault": "Start from the default layout",
     "startEmpty": "Start from an empty page",
     "viewPage": "View the page ↗",
@@ -3505,7 +3505,7 @@
     "saveError": "The layout could not be saved.",
     "loadError": "The layout could not be loaded.",
     "reset": "Restore the default",
-    "resetDone": "The home page uses the default layout again.",
+    "resetDone": "The page uses the default layout again.",
     "confirmReset": "Go back to the default layout? The saved layout is deleted.",
     "blocksCount": "{count, plural, one {# block} other {# blocks}}",
     "help": "Drag the blocks or use the arrows to order them; click a block for its options. With no blocks in the side column, the main column uses the full width.",
@@ -3523,7 +3523,7 @@
     "duplicate": "Duplicate",
     "remove": "Remove",
     "wireframe": "Page outline",
-    "wikiNotice": "This Space is shown as a wiki or documentation: its home page is the page index, and the layout is not used until the display mode is \"feed\".",
+    "wikiNotice": "This Space is shown as a wiki or documentation: without a saved layout its home page is the page index. Use the Index block to place it in a layout.",
     "markdownHelp": "Markdown. You can use snippets: [[noct:name]].",
     "fields": {
       "title": "Title (optional)",
@@ -3567,9 +3567,18 @@
       "textRequired": "A text block is empty.",
       "textTooLong": "A text block has more than 20,000 characters.",
       "urlInvalid": "An address is not valid: use https://…, mailto: or a path that starts with /.",
-      "buttonInvalid": "A button has no text or an address that is not valid."
+      "buttonInvalid": "A button has no text or an address that is not valid.",
+      "contentRequired": "This page needs the Page content block."
     },
     "types": {
+      "content": {
+        "name": "Page content",
+        "help": "The page's own content: the directory, the posts of the tag or category, the body of the email. Required once in every page but the home page."
+      },
+      "index": {
+        "name": "Index",
+        "help": "The index of the sections and pages of a wiki or documentation Space."
+      },
       "identity": {
         "name": "Space header",
         "help": "Cover, icon, title, subtitle and description of the Space."
@@ -3639,7 +3648,44 @@
         "help": "A separator line."
       }
     },
-    "unavailable": "Layouts are not available: the `layouts` module is off."
+    "unavailable": "Layouts are not available: the `layouts` module is off.",
+    "pagesLabel": "Pages",
+    "pages": {
+      "home": {
+        "name": "Home",
+        "help": "The home page."
+      },
+      "blogs": {
+        "name": "Spaces",
+        "help": "The directory of Spaces (/blogs). The Page content block places the directory with its search and filters."
+      },
+      "users": {
+        "name": "Users",
+        "help": "The user directory (/users). The Page content block places the directory with its search and filters."
+      },
+      "tag": {
+        "name": "Tag",
+        "help": "The page of a tag (/tag/…). The Page content block places the posts with the tag."
+      },
+      "category": {
+        "name": "Category",
+        "help": "The home page filtered by a category (?category=). The Page content block places the filtered posts; without this layout the home layout is used."
+      },
+      "newsletter": {
+        "name": "Newsletter",
+        "help": "The frame of every newsletter email: one column of email blocks. The Page content block places the campaign or the new post; the footer with the unsubscribe link is always added."
+      }
+    },
+    "previewOpen": "Live preview",
+    "previewClose": "Close the preview",
+    "preview": "Preview",
+    "previewUpdating": "Updating…",
+    "previewNewTab": "Open in a new tab ↗",
+    "previewNote": "The preview shows the unsaved draft and updates after every change. Its link works for {minutes} minutes.",
+    "previewError": "The preview could not be updated.",
+    "previewText": "Show the text version",
+    "previewSampleTag": "Sample tag",
+    "previewSampleCategory": "Sample category (slug)"
   },
   "SpaceDomain": {
     "label": "Domain",

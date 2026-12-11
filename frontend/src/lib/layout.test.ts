@@ -8,10 +8,12 @@ import {
   defaultLayout,
   move,
   newBlock,
+  pagesFor,
   postFilters,
   replaceBlock,
   typesFor,
   validUrl,
+  type LayoutPage,
 } from "@/lib/layout";
 import type { PageLayout } from "@/lib/types";
 
@@ -100,5 +102,37 @@ describe("nested lists", () => {
     expect(three.columns).toHaveLength(3);
     const two = resizeColumns({ ...three, columns: [[], [{ id: "a", type: "divider" }], [{ id: "b", type: "divider" }]] }, 2);
     expect(two.columns![1].map((b) => b.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("pages", () => {
+  it("lists the pages of each owner", () => {
+    expect(pagesFor("space")).toEqual(["home", "category", "newsletter"]);
+    expect(pagesFor("platform")).toEqual(["home", "blogs", "users", "tag", "category", "newsletter"]);
+  });
+
+  it("offers the content block only outside the home and email blocks only in the newsletter", () => {
+    const types = (owner: "space" | "platform", place: "main" | "aside", page: LayoutPage) => typesFor(owner, place, page).map((b) => b.type);
+    expect(types("space", "main", "home")).not.toContain("content");
+    expect(types("space", "main", "home")).toContain("index");
+    expect(types("platform", "main", "home")).not.toContain("index");
+    expect(types("platform", "main", "users")).toContain("content");
+    expect(types("platform", "aside", "users")).not.toContain("content");
+    expect(types("space", "main", "newsletter")).toEqual(["content", "text", "posts", "image", "button", "divider"]);
+    expect(types("space", "aside", "newsletter")).toEqual([]);
+    const layout = defaultLayout("platform", "tag");
+    expect(cannotAdd(layout, "content", "main", undefined, "tag")).toBe("single");
+    expect(cannotAdd(layout, "identity", "main", undefined, "newsletter")).toBe("place");
+  });
+
+  it("starts every page from a layout the backend accepts", () => {
+    for (const owner of ["space", "platform"] as const) {
+      for (const page of pagesFor(owner)) {
+        const layout = defaultLayout(owner, page);
+        expect(checkLayout(layout, page), `${owner}/${page}`).toBeNull();
+        expect(layout.main.some((b) => b.type === "content"), `${owner}/${page}`).toBe(page !== "home");
+      }
+    }
+    expect(checkLayout({ main: [{ id: "d", type: "divider" }], aside: [] }, "blogs")).toEqual({ key: "contentRequired" });
   });
 });

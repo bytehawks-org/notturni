@@ -12,7 +12,7 @@ import { SiteFooter } from "@/components/shell/SiteFooter";
 import { BlogHome, blogHomeMetadata } from "@/components/blog/BlogHome";
 import {
   getFeedLocales,
-  getPlatformLayout,
+  getPageLayout,
   getPrimaryBlogSlug,
   getPublicBlogs,
   getPublicFeed,
@@ -43,19 +43,43 @@ export default async function Home({
     category?: string;
     locale?: string;
     tab?: string;
+    layout_preview?: string;
   }>;
 }) {
-  const { tag, category, locale, tab } = await searchParams;
+  const { tag, category, locale, tab, layout_preview: preview } = await searchParams;
   const primary = await getPrimaryBlogSlug();
-  if (primary) return <BlogHome blogSlug={primary} category={category} />;
+  if (primary) return <BlogHome blogSlug={primary} category={category} preview={preview} />;
   const followingTab = tab === "following";
-  const layout = await getPlatformLayout();
+  // visual builder: the saved layout replaces the default home; with `?category=` the `category`
+  // layout comes first, its `content` block being the filtered feed
+  const categoryLayout = category ? await getPageLayout("category", null, preview) : null;
+  const layout = categoryLayout ?? (await getPageLayout("home", null, preview));
   if (layout?.layout) {
-    // visual builder: the saved layout replaces the default home
+    let content;
+    if (categoryLayout) {
+      const [posts, blogs, feedLocales] = await Promise.all([
+        getPublicFeed({ limit: 20, tag, category, locale }).catch(() => []),
+        getPublicBlogs({ limit: 24, sort: "active" }).catch(() => []),
+        getFeedLocales().catch(() => []),
+      ]);
+      content = (
+        <div className="flex flex-col gap-5">
+          <PlatformFeed
+            posts={posts}
+            blogTitles={new Map(blogs.map((b) => [b.slug, b.title]))}
+            feedLocales={feedLocales}
+            tag={tag}
+            category={category}
+            locale={locale}
+            followingTab={followingTab}
+          />
+        </div>
+      );
+    }
     return (
       <>
         <SiteHeader />
-        <PlatformLayout layout={layout.layout} snippets={layout.snippets} query={{ tag, category, locale, followingTab }} />
+        <PlatformLayout layout={layout.layout} snippets={layout.snippets} query={{ tag, category, locale, followingTab }} content={content} />
         <SiteFooter />
       </>
     );

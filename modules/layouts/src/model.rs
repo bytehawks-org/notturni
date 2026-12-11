@@ -9,8 +9,15 @@ use regex::Regex;
 use serde_json::{Map, Value, json};
 use std::{collections::HashSet, sync::LazyLock};
 
-/// Pages that can have a layout.
-pub const PAGES: &[&str] = &["home"];
+/// Pages of a Space that can have a layout: the home, the home filtered by category
+/// (`?category=`) and the frame of the newsletter emails.
+pub const SPACE_PAGES: &[&str] = &["home", "category", "newsletter"];
+/// Pages of the platform that can have a layout: the home, the directories of Spaces and users,
+/// the tag page, the home filtered by category and the frame of the digest emails.
+pub const PLATFORM_PAGES: &[&str] = &["home", "blogs", "users", "tag", "category", "newsletter"];
+/// Block types allowed in the newsletter frame: they have an email-safe rendering
+/// (`crate::email`). The newsletter has no `aside` and no `columns`.
+pub const EMAIL_TYPES: &[&str] = &["content", "text", "image", "button", "divider", "posts"];
 /// Most blocks in a layout, children of `columns` included.
 pub const MAX_BLOCKS: usize = 40;
 /// Most blocks in `main` and `aside` (top level).
@@ -27,6 +34,15 @@ pub enum Owner {
     Platform,
 }
 
+impl Owner {
+    pub fn pages(self) -> &'static [&'static str] {
+        match self {
+            Owner::Space => SPACE_PAGES,
+            Owner::Platform => PLATFORM_PAGES,
+        }
+    }
+}
+
 static ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9_-]{1,40}$").unwrap());
 static SLUG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9]+(-[a-z0-9]+)*$").unwrap());
 static LOCALE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z]{2}$").unwrap());
@@ -41,6 +57,8 @@ enum Place {
 
 struct Ctx {
     owner: Owner,
+    page: String,
+    contents: usize,
     ids: HashSet<String>,
     blocks: usize,
     text: usize,
@@ -49,18 +67,30 @@ struct Ctx {
 
 type R<T> = Result<T, String>;
 
-/// Validates and normalizes a layout. The error is a short technical description with the path
-/// of the block (`main[2].limit: ...`).
-pub fn validate(owner: Owner, layout: &Value) -> R<Value> {
+/// Validates and normalizes the layout of `page`. The error is a short technical description with
+/// the path of the block (`main[2].limit: ...`).
+///
+/// Every page but `home` holds exactly one `content` block: the page's own content (the
+/// directory, the list of the tag or category, the campaign body), placed by the editor.
+pub fn validate(owner: Owner, page: &str, layout: &Value) -> R<Value> {
+    if !owner.pages().contains(&page) {
+        return Err(format!("unknown page `{page}`"));
+    }
     let obj = layout.as_object().ok_or("the layout must be an object {main, aside}")?;
     if let Some(k) = obj.keys().find(|k| !matches!(k.as_str(), "main" | "aside")) {
         return Err(format!("unknown key `{k}`"));
     }
-    let mut ctx = Ctx { owner, ids: HashSet::new(), blocks: 0, text: 0, feeds: 0 };
+    let mut ctx = Ctx { owner, page: page.to_string(), contents: 0, ids: HashSet::new(), blocks: 0, text: 0, feeds: 0 };
     let main = region(&mut ctx, obj.get("main"), "main", Place::Main, MAX_MAIN)?;
     let aside = region(&mut ctx, obj.get("aside"), "aside", Place::Aside, MAX_ASIDE)?;
     if main.is_empty() {
         return Err("`main` needs at least one block".into());
+    }
+    if page == "newsletter" && !aside.is_empty() {
+        return Err("the newsletter has no `aside`".into());
+    }
+    if page != "home" && ctx.contents == 0 {
+        return Err("this page needs the `content` block".into());
     }
     Ok(json!({"main": main, "aside": aside}))
 }
@@ -203,6 +233,9 @@ fn block(ctx: &mut Ctx, v: &Value, path: &str, place: Place) -> R<Value> {
     out.insert("id".into(), Value::String(id));
     out.insert("type".into(), Value::String(kind.clone()));
     let space = ctx.owner == Owner::Space;
+    if ctx.page == "newsletter" && !EMAIL_TYPES.contains(&kind.as_str()) {
+        return Err(format!("{path}.type: `{kind}` is not available in the newsletter"));
+    }
     match kind.as_str() {
         "text" => {
             put(&mut out, "title", f.string("title", 120, false)?);
@@ -237,6 +270,15 @@ fn block(ctx: &mut Ctx, v: &Value, path: &str, place: Place) -> R<Value> {
             out.insert("style".into(), json!(f.choice("style", &["primary", "secondary"], "primary")?));
         }
         "newsletter" | "divider" => {}
+        "content" if ctx.page != "home" => {
+            if place != Place::Main {
+                return Err(format!("{path}: `content` only at the top level of `main`"));
+            }
+            ctx.contents += 1;
+            if ctx.contents > 1 {
+                return Err(format!("{path}: at most one `content` block"));
+            }
+        }
         "columns" => {
             if place != Place::Main {
                 return Err(format!("{path}: `columns` only at the top level of `main`"));
@@ -266,6 +308,10 @@ fn block(ctx: &mut Ctx, v: &Value, path: &str, place: Place) -> R<Value> {
             out.insert("cover".into(), json!(f.bool("cover", true)?));
         }
         "categories" | "archive" | "about" | "publications" if space => {}
+        // the index of the sections of a wiki or docs Space
+        "index" if space => {
+            put(&mut out, "title", f.string("title", 120, false)?);
+        }
         // platform only
         "manifesto" | "start" if !space => {}
         "trending" if !space => {
@@ -315,11 +361,11 @@ mod tests {
     use super::*;
 
     fn ok(owner: Owner, v: Value) -> Value {
-        validate(owner, &v).unwrap_or_else(|e| panic!("{e}"))
+        validate(owner, "home", &v).unwrap_or_else(|e| panic!("{e}"))
     }
 
     fn err(owner: Owner, v: Value) -> String {
-        validate(owner, &v).expect_err("must fail")
+        validate(owner, "home", &v).expect_err("must fail")
     }
 
     #[test]
@@ -396,5 +442,80 @@ mod tests {
         let blocks: Vec<Value> =
             (0..4).map(|i| json!({"id": format!("t{i}"), "type": "text", "markdown": long})).collect();
         assert!(err(Owner::Space, json!({"main": blocks})).contains("in all"));
+    }
+
+    #[test]
+    fn pages_other_than_home_need_one_content_block() {
+        let page = |owner, page: &str, v: Value| validate(owner, page, &v);
+        assert!(
+            page(Owner::Space, "blogs", json!({"main": [{"id": "c", "type": "content"}]}))
+                .unwrap_err()
+                .contains("unknown page")
+        );
+        assert!(
+            page(Owner::Platform, "blogs", json!({"main": [{"id": "d", "type": "divider"}]}))
+                .unwrap_err()
+                .contains("`content`")
+        );
+        page(
+            Owner::Platform,
+            "blogs",
+            json!({"main": [{"id": "c", "type": "content"}], "aside": [{"id": "s", "type": "start"}]}),
+        )
+        .unwrap();
+        assert!(
+            page(
+                Owner::Platform,
+                "tag",
+                json!({"main": [{"id": "c", "type": "content"}, {"id": "d", "type": "content"}]})
+            )
+            .unwrap_err()
+            .contains("one `content`")
+        );
+        assert!(
+            page(
+                Owner::Platform,
+                "users",
+                json!({"main": [{"id": "x", "type": "divider"}], "aside": [{"id": "c", "type": "content"}]})
+            )
+            .unwrap_err()
+            .contains("top level")
+        );
+        assert!(
+            page(Owner::Space, "home", json!({"main": [{"id": "c", "type": "content"}]}))
+                .unwrap_err()
+                .contains("not a block type")
+        );
+        page(
+            Owner::Space,
+            "category",
+            json!({"main": [{"id": "i", "type": "identity"}, {"id": "c", "type": "content"}]}),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn the_newsletter_takes_only_email_blocks() {
+        let nl = |v: Value| validate(Owner::Space, "newsletter", &v);
+        nl(json!({"main": [{"id": "t", "type": "text", "markdown": "Ciao"}, {"id": "c", "type": "content"},
+                           {"id": "p", "type": "posts", "limit": 3}, {"id": "b", "type": "button", "label": "Vai", "url": "/x"}]}))
+        .unwrap();
+        assert!(
+            nl(json!({"main": [{"id": "c", "type": "content"}, {"id": "i", "type": "identity"}]}))
+                .unwrap_err()
+                .contains("newsletter")
+        );
+        assert!(
+            nl(json!({"main": [{"id": "c", "type": "content"}], "aside": [{"id": "d", "type": "divider"}]}))
+                .unwrap_err()
+                .contains("aside")
+        );
+    }
+
+    #[test]
+    fn the_index_block_is_for_spaces() {
+        let v = ok(Owner::Space, json!({"main": [{"id": "i", "type": "index", "title": "Sezioni"}]}));
+        assert_eq!(v["main"][0], json!({"id": "i", "type": "index", "title": "Sezioni"}));
+        assert!(err(Owner::Platform, json!({"main": [{"id": "i", "type": "index"}]})).contains("not a block type"));
     }
 }

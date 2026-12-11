@@ -1,5 +1,5 @@
-# Visual builder: impaginazione a blocchi della home di uno Spazio (proprietario) e della home
-# della piattaforma (amministratori). `page` oggi vale solo `home`. Senza impaginazione salvata
+# Visual builder: impaginazione a blocchi delle pagine di uno Spazio (proprietario) e della
+# piattaforma (amministratori), vedi `model::SPACE_PAGES` e `PLATFORM_PAGES`. Senza impaginazione salvata
 # `layout` è `null` e il frontend mostra la home predefinita.
 
 [type.Layout]
@@ -78,3 +78,55 @@ kind = "custom"
 handler = "reset_platform_layout"
 status = 204
 summary = "Torna all'impaginazione predefinita di una pagina della piattaforma"
+
+# Anteprima live del builder: la bozza resta in cache 10 minuti sotto un token non indovinabile.
+# Le pagine web la mostrano con `?layout_preview={token}`; per `newsletter` la risposta contiene
+# già l'email (HTML e testo) con un corpo di esempio.
+[type.LayoutPreview]
+token = "string"
+expires_in = "int"
+# solo per la pagina `newsletter`: frammento HTML email-safe e parte testuale
+html = "string?"
+text = "string?"
+
+[type.LayoutDraft]
+page = "string"
+# slug dello Spazio della bozza (null = piattaforma): il frontend la usa solo sulla pagina giusta
+blog = "string?"
+layout = "json"
+snippets = "json"
+
+[[route]]
+id = "preview_space_layout"
+method = "POST"
+path = "/blogs/{slug}/layouts/{page}/preview"
+auth = "user"
+kind = "custom"
+handler = "preview_space_layout"
+scope = { blog = "slug" }
+request = "LayoutSave"
+response = "LayoutPreview"
+rate_limit = { key = "user", max = 120, window = "10m" }
+summary = "Anteprima di una bozza d'impaginazione dello Spazio (solo proprietario)"
+
+[[route]]
+id = "preview_platform_layout"
+method = "POST"
+path = "/admin/layouts/{page}/preview"
+auth = "platform_role:super_admin,amministratore"
+kind = "custom"
+handler = "preview_platform_layout"
+request = "LayoutSave"
+response = "LayoutPreview"
+rate_limit = { key = "user", max = 120, window = "10m" }
+summary = "Anteprima di una bozza d'impaginazione della piattaforma"
+
+[[route]]
+id = "get_layout_preview"
+method = "GET"
+path = "/layouts/previews/{token}"
+auth = "public"
+kind = "custom"
+handler = "get_layout_preview"
+response = "LayoutDraft"
+summary = "Bozza d'impaginazione in anteprima (404 se scaduta)"

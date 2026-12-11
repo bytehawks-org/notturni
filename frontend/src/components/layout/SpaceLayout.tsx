@@ -8,12 +8,14 @@ import {
   SpacePostsView,
   type BlogPageT,
 } from "@/components/blog/BlogHomeParts";
+import { WikiIndex } from "@/components/space/WikiIndex";
 import { BlockTitle, LayoutGrid, commonBlock, type BlockRenderer } from "@/components/layout/LayoutBlocks";
 import { blogCardStyle } from "@/lib/blog-home-view";
 import type { BlogLinks } from "@/lib/blog-path";
 import type { HomeView } from "@/lib/blog-home-view";
 import { SPACE_VIEWS, postFilters } from "@/lib/layout";
-import type { Blog, BlogConfig, Category, LayoutBlock, PageLayout, Post, SnippetResult } from "@/lib/types";
+import type { Blog, BlogConfig, Category, LayoutBlock, OutlineNode, PageLayout, Post, SnippetResult } from "@/lib/types";
+import type { ReactNode } from "react";
 
 /** Data of the Space home, loaded once by `BlogHome` and shared by all the blocks. */
 export interface SpaceLayoutCtx {
@@ -28,6 +30,12 @@ export interface SpaceLayoutCtx {
   /** `?category=` of the page. */
   category?: string;
   t: BlogPageT;
+  /** The page's own content, placed by the `content` block (category page). */
+  content?: ReactNode;
+  /** Index of the sections (wiki and docs Spaces), for the `index` block. */
+  outline?: OutlineNode[];
+  /** Label of an empty index. */
+  noPagesLabel?: string;
 }
 
 /** Posts of a `posts` block: fixed or page filters, then the limit. */
@@ -40,12 +48,21 @@ export function blockPosts(block: LayoutBlock, posts: Post[], query: { category?
     .slice(0, block.limit ?? 10);
 }
 
-/** A Space home built with the visual builder. */
+/** A Space page built with the visual builder. */
 export async function SpaceLayout({ layout, snippets, ctx }: { layout: PageLayout; snippets: SnippetResult[]; ctx: SpaceLayoutCtx }) {
   const render: BlockRenderer = async (block) => {
     const common = await commonBlock(block, snippets, render);
     if (common !== null) return common;
     switch (block.type) {
+      case "content":
+        return ctx.content ?? null;
+      case "index":
+        return (
+          <section className="min-w-0">
+            <BlockTitle title={block.title} />
+            <WikiIndex outline={ctx.outline ?? []} basePath={ctx.links.basePath} emptyLabel={ctx.noPagesLabel ?? ""} />
+          </section>
+        );
       case "identity":
         return <BlogIdentity blog={ctx.blog} primarySlug={ctx.primarySlug} cover={block.cover !== false} t={ctx.t} />;
       case "categories":

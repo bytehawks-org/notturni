@@ -1,6 +1,6 @@
 [module]
 name = "custom_domains"
-version = "0.3.23"
+version = "0.3.24"
 kind = "optional"
 default_enabled = true
 requires = ["users", "profiles", "blogs", "audit"]

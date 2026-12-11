@@ -3492,10 +3492,10 @@
     "panelHelp": "Clicca un tag per copiarlo, poi incollalo nel testo. Nel codice non viene espanso."
   },
   "Layouts": {
-    "title": "Impaginazione della home",
-    "adminTitle": "Impaginazione della home della piattaforma",
-    "defaultInUse": "La home usa l'impaginazione predefinita.",
-    "customInUse": "La home usa questa impaginazione",
+    "title": "Impaginazione della pagina",
+    "adminTitle": "Impaginazione delle pagine della piattaforma",
+    "defaultInUse": "Questa pagina usa l'impaginazione predefinita.",
+    "customInUse": "Questa pagina usa questa impaginazione",
     "startFromDefault": "Parti dall'impaginazione predefinita",
     "startEmpty": "Parti da una pagina vuota",
     "viewPage": "Vedi la pagina ↗",
@@ -3505,7 +3505,7 @@
     "saveError": "Impossibile salvare l'impaginazione.",
     "loadError": "Impossibile caricare l'impaginazione.",
     "reset": "Ripristina predefinita",
-    "resetDone": "La home usa di nuovo l'impaginazione predefinita.",
+    "resetDone": "La pagina usa di nuovo l'impaginazione predefinita.",
     "confirmReset": "Tornare all'impaginazione predefinita? L'impaginazione salvata viene eliminata.",
     "blocksCount": "{count, plural, one {# blocco} other {# blocchi}}",
     "help": "Trascina i blocchi o usa le frecce per ordinarli; clicca un blocco per le sue opzioni. Senza blocchi nella colonna laterale la colonna principale occupa tutta la larghezza.",
@@ -3523,7 +3523,7 @@
     "duplicate": "Duplica",
     "remove": "Rimuovi",
     "wireframe": "Schema della pagina",
-    "wikiNotice": "Questo Spazio è mostrato come wiki o documentazione: la sua home è l'indice delle pagine e l'impaginazione non viene usata finché la modalità di visualizzazione non è \"feed\".",
+    "wikiNotice": "Questo Spazio è mostrato come wiki o documentazione: senza un'impaginazione salvata la sua home è l'indice delle pagine. Usa il blocco Indice per collocarlo nell'impaginazione.",
     "markdownHelp": "Markdown. Puoi usare gli snippet: [[noct:nome]].",
     "fields": {
       "title": "Titolo (facoltativo)",
@@ -3567,9 +3567,18 @@
       "textRequired": "Un blocco di testo è vuoto.",
       "textTooLong": "Un blocco di testo supera i 20.000 caratteri.",
       "urlInvalid": "Un indirizzo non è valido: usa https://…, mailto: o un percorso che inizia con /.",
-      "buttonInvalid": "Un pulsante non ha testo o ha un indirizzo non valido."
+      "buttonInvalid": "Un pulsante non ha testo o ha un indirizzo non valido.",
+      "contentRequired": "Questa pagina richiede il blocco Contenuto della pagina."
     },
     "types": {
+      "content": {
+        "name": "Contenuto della pagina",
+        "help": "Il contenuto proprio della pagina: l'elenco, i post del tag o della categoria, il corpo dell'email. Obbligatorio, una volta, in tutte le pagine tranne la home."
+      },
+      "index": {
+        "name": "Indice",
+        "help": "L'indice delle sezioni e delle pagine di uno Spazio wiki o documentazione."
+      },
       "identity": {
         "name": "Intestazione dello Spazio",
         "help": "Copertina, icona, titolo, sottotitolo e descrizione dello Spazio."
@@ -3639,7 +3648,44 @@
         "help": "Una linea di separazione."
       }
     },
-    "unavailable": "L'impaginazione non è disponibile: il modulo `layouts` è spento."
+    "unavailable": "L'impaginazione non è disponibile: il modulo `layouts` è spento.",
+    "pagesLabel": "Pagine",
+    "pages": {
+      "home": {
+        "name": "Home",
+        "help": "La pagina iniziale."
+      },
+      "blogs": {
+        "name": "Spazi",
+        "help": "L'elenco degli Spazi (/blogs). Il blocco Contenuto della pagina colloca l'elenco con ricerca e filtri."
+      },
+      "users": {
+        "name": "Utenti",
+        "help": "L'elenco degli utenti (/users). Il blocco Contenuto della pagina colloca l'elenco con ricerca e filtri."
+      },
+      "tag": {
+        "name": "Tag",
+        "help": "La pagina di un tag (/tag/…). Il blocco Contenuto della pagina colloca i post con il tag."
+      },
+      "category": {
+        "name": "Categoria",
+        "help": "La home filtrata per categoria (?category=). Il blocco Contenuto della pagina colloca i post filtrati; senza questa impaginazione si usa quella della home."
+      },
+      "newsletter": {
+        "name": "Newsletter",
+        "help": "La cornice di ogni email della newsletter: una colonna di blocchi per email. Il blocco Contenuto della pagina colloca la campagna o il nuovo articolo; il piè di pagina con il link di disiscrizione è sempre aggiunto."
+      }
+    },
+    "previewOpen": "Anteprima live",
+    "previewClose": "Chiudi l'anteprima",
+    "preview": "Anteprima",
+    "previewUpdating": "Aggiornamento…",
+    "previewNewTab": "Apri in una nuova scheda ↗",
+    "previewNote": "L'anteprima mostra la bozza non salvata e si aggiorna dopo ogni modifica. Il suo link vale {minutes} minuti.",
+    "previewError": "Impossibile aggiornare l'anteprima.",
+    "previewText": "Mostra la versione testuale",
+    "previewSampleTag": "Tag di esempio",
+    "previewSampleCategory": "Categoria di esempio (slug)"
   },
   "SpaceDomain": {
     "label": "Dominio",

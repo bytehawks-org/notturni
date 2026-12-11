@@ -1,5 +1,6 @@
-//! Module `layouts`: block layouts of the Space home (owner) and of the platform home
-//! (administrators), validation, visibility, snippet expansion in the text blocks, reset.
+//! Module `layouts`: block layouts of the Space pages (owner) and of the platform pages
+//! (administrators), validation, visibility, snippet expansion in the text blocks, reset, the
+//! live preview and the newsletter frame.
 
 mod common;
 
@@ -131,4 +132,178 @@ async fn the_routes_do_not_exist_when_the_module_is_off() {
     env.blog("diario", anna, "public").await;
     assert_eq!(env.get("/blogs/diario/layouts/home", None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(env.get("/layouts/home", None).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn pages_other_than_home_need_their_content_block() {
+    let env = setup(&["layouts"], &[]).await;
+    let anna = env.user("anna", "utente").await;
+    let admin = env.user("ada", "amministratore").await;
+    env.blog("diario", anna, "public").await;
+    let content = json!({"layout": {"main": [{"id": "intro", "type": "text", "markdown": "Ciao"}, {"id": "c", "type": "content"}],
+                                    "aside": [{"id": "s", "type": "start"}]}});
+    for page in ["blogs", "users", "tag", "category"] {
+        let (s, l) = env.put(&format!("/admin/layouts/{page}"), Some(admin), content.clone()).await;
+        assert_eq!(s, StatusCode::OK, "{page}: {l}");
+        assert_eq!(env.get(&format!("/layouts/{page}"), None).await.1["layout"], l["layout"]);
+    }
+    // no `content`: refused
+    let (s, e) = env
+        .put("/admin/layouts/blogs", Some(admin), json!({"layout": {"main": [{"id": "d", "type": "divider"}]}}))
+        .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{e}");
+    // Space pages: home, category, newsletter; no platform pages
+    assert_eq!(env.get("/blogs/diario/layouts/blogs", None).await.0, StatusCode::NOT_FOUND);
+    let (s, l) = env
+        .put(
+            "/blogs/diario/layouts/category",
+            Some(anna),
+            json!({"layout": {"main": [{"id": "i", "type": "identity"}, {"id": "c", "type": "content"}]}}),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{l}");
+    // wiki and docs Spaces: the index block
+    let (s, l) = env
+        .put(
+            "/blogs/diario/layouts/home",
+            Some(anna),
+            json!({"layout": {"main": [{"id": "x", "type": "index", "title": "Indice"}]}}),
+        )
+        .await;
+    assert_eq!((s, &l["layout"]["main"][0]["title"]), (StatusCode::OK, &json!("Indice")), "{l}");
+}
+
+#[tokio::test]
+async fn a_draft_is_previewed_through_a_short_lived_token() {
+    let env = setup(&["layouts", "snippets"], &[]).await;
+    let anna = env.user("anna", "utente").await;
+    let bruno = env.user("bruno", "utente").await;
+    let admin = env.user("ada", "amministratore").await;
+    let blog = env.blog("diario", anna, "public").await;
+    let draft = json!({"layout": {"main": [{"id": "t", "type": "text", "title": "Benvenuti", "markdown": "Ciao [[noct:divider]]"}]}});
+
+    assert_eq!(
+        env.post("/blogs/diario/layouts/home/preview", Some(bruno), draft.clone()).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let (s, p) = env.post("/blogs/diario/layouts/home/preview", Some(anna), draft.clone()).await;
+    assert_eq!(s, StatusCode::OK, "{p}");
+    assert_eq!((p["expires_in"].as_i64(), &p["html"]), (Some(600), &Value::Null));
+    let token = p["token"].as_str().unwrap();
+    assert_eq!(token.len(), 64);
+    // nothing saved
+    assert_eq!(env.get("/blogs/diario/layouts/home", None).await.1["layout"], Value::Null);
+    let (s, d) = env.get(&format!("/layouts/previews/{token}"), None).await;
+    assert_eq!(s, StatusCode::OK, "{d}");
+    assert_eq!((d["page"].as_str(), d["blog"].as_str()), (Some("home"), Some("diario")));
+    assert_eq!(d["layout"]["main"][0]["title"], json!("Benvenuti"));
+    assert_eq!(d["snippets"][0]["tag"], json!("[[noct:divider]]"), "{d}");
+    assert_eq!(env.get("/layouts/previews/0123", None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(env.get(&format!("/layouts/previews/{}", "a".repeat(64)), None).await.0, StatusCode::NOT_FOUND);
+    // an invalid draft is refused as on save
+    let (s, _) = env
+        .post(
+            "/blogs/diario/layouts/home/preview",
+            Some(anna),
+            json!({"layout": {"main": [{"id": "f", "type": "feed"}]}}),
+        )
+        .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // newsletter: the email itself, around a sample body, with the latest posts
+    sqlx::query(
+        "INSERT INTO posts (blog_id, author_id, author_display_name, translation_group_id, title, slug, content, status, published_at)
+         VALUES ($1, $2, 'Anna', gen_random_uuid(), 'Primo <post>', 'primo', 'Testo del primo post', 'published', now())",
+    )
+    .bind(blog)
+    .bind(anna)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    let frame = json!({"layout": {"main": [
+        {"id": "t", "type": "text", "markdown": "Ciao **lettori**"},
+        {"id": "c", "type": "content"},
+        {"id": "p", "type": "posts", "title": "Ultimi articoli", "limit": 3},
+        {"id": "b", "type": "button", "label": "Visita", "url": "/diario"}
+    ]}});
+    let (s, p) = env.post("/blogs/diario/layouts/newsletter/preview", Some(anna), frame).await;
+    assert_eq!(s, StatusCode::OK, "{p}");
+    let html = p["html"].as_str().unwrap();
+    let text = p["text"].as_str().unwrap();
+    assert!(html.contains("<strong>lettori</strong>") && html.contains("Titolo della campagna"), "{html}");
+    assert!(html.contains("Primo &lt;post&gt;") && html.contains("https://notturni.eu/diario/primo"), "{html}");
+    assert!(html.contains("href=\"https://notturni.eu/diario\""), "{html}");
+    assert!(
+        text.starts_with("Ciao **lettori**")
+            && text.contains("- Primo <post>")
+            && text.contains("Visita: https://notturni.eu/diario"),
+        "{text}"
+    );
+    // the newsletter takes only email blocks
+    let (s, _) = env
+        .post(
+            "/blogs/diario/layouts/newsletter/preview",
+            Some(anna),
+            json!({"layout": {"main": [{"id": "c", "type": "content"}, {"id": "a", "type": "about"}]}}),
+        )
+        .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    // platform drafts: administrators only
+    let platform = json!({"layout": {"main": [{"id": "c", "type": "content"}]}});
+    assert_eq!(env.post("/admin/layouts/users/preview", Some(anna), platform.clone()).await.0, StatusCode::FORBIDDEN);
+    let (s, p) = env.post("/admin/layouts/users/preview", Some(admin), platform).await;
+    assert_eq!(s, StatusCode::OK, "{p}");
+    let (_, d) = env.get(&format!("/layouts/previews/{}", p["token"].as_str().unwrap()), None).await;
+    assert_eq!((d["page"].as_str(), &d["blog"]), (Some("users"), &Value::Null));
+}
+
+#[tokio::test]
+async fn campaigns_are_sent_inside_the_newsletter_frame() {
+    let env = setup(&["layouts", "newsletter"], &[]).await;
+    let anna = env.user("anna", "utente").await;
+    let blog = env.blog("diario", anna, "public").await;
+    let _background = env.registry.start_background(&env.enabled, &env.state).await.unwrap();
+    sqlx::query(
+        "INSERT INTO newsletter_subscribers (list_key, blog_id, email, status, confirmed_at)
+         VALUES ($1, $2, 'lettore@example.com', 'confirmed', now())",
+    )
+    .bind(format!("blog:{blog}"))
+    .bind(blog)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    let (s, l) = env
+        .put(
+            "/blogs/diario/layouts/newsletter",
+            Some(anna),
+            json!({"layout": {"main": [
+                {"id": "t", "type": "text", "markdown": "Dal **diario**"},
+                {"id": "c", "type": "content"},
+                {"id": "d", "type": "divider"}
+            ]}}),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{l}");
+    let (s, c) = env
+        .post(
+            "/blogs/diario/newsletter/campaigns",
+            Some(anna),
+            json!({"subject": "Novità", "body_markdown": "Corpo *della* campagna"}),
+        )
+        .await;
+    assert_eq!(s, StatusCode::CREATED, "{c}");
+    for _ in 0..200 {
+        if !env.mailer.sent().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    let sent = env.mailer.sent();
+    assert_eq!(sent.len(), 1, "{sent:#?}");
+    let html = sent[0].html.as_deref().unwrap();
+    let frame = html.find("<strong>diario</strong>").expect("frame text");
+    let body = html.find("<em>della</em>").expect("campaign body");
+    assert!(frame < body && html.contains("border-top:1px solid #ddd") && html.contains("unsubscribe"), "{html}");
+    assert!(sent[0].text.starts_with("Dal **diario**\n\nCorpo *della* campagna\n\n---"), "{}", sent[0].text);
+    assert!(sent[0].text.contains("disiscriviti"), "{}", sent[0].text);
 }

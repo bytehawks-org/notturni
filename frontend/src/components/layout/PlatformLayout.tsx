@@ -9,6 +9,7 @@ import { NewsletterSignup } from "@/components/NewsletterSignup";
 import { postFilters } from "@/lib/layout";
 import { getFeedLocales, getPublicBlogs, getPublicFeed, getTrendingTags } from "@/lib/server-api";
 import type { LayoutBlock, PageLayout, SnippetResult } from "@/lib/types";
+import type { ReactNode } from "react";
 
 export interface PlatformQuery {
   tag?: string;
@@ -19,8 +20,19 @@ export interface PlatformQuery {
 
 const identity = (permalink: string) => permalink;
 
-/** A platform home built with the visual builder. Each block loads its own data (cached fetches). */
-export async function PlatformLayout({ layout, snippets, query }: { layout: PageLayout; snippets: SnippetResult[]; query: PlatformQuery }) {
+/** A platform page built with the visual builder. Each block loads its own data (cached fetches);
+ * `content` is the page's own content (directory, tag list, filtered feed), placed by the `content` block. */
+export async function PlatformLayout({
+  layout,
+  snippets,
+  query,
+  content,
+}: {
+  layout: PageLayout;
+  snippets: SnippetResult[];
+  query: PlatformQuery;
+  content?: ReactNode;
+}) {
   // the blog directory gives the titles of the feed cards: loaded once, as many as the largest block needs
   const blogsLimit = Math.max(6, ...layoutBlocks(layout).filter((b) => b.type === "blogs").map((b) => b.limit ?? 6));
   const blogs = await getPublicBlogs({ limit: blogsLimit, sort: "active" }).catch(() => []);
@@ -30,6 +42,8 @@ export async function PlatformLayout({ layout, snippets, query }: { layout: Page
     const common = await commonBlock(block, snippets, render);
     if (common !== null) return common;
     switch (block.type) {
+      case "content":
+        return content ?? null;
       case "manifesto":
         // the manifesto is full width in the default home; inside the grid it keeps its own layout
         return <Manifesto />;

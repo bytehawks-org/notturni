@@ -268,6 +268,19 @@ async fn process(st: &AppState, id: Uuid, delivered: u32) -> Result<(), HandlerE
         content.text = strip_tags(&content.text);
         render_safe_html(&strip_tags(&content.markdown))
     };
+    // the frame of the `layouts` module (`newsletter` page), when the Space or the platform has one
+    let frame = noct_layouts::email::saved(st, blog).await.map_err(retry)?;
+    let rendered = match frame {
+        Some(layout) => {
+            let space = slug.as_deref().zip(blog).map(|(slug, id)| noct_layouts::email::Space { id, slug });
+            let body = noct_layouts::email::Body { html: &rendered, text: &content.text };
+            let (html, text) =
+                noct_layouts::email::render(st, space, &layout, body).await.map_err(|e| retry(format!("{e:?}")))?;
+            content.text = text;
+            html
+        }
+        None => rendered,
+    };
     let key = list_key(blog);
     let failed = deliver(st, &mailer, id, &key, &label, &content, &rendered, &settings).await?;
     let sent: i64 = sqlx::query_scalar("SELECT count(*) FROM newsletter_deliveries WHERE campaign_id = $1")

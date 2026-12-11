@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -22,19 +22,68 @@ import {
   listAt,
   move,
   newBlock,
+  pagesFor,
   replaceBlock,
   resizeColumns,
   typesFor,
   withList,
+  type LayoutPage,
   type ListPath,
 } from "@/lib/layout";
-import type { LayoutBlock, LayoutOwner, LayoutResponse, PageLayout } from "@/lib/types";
+import type { LayoutBlock, LayoutOwner, LayoutPreview, LayoutResponse, PageLayout } from "@/lib/types";
 
-/** Calls of the builder, bound to a Space or to the platform. */
+/** Calls of the builder, bound to a Space or to the platform, for one page. */
 export interface LayoutBackend {
-  get: () => Promise<LayoutResponse>;
-  save: (layout: PageLayout) => Promise<LayoutResponse>;
-  reset: () => Promise<void>;
+  get: (page: LayoutPage) => Promise<LayoutResponse>;
+  save: (page: LayoutPage, layout: PageLayout) => Promise<LayoutResponse>;
+  reset: (page: LayoutPage) => Promise<void>;
+  preview: (page: LayoutPage, layout: PageLayout) => Promise<LayoutPreview>;
+}
+
+/** Address of a page with the draft `token` (`?layout_preview=`), or without it (`token` null).
+ * `sample` is the tag or category shown by the `tag` and `category` pages. */
+export type PreviewHref = (page: LayoutPage, token: string | null, sample: string) => string;
+
+/** Adds the preview token to an address. */
+export function withPreview(href: string, token: string | null): string {
+  if (!token) return href;
+  return `${href}${href.includes("?") ? "&" : "?"}layout_preview=${token}`;
+}
+
+/** The pages of the owner, one tab each, and the builder of the selected page. */
+export function LayoutPages({
+  owner,
+  backend,
+  href,
+  notice,
+}: {
+  owner: LayoutOwner;
+  backend: LayoutBackend;
+  href: PreviewHref;
+  notice?: ReactNode;
+}) {
+  const t = useTranslations("Layouts");
+  const [page, setPage] = useState<LayoutPage>("home");
+  return (
+    <div className="flex flex-col gap-4">
+      <div role="tablist" aria-label={t("pagesLabel")} className="flex flex-wrap gap-1 border-b border-border">
+        {pagesFor(owner).map((p) => (
+          <button
+            key={p}
+            type="button"
+            role="tab"
+            aria-selected={page === p}
+            onClick={() => setPage(p)}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm ${page === p ? "border-primary font-medium text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
+          >
+            {t(`pages.${p}.name`)}
+          </button>
+        ))}
+      </div>
+      <p className="text-[13px] text-muted">{t(`pages.${page}.help`)}</p>
+      <LayoutBuilder key={page} owner={owner} page={page} backend={backend} href={href} notice={page === "home" ? notice : undefined} />
+    </div>
+  );
 }
 
 const selectClass =
@@ -44,10 +93,22 @@ function errorText(err: unknown, fallback: string): string {
   return err instanceof ApiClientError ? err.message : fallback;
 }
 
-/** Visual builder of a home page: blocks in a main and a side column, ordered by drag and drop or
- * with the arrow buttons, options per block, a wireframe of the page. Saving replaces the default
- * page; "Ripristina" goes back to it. */
-export function LayoutBuilder({ owner, backend, viewHref, notice }: { owner: LayoutOwner; backend: LayoutBackend; viewHref: string; notice?: ReactNode }) {
+/** Visual builder of a page: blocks in a main and a side column, ordered by drag and drop or with
+ * the arrow buttons, options per block, a wireframe and a live preview of the page. Saving replaces
+ * the default page; "Ripristina" goes back to it. */
+export function LayoutBuilder({
+  owner,
+  page = "home",
+  backend,
+  href,
+  notice,
+}: {
+  owner: LayoutOwner;
+  page?: LayoutPage;
+  backend: LayoutBackend;
+  href: PreviewHref;
+  notice?: ReactNode;
+}) {
   const t = useTranslations("Layouts");
   const tc = useTranslations("Common");
   const toast = useToast();
@@ -59,10 +120,12 @@ export function LayoutBuilder({ owner, backend, viewHref, notice }: { owner: Lay
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [drag, setDrag] = useState<{ path: ListPath; index: number } | null>(null);
+  const [sample, setSample] = useState("");
+  const viewHref = href(page, null, sample);
 
   const load = useCallback(() => {
     backend
-      .get()
+      .get(page)
       .then((res) => {
         setSaved(res.layout);
         setLayout(res.layout);
@@ -72,7 +135,7 @@ export function LayoutBuilder({ owner, backend, viewHref, notice }: { owner: Lay
         setLoadError(unavailable ? t("unavailable") : errorText(err, t("loadError")));
       })
       .finally(() => setLoading(false));
-  }, [backend, t]);
+  }, [backend, page, t]);
   useEffect(load, [load]);
 
   const dirty = useMemo(() => JSON.stringify(layout) !== JSON.stringify(saved), [layout, saved]);
@@ -88,7 +151,7 @@ export function LayoutBuilder({ owner, backend, viewHref, notice }: { owner: Lay
 
   const save = async () => {
     if (!layout) return;
-    const problem = checkLayout(layout);
+    const problem = checkLayout(layout, page);
     if (problem) {
       setError(t(`errors.${problem.key}`));
       if (problem.block) setSelected(problem.block);
@@ -97,7 +160,7 @@ export function LayoutBuilder({ owner, backend, viewHref, notice }: { owner: Lay
     setBusy(true);
     setError(null);
     try {
-      const res = await backend.save(layout);
+      const res = await backend.save(page, layout);
       setSaved(res.layout);
       setLayout(res.layout);
       toast(t("saved"));
@@ -116,7 +179,7 @@ export function LayoutBuilder({ owner, backend, viewHref, notice }: { owner: Lay
     }
     setBusy(true);
     try {
-      await backend.reset();
+      await backend.reset(page);
       setSaved(null);
       setLayout(null);
       setSelected(null);
@@ -136,13 +199,18 @@ export function LayoutBuilder({ owner, backend, viewHref, notice }: { owner: Lay
           <CardTitle>{t("title")}</CardTitle>
           <p className="text-sm text-muted">{t("defaultInUse")}</p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button onClick={() => update(defaultLayout(owner))}>{t("startFromDefault")}</Button>
-            <Button variant="secondary" onClick={() => update({ main: [newBlock({ main: [], aside: [] }, "text")], aside: [] })}>
+            <Button onClick={() => update(defaultLayout(owner, page))}>{t("startFromDefault")}</Button>
+            <Button
+              variant="secondary"
+              onClick={() => update({ main: [newBlock({ main: [], aside: [] }, page === "home" ? "text" : "content")], aside: [] })}
+            >
               {t("startEmpty")}
             </Button>
-            <a href={viewHref} target="_blank" rel="noopener" className="self-center text-sm text-primary no-underline hover:underline">
-              {t("viewPage")}
-            </a>
+            {page !== "newsletter" && (
+              <a href={viewHref} target="_blank" rel="noopener" className="self-center text-sm text-primary no-underline hover:underline">
+                {t("viewPage")}
+              </a>
+            )}
           </div>
         </Card>
       </div>
@@ -196,7 +264,7 @@ export function LayoutBuilder({ owner, backend, viewHref, notice }: { owner: Lay
               </IconButton>
               <IconButton
                 label={t("duplicate")}
-                disabled={cannotAdd(layout, block.type, region, column ? list : undefined) !== null}
+                disabled={cannotAdd(layout, block.type, region, column ? list : undefined, page) !== null}
                 onClick={() => {
                   const copy = cloneBlock(layout, block);
                   update(withList(layout, path, [...list.slice(0, i + 1), copy, ...list.slice(i + 1)]));
@@ -229,7 +297,7 @@ export function LayoutBuilder({ owner, backend, viewHref, notice }: { owner: Lay
                           {t("columnN", { n: n + 1 })}
                         </span>
                         {renderList(`col:${block.id}:${n}`, "main", true)}
-                        <AddBlock owner={owner} layout={layout} path={`col:${block.id}:${n}`} region="main" onAdd={update} onSelect={setSelected} />
+                        <AddBlock owner={owner} page={page} layout={layout} path={`col:${block.id}:${n}`} region="main" onAdd={update} onSelect={setSelected} />
                       </div>
                     ))}
                   </div>
@@ -249,9 +317,11 @@ export function LayoutBuilder({ owner, backend, viewHref, notice }: { owner: Lay
         <span className="mr-auto text-sm text-muted">
           {saved ? t("customInUse") : t("defaultInUse")} · {t("blocksCount", { count: allBlocks(layout).length })}
         </span>
-        <a href={viewHref} target="_blank" rel="noopener" className="text-sm text-primary no-underline hover:underline">
-          {t("viewPage")}
-        </a>
+        {page !== "newsletter" && (
+          <a href={viewHref} target="_blank" rel="noopener" className="text-sm text-primary no-underline hover:underline">
+            {t("viewPage")}
+          </a>
+        )}
         <Button variant="secondary" onClick={reset} disabled={busy}>
           {saved ? t("reset") : tc("cancel")}
         </Button>
@@ -262,19 +332,129 @@ export function LayoutBuilder({ owner, backend, viewHref, notice }: { owner: Lay
       {error && <Alert kind="error">{error}</Alert>}
       <p className="text-[13px] text-muted">{t("help")}</p>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
-        <div className="grid gap-6 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-          {(["main", "aside"] as const).map((region) => (
+        <div className={`grid gap-6 ${page === "newsletter" ? "" : "md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"}`}>
+          {(page === "newsletter" ? (["main"] as const) : (["main", "aside"] as const)).map((region) => (
             <section key={region} className="flex min-w-0 flex-col gap-3">
               <h3 className="text-sm font-semibold text-foreground">{t(`regions.${region}`)}</h3>
               {renderList(region, region)}
               {region === "aside" && layout.aside.length === 0 && <p className="text-[13px] text-muted">{t("asideEmpty")}</p>}
-              <AddBlock owner={owner} layout={layout} path={region} region={region} onAdd={update} onSelect={setSelected} />
+              <AddBlock owner={owner} page={page} layout={layout} path={region} region={region} onAdd={update} onSelect={setSelected} />
             </section>
           ))}
         </div>
         <Wireframe layout={layout} selected={selected} onSelect={setSelected} label={label} title={t("wireframe")} />
       </div>
+      <LivePreview
+        page={page}
+        layout={layout}
+        preview={(l) => backend.preview(page, l)}
+        href={(token) => href(page, token, sample)}
+        sample={page === "tag" || page === "category" ? { value: sample, set: setSample } : undefined}
+      />
     </div>
+  );
+}
+
+/** How long the preview waits after the last edit before asking for a new draft. */
+const PREVIEW_DELAY_MS = 1200;
+
+/** Live preview: while open, every edit stores a new draft (after a short pause) and the page is
+ * shown in a frame with it; for the newsletter the email (HTML and text) comes back directly. */
+function LivePreview({
+  page,
+  layout,
+  preview,
+  href,
+  sample,
+}: {
+  page: LayoutPage;
+  layout: PageLayout;
+  preview: (layout: PageLayout) => Promise<LayoutPreview>;
+  href: (token: string) => string;
+  sample?: { value: string; set: (v: string) => void };
+}) {
+  const t = useTranslations("Layouts");
+  const [open, setOpen] = useState(false);
+  const [result, setResult] = useState<LayoutPreview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [showText, setShowText] = useState(false);
+  const seq = useRef(0);
+
+  useEffect(() => {
+    if (!open) return;
+    const n = ++seq.current;
+    const timer = window.setTimeout(
+      () => {
+        setLoading(true);
+        preview(layout)
+          .then((res) => {
+            if (n !== seq.current) return;
+            setResult(res);
+            setError(null);
+          })
+          .catch((err) => {
+            if (n === seq.current) setError(errorText(err, t("previewError")));
+          })
+          .finally(() => {
+            if (n === seq.current) setLoading(false);
+          });
+      },
+      result ? PREVIEW_DELAY_MS : 0,
+    );
+    return () => window.clearTimeout(timer);
+    // `result` only decides the first delay: not a trigger
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, layout, preview, t]);
+
+  return (
+    <section className="flex flex-col gap-3" aria-label={t("preview")}>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="secondary" size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? t("previewClose") : t("previewOpen")}
+        </Button>
+        {open && sample && (
+          <FieldGroup>
+            <Label htmlFor={`preview-sample-${page}`}>{t(page === "tag" ? "previewSampleTag" : "previewSampleCategory")}</Label>
+            <Input id={`preview-sample-${page}`} value={sample.value} maxLength={80} onChange={(e) => sample.set(e.target.value.trim())} />
+          </FieldGroup>
+        )}
+        {open && page === "newsletter" && result?.text && (
+          <label className="flex items-center gap-2 text-sm text-foreground">
+            <input type="checkbox" checked={showText} onChange={(e) => setShowText(e.target.checked)} />
+            {t("previewText")}
+          </label>
+        )}
+        {open && loading && <span className="text-[13px] text-muted">{t("previewUpdating")}</span>}
+        {open && result && !loading && page !== "newsletter" && (
+          <a href={href(result.token)} target="_blank" rel="noopener" className="text-sm text-primary no-underline hover:underline">
+            {t("previewNewTab")}
+          </a>
+        )}
+      </div>
+      {open && error && <Alert kind="error">{error}</Alert>}
+      {open && result && (
+        <p className="text-[13px] text-muted">{t("previewNote", { minutes: Math.round(result.expires_in / 60) })}</p>
+      )}
+      {open &&
+        result &&
+        (page === "newsletter" ? (
+          showText ? (
+            <pre className="max-h-[640px] overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-surface p-4 text-[13px] text-foreground">
+              {result.text}
+            </pre>
+          ) : (
+            <iframe
+              title={t("preview")}
+              sandbox=""
+              srcDoc={`<!DOCTYPE html><html><body style="font-family:sans-serif;max-width:600px;margin:0 auto;color:#111;line-height:1.5;">${result.html ?? ""}</body></html>`}
+              className="h-[640px] w-full rounded-lg border border-border bg-white"
+            />
+          )
+        ) : (
+          <iframe title={t("preview")} src={href(result.token)} className="h-[720px] w-full rounded-lg border border-border bg-background" />
+        ))}
+    </section>
   );
 }
 
@@ -304,6 +484,7 @@ function summary(block: LayoutBlock): string {
 
 function AddBlock({
   owner,
+  page,
   layout,
   path,
   region,
@@ -311,6 +492,7 @@ function AddBlock({
   onSelect,
 }: {
   owner: LayoutOwner;
+  page: LayoutPage;
   layout: PageLayout;
   path: ListPath;
   region: "main" | "aside";
@@ -319,10 +501,10 @@ function AddBlock({
 }) {
   const t = useTranslations("Layouts");
   const column = path !== "main" && path !== "aside";
-  const types = typesFor(owner, column ? "column" : region);
+  const types = typesFor(owner, column ? "column" : region, page);
   const [type, setType] = useState(types[0]?.type ?? "text");
   const list = listAt(layout, path);
-  const why = cannotAdd(layout, type, region, column ? list : undefined);
+  const why = cannotAdd(layout, type, region, column ? list : undefined, page);
   return (
     <div className="flex items-center gap-2">
       <select className={selectClass} value={type} onChange={(e) => setType(e.target.value)} aria-label={t("blockType")}>
@@ -454,6 +636,13 @@ function BlockOptions({ owner, block, onChange }: { owner: LayoutOwner; block: L
               <option value="secondary">{t("styles.secondary")}</option>
             </select>
           </FieldGroup>
+        </div>
+      );
+    case "index":
+      return (
+        <div className="flex flex-col gap-3">
+          {help}
+          {text("title", 120)}
         </div>
       );
     case "identity":

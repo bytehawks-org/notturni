@@ -1,6 +1,6 @@
 # API reference — endpoints by module
 
-List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (358 routes in total: 352 from the `api.toml` manifests of 34 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
+List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (361 routes in total: 355 from the `api.toml` manifests of 34 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
 This page complements [API.md](API.md), which describes payloads, domain rules and examples of the main flows. Here the goal is to
 know **which routes exist, with which verb, who can access them, and why they exist**. The complete machine-readable schema
 (request/response types) is served by `GET /api/v1/openapi.json` of the running backend.
@@ -455,7 +455,7 @@ Public list of platform interests, chosen by users in their profile and used to 
 
 ## layouts  (optional)
 
-Visual builder: block layouts of the Space home (owner) and of the platform home (administrators). `{page}` is `home` (other values: 404). `layout` is `{main: [block], aside: [block]}` or `null` (the default page); `snippets` holds the expansion of the `[[noct:...]]` tags of the `text` blocks when the `snippets` module is on. Block types and limits: [API.md](API.md#layouts-layouts-module).
+Visual builder: block layouts of the pages of a Space (owner: `home`, `category`, `newsletter`) and of the platform (administrators: `home`, `blogs`, `users`, `tag`, `category`, `newsletter`); other values: 404. Pages other than `home` hold one `content` block; the `newsletter` layout is the frame of the emails, rendered by the backend. `layout` is `{main: [block], aside: [block]}` or `null` (the default page); `snippets` holds the expansion of the `[[noct:...]]` tags of the `text` blocks when the `snippets` module is on. Block types and limits: [API.md](API.md#layouts-layouts-module).
 
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
@@ -465,6 +465,9 @@ Visual builder: block layouts of the Space home (owner) and of the platform home
 | GET | `/layouts/{page}` | public | Layout of a platform page (`null` = default) |  |
 | PUT | `/admin/layouts/{page}` | role: super admin, administrator | Saves the layout of a platform page | audited `layout.updated` |
 | DELETE | `/admin/layouts/{page}` | role: super admin, administrator | Back to the default platform page | 204; audited `layout.reset` |
+| POST | `/blogs/{slug}/layouts/{page}/preview` | user | Stores a draft `{layout}` for the live preview (owner only): `{token, expires_in, html?, text?}`; `html`/`text` only for `newsletter` | rate limit 120/10m per user |
+| POST | `/admin/layouts/{page}/preview` | role: super admin, administrator | Stores a draft of a platform page for the live preview | rate limit 120/10m per user |
+| GET | `/layouts/previews/{token}` | public | The draft of a preview token `{page, blog, layout, snippets}` (404 once expired, after 10 minutes) |  |
 
 ## legal  (optional)
 

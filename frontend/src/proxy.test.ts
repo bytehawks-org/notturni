@@ -81,6 +81,15 @@ describe("proxy with subdomains disabled", () => {
   });
 });
 
+describe("frame-ancestors", () => {
+  it("forbids framing, except a page with a preview token of the builder (platform origin only)", async () => {
+    const csp = async (path: string) => (await proxy(req("example.com", path))).headers.get("Content-Security-Policy") ?? "";
+    expect(await csp("/diario")).toContain("frame-ancestors 'none';");
+    expect(await csp("/diario?layout_preview=xyz")).toContain("frame-ancestors 'none';");
+    expect(await csp(`/diario?layout_preview=${"a".repeat(64)}`)).toContain("frame-ancestors 'self' https://example.com;");
+  });
+});
+
 describe("storage origins in img-src", () => {
   it("adds the S3 and local storage public origins", async () => {
     vi.stubEnv("NOCT_S3_PUBLIC_URL", "http://192.168.1.10:9000/bucket");

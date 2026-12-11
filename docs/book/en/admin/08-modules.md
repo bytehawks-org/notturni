@@ -48,7 +48,7 @@ with the message `A core module is always active and cannot be disabled.`
 | `profiles` | Public profiles |
 | `users` | Accounts and roles |
 
-**Optional modules** live under `modules/`. There are 28 of them, all at version 0.3.23. Each one has a
+**Optional modules** live under `modules/`. There are 28 of them, all at version 0.3.24. Each one has a
 `module.toml` file. It declares the module name, `kind = "optional"`, `default_enabled`, the `requires`
 list, the configuration keys (with their environment variables), the jobs, the events and the lifecycle
 hooks. The `modules/sandbox` module is a test bench and is not a product feature.
@@ -728,8 +728,10 @@ installation), the list is empty.
 
 ### 8.6.19 `layouts`
 
-**Purpose.** Visual builder: block layouts of the home page of a Space (the owner builds it in the **Home** tab of the
-dashboard) and of the platform home page (administrators build it in **Admin → Home page**). The page has a main column and an
+**Purpose.** Visual builder: block layouts of the pages of a Space (home page, home page filtered by category and the
+newsletter frame; the owner builds them in the **Home** tab of the dashboard) and of the platform pages (home page, Space
+directory, user directory, tag page, home page filtered by category and the digest frame; administrators build them in
+**Admin → Home page**). The page has a main column and an
 optional side column; blocks are added, dragged or moved with the arrows, duplicated and removed. Without a saved layout the
 home page stays the default one; **Restore the default** goes back to it.
 
@@ -737,21 +739,28 @@ home page stays the default one; **Restore the default** goes back to it.
 
 Common blocks: Markdown text (with snippets, when the `snippets` module is on), posts (views and filters), image, button,
 columns (2 or 3, one level), newsletter signup, divider. Spaces only: header, categories, archive, about, publications.
-Platform only: manifesto, trending tags, feed, list of Spaces, sign-up invitation. The backend validates and normalizes the
-layout: unknown keys are refused, default values are filled in, addresses are only `http(s)://`, `mailto:` or paths that start
+Platform only: manifesto, trending tags, feed, list of Spaces, sign-up invitation. Every page but the home page holds the **Page content** block once: it places the page's own content (the directory with its
+search and filters, the posts of the tag or category, the body of the email). The **Index** block (Spaces only) places the
+section index of wiki and documentation Spaces. The newsletter frame takes only text, posts, image, button, divider and
+content, in one column: the backend renders it as email-safe HTML and as plain text around every campaign and every new-post
+notification, and always adds the footer with the unsubscribe link. The **live preview** of the builder stores the draft for
+10 minutes under a random token and shows the page (or the email) with it, without saving it. The backend validates and
+normalizes the layout: unknown keys are refused, default values are filled in, addresses are only `http(s)://`, `mailto:` or paths that start
 with `/`. Limits: 30 blocks in the main column, 15 in the side column, 40 in all, 60,000 characters of text.
 
 In `solo` mode with a primary blog the home page `/` is the blog home: the **Admin → Home page** page is not shown, and the
-**Home** tab of the Space is used. Wiki and documentation Spaces show the page index as home page: the layout applies only in
-the `feed` display mode.
+**Home** tab of the Space is used. Wiki and documentation Spaces show the page index as home page until they save a home page
+layout (with the **Index** block).
 
 **Routes.** `GET /blogs/{slug}/layouts/{page}` (public; 404 if the Space is not visible), `PUT` and `DELETE
 /blogs/{slug}/layouts/{page}` (owner), `GET /layouts/{page}` (public), `PUT` and `DELETE /admin/layouts/{page}` (super admin,
-administrator). `{page}` is `home`. Changes are audited (`layout.updated`, `layout.reset`) and invalidate the frontend cache.
+administrator), `POST /blogs/{slug}/layouts/{page}/preview` and `POST /admin/layouts/{page}/preview` (draft for the preview),
+`GET /layouts/previews/{token}` (public). `{page}` is `home`, `category`, `newsletter` for Spaces, and also `blogs`, `users`,
+`tag` for the platform. Changes are audited (`layout.updated`, `layout.reset`) and invalidate the frontend cache.
 
 **Lifecycle.** `admin_sections` (the layouts in the full export of the Space, `layouts.json`).
 
-**When off.** The routes return 404 and the home pages go back to the default ones. The saved layouts stay in the database.
+**When off.** The routes return 404, the pages go back to the default ones and newsletter emails are sent without a frame. The saved layouts stay in the database.
 
 ### 8.6.20 `legal`
 

@@ -156,7 +156,9 @@ export function resetSpaceDomainsCache() {
  * https://challenges.cloudflare.com stays in the allowlist for older browsers that do not support
  * strict-dynamic. The other security headers (HSTS, X-Frame-Options, nosniff, Referrer-Policy) stay in
  * k8s/middleware-security-headers.yaml, static. From now on, only the CSP belongs to the app. */
-function cspHeaderValue(nonce: string): string {
+function cspHeaderValue(nonce: string, framable = false): string {
+  // the live preview of the visual builder shows the page in a frame of the dashboard (platform host)
+  const ancestors = framable ? `'self' ${new URL(siteUrl()).origin}` : "'none'";
   const csp = `
     default-src 'self';
     img-src 'self' data: https: ${storageOrigin()};
@@ -167,7 +169,7 @@ function cspHeaderValue(nonce: string): string {
     connect-src 'self' ${connectSrcOrigins()} https://challenges.cloudflare.com;
     base-uri 'self';
     form-action 'self';
-    frame-ancestors 'none';
+    frame-ancestors ${ancestors};
   `;
   return csp.replace(/\s{2,}/g, " ").trim();
 }
@@ -180,7 +182,10 @@ function cspHeaderValue(nonce: string): string {
  * *.notturni.eu here. */
 export async function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
-  const csp = cspHeaderValue(nonce);
+  // a page with a preview token of the builder may be framed by the platform (X-Frame-Options of the
+  // ingress is ignored by browsers when the CSP has `frame-ancestors`)
+  const framable = /^[0-9a-f]{64}$/.test(request.nextUrl.searchParams.get("layout_preview") ?? "");
+  const csp = cspHeaderValue(nonce, framable);
 
   const requestHeaders = new Headers(request.headers);
   // Set only below, for a request on a Space personal domain: never trusted from the client

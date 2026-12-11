@@ -48,7 +48,7 @@ con il messaggio `Un modulo core è sempre attivo e non si può disattivare.`
 | `profiles` | Profili pubblici |
 | `users` | Account e ruoli |
 
-I **moduli opzionali** si trovano sotto `modules/`. Sono 28, tutti alla versione 0.3.23. Ognuno ha un file
+I **moduli opzionali** si trovano sotto `modules/`. Sono 28, tutti alla versione 0.3.24. Ognuno ha un file
 `module.toml`. Il file dichiara il nome del modulo, `kind = "optional"`, `default_enabled`, la lista `requires`,
 le chiavi di configurazione (con le loro variabili d'ambiente), i job, gli eventi e gli hook di ciclo di vita. Il modulo
 `modules/sandbox` è un banco di prova e non è una funzione del prodotto.
@@ -706,8 +706,10 @@ L'elenco è salvato in `interests_settings`. Si modifica in `/admin/impostazioni
 
 ### 8.6.19 `layouts`
 
-**Scopo.** Visual builder: impaginazione a blocchi della home di uno Spazio (la crea il proprietario nella scheda **Home**
-della dashboard) e della home della piattaforma (la creano gli amministratori in **Admin → Home page**). La pagina ha una
+**Scopo.** Visual builder: impaginazione a blocchi delle pagine di uno Spazio (home, home filtrata per categoria e cornice
+della newsletter; le crea il proprietario nella scheda **Home** della dashboard) e delle pagine della piattaforma (home, elenco
+degli Spazi, elenco degli utenti, pagina di un tag, home filtrata per categoria e cornice del digest; le creano gli
+amministratori in **Admin → Home page**). La pagina ha una
 colonna principale e una colonna laterale facoltativa; i blocchi si aggiungono, si trascinano o si spostano con le frecce, si
 duplicano e si rimuovono. Senza impaginazione salvata la home resta quella predefinita; **Ripristina predefinita** torna a quella.
 
@@ -716,22 +718,31 @@ duplicano e si rimuovono. Senza impaginazione salvata la home resta quella prede
 Blocchi comuni: testo Markdown (con gli snippet, se il modulo `snippets` è attivo), post (viste e filtri), immagine, pulsante,
 colonne (2 o 3, un solo livello), iscrizione alla newsletter, separatore. Solo negli Spazi: intestazione, categorie, archivio,
 informazioni, pubblicazioni. Solo nella piattaforma: manifesto, tag di tendenza, feed, elenco degli Spazi, invito a registrarsi.
-Il backend valida e normalizza l'impaginazione: chiavi sconosciute rifiutate, valori predefiniti completati, indirizzi solo
+Ogni pagina tranne la home contiene una volta il blocco **Contenuto della pagina**, che colloca il contenuto proprio della
+pagina (l'elenco con ricerca e filtri, i post del tag o della categoria, il corpo dell'email). Il blocco **Indice** (solo Spazi)
+colloca l'indice delle sezioni degli Spazi wiki e documentazione. La cornice della newsletter accetta solo testo, post,
+immagine, pulsante, separatore e contenuto, in una colonna: il backend la rende in HTML adatto alle email e in testo semplice
+attorno a ogni campagna e a ogni avviso di nuovo articolo, e aggiunge sempre il piè di pagina con il link di disiscrizione.
+L'**anteprima live** del builder salva la bozza per 10 minuti sotto un token casuale e mostra la pagina (o l'email) con la
+bozza, senza salvarla. Il backend valida e normalizza l'impaginazione: chiavi sconosciute rifiutate, valori predefiniti completati, indirizzi solo
 `http(s)://`, `mailto:` o percorsi che iniziano con `/`. Limiti: 30 blocchi nella colonna principale, 15 nella laterale, 40 in
 tutto, 60.000 caratteri di testo.
 
 In modalità `solo` con un blog principale la home `/` è quella del blog: la pagina **Admin → Home page** non compare e si usa la
-scheda **Home** dello Spazio. Gli Spazi wiki e documentazione mostrano come home l'indice delle pagine: l'impaginazione vale solo
-nella modalità di visualizzazione `feed`.
+scheda **Home** dello Spazio. Gli Spazi wiki e documentazione mostrano come home l'indice delle pagine finché non salvano
+un'impaginazione della home (con il blocco **Indice**).
 
 **Route.** `GET /blogs/{slug}/layouts/{page}` (pubblica; 404 se lo Spazio non è visibile), `PUT` e `DELETE
 /blogs/{slug}/layouts/{page}` (proprietario), `GET /layouts/{page}` (pubblica), `PUT` e `DELETE /admin/layouts/{page}`
-(super admin, amministratore). `{page}` vale `home`. Le modifiche sono registrate nell'audit (`layout.updated`, `layout.reset`)
+(super admin, amministratore), `POST /blogs/{slug}/layouts/{page}/preview` e `POST /admin/layouts/{page}/preview` (bozza per
+l'anteprima), `GET /layouts/previews/{token}` (pubblica). `{page}` vale `home`, `category`, `newsletter` per gli Spazi e anche
+`blogs`, `users`, `tag` per la piattaforma. Le modifiche sono registrate nell'audit (`layout.updated`, `layout.reset`)
 e invalidano la cache del frontend.
 
 **Ciclo di vita.** `admin_sections` (le impaginazioni nell'export completo dello Spazio, `layouts.json`).
 
-**Quando spento.** Le route restituiscono 404 e le home tornano a quelle predefinite. Le impaginazioni salvate restano nel
+**Quando spento.** Le route restituiscono 404, le pagine tornano a quelle predefinite e le email della newsletter escono senza
+cornice. Le impaginazioni salvate restano nel
 database.
 
 ### 8.6.20 `legal`

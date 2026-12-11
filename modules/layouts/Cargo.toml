@@ -23,6 +23,7 @@ uuid.workspace = true
 regex.workspace = true
 time.workspace = true
 async-trait.workspace = true
+tracing.workspace = true
 
 [build-dependencies]
 noct-codegen.workspace = true

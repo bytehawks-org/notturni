@@ -53,6 +53,7 @@ import type {
   CustomFieldInput,
   CustomFieldValues,
   SnippetCatalog,
+  LayoutPreview,
   LayoutResponse,
   PageLayout,
   SnippetDef,
@@ -797,11 +798,16 @@ export const api = {
     /** Back to the default page (owner only). */
     reset: (token: string, slug: string, page = "home") =>
       request<void>(`/api/v1/blogs/${slug}/layouts/${page}`, { method: "DELETE", token }),
+    /** Stores a draft for the live preview (owner only). */
+    preview: (token: string, slug: string, layout: PageLayout, page = "home") =>
+      request<LayoutPreview>(`/api/v1/blogs/${slug}/layouts/${page}/preview`, { method: "POST", token, body: { layout } }),
     platform: {
       get: (token: string, page = "home") => request<LayoutResponse>(`/api/v1/layouts/${page}`, { token }),
       save: (token: string, layout: PageLayout, page = "home") =>
         request<LayoutResponse>(`/api/v1/admin/layouts/${page}`, { method: "PUT", token, body: { layout } }),
       reset: (token: string, page = "home") => request<void>(`/api/v1/admin/layouts/${page}`, { method: "DELETE", token }),
+      preview: (token: string, layout: PageLayout, page = "home") =>
+        request<LayoutPreview>(`/api/v1/admin/layouts/${page}/preview`, { method: "POST", token, body: { layout } }),
     },
   },
   customFields: {

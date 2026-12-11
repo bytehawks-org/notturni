@@ -1,6 +1,6 @@
 [module]
 name = "export"
-version = "0.3.23"
+version = "0.3.24"
 kind = "optional"
 default_enabled = true
 requires = ["users", "blogs", "posts", "media", "audit", "events"]

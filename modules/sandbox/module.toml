@@ -1,6 +1,6 @@
 [module]
 name = "sandbox"
-version = "0.3.23"
+version = "0.3.24"
 kind = "optional"
 default_enabled = false
 requires = ["blogs", "posts", "events"]

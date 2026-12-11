@@ -13,7 +13,7 @@ vi.mock("@/components/NewsletterSignup", () => ({ NewsletterSignup: () => null }
 vi.mock("@/lib/server-api", () => ({
   getPrimaryBlogSlug: vi.fn(async () => "notturni"),
   getPublicBlog: vi.fn(),
-  getSpaceLayout: vi.fn(async () => null),
+  getPageLayout: vi.fn(async () => null),
   getPublicBlogPosts: vi.fn(async () => []),
   getPublicBlogCategories: vi.fn(async () => []),
   getPublicBlogConfig: vi.fn(async () => ({})),

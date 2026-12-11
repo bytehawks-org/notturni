@@ -17,6 +17,7 @@ import type {
   Interest,
   GraphData,
   InstanceConfig,
+  LayoutDraft,
   LayoutResponse,
   LegalLink,
   LinkBibliographyEntry,
@@ -276,6 +277,31 @@ export async function getPlatformLayout(page = "home"): Promise<LayoutResponse |
   } catch {
     return null;
   }
+}
+
+/** Query parameter of the live preview of the builder: the token of a draft. */
+export const LAYOUT_PREVIEW_PARAM = "layout_preview";
+
+/** The draft of a preview token when it is for this very page (`blog` null = platform), else null.
+ * Never cached: the draft changes at every edit of the builder. */
+export async function getLayoutPreview(token: string | undefined, page: string, blog: string | null): Promise<LayoutResponse | null> {
+  if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
+  try {
+    const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/layouts/previews/${token}`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const draft = (await res.json()) as LayoutDraft;
+    if (draft.page !== page || draft.blog !== blog) return null;
+    return { page, layout: draft.layout, snippets: draft.snippets, updated_at: null };
+  } catch {
+    return null;
+  }
+}
+
+/** The layout of a page: the preview draft when `preview` is a valid token for it, else the saved one. */
+export async function getPageLayout(page: string, blog: string | null, preview?: string): Promise<LayoutResponse | null> {
+  const draft = await getLayoutPreview(preview, page, blog);
+  if (draft) return draft;
+  return blog ? getSpaceLayout(blog, page) : getPlatformLayout(page);
 }
 
 /** Multi-blog feed for the homepage: published posts of all blogs, newest first. */

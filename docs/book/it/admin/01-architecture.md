@@ -5,7 +5,7 @@ queste parti, e dove si trovano ogni impostazione e ogni stato. Leggilo prima di
 un'istanza. I capitoli successivi usano questi termini: [Modalità di deployment](02-deployment-modes.md),
 [Installazione](03-installation.md) e [Configurazione](04-configuration.md).
 
-Il capitolo descrive il codice così com'è nel repository (versione `0.3.23`). Dove una funzione è parziale o
+Il capitolo descrive il codice così com'è nel repository (versione `0.3.24`). Dove una funzione è parziale o
 sperimentale, il testo lo indica.
 
 ## Indice

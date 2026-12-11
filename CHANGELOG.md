@@ -9,6 +9,18 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-11 (0.3.24)
+
+### Added (visual builder, closing block)
+- Layouts for more pages: `category` (the home filtered by `?category=`, Space and platform), and on the platform `blogs` (Space directory), `users` (user directory) and `tag` (tag page). Every page but `home` holds one `content` block, which places the page's own content (directory with search and filters, posts of the tag or category).
+- Space block `index`: the section index of a wiki or docs Space. A saved home layout now applies to wiki and docs Spaces too, in place of the index page.
+- Page `newsletter`: the frame of the newsletter emails of a Space (and of the platform digest), with the email blocks `content`, `text`, `image`, `button`, `divider` and `posts` in one column. The newsletter job renders it on the backend as email-safe HTML (inline styles, tables) and plaintext, around every campaign and new-post notification; the unsubscribe footer is always added.
+- Live preview: `POST /blogs/{slug}/layouts/{page}/preview` and `POST /admin/layouts/{page}/preview` store a validated draft for 10 minutes under a random token; `GET /layouts/previews/{token}` reads it. The pages show a draft with `?layout_preview={token}`; for the newsletter the answer holds the rendered email.
+- Builder: one tab per page, a live preview panel that updates after every change (the page in a frame, or the email with its text version), a sample tag or category for those pages.
+
+### Changed
+- The frontend CSP keeps `frame-ancestors 'none'`, except for a request with a preview token: then the platform origin may frame the page (the builder preview).
+
 ## 2026-12-11 (0.3.23)
 
 ### Added (personal domain of a Space)
