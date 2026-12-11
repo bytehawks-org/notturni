@@ -23,7 +23,8 @@ pub mod handlers {
     //! Handlers for the `custom` routes of api.toml.
     pub use crate::{
         blog_domains::{
-            delete_blog_domain, get_blog_domain, list_domain_mappings, set_blog_domain, verify_blog_domain,
+            admin_delete_blog_domain, admin_list_blog_domains, delete_blog_domain, get_blog_domain,
+            list_domain_mappings, set_blog_domain, verify_blog_domain,
         },
         handlers_impl::*,
     };

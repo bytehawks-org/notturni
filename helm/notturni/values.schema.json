@@ -70,7 +70,9 @@
         "ingress": {
           "type": "object",
           "properties": {"enabled": {"type": "boolean"}, "clusterIssuer": {"type": "string", "minLength": 1}}
-        }
+        },
+        "apexIpv4": {"type": "string"},
+        "apexIpv6": {"type": "string"}
       }
     },
     "storage": {

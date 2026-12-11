@@ -82,6 +82,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     ...(isAdmin && deploymentMode !== "solo"
       ? [{ href: "/admin/impaginazione", label: t("layout"), icon: "▤", mobile: false, section: t("sectionSite") } as NavItem]
       : []),
+    ...(isAdmin && deploymentMode !== "solo"
+      ? [{ href: "/admin/domini", label: t("domains"), icon: "◎", mobile: false, section: t("sectionSite") } as NavItem]
+      : []),
     ...(isAdmin ? [{ href: "/admin/snippet", label: t("snippets"), icon: "⧉", mobile: false, section: t("sectionSite") } as NavItem] : []),
     ...(isAdmin ? [{ href: "/admin/newsletter", label: t("newsletter"), icon: "✉", mobile: true, section: t("sectionSite") } as NavItem] : []),
     ...(user.platform_role === "super_admin"

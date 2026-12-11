@@ -2,7 +2,7 @@
 
 Installs Notturni on Kubernetes. The default profile is the lean **solo** stack: PostgreSQL, the backend (1 replica, uploaded files on a PVC, in-process bus and inline worker), the frontend and a Traefik Ingress. Redis, NATS with a separate worker, Garage, image moderation, an SMTP relay and per-blog subdomains are switched on with values (the **platform** profile).
 
-The chart lives next to the Kustomize manifests in [`k8s/`](../../k8s/README.md), which stay the reference for the full platform deployment. Pick one of the two for an installation; do not apply both to the same namespace. Chart `version` is `0.3.24`, `appVersion` is `0.3.24`, `kubeVersion` is `>=1.27.0-0`. The chart was checked with Helm 3.19.0 (`helm lint`, `helm template`, the `helm_chart.rs` tests and the CI job `helm`); it has **not** been installed on a real cluster yet. The manual checklist is at the end of this file.
+The chart lives next to the Kustomize manifests in [`k8s/`](../../k8s/README.md), which stay the reference for the full platform deployment. Pick one of the two for an installation; do not apply both to the same namespace. Chart `version` is `0.3.25`, `appVersion` is `0.3.25`, `kubeVersion` is `>=1.27.0-0`. The chart was checked with Helm 3.19.0 (`helm lint`, `helm template`, the `helm_chart.rs` tests and the CI job `helm`); it has **not** been installed on a real cluster yet. The manual checklist is at the end of this file.
 
 The full deployment guide (values reference, secrets, backup and restore, operations, troubleshooting) is [docs/HELM.md](../../docs/HELM.md). For what each profile means and the operating caveats (MemoryBus, moderation, collaborators, password recovery), see [docs/CONFIGURATION.md](../../docs/CONFIGURATION.md#deployment-profiles-solo-and-platform).
 
@@ -116,7 +116,8 @@ Defaults are in [`values.yaml`](values.yaml); the schema in [`values.schema.json
 | `ingress.traefik.securityHeaders` | `true` | HSTS, nosniff, frame options Middleware |
 | `ingress.aliases` | `[]` | Alias hosts with a permanent (301) redirect to `ingress.host`; Traefik only; added to the cert-manager certificate. See [docs/HELM.md](../../docs/HELM.md#ingress-and-tls) |
 | `subdomains.enabled` | `false` | Per-blog subdomains; needs `mode=platform` and a wildcard certificate |
-| `customDomains.ingress.enabled`, `.clusterIssuer` | `false`, `letsencrypt-prod` | One Ingress + cert-manager certificate (HTTP-01) per verified Space domain, made by the job `custom_domains.tls`; adds a ServiceAccount and a Role on `ingresses`; needs `mode=platform` |
+| `customDomains.ingress.enabled`, `.clusterIssuer` | `false`, `letsencrypt-prod` | One Ingress + cert-manager certificate (HTTP-01) per verified Space domain, made by the job `custom_domains.tls`; adds a ServiceAccount and a Role on `ingresses`; needs `mode=platform`. The Ingress routes `/api` of the domain to the backend (sign-in on the domain) |
+| `customDomains.apexIpv4`, `.apexIpv6` | `""` | Public addresses of the ingress (comma separated), shown to the owner of an apex domain as the A/AAAA records to create |
 | `storage.type` | `local` | `local` (PVC served at `/storage`) or `s3` |
 | `storage.local.publicUrl`, `.basePath` | empty, `/data/storage` | Empty URL = `<scheme>://<ingress.host>/storage` |
 | `storage.s3.endpointUrl`, `.region`, `.publicUrl`, `.buckets.*` | empty | External S3 or R2; `endpointUrl` and `publicUrl` required without Garage |

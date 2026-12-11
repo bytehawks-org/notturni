@@ -41,6 +41,7 @@ pub fn validate_slug(slug: &str, extra_reserved: &[String]) -> Result<(), String
 /// site. In solo mode a slug cannot match one of these. The test
 /// `route_collisions_cover_every_static_frontend_route` checks that the list does not fall behind.
 pub const SOLO_ROUTE_COLLISIONS: &[&str] = &[
+    "accesso-dominio",
     "admin",
     "api",
     "archivio",

@@ -150,6 +150,12 @@ data:
   NOCT_CUSTOM_DOMAINS_K8S_ENABLED: "false"
   NOCT_CUSTOM_DOMAINS_K8S_CLUSTER_ISSUER: "letsencrypt-prod"
   NOCT_CUSTOM_DOMAINS_K8S_MIDDLEWARES: "notturni-security-headers@kubernetescrd"
+  # `/api` dei domini va al backend (accesso sul dominio dello Spazio)
+  NOCT_CUSTOM_DOMAINS_K8S_API_SERVICE: "backend"
+  NOCT_CUSTOM_DOMAINS_K8S_API_SERVICE_PORT: "8000"
+  # Indirizzi pubblici dell'ingress mostrati per i domini apex (record A/AAAA), separati da virgola
+  NOCT_CUSTOM_DOMAINS_APEX_IPV4: ""
+  NOCT_CUSTOM_DOMAINS_APEX_IPV6: ""
 
   # Cookie di sessione (refresh token httpOnly, docs/API.md).
   # NOCT_SESSION_COOKIE_SECURE="true" perché ingress.yaml/ingressroute.yaml

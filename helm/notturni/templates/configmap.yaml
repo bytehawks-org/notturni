@@ -58,12 +58,16 @@ data:
 
   # Kubernetes reconciler of the Space personal domains (custom_domains module)
   NOCT_CUSTOM_DOMAINS_K8S_ENABLED: {{ .Values.customDomains.ingress.enabled | quote }}
+  NOCT_CUSTOM_DOMAINS_APEX_IPV4: {{ .Values.customDomains.apexIpv4 | quote }}
+  NOCT_CUSTOM_DOMAINS_APEX_IPV6: {{ .Values.customDomains.apexIpv6 | quote }}
   {{- if .Values.customDomains.ingress.enabled }}
   NOCT_CUSTOM_DOMAINS_K8S_NAMESPACE: {{ .Release.Namespace | quote }}
   NOCT_CUSTOM_DOMAINS_K8S_CLUSTER_ISSUER: {{ .Values.customDomains.ingress.clusterIssuer | quote }}
   NOCT_CUSTOM_DOMAINS_K8S_INGRESS_CLASS: {{ .Values.ingress.className | quote }}
   NOCT_CUSTOM_DOMAINS_K8S_SERVICE: {{ include "notturni.cname" (list . "frontend") | quote }}
   NOCT_CUSTOM_DOMAINS_K8S_SERVICE_PORT: "3000"
+  NOCT_CUSTOM_DOMAINS_K8S_API_SERVICE: {{ include "notturni.cname" (list . "backend") | quote }}
+  NOCT_CUSTOM_DOMAINS_K8S_API_SERVICE_PORT: "8000"
   {{- if .Values.ingress.traefik.securityHeaders }}
   NOCT_CUSTOM_DOMAINS_K8S_MIDDLEWARES: {{ printf "%s-%s@kubernetescrd" .Release.Namespace (include "notturni.cname" (list . "security-headers")) | quote }}
   {{- end }}

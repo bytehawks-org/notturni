@@ -6,11 +6,13 @@
 use crate::{DomainRequest, dns, handlers_impl, rules};
 use noct_audit::{Entry, user_actor};
 use noct_core::{
-    Actor, ApiError, AppState, BlogRef, RouteCtx, Timestamp, map_db_error, revalidate, security::token::random_secret,
+    Actor, ApiError, AppState, BlogRef, RouteCtx, Timestamp, map_db_error, parse_uuid, revalidate,
+    security::token::random_secret,
 };
 use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool};
 use std::collections::HashSet;
+use uuid::Uuid;
 
 /// `(domain, slug)` of the active domains, sorted by domain. Empty in `solo` mode.
 pub async fn active(st: &AppState) -> Result<Vec<(String, String)>, sqlx::Error> {
@@ -67,6 +69,14 @@ fn cname_target(st: &AppState, slug: &str) -> String {
     if st.config.subdomains_enabled { format!("{slug}.{host}") } else { host }
 }
 
+/// The addresses of the `apex_ipv4`/`apex_ipv6` setting (A or AAAA records of an apex domain).
+fn apex_addresses(st: &AppState, key: &str, v6: bool) -> Vec<String> {
+    match st.module_config.get("custom_domains").and_then(|c| c.get(key)) {
+        Some(noct_manifest::ConfigValue::String(raw)) => rules::addresses(raw, v6),
+        _ => Vec::new(),
+    }
+}
+
 fn out(
     st: &AppState,
     blog: &BlogRef,
@@ -80,6 +90,8 @@ fn out(
         "domain": domain, "status": status,
         "txt_record_name": rules::txt_record_name(domain), "txt_record_value": rules::txt_record_value(token),
         "cname_target": cname_target(st, &blog.slug), "active": active, "verified_at": verified_at,
+        "apex": rules::is_apex(domain),
+        "a_records": apex_addresses(st, "apex_ipv4", false), "aaaa_records": apex_addresses(st, "apex_ipv6", true),
     })
 }
 
@@ -250,4 +262,70 @@ pub async fn delete_blog_domain(ctx: RouteCtx) -> Result<(), ApiError> {
 pub async fn list_domain_mappings(ctx: RouteCtx) -> Result<Value, ApiError> {
     let rows = active(&ctx.state).await?;
     Ok(Value::Array(rows.into_iter().map(|(domain, slug)| json!({"domain": domain, "slug": slug})).collect()))
+}
+
+type AdminRow = (Uuid, String, String, bool, String, String, String, Option<Timestamp>, Timestamp);
+
+/// Platform staff: the domains of every Space, with the state, the Space and its owner.
+pub async fn admin_list_blog_domains(ctx: RouteCtx) -> Result<Value, ApiError> {
+    actor(&ctx)?;
+    let q = ctx.query.get("q").map(|q| q.trim().to_lowercase()).unwrap_or_default();
+    let rows: Vec<AdminRow> = sqlx::query_as(
+        "SELECT d.id, d.domain, d.status::text,
+                d.status = 'verified' AND b.visibility = 'public' AND NOT b.is_suspended AND b.deleted_at IS NULL,
+                b.slug, b.title, u.username, d.verified_at, d.created_at
+         FROM blog_domains d JOIN blogs b ON b.id = d.blog_id JOIN users u ON u.id = b.owner_id
+         WHERE $1 = '' OR d.domain LIKE '%' || $1 || '%' OR lower(b.slug) LIKE '%' || $1 || '%'
+            OR lower(b.title) LIKE '%' || $1 || '%'
+         ORDER BY d.created_at DESC LIMIT 500",
+    )
+    .bind(&q)
+    .fetch_all(&ctx.state.db)
+    .await?;
+    Ok(Value::Array(
+        rows.into_iter()
+            .map(|(id, domain, status, active, slug, title, owner, verified_at, created_at)| {
+                json!({
+                    "id": id, "domain": domain, "status": status, "active": active, "blog_slug": slug,
+                    "blog_title": title, "owner_username": owner, "verified_at": verified_at, "created_at": created_at,
+                })
+            })
+            .collect(),
+    ))
+}
+
+/// Platform staff: removes the domain of a Space (for example a domain used to mislead).
+pub async fn admin_delete_blog_domain(ctx: RouteCtx) -> Result<(), ApiError> {
+    let actor = actor(&ctx)?;
+    let id = parse_uuid(ctx.path.get("id").map(String::as_str).unwrap_or_default())?;
+    let mut tx = ctx.state.db.begin().await?;
+    let removed: Option<(String, String, Uuid, String)> = sqlx::query_as(
+        "DELETE FROM blog_domains d USING blogs b WHERE d.id = $1 AND b.id = d.blog_id
+         RETURNING d.domain, d.status::text, b.id, b.slug",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((domain, status, blog_id, slug)) = removed else {
+        return Err(ApiError::not_found(noct_core::tr!("custom_domains.domain_not_set")));
+    };
+    let who = user_actor(&mut tx, actor.user_id).await.map_err(ApiError::internal)?;
+    noct_audit::record(
+        &mut tx,
+        Entry {
+            action: "blog.domain_removed_by_admin",
+            actor: who,
+            target: Some(("blog", blog_id)),
+            blog_id: Some(blog_id),
+            meta: &ctx.meta,
+            payload: json!({"domain": domain}),
+        },
+    )
+    .await
+    .map_err(ApiError::internal)?;
+    tx.commit().await?;
+    if status == "verified" {
+        changed(&ctx.state, &slug).await;
+    }
+    Ok(())
 }

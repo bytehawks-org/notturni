@@ -35,6 +35,7 @@ import type {
   BibliographyEntry,
   BlockedAuthor,
   Blog,
+  AdminBlogDomain,
   BlogDomain,
   BlogAdminAction,
   BlogComment,
@@ -350,6 +351,20 @@ export const api = {
      * automatically by the browser. */
     refresh: () => request<SessionResponse>("/api/v1/auth/refresh", { method: "POST", withCredentials: true }),
     logout: () => request<void>("/api/v1/auth/logout", { method: "POST", withCredentials: true }),
+    /** One-time code (60 s) to carry the current session to the active personal domain of a Space. */
+    domainHandoff: (token: string, domain: string) =>
+      request<{ code: string; expires_in: number }>("/api/v1/auth/domain-handoff", {
+        method: "POST",
+        token,
+        body: { domain },
+      }),
+    /** On the domain itself: exchanges the code for a session with host-only cookies. */
+    redeemDomainHandoff: (code: string) =>
+      request<SessionResponse>("/api/v1/auth/domain-handoff/redeem", {
+        method: "POST",
+        body: { code },
+        withCredentials: true,
+      }),
     me: (token: string) => request<CurrentUser>("/api/v1/auth/me", { token }),
     totpSetup: (token: string) =>
       request<{ secret: string; provisioning_uri: string; qr_code_data_uri: string }>(
@@ -420,6 +435,11 @@ export const api = {
         request<BlogDomain>(`/api/v1/blogs/${slug}/domain/verify`, { method: "POST", token }),
       remove: (token: string, slug: string) =>
         request<void>(`/api/v1/blogs/${slug}/domain`, { method: "DELETE", token }),
+      /** Platform staff: the domains of every Space (`q` filters by domain, slug or title). */
+      adminList: (token: string, q = "") =>
+        request<AdminBlogDomain[]>(`/api/v1/admin/blog-domains${q ? `?q=${encodeURIComponent(q)}` : ""}`, { token }),
+      adminRemove: (token: string, id: string) =>
+        request<void>(`/api/v1/admin/blog-domains/${id}`, { method: "DELETE", token }),
     },
     listMine: (token: string) => request<Blog[]>("/api/v1/blogs/mine", { token }),
     /** Other people's blogs on which the user has a membership. */

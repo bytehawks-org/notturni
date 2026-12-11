@@ -70,6 +70,7 @@ describe("admin menu sections and visibility", () => {
       "/admin/testi",
       "/admin/legale",
       "/admin/impaginazione",
+      "/admin/domini",
       "/admin/snippet",
       "/admin/newsletter",
       "/admin/registro",

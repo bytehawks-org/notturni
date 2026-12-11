@@ -118,6 +118,10 @@ customDomains:
   ingress:
     enabled: false
     clusterIssuer: letsencrypt-prod
+  # Public addresses of the ingress controller, shown to the owner of an apex domain (example.com, where
+  # DNS allows no CNAME) as the A/AAAA records to create. Comma separated; empty = not shown.
+  apexIpv4: ""
+  apexIpv6: ""
 
 # ---- storage -----------------------------------------------------------------------------------
 storage:

@@ -48,7 +48,7 @@ with the message `A core module is always active and cannot be disabled.`
 | `profiles` | Public profiles |
 | `users` | Accounts and roles |
 
-**Optional modules** live under `modules/`. There are 28 of them, all at version 0.3.24. Each one has a
+**Optional modules** live under `modules/`. There are 28 of them, all at version 0.3.25. Each one has a
 `module.toml` file. It declares the module name, `kind = "optional"`, `default_enabled`, the `requires`
 list, the configuration keys (with their environment variables), the jobs, the events and the lifecycle
 hooks. The `modules/sandbox` module is a test bench and is not a product feature.
@@ -405,13 +405,19 @@ addresses answer `308` to the domain.
 | `k8s_cluster_issuer` | `NOCT_CUSTOM_DOMAINS_K8S_CLUSTER_ISSUER` | `letsencrypt-prod` | cert-manager ClusterIssuer. |
 | `k8s_ingress_class` | `NOCT_CUSTOM_DOMAINS_K8S_INGRESS_CLASS` | `traefik` | IngressClass of the generated Ingress resources. |
 | `k8s_service`, `k8s_service_port` | `NOCT_CUSTOM_DOMAINS_K8S_SERVICE`, `..._SERVICE_PORT` | `frontend`, `3000` | Frontend Service. |
+| `k8s_api_service`, `k8s_api_service_port` | `NOCT_CUSTOM_DOMAINS_K8S_API_SERVICE`, `..._API_SERVICE_PORT` | `backend`, `8000` | Backend Service that answers `/api` on the domains (sign-in on the domain). |
 | `k8s_middlewares` | `NOCT_CUSTOM_DOMAINS_K8S_MIDDLEWARES` | empty | Traefik middlewares of the generated Ingress resources. |
+| `apex_ipv4`, `apex_ipv6` | `NOCT_CUSTOM_DOMAINS_APEX_IPV4`, `..._APEX_IPV6` | empty | Public addresses of the ingress, comma separated: the A/AAAA records shown to the owner of an apex domain (`example.com`). |
 
 **Routes.** `POST /users/me/domain` registers or replaces the domain (pending) and returns the TXT record to
 publish. `POST /users/me/domain/verify` queries DNS and verifies the domain if the record matches.
 `DELETE /users/me/domain` removes the domain, also when verified.
 `GET`, `PUT`, `DELETE /blogs/{slug}/domain` and `POST /blogs/{slug}/domain/verify` manage the domain of a Space (owner only).
 `GET /domains` lists the active domains with the Space slug (public: the frontend proxy reads it).
+`GET /admin/blog-domains` and `DELETE /admin/blog-domains/{id}` (super admin, administrator; page **Domains** of the
+admin dashboard) list the domains of every Space and remove one. Sign-in on a Space domain uses
+`POST /auth/domain-handoff` and `/auth/domain-handoff/redeem` (core `auth`): with Podman or another reverse proxy route
+`/api` of each domain to the backend, as the generated Ingress does.
 
 **Job.** `custom_domains.tls` (every minute): reconciles the Ingress resources of the Space domains. It does nothing with
 `k8s_enabled` off. The pod that runs the jobs (the worker, or the API without NATS) needs the ServiceAccount of

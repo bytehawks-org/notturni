@@ -29,7 +29,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: worker
-          image: ghcr.io/bytehawks-org/notturni-backend:0.3.24
+          image: ghcr.io/bytehawks-org/notturni-backend:0.3.25
           imagePullPolicy: Always
           securityContext:
             allowPrivilegeEscalation: false

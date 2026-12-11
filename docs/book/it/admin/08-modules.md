@@ -48,7 +48,7 @@ con il messaggio `Un modulo core è sempre attivo e non si può disattivare.`
 | `profiles` | Profili pubblici |
 | `users` | Account e ruoli |
 
-I **moduli opzionali** si trovano sotto `modules/`. Sono 28, tutti alla versione 0.3.24. Ognuno ha un file
+I **moduli opzionali** si trovano sotto `modules/`. Sono 28, tutti alla versione 0.3.25. Ognuno ha un file
 `module.toml`. Il file dichiara il nome del modulo, `kind = "optional"`, `default_enabled`, la lista `requires`,
 le chiavi di configurazione (con le loro variabili d'ambiente), i job, gli eventi e gli hook di ciclo di vita. Il modulo
 `modules/sandbox` è un banco di prova e non è una funzione del prodotto.
@@ -394,13 +394,19 @@ indirizzi della piattaforma rispondono `308` verso il dominio.
 | `k8s_cluster_issuer` | `NOCT_CUSTOM_DOMAINS_K8S_CLUSTER_ISSUER` | `letsencrypt-prod` | ClusterIssuer di cert-manager. |
 | `k8s_ingress_class` | `NOCT_CUSTOM_DOMAINS_K8S_INGRESS_CLASS` | `traefik` | IngressClass degli Ingress generati. |
 | `k8s_service`, `k8s_service_port` | `NOCT_CUSTOM_DOMAINS_K8S_SERVICE`, `..._SERVICE_PORT` | `frontend`, `3000` | Service del frontend. |
+| `k8s_api_service`, `k8s_api_service_port` | `NOCT_CUSTOM_DOMAINS_K8S_API_SERVICE`, `..._API_SERVICE_PORT` | `backend`, `8000` | Service del backend che risponde a `/api` sui domini (accesso sul dominio). |
 | `k8s_middlewares` | `NOCT_CUSTOM_DOMAINS_K8S_MIDDLEWARES` | vuoto | Middleware Traefik degli Ingress generati. |
+| `apex_ipv4`, `apex_ipv6` | `NOCT_CUSTOM_DOMAINS_APEX_IPV4`, `..._APEX_IPV6` | vuoto | Indirizzi pubblici dell'ingress, separati da virgola: i record A/AAAA mostrati al proprietario di un dominio apex (`example.com`). |
 
 **Route.** `POST /users/me/domain` registra o sostituisce il dominio (in attesa) e restituisce il record TXT da pubblicare.
 `POST /users/me/domain/verify` interroga il DNS e verifica il dominio se il record corrisponde.
 `DELETE /users/me/domain` rimuove il dominio, anche quando è verificato.
 `GET`, `PUT`, `DELETE /blogs/{slug}/domain` e `POST /blogs/{slug}/domain/verify` gestiscono il dominio di uno Spazio (solo il proprietario).
 `GET /domains` elenca i domini attivi con lo slug dello Spazio (pubblica: la legge il proxy del frontend).
+`GET /admin/blog-domains` e `DELETE /admin/blog-domains/{id}` (super admin, amministratore; pagina **Domini** della
+dashboard di amministrazione) elencano i domini di tutti gli Spazi e ne rimuovono uno. L'accesso sul dominio di uno
+Spazio usa `POST /auth/domain-handoff` e `/auth/domain-handoff/redeem` (core `auth`): con Podman o un altro reverse
+proxy instrada a mano `/api` di ogni dominio al backend, come fa l'Ingress generato.
 
 **Job.** `custom_domains.tls` (ogni minuto): riconcilia gli Ingress dei domini degli Spazi. Non fa nulla con `k8s_enabled` spento.
 Il pod che esegue i job (il worker, oppure l'API senza NATS) ha bisogno della ServiceAccount di `k8s/custom-domains-rbac.yaml`

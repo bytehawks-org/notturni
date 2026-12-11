@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { blogLinks } from "@/lib/blog-path";
-import { blogAddress, isSolo, onOwnDomain, postHref, siteConfig, spaceAbsoluteUrl, spaceCanonical, spaceHref, subdomainsEnabled } from "@/lib/site";
+import { blogAddress, isSolo, isSpaceDomainHost, onOwnDomain, postHref, siteConfig, spaceAbsoluteUrl, spaceCanonical, spaceHref, subdomainsEnabled } from "@/lib/site";
 import { mockHeaders } from "@/test/next-mocks";
 
 beforeEach(() => {
@@ -192,5 +192,20 @@ describe("Space personal domain", () => {
     expect(spaceCanonical(null, "/foo")).toBe("/foo");
     expect(spaceAbsoluteUrl(withDomain, "/foo/feed.xml")).toBe("https://foo.example.org/feed.xml");
     expect(spaceAbsoluteUrl({ slug: "foo" }, "/foo/feed.xml")).toBe("https://example.com/foo/feed.xml");
+  });
+});
+
+describe("isSpaceDomainHost", () => {
+  it("is true only for hosts outside the site and its subdomains", () => {
+    expect(isSpaceDomainHost("diario.example.org")).toBe(true);
+    expect(isSpaceDomainHost("example.com")).toBe(false);
+    expect(isSpaceDomainHost("foo.example.com")).toBe(false);
+    expect(isSpaceDomainHost("localhost")).toBe(false);
+    expect(isSpaceDomainHost("192.168.1.10")).toBe(false);
+  });
+
+  it("is always false in solo mode", () => {
+    vi.stubEnv("NOCT_DEPLOYMENT_MODE", "solo");
+    expect(isSpaceDomainHost("diario.example.org")).toBe(false);
   });
 });

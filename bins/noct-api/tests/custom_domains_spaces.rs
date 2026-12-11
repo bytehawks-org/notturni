@@ -62,9 +62,34 @@ impl FakeDns {
         FakeDns { addr, records }
     }
 
+    /// Sets (or replaces) the TXT record of a name.
     pub fn publish(&self, name: &str, value: &str) {
-        self.records.lock().unwrap().push((name.to_string(), value.to_string()));
+        let mut records = self.records.lock().unwrap();
+        records.retain(|(n, _)| n != name);
+        records.push((name.to_string(), value.to_string()));
     }
+}
+
+/// Refreshes a new session of `anna` on `host`: the refresh cookie it sets.
+async fn session_cookie_refresh(env: &Env, host: &str) -> String {
+    let anna = sqlx::query_scalar::<_, uuid::Uuid>("SELECT id FROM users WHERE username = 'anna'")
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+    let mut conn = env.pool.acquire().await.unwrap();
+    let s = noct_auth::AuthSettings::from_state(&env.state).unwrap();
+    let session = noct_auth::session::issue_session(&mut conn, &env.state, &s, anna).await.unwrap();
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/auth/refresh")
+        .header(header::HOST, host)
+        .header(header::COOKIE, format!("noct_refresh_token={}; noct_csrf_token=c", session.refresh))
+        .header("x-csrf-token", "c")
+        .body(Body::empty())
+        .unwrap();
+    let (s, h, body) = env.send(req).await;
+    assert_eq!(s, StatusCode::OK, "{body}");
+    set_cookie_header(&h, "noct_refresh_token").unwrap()
 }
 
 fn detail(v: &Value) -> String {
@@ -108,7 +133,16 @@ async fn space_domains_are_claimed_verified_and_served() {
 
     let dns = FakeDns::start().await;
     let server = dns.addr.to_string();
-    let env = setup(&["custom_domains"], &[("NOCT_DNS_SERVER", server.as_str())]).await;
+    let env = setup(
+        &["custom_domains"],
+        &[
+            ("NOCT_DNS_SERVER", server.as_str()),
+            ("NOCT_CUSTOM_DOMAINS_APEX_IPV4", "192.168.10.1, 192.168.10.2, 2001:db8::1, bogus"),
+            ("NOCT_CUSTOM_DOMAINS_APEX_IPV6", "2001:db8::1"),
+            ("NOCT_SESSION_COOKIE_DOMAIN", "notturni.eu"),
+        ],
+    )
+    .await;
     let anna = env.user("anna", "utente").await;
     let bruno = env.user("bruno", "utente").await;
     let diario = env.blog("diario", anna, "public").await;
@@ -131,6 +165,7 @@ async fn space_domains_are_claimed_verified_and_served() {
     );
     assert_eq!(d["txt_record_name"], "_notturni-challenge.diario.example.com");
     assert_eq!(d["cname_target"], "diario.notturni.eu");
+    assert_eq!(d["apex"], false);
     let value = d["txt_record_value"].as_str().unwrap().to_string();
     // the same domain again keeps the token
     assert_eq!(env.put("/blogs/diario/domain", Some(anna), body.clone()).await.1["txt_record_value"], value.as_str());
@@ -168,6 +203,52 @@ async fn space_domains_are_claimed_verified_and_served() {
         .unwrap();
     assert_eq!(audited, 1);
 
+    // sign-in on the domain: one-time code from the platform session, redeemed on the domain itself
+    let (s, e) = env.post("/auth/domain-handoff", Some(anna), json!({"domain": "taccuino.example.com"})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "inactive domain: {e}");
+    assert_eq!(
+        env.post("/auth/domain-handoff", None, json!({"domain": "diario.example.com"})).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (s, h) = env.post("/auth/domain-handoff", Some(bruno), json!({"domain": "Diario.Example.com"})).await;
+    assert_eq!(s, StatusCode::OK, "{h}");
+    assert_eq!(h["expires_in"], 60);
+    let code = h["code"].as_str().unwrap().to_string();
+    let redeem = |host: &str, origin: &str, code: &str| {
+        Request::builder()
+            .method(Method::POST)
+            .uri("/api/v1/auth/domain-handoff/redeem")
+            .header(header::HOST, host)
+            .header(header::ORIGIN, origin)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json!({"code": code}).to_string()))
+            .unwrap()
+    };
+    // another origin, or another domain, cannot use the code
+    let (s, _, _) = env.send(redeem("diario.example.com", "https://evil.example.net", &code)).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, headers, session) = env.send(redeem("diario.example.com:443", "https://diario.example.com", &code)).await;
+    assert_eq!(s, StatusCode::OK, "{session}");
+    assert!(session["access_token"].is_string(), "{session}");
+    let cookie = set_cookie_header(&headers, "noct_refresh_token").unwrap();
+    assert!(!cookie.to_lowercase().contains("domain="), "host-only on the Space domain: {cookie}");
+    // single use
+    let (s, _, _) = env.send(redeem("diario.example.com", "https://diario.example.com", &code)).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (_, h) = env.post("/auth/domain-handoff", Some(bruno), json!({"domain": "diario.example.com"})).await;
+    let (s, _, _) = env.send(redeem("notturni.eu", "https://notturni.eu", h["code"].as_str().unwrap())).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "only on the domain of the code");
+    let handoffs: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE action = 'auth.domain_handoff'")
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+    assert_eq!(handoffs, 1);
+    // the refresh on the domain keeps the cookies host-only
+    let refresh = session_cookie_refresh(&env, "diario.example.com").await;
+    assert!(!refresh.to_lowercase().contains("domain="), "{refresh}");
+    let refresh = session_cookie_refresh(&env, "notturni.eu").await;
+    assert!(refresh.to_lowercase().contains("domain=notturni.eu"), "{refresh}");
+
     // the newsletter links use the Space domain, without the slug
     let state = env.state.clone();
     assert_eq!(
@@ -188,6 +269,44 @@ async fn space_domains_are_claimed_verified_and_served() {
     assert_eq!(env.get("/domains", None).await.1, json!([]));
     assert_eq!(env.get("/blogs/diario/domain", Some(anna)).await.1["active"], false);
     sqlx::query("UPDATE blogs SET visibility = 'public' WHERE id = $1").bind(diario).execute(&env.pool).await.unwrap();
+
+    // platform staff see every domain, with the Space and its owner
+    let admin = env.user("vera", "amministratore").await;
+    let (s, e) = env.put("/blogs/taccuino/domain", Some(bruno), json!({"domain": "taccuino.co.uk"})).await;
+    assert_eq!(s, StatusCode::OK, "{e}");
+    assert_eq!(e["apex"], true, "{e}");
+    assert_eq!(e["a_records"], json!(["192.168.10.1", "192.168.10.2"]));
+    assert_eq!(e["aaaa_records"], json!(["2001:db8::1"]));
+    assert_eq!(env.get("/admin/blog-domains", Some(anna)).await.0, StatusCode::FORBIDDEN);
+    let (s, list) = env.get("/admin/blog-domains", Some(admin)).await;
+    assert_eq!(s, StatusCode::OK, "{list}");
+    let rows = list.as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{list}");
+    let row = rows.iter().find(|r| r["domain"] == "diario.example.com").unwrap();
+    assert_eq!(
+        (row["blog_slug"].as_str(), row["owner_username"].as_str(), row["status"].as_str(), row["active"].as_bool()),
+        (Some("diario"), Some("anna"), Some("verified"), Some(true))
+    );
+    let (_, found) = env.get("/admin/blog-domains?q=TACCUINO", Some(admin)).await;
+    assert_eq!(found.as_array().map(Vec::len), Some(1), "{found}");
+    let pending = found[0]["id"].as_str().unwrap().to_string();
+    assert_eq!(env.delete(&format!("/admin/blog-domains/{pending}"), Some(anna)).await, StatusCode::FORBIDDEN);
+    assert_eq!(env.delete(&format!("/admin/blog-domains/{pending}"), Some(admin)).await, StatusCode::NO_CONTENT);
+    assert_eq!(env.delete(&format!("/admin/blog-domains/{pending}"), Some(admin)).await, StatusCode::NOT_FOUND);
+    assert_eq!(env.get("/blogs/taccuino/domain", Some(bruno)).await.0, StatusCode::NOT_FOUND);
+    let id = row["id"].as_str().unwrap().to_string();
+    assert_eq!(env.delete(&format!("/admin/blog-domains/{id}"), Some(admin)).await, StatusCode::NO_CONTENT);
+    assert_eq!(env.get("/domains", None).await.1, json!([]));
+    assert_eq!(cors(&env, "https://diario.example.com").await, None);
+    let audited: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE action = 'blog.domain_removed_by_admin'")
+            .fetch_one(&env.pool)
+            .await
+            .unwrap();
+    assert_eq!(audited, 2);
+    let (_, d) = env.put("/blogs/diario/domain", Some(anna), body.clone()).await;
+    dns.publish("_notturni-challenge.diario.example.com", d["txt_record_value"].as_str().unwrap());
+    assert_eq!(env.post("/blogs/diario/domain/verify", Some(anna), json!({})).await.0, StatusCode::OK);
 
     // removal
     assert_eq!(env.delete("/blogs/diario/domain", Some(bruno)).await, StatusCode::FORBIDDEN);

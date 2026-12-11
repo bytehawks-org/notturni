@@ -2872,9 +2872,12 @@ One domain per Space (`blog_domains`, unique `blog_id` and `domain`), verified w
   "domain": "diario.example.com", "status": "pending",
   "txt_record_name": "_notturni-challenge.diario.example.com",
   "txt_record_value": "notturni-verify=<token>",
-  "cname_target": "diario.notturni.eu", "active": false, "verified_at": null
+  "cname_target": "diario.notturni.eu", "active": false, "verified_at": null,
+  "apex": false, "a_records": [], "aaaa_records": []
 }
 ```
+
+`apex` is `true` for a registrable domain (`example.com`, `example.co.uk`): DNS allows no CNAME there, so the owner creates A/AAAA records to `a_records`/`aaaa_records`, the ingress addresses of `NOCT_CUSTOM_DOMAINS_APEX_IPV4`/`_IPV6` (empty when not configured: then an ALIAS/ANAME record to `cname_target`, where the DNS provider has one).
 
 `cname_target` is the Space subdomain (`{slug}.<host>`), or the site host with `NOCT_SUBDOMAINS_ENABLED=false`. The same domain again returns the current state with the same token. `400` for an invalid hostname or a (sub)domain of the platform; `403` for members who are not the owner; `409` if another Space already verified the domain. A pending claim of another Space on the same domain is taken over. Audit `blog.domain_set`.
 
@@ -2882,13 +2885,22 @@ One domain per Space (`blog_domains`, unique `blog_id` and `domain`), verified w
 
 **`GET /api/v1/domains`** — public: `[{"domain": "diario.example.com", "slug": "diario"}]`, the active domains only (`[]` in solo). The frontend proxy reads it (cached 30 s per process):
 
-- a request on the domain is served as the Space (`/x` → `/{slug}/x`); `/{slug}/x` on the domain answers `308` to `/x`; platform pages (`/login`, `/dashboard`, `/u/...`, ...) answer `308` to the platform host, where the session cookie lives. On the domain readers browse as guests;
+- a request on the domain is served as the Space (`/x` → `/{slug}/x`); `/{slug}/x` on the domain answers `308` to `/x`; platform pages (`/dashboard`, `/u/...`, ...) answer `308` to the platform host. `/login` answers `307` to `<platform>/login?domain=<domain>&next=<path>`: see *Sign-in on the domain* below;
 - `{slug}.<host>/x` and `<host>/{slug}/x` answer `308` to `https://<domain>/x` (platform-only paths excepted);
 - canonical links, Open Graph URLs, the Space feeds, sitemap and `robots.txt`, the portal sitemap and feeds, and the newsletter links use the domain. Feed item `guid`s stay the portal addresses, so readers do not see old items as new.
 
 The API accepts `https://<domain>` as a CORS origin for active domains (allowlist refreshed on change and every 30 s on each replica). ActivityPub/federation identifiers stay on the platform host.
 
-**TLS and routing.** On Kubernetes, with `NOCT_CUSTOM_DOMAINS_K8S_ENABLED=true` the job `custom_domains.tls` (every minute, worker) creates one Ingress per active domain (label `app.kubernetes.io/managed-by=notturni-custom-domains`, frontend Service, annotation `cert-manager.io/cluster-issuer`) and deletes the ones of domains no longer active; cert-manager issues the certificate with HTTP-01 into `<ingress-name>-tls`. It needs the Role of `k8s/custom-domains-rbac.yaml` (Helm: `customDomains.ingress.enabled`). Settings: `NOCT_CUSTOM_DOMAINS_K8S_*` in [CONFIGURATION.md](CONFIGURATION.md). Elsewhere (Podman, bare metal) the route and the certificate of each domain are configured by hand on the reverse proxy.
+**Sign-in on the domain.** The platform session cookies do not travel to another site, so the session is carried with a one-time code:
+
+1. on the platform, signed in (or right after the sign-in), the login page calls **`POST /api/v1/auth/domain-handoff`** `{"domain": "diario.example.com"}` → `200 {"code": "...", "expires_in": 60}`. `400` if the domain is not active. Rate limit 30 per 10 minutes per user;
+2. the browser goes to `https://<domain>/accesso-dominio?code=...&next=/x`, which calls **`POST /api/v1/auth/domain-handoff/redeem`** `{"code": "..."}` on the domain itself → the same answer as `/auth/login`, with the session cookies **host-only** on the domain (no `Domain` attribute). The code is single use, valid 60 s, only on the domain it was made for and only from that origin (`Origin: https://<domain>`): otherwise `400`. Audit `auth.domain_handoff`.
+
+On a Space domain `/auth/refresh` and `/auth/logout` also set or clear host-only cookies, and the frontend calls the API on the same origin. That needs the route `/api` → backend on the domain: the Ingress made by the reconciler has it (`/api/v1/monitor` stays on the frontend, as on the platform); with Podman or another reverse proxy route `/api` of each domain to the backend by hand.
+
+**Platform staff.** **`GET /api/v1/admin/blog-domains`** (super admin, administrator) lists the domains of every Space: `[{id, domain, status, active, blog_slug, blog_title, owner_username, verified_at, created_at}]`, newest first, at most 500, `?q=` filters by domain, slug or title. **`DELETE /api/v1/admin/blog-domains/{id}`** removes one (`204`, `404` if unknown, audit `blog.domain_removed_by_admin`); a removed active domain stops serving the Space at once.
+
+**TLS and routing.** On Kubernetes, with `NOCT_CUSTOM_DOMAINS_K8S_ENABLED=true` the job `custom_domains.tls` (every minute, worker) creates one Ingress per active domain (label `app.kubernetes.io/managed-by=notturni-custom-domains`, frontend Service for `/` and `/api/v1/monitor`, backend Service for `/api`, annotation `cert-manager.io/cluster-issuer`) and deletes the ones of domains no longer active; cert-manager issues the certificate with HTTP-01 into `<ingress-name>-tls`. It needs the Role of `k8s/custom-domains-rbac.yaml` (Helm: `customDomains.ingress.enabled`). Settings: `NOCT_CUSTOM_DOMAINS_K8S_*` in [CONFIGURATION.md](CONFIGURATION.md). Elsewhere (Podman, bare metal) the route and the certificate of each domain are configured by hand on the reverse proxy.
 
 ### GDPR (ROADMAP.md §1)
 

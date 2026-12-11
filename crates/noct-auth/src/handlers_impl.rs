@@ -62,8 +62,10 @@ fn msg_username_taken() -> String {
     noct_core::tr!("auth.username_taken")
 }
 
+/// Settings of the request: host-only cookies when it reached the API on a Space domain.
 fn settings(ctx: &RouteCtx) -> Result<AuthSettings, ApiError> {
-    AuthSettings::from_state(&ctx.state).map_err(ApiError::internal)
+    let s = AuthSettings::from_state(&ctx.state).map_err(ApiError::internal)?;
+    Ok(crate::domain_handoff::for_request(s, ctx))
 }
 
 fn audit_err(e: noct_audit::AuditError) -> ApiError {

@@ -1,6 +1,6 @@
 # API reference — endpoints by module
 
-List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (361 routes in total: 355 from the `api.toml` manifests of 34 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
+List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (365 routes in total: 359 from the `api.toml` manifests of 34 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
 This page complements [API.md](API.md), which describes payloads, domain rules and examples of the main flows. Here the goal is to
 know **which routes exist, with which verb, who can access them, and why they exist**. The complete machine-readable schema
 (request/response types) is served by `GET /api/v1/openapi.json` of the running backend.
@@ -102,6 +102,8 @@ Registration, session login (access JWT + refresh with rotation), forgotten pass
 | POST | `/auth/login` | public | Login with email and password; the refresh token travels in an httpOnly cookie | raw |
 | POST | `/auth/refresh` | public | Renews the session from the refresh cookie (rotation); requires X-CSRF-Token | raw |
 | POST | `/auth/logout` | public | Revokes the current session; requires X-CSRF-Token | 204; raw |
+| POST | `/auth/domain-handoff` | user | One-time code (60 s) to carry the session to an active Space domain | rate limit 30/10 min per user |
+| POST | `/auth/domain-handoff/redeem` | public | On the Space domain (same origin): exchanges the code for a session with host-only cookies | raw; rate limit 30/10 min per IP |
 | GET | `/auth/me` | user | The user of the current session, with `is_reader` | reader allowed |
 | POST | `/auth/password/forgot` | public | Sends a reset code (always responds 202, so the email cannot be enumerated) | 202 |
 | POST | `/auth/password/reset` | public | Sets a new password with the received code | 204 |
@@ -293,6 +295,8 @@ Personal domains verified with a TXT record in DNS: the user's (grants the "bron
 | POST | `/blogs/{slug}/domain/verify` | user | Queries DNS: if the TXT record matches, the domain serves the Space (when public) | owner only; rate limit 5/10 min per user |
 | DELETE | `/blogs/{slug}/domain` | user | Removes the Space domain (also if verified) | owner only; 204 |
 | GET | `/domains` | public | Active Space domains `[{domain, slug}]` (verified, public Space), read by the frontend proxy; `[]` in solo |  |
+| GET | `/admin/blog-domains` | role: super admin, administrator | Domains of every Space with state, Space and owner (`?q=` filters by domain, slug or title) | at most 500 |
+| DELETE | `/admin/blog-domains/{id}` | role: super admin, administrator | Removes the domain of a Space | 204; audit `blog.domain_removed_by_admin` |
 
 ## custom_fields  (optional)
 

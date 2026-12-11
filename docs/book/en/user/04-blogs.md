@@ -502,8 +502,8 @@ only in platform mode.
 1. Open the space in the dashboard, tab **Settings**, section **Domain**.
 2. Type the domain and press **Set domain**.
 3. Publish the TXT record shown (`_notturni-challenge.<domain>`) in the domain's DNS.
-4. Point the domain to the platform with the CNAME shown. For an apex domain (no `www.` or other prefix) ask the
-   administrator for the A/AAAA records.
+4. Point the domain to the platform with the CNAME shown. For an apex domain (no `www.` or other prefix, where DNS
+   allows no CNAME) the card shows the A/AAAA records to create instead; if it shows none, ask the administrator.
 5. Press **Verify DNS**. The TLS certificate can take a few minutes.
 
 With the domain active:
@@ -511,7 +511,8 @@ With the domain active:
 - the domain becomes the main address of the space: `<slug>.<platform>` and `<platform>/<slug>` redirect to the
   domain;
 - canonical links, feeds, sitemaps and newsletter links use the domain;
-- sign-in and dashboard stay on the platform: on your domain readers browse as guests;
+- the dashboard stays on the platform. **Sign in** on your domain passes through the platform sign-in and comes back
+  to the domain already signed in (a one-time code, valid one minute);
 - if the space is not public the domain stays verified but does not serve it.
 
 To go back to the platform addresses press **Remove domain**.

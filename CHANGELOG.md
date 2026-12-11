@@ -9,6 +9,16 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-11 (0.3.25)
+
+### Added (personal domain of a Space, closing block)
+- Apex domains: the Space domain answer carries `apex`, `a_records` and `aaaa_records`. For a registrable domain (`example.com`, `example.co.uk`), where DNS allows no CNAME, the dashboard card shows the A/AAAA records of the ingress (new settings `NOCT_CUSTOM_DOMAINS_APEX_IPV4`/`_IPV6`, Helm `customDomains.apexIpv4`/`apexIpv6`) in place of the CNAME.
+- Admin view of the Space domains: `GET /admin/blog-domains` (search with `?q=`) and `DELETE /admin/blog-domains/{id}` (super admin, administrator; audit `blog.domain_removed_by_admin`), page **Domains** in the admin dashboard.
+- Sign-in on the domain: `/login` on a Space domain goes to the platform sign-in, which hands the session over with a one-time code (`POST /auth/domain-handoff`, 60 s, bound to the domain) redeemed on the domain itself (`POST /auth/domain-handoff/redeem`, same origin only, audit `auth.domain_handoff`). The new session has host-only cookies on the domain; `/auth/refresh` and `/auth/logout` keep them host-only there.
+
+### Changed
+- The Ingress made by the domain reconciler routes `/api` of the domain to the backend (`NOCT_CUSTOM_DOMAINS_K8S_API_SERVICE`/`_PORT`, default `backend`/`8000`; `/api/v1/monitor` stays on the frontend); on a Space domain the frontend calls the API on the same origin.
+
 ## 2026-12-11 (0.3.24)
 
 ### Added (visual builder, closing block)

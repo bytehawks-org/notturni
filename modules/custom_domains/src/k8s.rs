@@ -29,6 +29,8 @@ pub struct Settings {
     pub ingress_class: String,
     pub service: String,
     pub service_port: i64,
+    pub api_service: String,
+    pub api_service_port: i64,
     pub middlewares: String,
 }
 
@@ -48,6 +50,11 @@ impl Settings {
             service_port: match cfg.and_then(|c| c.get("k8s_service_port")) {
                 Some(ConfigValue::Int(p)) => *p,
                 _ => 3000,
+            },
+            api_service: s("k8s_api_service", "backend"),
+            api_service_port: match cfg.and_then(|c| c.get("k8s_api_service_port")) {
+                Some(ConfigValue::Int(p)) => *p,
+                _ => 8000,
             },
             middlewares: s("k8s_middlewares", ""),
         }
@@ -89,11 +96,25 @@ fn manifest(settings: &Settings, namespace: &str, domain: &str, slug: &str) -> V
             "tls": [{"hosts": [domain], "secretName": format!("{name}-tls")}],
             "rules": [{
                 "host": domain,
-                "http": {"paths": [{
-                    "path": "/",
-                    "pathType": "Prefix",
-                    "backend": {"service": {"name": settings.service, "port": {"number": settings.service_port}}},
-                }]},
+                // `/api` reaches the backend on the domain itself (sign-in on the domain keeps its
+                // session cookies on the same origin); the monitor ingest stays with the frontend
+                "http": {"paths": [
+                    {
+                        "path": "/api/v1/monitor",
+                        "pathType": "Prefix",
+                        "backend": {"service": {"name": settings.service, "port": {"number": settings.service_port}}},
+                    },
+                    {
+                        "path": "/api",
+                        "pathType": "Prefix",
+                        "backend": {"service": {"name": settings.api_service, "port": {"number": settings.api_service_port}}},
+                    },
+                    {
+                        "path": "/",
+                        "pathType": "Prefix",
+                        "backend": {"service": {"name": settings.service, "port": {"number": settings.service_port}}},
+                    },
+                ]},
             }],
         },
     })
@@ -258,6 +279,8 @@ mod tests {
             ingress_class: "traefik".into(),
             service: "frontend".into(),
             service_port: 3000,
+            api_service: "backend".into(),
+            api_service_port: 8000,
             middlewares: String::new(),
         }
     }
@@ -273,7 +296,14 @@ mod tests {
         assert_eq!(ing["spec"]["tls"][0]["hosts"][0], "foo.example.com");
         assert_eq!(ing["spec"]["tls"][0]["secretName"], format!("{name}-tls"));
         assert_eq!(ing["spec"]["rules"][0]["host"], "foo.example.com");
-        assert_eq!(ing["spec"]["rules"][0]["http"]["paths"][0]["backend"]["service"]["port"]["number"], 3000);
+        let paths = &ing["spec"]["rules"][0]["http"]["paths"];
+        assert_eq!(paths[0]["path"], "/api/v1/monitor");
+        assert_eq!(paths[0]["backend"]["service"]["name"], "frontend");
+        assert_eq!(paths[1]["path"], "/api");
+        assert_eq!(paths[1]["backend"]["service"]["name"], "backend");
+        assert_eq!(paths[1]["backend"]["service"]["port"]["number"], 8000);
+        assert_eq!(paths[2]["path"], "/");
+        assert_eq!(paths[2]["backend"]["service"]["port"]["number"], 3000);
         assert!(ing["metadata"]["annotations"].get("traefik.ingress.kubernetes.io/router.middlewares").is_none());
         let with_mw = desired(
             &Settings { middlewares: "notturni-sec@kubernetescrd".into(), ..settings() },

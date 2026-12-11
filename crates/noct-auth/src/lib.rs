@@ -13,6 +13,7 @@ rust_i18n::i18n!("locales", fallback = "it");
 include!(concat!(env!("OUT_DIR"), "/module_gen.rs"));
 
 pub mod accounts;
+pub mod domain_handoff;
 mod handlers_impl;
 pub mod personal_data;
 mod settings;
@@ -20,6 +21,7 @@ mod util;
 
 pub mod handlers {
     //! Handler for the `custom` routes of api.toml.
+    pub use crate::domain_handoff::{create_domain_handoff, redeem_domain_handoff};
     pub use crate::handlers_impl::*;
 }
 

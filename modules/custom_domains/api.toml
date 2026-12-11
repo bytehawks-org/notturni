@@ -57,6 +57,23 @@ cname_target = "string"
 # `true` se il dominio è verificato e lo Spazio è pubblico: solo allora il dominio serve lo Spazio
 active = "bool"
 verified_at = "timestamp?"
+# dominio apex (`example.com`): il DNS non ammette un CNAME, servono i record A/AAAA
+apex = "bool"
+# indirizzi IPv4/IPv6 dell'ingress per i record A/AAAA (NOCT_CUSTOM_DOMAINS_APEX_IPV4/6; vuoti se non configurati)
+a_records = "string[]"
+aaaa_records = "string[]"
+
+# Vista amministrativa dei domini degli Spazi
+[type.AdminBlogDomain]
+id = "uuid"
+domain = "string"
+status = "enum:custom_domain_status"
+active = "bool"
+blog_slug = "string"
+blog_title = "string"
+owner_username = "string"
+verified_at = "timestamp?"
+created_at = "timestamp"
 
 [type.DomainMapping]
 domain = "string"
@@ -118,3 +135,23 @@ kind = "custom"
 handler = "list_domain_mappings"
 response = "DomainMapping[]"
 summary = "Domini attivi (verificati, Spazio pubblico) con lo slug dello Spazio: li legge il proxy del frontend"
+
+[[route]]
+id = "admin_list_blog_domains"
+method = "GET"
+path = "/admin/blog-domains"
+auth = "platform_role:super_admin,amministratore"
+kind = "custom"
+handler = "admin_list_blog_domains"
+response = "AdminBlogDomain[]"
+summary = "Domini personali di tutti gli Spazi, con stato e proprietario (?q= filtra per dominio o Spazio)"
+
+[[route]]
+id = "admin_delete_blog_domain"
+method = "DELETE"
+path = "/admin/blog-domains/{id}"
+auth = "platform_role:super_admin,amministratore"
+kind = "custom"
+handler = "admin_delete_blog_domain"
+status = 204
+summary = "Rimuove il dominio di uno Spazio (per esempio un dominio usato in modo improprio)"

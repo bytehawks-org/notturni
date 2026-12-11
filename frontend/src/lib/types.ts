@@ -2208,4 +2208,22 @@ export interface BlogDomain {
   /** Verified and the Space is public: only then the domain serves the Space. */
   active: boolean;
   verified_at: string | null;
+  /** Apex domain (`example.com`): DNS allows no CNAME there, the A/AAAA records are used instead. */
+  apex: boolean;
+  /** Ingress addresses for the A/AAAA records (empty when the instance does not publish them). */
+  a_records: string[];
+  aaaa_records: string[];
+}
+
+/** `GET /admin/blog-domains`: personal domains of every Space (platform staff). */
+export interface AdminBlogDomain {
+  id: string;
+  domain: string;
+  status: BlogDomainStatus;
+  active: boolean;
+  blog_slug: string;
+  blog_title: string;
+  owner_username: string;
+  verified_at: string | null;
+  created_at: string;
 }

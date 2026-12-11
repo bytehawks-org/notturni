@@ -80,7 +80,8 @@
     "closeMenu": "Chiudi menu",
     "readerArea": "Il mio profilo",
     "snippets": "Snippet",
-    "layout": "Home page"
+    "layout": "Home page",
+    "domains": "Domini"
   },
   "BlogNav": {
     "posts": "Post",
@@ -942,7 +943,11 @@
     "readerConfirming": "Conferma…",
     "readerBack": "Usa un'altra email",
     "readerSignupOff": "La registrazione dei lettori non è attiva su questo sito.",
-    "readerCaptchaMissing": "Completa la verifica anti-abuso."
+    "readerCaptchaMissing": "Completa la verifica anti-abuso.",
+    "loginForDomain": "Accedi per continuare su {domain}.",
+    "domainSigningIn": "Accesso in corso…",
+    "domainSignInFailed": "Accesso sul dominio non riuscito.",
+    "domainSignInRetry": "Accedi di nuovo"
   },
   "FragmentsPage": {
     "title": "Frammenti",
@@ -3695,8 +3700,8 @@
     "copy": "Copia",
     "intro": "Servi lo Spazio su un tuo dominio (es. diario.example.com). Una volta verificato diventa l'indirizzo principale dello Spazio.",
     "txtHelp": "1. Pubblica questo record TXT nel DNS del dominio, poi premi «Verifica DNS».",
-    "cnameHelp": "2. Punta il dominio alla piattaforma con un CNAME (per un dominio di secondo livello usa i record A/AAAA indicati dall'amministratore).",
-    "redirectNote": "Con il dominio attivo, gli indirizzi dello Spazio sulla piattaforma rimandano (308) al tuo dominio. Accesso e dashboard restano sulla piattaforma: sul tuo dominio i lettori navigano come ospiti.",
+    "cnameHelp": "2. Punta il dominio alla piattaforma con un CNAME.",
+    "redirectNote": "Con il dominio attivo, gli indirizzi dello Spazio sulla piattaforma rimandano (308) al tuo dominio. La dashboard resta sulla piattaforma; l'accesso dal tuo dominio passa dalla piattaforma e torna sul dominio con la sessione.",
     "verified": "Dominio verificato: il certificato TLS può richiedere qualche minuto.",
     "notPublic": "Il dominio è verificato ma lo Spazio non è pubblico: lo servirà solo quando lo Spazio sarà pubblico.",
     "unavailable": "I domini personali non sono attivi su questa istanza.",
@@ -3709,6 +3714,24 @@
       "verified": "verificato",
       "failed": "verifica non riuscita",
       "active": "attivo"
-    }
+    },
+    "apexHelp": "2. Il dominio è di secondo livello (apex): il DNS non ammette un CNAME, crea questi record A/AAAA.",
+    "apexNoAddresses": "Il dominio è di secondo livello (apex): crea i record A/AAAA verso gli indirizzi della piattaforma (chiedili all'amministratore), oppure un record ALIAS/ANAME verso {target} se il tuo provider DNS lo supporta."
+  },
+  "AdminDomains": {
+    "title": "Domini degli Spazi",
+    "intro": "Domini personali di tutti gli Spazi, con stato e proprietario. Rimuovere un dominio riporta lo Spazio agli indirizzi della piattaforma.",
+    "search": "Cerca per dominio o Spazio",
+    "empty": "Nessun dominio.",
+    "unavailable": "I domini personali non sono attivi su questa istanza.",
+    "domain": "Dominio",
+    "space": "Spazio",
+    "owner": "Proprietario",
+    "status": "Stato",
+    "created": "Creato",
+    "remove": "Rimuovi",
+    "removeTitle": "Rimuovere il dominio?",
+    "removeBody": "Lo Spazio torna agli indirizzi della piattaforma e il proprietario dovrà verificare di nuovo il dominio. Scrivi il dominio per confermare.",
+    "removed": "Dominio rimosso."
   }
 }

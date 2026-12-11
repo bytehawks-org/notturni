@@ -127,8 +127,25 @@ export function SpaceDomainCard({ blog, isOwner }: { blog: Blog; isOwner: boolea
               <DnsRecord type="TXT" name={current.txt_record_name} value={current.txt_record_value} />
             </>
           )}
-          <p className="text-[13px] text-muted">{t("cnameHelp")}</p>
-          <DnsRecord type="CNAME" name={current.domain} value={current.cname_target} />
+          {current.apex ? (
+            <>
+              <p className="text-[13px] text-muted">{t("apexHelp")}</p>
+              {current.a_records.map((ip) => (
+                <DnsRecord key={ip} type="A" name={current.domain} value={ip} />
+              ))}
+              {current.aaaa_records.map((ip) => (
+                <DnsRecord key={ip} type="AAAA" name={current.domain} value={ip} />
+              ))}
+              {current.a_records.length + current.aaaa_records.length === 0 && (
+                <Alert kind="info">{t("apexNoAddresses", { target: current.cname_target })}</Alert>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="text-[13px] text-muted">{t("cnameHelp")}</p>
+              <DnsRecord type="CNAME" name={current.domain} value={current.cname_target} />
+            </>
+          )}
           <p className="text-[13px] text-muted">{t("redirectNote")}</p>
           <div className="flex flex-wrap gap-2">
             {current.status !== "verified" && (

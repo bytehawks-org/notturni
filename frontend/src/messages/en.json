@@ -80,7 +80,8 @@
     "closeMenu": "Close menu",
     "readerArea": "My profile",
     "snippets": "Snippets",
-    "layout": "Home page"
+    "layout": "Home page",
+    "domains": "Domains"
   },
   "BlogNav": {
     "posts": "Posts",
@@ -942,7 +943,11 @@
     "readerConfirming": "Confirming…",
     "readerBack": "Use a different email",
     "readerSignupOff": "Reader sign-up is not enabled on this site.",
-    "readerCaptchaMissing": "Complete the anti-abuse check."
+    "readerCaptchaMissing": "Complete the anti-abuse check.",
+    "loginForDomain": "Sign in to continue on {domain}.",
+    "domainSigningIn": "Signing in…",
+    "domainSignInFailed": "Sign-in on the domain failed.",
+    "domainSignInRetry": "Sign in again"
   },
   "FragmentsPage": {
     "title": "Fragments",
@@ -3695,8 +3700,8 @@
     "copy": "Copy",
     "intro": "Serve the Space on a domain of yours (e.g. journal.example.com). Once verified it becomes the main address of the Space.",
     "txtHelp": "1. Publish this TXT record in the domain's DNS, then press “Verify DNS”.",
-    "cnameHelp": "2. Point the domain to the platform with a CNAME (for an apex domain use the A/AAAA records given by the administrator).",
-    "redirectNote": "With the domain active, the Space's platform addresses redirect (308) to your domain. Sign-in and dashboard stay on the platform: on your domain readers browse as guests.",
+    "cnameHelp": "2. Point the domain to the platform with a CNAME.",
+    "redirectNote": "With the domain active, the Space's platform addresses redirect (308) to your domain. The dashboard stays on the platform; signing in from your domain goes through the platform and comes back to the domain with the session.",
     "verified": "Domain verified: the TLS certificate can take a few minutes.",
     "notPublic": "The domain is verified but the Space is not public: it will serve the Space only once the Space is public.",
     "unavailable": "Personal domains are not enabled on this instance.",
@@ -3709,6 +3714,24 @@
       "verified": "verified",
       "failed": "verification failed",
       "active": "active"
-    }
+    },
+    "apexHelp": "2. The domain is an apex domain: DNS allows no CNAME there, create these A/AAAA records.",
+    "apexNoAddresses": "The domain is an apex domain: create A/AAAA records to the platform addresses (ask the administrator), or an ALIAS/ANAME record to {target} if your DNS provider supports it."
+  },
+  "AdminDomains": {
+    "title": "Space domains",
+    "intro": "Personal domains of every Space, with state and owner. Removing a domain sends the Space back to the platform addresses.",
+    "search": "Search by domain or Space",
+    "empty": "No domains.",
+    "unavailable": "Personal domains are not enabled on this instance.",
+    "domain": "Domain",
+    "space": "Space",
+    "owner": "Owner",
+    "status": "State",
+    "created": "Created",
+    "remove": "Remove",
+    "removeTitle": "Remove the domain?",
+    "removeBody": "The Space goes back to the platform addresses and the owner has to verify the domain again. Type the domain to confirm.",
+    "removed": "Domain removed."
   }
 }

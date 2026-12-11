@@ -18,6 +18,12 @@ import { isMfaRequired } from "@/lib/types";
 
 const OTP_LENGTH = OTP_INPUT_LENGTH;
 
+/** The `domain` parameter when it is a plausible host name; the backend accepts only active Space domains. */
+function spaceDomainParam(value: string | null): string | null {
+  const domain = value?.trim().toLowerCase() ?? "";
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain) ? domain : null;
+}
+
 export default function LoginPage() {
   return (
     <Suspense>
@@ -30,7 +36,10 @@ function LoginForm() {
   const siteName = useSiteName();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { login, verifyMfa } = useAuth();
+  const { login, verifyMfa, user, accessToken } = useAuth();
+  // Sign-in asked by the personal domain of a Space (see proxy.ts): after the sign-in, or at once with a
+  // session already open, the session is carried there with a one-time code
+  const domain = spaceDomainParam(searchParams.get("domain"));
   const t = useTranslations("Auth");
   const tc = useTranslations("Common");
 
@@ -58,6 +67,28 @@ function LoginForm() {
       .catch(() => undefined);
   }, []);
 
+  useEffect(() => {
+    if (!domain || !user || !accessToken) return;
+    let cancelled = false;
+    api.auth
+      .domainHandoff(accessToken, domain)
+      .then(({ code }) => {
+        if (cancelled) return;
+        const target = new URL(`https://${domain}/accesso-dominio`);
+        target.searchParams.set("code", code);
+        const next = safeNextPath(searchParams.get("next"));
+        if (next) target.searchParams.set("next", next);
+        window.location.assign(target.toString());
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof ApiClientError ? err.message : tc("unexpectedError"));
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [domain, user, accessToken]);
+
   // Clears the query string read above, so it is not visible or
   // reloadable from the browser history.
   useEffect(() => {
@@ -76,7 +107,7 @@ function LoginForm() {
       if (isMfaRequired(res)) {
         setChallenge(res.challenge);
         setMfaMethod(res.method);
-      } else {
+      } else if (!domain) {
         router.push(safeNextPath(searchParams.get("next")) ?? "/dashboard");
       }
     } catch (err) {
@@ -93,7 +124,7 @@ function LoginForm() {
     setSubmitting(true);
     try {
       await verifyMfa(challenge, code);
-      router.push(safeNextPath(searchParams.get("next")) ?? "/dashboard");
+      if (!domain) router.push(safeNextPath(searchParams.get("next")) ?? "/dashboard");
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : tc("unexpectedError"));
     } finally {
@@ -119,7 +150,7 @@ function LoginForm() {
           <form onSubmit={handleLogin} className="mt-7 flex flex-col gap-6">
             <div className="flex flex-col gap-1.5">
               <h1 className="font-serif text-[30px] font-medium leading-[1.15] text-foreground">{t("welcomeBack")}</h1>
-              <p className="text-[15px] text-muted">{t("loginIntro")}</p>
+              <p className="text-[15px] text-muted">{domain ? t("loginForDomain", { domain }) : t("loginIntro")}</p>
             </div>
 
             <div className="flex flex-col gap-3.5">

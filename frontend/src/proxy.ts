@@ -75,6 +75,9 @@ const PLATFORM_ONLY_PATHS = new Set([
   "p",
 ]);
 
+/** Page that redeems a sign-in code on the personal domain of a Space. */
+const DOMAIN_SIGN_IN_PATH = "accesso-dominio";
+
 const PRIMARY_SLUG_TTL_MS = 30_000;
 const PRIMARY_SLUG_TIMEOUT_MS = 2_000;
 
@@ -227,7 +230,17 @@ export async function proxy(request: NextRequest) {
       const slug = (await spaceDomains()).byDomain.get(hostname);
       if (slug) {
         // Login, dashboard, profiles...: platform pages, on the platform host (its session cookie lives there)
+        // Sign-in for the domain: on the platform, then back here with a one-time code (`/accesso-dominio`)
+        if (firstSegment === "login") {
+          const target = new URL(`${siteUrl()}/login`);
+          target.searchParams.set("domain", hostname);
+          const next = request.nextUrl.searchParams.get("next");
+          if (next) target.searchParams.set("next", next);
+          return withCsp(NextResponse.redirect(target.toString(), 307));
+        }
         if (PLATFORM_ONLY_PATHS.has(firstSegment)) return withCsp(NextResponse.redirect(`${siteUrl()}${pathname}${search}`, 308));
+        // Redeem page of the code: served as is, not as a page of the Space
+        if (firstSegment === DOMAIN_SIGN_IN_PATH) return withCsp(NextResponse.next({ request: { headers: requestHeaders } }));
         // `/{slug}/...` on the own domain: the same page without the slug
         const own = onOwnDomain(slug, pathname);
         if (own !== pathname) {

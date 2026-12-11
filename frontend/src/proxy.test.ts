@@ -123,7 +123,11 @@ describe("personal domains of the Spaces", () => {
 
   it("sends platform pages to the platform host and drops the slug from own-domain paths", async () => {
     const login = await proxy(req("foo.example.org", "/login?next=/x"));
-    expect([login.status, location(login)]).toEqual([308, "https://example.com/login?next=/x"]);
+    expect([login.status, location(login)]).toEqual([307, "https://example.com/login?domain=foo.example.org&next=%2Fx"]);
+    const dashboard = await proxy(req("foo.example.org", "/dashboard?x=1"));
+    expect([dashboard.status, location(dashboard)]).toEqual([308, "https://example.com/dashboard?x=1"]);
+    const redeem = await proxy(req("foo.example.org", "/accesso-dominio?code=abc"));
+    expect([redeem.status, redeem.headers.get("x-middleware-rewrite")]).toEqual([200, null]);
     const prefixed = await proxy(req("foo.example.org", "/foo/post-1"));
     expect([prefixed.status, location(prefixed)]).toEqual([308, "http://foo.example.org/post-1"]);
   });
