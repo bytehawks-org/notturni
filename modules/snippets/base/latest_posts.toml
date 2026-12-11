@@ -1,0 +1,26 @@
+# The last published posts of the Space, optionally of one tag or category.
+# [[noct:latest_posts]] or [[noct:latest_posts:limit=3,tag=books]]
+name = "latest_posts"
+description = { it = "Gli ultimi post pubblicati dello Spazio.", en = "The latest published posts of the Space." }
+params = [
+  { name = "limit", default = "5", description = { it = "Quanti post (1-20).", en = "How many posts (1-20)." } },
+  { name = "tag", description = { it = "Solo i post con questo tag.", en = "Only the posts with this tag." } },
+  { name = "category", description = { it = "Solo i post di questa categoria (slug).", en = "Only the posts of this category (slug)." } },
+  { name = "lang", description = { it = "Solo i post in questa lingua (it, en, ...).", en = "Only the posts in this language (it, en, ...)." } },
+  { name = "excerpt", default = "no", description = { it = "`yes` per mostrare un estratto.", en = "`yes` to show an excerpt." } },
+]
+html = """
+{%- set items = posts(limit=params.limit, tag=params.tag, category=params.category, lang=params.lang) -%}
+{%- if items -%}
+<ul class="noct-snippet noct-latest-posts">
+{%- for p in items %}
+<li><a href="{{ p.url }}">{{ p.title }}</a>{% if p.published_at %} <time datetime="{{ p.published_at }}">{{ p.date }}</time>{% endif %}{% if params.excerpt == "yes" and p.excerpt %}<br><small>{{ p.excerpt }}</small>{% endif %}</li>
+{%- endfor %}
+</ul>
+{%- endif -%}
+"""
+text = """
+{%- for p in posts(limit=params.limit, tag=params.tag, category=params.category, lang=params.lang) -%}
+- {{ p.title }}{% if p.date %} ({{ p.date }}){% endif %}: {{ p.url }}
+{% endfor -%}
+"""

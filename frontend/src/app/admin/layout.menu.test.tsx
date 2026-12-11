@@ -69,6 +69,7 @@ describe("admin menu sections and visibility", () => {
       "/admin/seo",
       "/admin/testi",
       "/admin/legale",
+      "/admin/snippet",
       "/admin/newsletter",
       "/admin/registro",
       "/admin/gdpr",

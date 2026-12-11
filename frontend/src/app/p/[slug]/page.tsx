@@ -65,6 +65,7 @@ export default async function PublicPlatformPagePage({
     expandImageLabel: tPost("expandImage"),
     copyCodeLabel: tPost("copyCode"),
     copiedCodeLabel: tPost("copiedCode"),
+    snippets: page.snippets,
   });
 
   return (

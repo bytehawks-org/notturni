@@ -149,6 +149,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
     expandImageLabel: tPost("expandImage"),
     copyCodeLabel: tPost("copyCode"),
     copiedCodeLabel: tPost("copiedCode"),
+    snippets: post.snippets,
   });
   const blogTitle = blog?.title ?? blogSlug;
   const minutes = readingMinutes(post.content);

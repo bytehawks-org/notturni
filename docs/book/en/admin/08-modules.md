@@ -26,8 +26,8 @@ off. It has no admin page for switching modules: the switch is an API call (see 
   - [8.6.15 `graph`](#8615-graph) · [8.6.16 `image_moderation`](#8616-image_moderation) · [8.6.17 `import`](#8617-import) · [8.6.18 `interests`](#8618-interests)
   - [8.6.19 `legal`](#8619-legal) · [8.6.20 `link_preview`](#8620-link_preview) · [8.6.21 `newsletter`](#8621-newsletter)
   - [8.6.22 `notes`](#8622-notes) · [8.6.23 `pages`](#8623-pages) · [8.6.24 `publications`](#8624-publications)
-  - [8.6.25 `reports`](#8625-reports) · [8.6.26 `sandbox`](#8626-sandbox) · [8.6.27 `taxonomy`](#8627-taxonomy)
-  - [8.6.28 `wiki`](#8628-wiki)
+  - [8.6.25 `reports`](#8625-reports) · [8.6.26 `sandbox`](#8626-sandbox) · [8.6.27 `snippets`](#8627-snippets)
+  - [8.6.28 `taxonomy`](#8628-taxonomy) · [8.6.29 `wiki`](#8629-wiki)
 - [8.7 Common tasks](#87-common-tasks)
 
 ## 8.1 Core and optional modules
@@ -48,7 +48,7 @@ with the message `A core module is always active and cannot be disabled.`
 | `profiles` | Public profiles |
 | `users` | Accounts and roles |
 
-**Optional modules** live under `modules/`. There are 28 of them, all at version 0.3.20. Each one has a
+**Optional modules** live under `modules/`. There are 28 of them, all at version 0.3.21. Each one has a
 `module.toml` file. It declares the module name, `kind = "optional"`, `default_enabled`, the `requires`
 list, the configuration keys (with their environment variables), the jobs, the events and the lifecycle
 hooks. The `modules/sandbox` module is a test bench and is not a product feature.
@@ -198,6 +198,7 @@ The dependencies of all optional modules, from their `module.toml` files:
 | `publications` | `blogs`, `posts` |
 | `reports` | `users`, `blogs`, `posts`, `audit` |
 | `sandbox` | `blogs`, `posts`, `events` |
+| `snippets` | `users`, `blogs`, `posts`, `audit` |
 | `taxonomy` | `blogs`, `posts` |
 | `wiki` | `users`, `blogs`, `posts`, `audit` |
 
@@ -893,7 +894,38 @@ events, jobs and lifecycle hooks. It is not a product feature.
 
 **When off.** The sandbox routes return 404.
 
-### 8.6.27 `taxonomy`
+### 8.6.27 `snippets`
+
+**Purpose.** Snippets and short-tags in text. An author writes `[[noct:name]]`, `[[noct:name:value]]` (positional parameter)
+or `[[noct:name:k1=v1,k2=v2]]` (named parameters) in a post or a page; the backend expands the tag into HTML and text.
+There are three levels: **base** snippets (in the code: `field`, `latest_posts`, `latest_media`, `latest_links`, `button`,
+`divider`), **space** snippets (the owner creates them in the **Snippets** tab) and **platform** snippets (administrators
+create them in **Admin → Snippets**). When two levels have the same name, base wins, then space, then platform. Base names
+are reserved.
+
+**Default:** on. **Requires:** `users`, `blogs`, `posts`, `audit`. **Mode:** both. No settings.
+
+Templates use sandboxed minijinja: no `include`/`import`, no file or network access, a compute limit (fuel), at most 64 KiB
+of output, 20 data reads per document, 5 seconds per document. Only public data is available: published, unprotected posts of
+the space, media, links, public custom fields. The output always goes through the HTML sanitizer. Limits: 20 tags per document
+(the others stay as text), no recursion (a tag in the output of a snippet is not expanded), 50 snippets per space, 100 for the
+platform. The output stays in a cache for 60 seconds; a change to a snippet clears the cache.
+
+In newsletters (campaigns) the tags are expanded in both parts of the message (`multipart/alternative`): the HTML part has
+inline styles for mail clients, the text part uses the text template of the snippet. New-post notifications and excerpts
+remove the tags. Wiki links `[[page]]` ignore `noct:` tags.
+
+**Routes.** `GET`, `POST /blogs/{slug}/snippets`, `PATCH` and `DELETE /blogs/{slug}/snippets/{snippet_id}` (owner; `GET` also
+for members), `POST /blogs/{slug}/snippets/preview` (preview of a text and a draft snippet; 60 per minute).
+The same routes under `/admin/snippets` for platform snippets (super admin, administrator). Changes are audited
+(`snippet.created`, `snippet.updated`, `snippet.deleted`).
+
+**Lifecycle.** `extensions` (the `snippets` field of posts), `admin_sections` (the snippets in the full export of the space).
+
+**When off.** The routes return 404, posts and pages have no `snippets` field, newsletters remove the tags. The tags stay in the
+text and the frontend shows them as text.
+
+### 8.6.28 `taxonomy`
 
 **Purpose.** Categories for each space. A post in a space can have one category. The post fields are `category_id` and
 `category`.
@@ -908,7 +940,7 @@ events, jobs and lifecycle hooks. It is not a product feature.
 **When off.** The category routes return 404. The `category_id` and `category` fields are attached only while the
 module is active (see 8.5).
 
-### 8.6.28 `wiki`
+### 8.6.29 `wiki`
 
 **Purpose.** Wiki and documentation spaces (`kind` = `wiki` or `docs`). A page tree, internal links `[[page]]` with
 backlinks, and a revision history with diffs.

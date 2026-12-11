@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "modules/*", "bins/*"]
 
 [workspace.package]
-version = "0.3.20"
+version = "0.3.21"
 edition = "2024"
 rust-version = "1.99"
 license = "AGPL-3.0-only"
@@ -60,6 +60,7 @@ noct-reports = { path = "modules/reports" }
 noct-newsletter = { path = "modules/newsletter" }
 noct-custom-domains = { path = "modules/custom_domains" }
 noct-custom-fields = { path = "modules/custom_fields" }
+noct-snippets = { path = "modules/snippets" }
 noct-gdpr = { path = "modules/gdpr" }
 noct-backup = { path = "modules/backup" }
 noct-image-moderation = { path = "modules/image_moderation" }
@@ -121,6 +122,8 @@ async-nats = "0.50"
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "ring"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 ammonia = "4"
+# sandboxed templates of the snippets: no loader, no include/import, fuel limit
+minijinja = { version = "3.1", default-features = false, features = ["builtins", "fuel", "serde", "std_collections"] }
 tower-http = { version = "0.7", features = ["fs", "cors"] }
 argon2 = "0.6"
 ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast", "zeroize"] }

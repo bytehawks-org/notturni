@@ -294,6 +294,8 @@ export interface Post {
   cover_image_alt_text: string;
   /** Single post only. */
   image_metadata?: ImageMetadataMap;
+  /** Expanded `[[noct:...]]` tags of the content (`snippets` module); absent with the module off. */
+  snippets?: SnippetResult[];
   /** The post has a reading password. */
   password_protected?: boolean;
   /** Protected and not opened for this reader: `content` is "", `subtitle` null, only the manual tags. */
@@ -683,6 +685,8 @@ export interface Page {
   mentions_enabled: boolean;
   /** Single page only. */
   image_metadata?: ImageMetadataMap;
+  /** Single page, `snippets` module on: expanded `[[noct:...]]` tags of the content. */
+  snippets?: SnippetResult[];
 }
 
 export interface SocialLink {
@@ -2072,4 +2076,56 @@ export interface ExportJob {
   started_at: string | null;
   finished_at: string | null;
   expires_at: string | null;
+}
+
+/** Result of one `[[noct:...]]` tag, expanded by the backend (`snippets` module). */
+export interface SnippetResult {
+  /** Canonical tag, without the Markdown escapes: the text a reader would see. */
+  tag: string;
+  name: string;
+  /** Sanitized HTML (empty on error). */
+  html: string;
+  text: string;
+  /** `unknown` | `args_invalid` | `render_failed` | `too_large` | `too_many`; null when it worked. */
+  error: string | null;
+}
+
+export interface SnippetParam {
+  name: string;
+  description: string;
+  default: string | null;
+  required: boolean;
+}
+
+/** Definition of a snippet: base (compiled in), platform (administrators) or Space (owner). */
+export interface SnippetDef {
+  id: string;
+  scope: "base" | "platform" | "space";
+  name: string;
+  description: string;
+  params: SnippetParam[];
+  template_html: string;
+  template_text: string;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface SnippetCatalog {
+  base: SnippetDef[];
+  platform: SnippetDef[];
+  space: SnippetDef[] | null;
+}
+
+export interface SnippetInput {
+  name: string;
+  description?: string;
+  params?: SnippetParam[];
+  template_html: string;
+  template_text?: string;
+}
+
+export interface SnippetPreviewInput {
+  content: string;
+  /** Unsaved definition, used in place of the saved one with the same name. */
+  draft?: Pick<SnippetInput, "name" | "params" | "template_html" | "template_text">;
 }

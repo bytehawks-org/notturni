@@ -1,0 +1,18 @@
+# A section divider, optionally with a title.
+# [[noct:divider]] or [[noct:divider:Next week]]
+name = "divider"
+description = { it = "Separatore di sezione, con un titolo facoltativo.", en = "Section divider, with an optional title." }
+params = [
+  { name = "title", description = { it = "Titolo della sezione.", en = "Title of the section." } },
+]
+html = """
+<div class="noct-snippet noct-divider"><hr>{% if params.title %}<h3>{{ params.title }}</h3>{% endif %}</div>
+"""
+text = """
+{%- if params.title %}
+{{ params.title }}
+{% for _ in range(params.title|length) %}-{% endfor %}
+{%- else %}
+----
+{%- endif %}
+"""

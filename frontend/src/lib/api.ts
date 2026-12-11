@@ -51,6 +51,11 @@ import type {
   CustomField,
   CustomFieldInput,
   CustomFieldValues,
+  SnippetCatalog,
+  SnippetDef,
+  SnippetInput,
+  SnippetPreviewInput,
+  SnippetResult,
   ExportJob,
   ModuleInfo,
   ImportFormat,
@@ -743,6 +748,31 @@ export const api = {
       request<ImportJob>(`/api/v1/blogs/${slug}/imports`, { method: "POST", token, formData: buildImportForm(input) }),
     list: (token: string, slug: string) => request<ImportJob[]>(`/api/v1/blogs/${slug}/imports`, { token }),
     get: (token: string, slug: string, id: string) => request<ImportJob>(`/api/v1/blogs/${slug}/imports/${id}`, { token }),
+  },
+  snippets: {
+    /** Base, platform and Space snippets usable in the Space (owner and members). */
+    list: (token: string, slug: string) => request<SnippetCatalog>(`/api/v1/blogs/${slug}/snippets`, { token }),
+    create: (token: string, slug: string, input: SnippetInput) =>
+      request<SnippetDef>(`/api/v1/blogs/${slug}/snippets`, { method: "POST", token, body: input }),
+    /** `name` does not change after the creation. */
+    update: (token: string, slug: string, id: string, input: Partial<Omit<SnippetInput, "name">>) =>
+      request<SnippetDef>(`/api/v1/blogs/${slug}/snippets/${id}`, { method: "PATCH", token, body: input }),
+    remove: (token: string, slug: string, id: string) =>
+      request<void>(`/api/v1/blogs/${slug}/snippets/${id}`, { method: "DELETE", token }),
+    /** Expands the tags of `content` with the data of the Space, with an optional unsaved draft. */
+    preview: (token: string, slug: string, input: SnippetPreviewInput) =>
+      request<{ snippets: SnippetResult[] }>(`/api/v1/blogs/${slug}/snippets/preview`, { method: "POST", token, body: input }),
+    platform: {
+      list: (token: string) => request<SnippetCatalog>(`/api/v1/admin/snippets`, { token }),
+      create: (token: string, input: SnippetInput) =>
+        request<SnippetDef>(`/api/v1/admin/snippets`, { method: "POST", token, body: input }),
+      update: (token: string, id: string, input: Partial<Omit<SnippetInput, "name">>) =>
+        request<SnippetDef>(`/api/v1/admin/snippets/${id}`, { method: "PATCH", token, body: input }),
+      remove: (token: string, id: string) => request<void>(`/api/v1/admin/snippets/${id}`, { method: "DELETE", token }),
+      /** `space`: slug of the Space whose data the preview reads (optional). */
+      preview: (token: string, input: SnippetPreviewInput & { space?: string }) =>
+        request<{ snippets: SnippetResult[] }>(`/api/v1/admin/snippets/preview`, { method: "POST", token, body: input }),
+    },
   },
   customFields: {
     /** Definitions of the Space (owner and members). */

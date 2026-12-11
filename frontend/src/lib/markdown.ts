@@ -9,7 +9,8 @@ import { codeBlockMarkdownPlugin, textAlignMarkdownPlugin, underlineMarkdownPlug
 import { REVALIDATE_SECONDS } from "./revalidate";
 import { ensureLanguagesLoaded, highlightCode } from "./shiki-highlighter";
 import { responsiveImage } from "./responsive-image";
-import type { PostNote } from "./types";
+import { PLACEHOLDER_RE, placeholder, replaceSnippetTags, snippetMap, stripSnippetTags } from "./snippets";
+import type { PostNote, SnippetResult } from "./types";
 
 // Same resolution as server-api.ts::BACKEND_INTERNAL_URL — an endpoint
 // internal to the compose network, different from the public URL that resolves only in
@@ -38,6 +39,69 @@ interface GalleryEnv {
   galleryCount?: number;
   galleryLabel?: string;
   galleryIdPrefix?: string;
+}
+
+interface SnippetEnv {
+  /** Results that worked, by canonical tag (see lib/snippets.ts). */
+  snippets?: Map<string, SnippetResult>;
+  /** Expanded tags in order of appearance: the placeholder `n` is `snippetsUsed[n]`. */
+  snippetsUsed?: SnippetResult[];
+}
+
+// `[[noct:...]]` tags (`snippets` module): before the inline parsing, each tag with a result
+// becomes a placeholder of private-use characters, so that emphasis, linkify and the escapes do
+// not touch it; `insertSnippets` then puts the HTML of the snippet in its place. Fenced and
+// indented code never reach this rule (they are not `inline` tokens); inline code is skipped.
+renderer.core.ruler.before("inline", "noct_snippets", (state) => {
+  const env = state.env as SnippetEnv;
+  if (!env.snippets) return;
+  const used = (env.snippetsUsed ??= []);
+  for (const token of state.tokens) {
+    if (token.type !== "inline") continue;
+    token.content = replaceSnippetTags(token.content, (tag) => {
+      const result = env.snippets!.get(tag);
+      if (!result) return null;
+      used.push(result);
+      return placeholder(used.length - 1);
+    });
+  }
+});
+
+/** Replaces the placeholders with the HTML of the snippets, sanitized again. A tag alone in its
+ * paragraph takes the place of the paragraph (block snippets: lists, tables). Runs last, so that
+ * mentions, hashtags and wiki links never rewrite what a snippet produced. */
+function insertSnippets(document: Document, used: SnippetResult[]): void {
+  const view = document.defaultView;
+  if (!view || used.length === 0) return;
+  const walker = document.createTreeWalker(document.body, view.NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if ((n as Text).data.includes("\uE000")) nodes.push(n as Text);
+  }
+  const build = (n: number, block: boolean) => {
+    const el = document.createElement(block ? "div" : "span");
+    el.className = block ? "noct-snippet-block" : "noct-snippet-inline";
+    el.setAttribute("data-snippet", used[n]?.name ?? "");
+    el.innerHTML = DOMPurify.sanitize(used[n]?.html ?? "");
+    return el;
+  };
+  for (const node of nodes) {
+    const parent = node.parentElement;
+    const alone = node.data.trim().match(/^\uE000(\d+)\uE001$/);
+    if (alone && parent?.tagName === "P" && parent.childNodes.length === 1) {
+      parent.replaceWith(build(Number(alone[1]), true));
+      continue;
+    }
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    for (const m of node.data.matchAll(PLACEHOLDER_RE)) {
+      if ((m.index ?? 0) > last) frag.append(document.createTextNode(node.data.slice(last, m.index)));
+      frag.append(build(Number(m[1]), false));
+      last = (m.index ?? 0) + m[0].length;
+    }
+    if (last < node.data.length) frag.append(document.createTextNode(node.data.slice(last)));
+    node.replaceWith(frag);
+  }
 }
 
 // ```gallery block: one image line per tile (see lib/gallery.ts). It emits
@@ -306,6 +370,8 @@ function linkifyWikiLinks(document: Document, hrefFor: (slug: string) => string)
     WIKILINK_RE.lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = WIKILINK_RE.exec(text)) !== null) {
+      // `[[noct:...]]` is a snippet tag (lib/snippets.ts), not a link
+      if (match[1].trim().startsWith("noct:")) continue;
       const slug = wikiSlug(match[1]);
       if (!slug) continue;
       if (match.index > lastIndex) frag.append(document.createTextNode(text.slice(lastIndex, match.index)));
@@ -621,6 +687,9 @@ export interface RenderOptions {
   /** Prefix for every generated id (headings, footnotes, gallery groups) and the matching in-document
    * `#...` links. Needed when several posts share one page (stream view). Default: no prefix. */
   idPrefix?: string;
+  /** Expanded `[[noct:...]]` tags of the content (`snippets` field of the post or page). The tags
+   * without a working result stay as text. */
+  snippets?: SnippetResult[];
 }
 
 export interface RenderedPost {
@@ -671,7 +740,13 @@ async function renderPipeline(markdown: string, options: RenderOptions, withHead
   // language already loaded by another request).
   const highlighter = await ensureLanguagesLoaded(markdown);
   renderer.set({ highlight: (code: string, lang: string) => highlightCode(highlighter, code, lang) });
-  const rawHtml = renderer.render(markdown, { galleryLabel: options.galleryLabel, galleryIdPrefix: options.idPrefix });
+  const env: GalleryEnv & SnippetEnv = {
+    galleryLabel: options.galleryLabel,
+    galleryIdPrefix: options.idPrefix,
+    snippets: snippetMap(options.snippets),
+  };
+  // markdown-it types `env` as a plain record: the rules below read their own keys
+  const rawHtml = renderer.render(markdown, env as unknown as Parameters<typeof renderer.render>[1]);
   const cleanHtml = DOMPurify.sanitize(rawHtml);
 
   // One DOM parse for the whole pipeline: before, each step did
@@ -740,6 +815,7 @@ async function renderPipeline(markdown: string, options: RenderOptions, withHead
   if (options.notes && options.notes.length > 0) {
     renderFootnotes(document, options.notes, options.footnoteLabels ?? DEFAULT_FOOTNOTE_LABELS, options.idPrefix);
   }
+  insertSnippets(document, env.snippetsUsed ?? []);
 
   return { html: document.body.innerHTML, headings };
 }
@@ -748,7 +824,7 @@ async function renderPipeline(markdown: string, options: RenderOptions, withHead
  * renders to HTML, sanitizes, then also discards the remaining tags. The note markers of
  * note (`[n](#nota-n)` and `[^n]`) are removed so as not to dirty the preview. */
 export function excerpt(markdown: string, maxLength = 160): string {
-  const stripped = markdown
+  const stripped = stripSnippetTags(markdown)
     .replace(/\[(\d{1,3})\]\(#nota-\d{1,3}\)/g, "")
     .replace(BARE_NOTE_REF_RE, "");
   const text = DOMPurify.sanitize(renderer.render(stripped), { ALLOWED_TAGS: [] })

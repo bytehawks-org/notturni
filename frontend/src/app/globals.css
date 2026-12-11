@@ -645,3 +645,51 @@ img[data-lightbox] {
   --muted: var(--blog-dark-muted, #968e82) !important;
   --border-color: var(--blog-dark-border, #2f2e2b) !important;
 }
+
+/* Snippets ([[noct:...]], lib/markdown.ts insertSnippets): HTML expanded by the backend. Only
+   classes, no inline styles; a Space snippet can use these classes or its own `noct-*` ones. */
+.noct-snippet-block {
+  margin: 1.25rem 0;
+}
+.noct-latest-posts,
+.noct-latest-links {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.noct-latest-posts time,
+.noct-latest-links small {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.noct-latest-media {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 0.5rem;
+}
+.noct-latest-media img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 6px;
+  margin: 0;
+}
+.noct-button {
+  margin: 1rem 0;
+  border-collapse: separate;
+}
+.noct-button td {
+  border: none;
+  padding: 0;
+}
+.noct-button a {
+  display: inline-block;
+  padding: 0.6rem 1.2rem;
+  border-radius: 6px;
+  background: var(--primary);
+  color: var(--background);
+  text-decoration: none;
+  font-weight: 600;
+}
+.noct-divider h3 {
+  margin-top: 0.5rem;
+}

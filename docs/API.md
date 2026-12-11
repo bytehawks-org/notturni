@@ -965,6 +965,90 @@ viewer, so private fields never appear there:
 **`GET /api/v1/posts/{post_id}/custom-fields`** (owner and members) →
 `{fields: [...definitions], values: {key: value}}` returns them all.
 
+### Snippets (`snippets` module)
+
+Reusable blocks written as a **tag** in the Markdown of a post, a Space page, a
+platform page or a newsletter campaign, and expanded by the **backend** into
+sanitized HTML and plain text.
+
+**Syntax.** `[[noct:name]]`, `[[noct:name:value]]` (one value for the first
+parameter) or `[[noct:name:key1=value1,key2=value2]]` (named values). A value
+with `,` or `=` goes between double quotes; `]` and line breaks are not allowed.
+Names: `^[a-z][a-z0-9_-]{0,39}$`. Tags inside code (blocks and inline) are text.
+The form with Markdown escapes that the WYSIWYG editor may save
+(`\[\[noct:latest\_posts\]\]`) is accepted too; the **canonical** form of a tag
+is the one without escapes. The `[[page]]` wiki links ignore the `noct:` prefix.
+
+**Resolution of a name**, in order: **base** snippet (compiled in, names
+reserved), snippet of the **Space** of the document, snippet of the
+**platform**. Base snippets: `field` (value of a public custom field of the
+post: `[[noct:field:isbn]]`, `label=yes` adds the label), `latest_posts`
+(`limit` 1–20, `tag`, `category` slug, `lang`, `excerpt=yes`), `latest_media`
+(`limit` 1–24, sensitive images excluded), `latest_links` (`limit` 1–20,
+external links, one per URL), `button` (`url`, `label`; table layout fit for
+e-mail), `divider` (`title`).
+
+**In the response.** Every post response has `snippets` (absent with the
+module off): one entry per **distinct** tag, in order of appearance,
+`[{tag, name, html, text, error}]`. `tag` is the canonical form; `error` is
+`null` or `unknown`, `args_invalid` (invalid values, unknown or missing
+required parameter), `render_failed` (template error, fuel or timeout),
+`too_large` (over 64 KiB), `too_many` (beyond 20 distinct tags in one
+document). The frontend replaces each tag with its `html` (a tag alone in its
+paragraph takes the place of the paragraph); a tag with an error stays as
+text. A single blog or platform page (`GET /blogs/{slug}/pages/{key}`,
+`GET /pages/{key}`) has the same field. A password-protected post shown locked
+has no `snippets`. Newsletter campaigns: see
+[Newsletter](#newsletter-roadmapmd-3).
+
+**Data and sandbox.** Templates use minijinja (Jinja syntax) without loader:
+`include`, `import` and `extends` are rejected when saving; each render has a
+fuel limit, the whole document a 5 s timeout. Context: `params` (values of the
+tag, defaults applied), `space` (`name`, `slug`, `url`), `post` (`title`,
+`slug`, `url`, `lang`; `none` outside a post). Data functions read **only
+public data of the Space of the document** (published, not hidden posts
+without a password), at most 20 calls per document: `posts(limit=5, tag,
+category, lang)` → `[{title, url, lang, published_at, date, excerpt}]`,
+`media(limit=6)` → `[{url, alt, post_title, post_url}]`, `links(limit=5)` →
+`[{url, text, post_title, post_url}]`, `field(key)` → `{label, value}` or
+`none` (public custom fields only). The HTML is autoescaped and then sanitized:
+layout tags and `class` stay; scripts, `style`, forms, frames, event handlers
+and URLs other than `http`/`https`/`mailto` are removed. URLs are absolute
+(`https://{NOCT_INSTANCE_FQDN}/...`). An empty text template means text taken
+from the HTML. Results are cached in memory for 60 s per (document, tag);
+saving or deleting a snippet empties the cache of the process (other replicas
+within 60 s).
+
+**`GET /api/v1/blogs/{slug}/snippets`**: owner and members, else `403` →
+`{base, platform, space}`, each a list of `{id, scope, name, description,
+params: [{name, description, default, required}], template_html,
+template_text, created_at, updated_at}` (`id` nil and timestamps `null` for
+base snippets).
+
+**`POST /api/v1/blogs/{slug}/snippets`**: owner only. `{"name", "description"?,
+"params"?, "template_html", "template_text"?}` → `201`. `409` if the name is a
+base name or exists in the Space; `400` for invalid parameters (max 10, unique
+lowercase names, description max 200, default max 400 without `]`) or a
+template that does not compile (the message says why). Max 16 KiB per
+template, 50 snippets per Space. **`PATCH .../snippets/{snippet_id}`**:
+`description`, `params`, `template_html`, `template_text` (the name is fixed).
+**`DELETE`**: `204`; the tags that used it stay as text. Audit:
+`snippet.created`, `snippet.updated`, `snippet.deleted`.
+
+**`POST /api/v1/blogs/{slug}/snippets/preview`**: owner and members, 60/min per
+user. `{"content": "...[[noct:...]]...", "draft"?: {name, params?,
+template_html, template_text?}}` → `{snippets: [...]}` as in the post response,
+with the data of the Space. `draft` replaces the saved snippet with the same
+name (never a base one: `409`) and is not cached.
+
+**Platform snippets**: `GET|POST /api/v1/admin/snippets`,
+`PATCH|DELETE /api/v1/admin/snippets/{snippet_id}` (super admin and
+administrators; max 100), same payloads; the catalog has `space: null`.
+`POST /api/v1/admin/snippets/preview` also accepts `space` (slug) to read the
+data of a Space; without it the data functions return empty lists.
+
+The Space snippets are part of the full export of the Space (`snippets.json`).
+
 ### Static pages of the blog
 
 Opt-in feature per blog (`Blog.static_pages_enabled`, **off by
@@ -3484,6 +3568,13 @@ same logic as `can_write_posts`):
   `http`/`https`/`mailto` in `href`/`src`, the same care as for notes/
   bibliography). It is the only point in the backend that renders Markdown server-side: posts do it only on the frontend. The other platform emails
   (OTP, password reset) remain plain text only.
+- **Snippets** (`snippets` module on): the `[[noct:...]]` tags of `body_markdown`
+  are expanded at send time, with the data of the blog (none for the digest):
+  the HTML of the snippet in the HTML part (a tag alone in its paragraph
+  replaces the paragraph; the classes of the base snippets get inline styles,
+  because mail clients ignore the site CSS), its text in the text part. A tag
+  that fails disappears; with the module off the tags are removed. The excerpt
+  of a post notification never contains tags.
 
 **Platform digest** (Super Admin/Administrator,
 `require_platform_admin`), same shapes as above with `blog_id=None`:

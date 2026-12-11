@@ -1,0 +1,22 @@
+# The last external links cited in the posts of the Space.
+# [[noct:latest_links]] or [[noct:latest_links:limit=10]]
+name = "latest_links"
+description = { it = "Gli ultimi link citati nei post dello Spazio.", en = "The latest links cited in the posts of the Space." }
+params = [
+  { name = "limit", default = "5", description = { it = "Quanti link (1-20).", en = "How many links (1-20)." } },
+]
+html = """
+{%- set items = links(limit=params.limit) -%}
+{%- if items -%}
+<ul class="noct-snippet noct-latest-links">
+{%- for l in items %}
+<li><a href="{{ l.url }}">{{ l.text or l.url }}</a> <small>(<a href="{{ l.post_url }}">{{ l.post_title }}</a>)</small></li>
+{%- endfor %}
+</ul>
+{%- endif -%}
+"""
+text = """
+{%- for l in links(limit=params.limit) -%}
+- {{ l.text or l.url }}: {{ l.url }}
+{% endfor -%}
+"""

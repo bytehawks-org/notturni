@@ -79,6 +79,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       ? [{ href: "/admin/testi", label: t("texts"), icon: "¶", mobile: false, section: t("sectionSite") } as NavItem]
       : []),
     ...(isAdmin ? [{ href: "/admin/legale", label: t("legal"), icon: "§", mobile: false, section: t("sectionSite") } as NavItem] : []),
+    ...(isAdmin ? [{ href: "/admin/snippet", label: t("snippets"), icon: "⧉", mobile: false, section: t("sectionSite") } as NavItem] : []),
     ...(isAdmin ? [{ href: "/admin/newsletter", label: t("newsletter"), icon: "✉", mobile: true, section: t("sectionSite") } as NavItem] : []),
     ...(user.platform_role === "super_admin"
       ? [{ href: "/admin/impostazioni", label: t("platformSettings"), icon: "⚙", mobile: false, section: t("sectionSystem") } as NavItem]

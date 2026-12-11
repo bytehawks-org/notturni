@@ -143,7 +143,7 @@ pub async fn me_json(st: &AppState, u: &UserRow) -> Result<Value, ApiError> {
     obj.insert("domain_pending_verification".into(), Value::Null);
     obj.insert("domain_status".into(), Value::Null);
     obj.insert("domain_verification_instructions".into(), Value::Null);
-    if let Some(fields) = st.extensions.enrich(&st.db, Entity::User, &[u.id]).await?.remove(&u.id) {
+    if let Some(fields) = st.extensions.enrich(st, Entity::User, &[u.id]).await?.remove(&u.id) {
         obj.extend(fields);
     }
     Ok(v)

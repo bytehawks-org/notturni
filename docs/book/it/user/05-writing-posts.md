@@ -193,6 +193,27 @@ L'editor salva il corpo come Markdown. La piattaforma non salva l'HTML prodotto 
 - L'HTML grezzo non viene conservato. L'editor è configurato senza supporto HTML.
 - Un link digitato come indirizzo completo (per esempio `https://example.com`) diventa automaticamente un link.
 
+### 5.3.4 Snippet e short-tag
+
+> **Nota:** Richiede il modulo `snippets`.
+
+Uno snippet è un blocco di contenuto riusabile. Nel testo scrivi uno short-tag; il lettore vede il contenuto espanso.
+
+| Forma | Esempio |
+| --- | --- |
+| Senza parametri | `[[noct:divider]]` |
+| Un parametro (posizionale) | `[[noct:latest_posts:5]]` |
+| Parametri con nome | `[[noct:button:url=https://example.com,label=Leggi]]` |
+
+- Il pannello **Snippet** nella colonna di destra dell'editor elenca gli snippet disponibili con i parametri e un esempio da copiare.
+- Gli snippet di base sono `field`, `latest_posts`, `latest_media`, `latest_links`, `button` e `divider`. Il proprietario dello spazio
+  crea altri snippet nella scheda **Snippet** dello spazio; gli amministratori creano snippet per tutta la piattaforma.
+- Un tag da solo in un paragrafo diventa un blocco; un tag dentro una frase resta nella riga.
+- Al massimo 20 tag per post. Un tag dentro il codice (`` `...` `` o un blocco di codice) non viene espanso.
+- Se un tag non è valido (nome sconosciuto, parametri errati) il lettore vede il tag come testo.
+- Negli estratti e nelle notifiche dei nuovi post i tag vengono tolti. Nelle newsletter vengono espansi.
+- I collegamenti wiki `[[pagina]]` non includono i tag `[[noct:...]]`.
+
 ## 5.4 Link e anteprime dei link
 
 ### 5.4.1 Inserisci un link con la finestra

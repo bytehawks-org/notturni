@@ -78,7 +78,8 @@
     "sectionSystem": "Sistema",
     "moreMenu": "Altro",
     "closeMenu": "Chiudi menu",
-    "readerArea": "Il mio profilo"
+    "readerArea": "Il mio profilo",
+    "snippets": "Snippet"
   },
   "BlogNav": {
     "posts": "Post",
@@ -310,6 +311,7 @@
     "followers": "Follower",
     "appearance": "Aspetto",
     "fields": "Campi",
+    "snippets": "Snippet",
     "settings": "Impostazioni",
     "media": "Media",
     "newsletter": "Newsletter",
@@ -3436,5 +3438,58 @@
     "tooMany": "Troppi tentativi: riprova tra un minuto.",
     "error": "Impossibile aprire il contenuto. Riprova.",
     "badge": "Protetto da password"
+  },
+  "Snippets": {
+    "adminTitle": "Snippet della piattaforma",
+    "intro": "Gli snippet sono blocchi riutilizzabili: scrivi un tag nel testo di un post, di una pagina o di una newsletter e il sito lo sostituisce con il contenuto dello snippet (HTML sul sito e nelle email, testo semplice nella versione solo testo).",
+    "syntax": "[[noct:nome]] · [[noct:nome:valore]] · [[noct:nome:chiave=valore,chiave2=\"valore, con virgola\"]]",
+    "group": {
+      "base": "Snippet base",
+      "platform": "Snippet della piattaforma",
+      "space": "Snippet dello Spazio"
+    },
+    "empty": "Nessuno snippet.",
+    "required": "obbligatorio",
+    "defaultValue": "predefinito: {value}",
+    "copy": "Copia il tag",
+    "copied": "Copiato: {tag}",
+    "edit": "Modifica",
+    "delete": "Elimina",
+    "add": "Crea snippet",
+    "save": "Salva",
+    "newTitle": "Nuovo snippet",
+    "editTitle": "Modifica {name}",
+    "name": "Nome",
+    "nameHelp": "Lettere minuscole, cifre, _ e -; inizia con una lettera. Non si cambia dopo la creazione e non può essere il nome di uno snippet base.",
+    "nameInvalid": "Nome non valido.",
+    "description": "Descrizione",
+    "params": "Parametri",
+    "paramsHelp": "Fino a 10. Il primo parametro riceve il valore della forma breve [[noct:nome:valore]].",
+    "paramName": "nome",
+    "paramDefault": "predefinito",
+    "paramDescription": "descrizione",
+    "removeParam": "Rimuovi il parametro {name}",
+    "addParam": "Aggiungi parametro",
+    "templateHtml": "Modello HTML",
+    "templateHelp": "Sintassi Jinja (minijinja). Valori: params.nome, space.name, space.url, post.title, post.url. Il risultato è ripulito: niente script, stili o form.",
+    "templateText": "Modello testo (facoltativo)",
+    "templateTextHelp": "Per la versione solo testo delle newsletter. Vuoto = testo ricavato dall'HTML.",
+    "sample": "Tag di prova",
+    "preview": "Anteprima",
+    "previewHtml": "Anteprima HTML dello snippet",
+    "errors": {
+      "unknown": "Snippet sconosciuto.",
+      "args_invalid": "Valori del tag non validi o parametro obbligatorio mancante.",
+      "render_failed": "Errore nel modello o limite di calcolo superato.",
+      "too_large": "Il risultato supera 64 KiB.",
+      "too_many": "Troppi tag nello stesso documento (max 20)."
+    },
+    "saved": "Snippet salvato.",
+    "created": "Snippet creato.",
+    "confirmDelete": "Eliminare lo snippet {name}? I tag che lo usano resteranno come testo.",
+    "unavailable": "Il modulo degli snippet non è attivo su questa piattaforma.",
+    "guide": "Funzioni per leggere i dati pubblici dello Spazio: posts(limit=5, tag, category, lang) con title, url, date, excerpt; media(limit=6) con url, alt, post_title, post_url; links(limit=5) con url, text, post_title, post_url; field(chiave) con label e value del campo personalizzato pubblico del post. Si leggono solo post pubblicati, non nascosti e senza password; al massimo 20 letture per documento.",
+    "panelTitle": "Snippet",
+    "panelHelp": "Clicca un tag per copiarlo, poi incollalo nel testo. Nel codice non viene espanso."
   }
 }

@@ -207,6 +207,7 @@ export async function StreamView({ posts, resolvePermalink, basePath }: HomeView
         copyCodeLabel: tPost("copyCode"),
         copiedCodeLabel: tPost("copiedCode"),
         idPrefix: `s${i}-`,
+        snippets: post.snippets,
       }),
     ),
   );

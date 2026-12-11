@@ -6,6 +6,8 @@ use ammonia::Builder;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, html};
 use std::collections::{HashMap, HashSet};
 
+pub mod snippet;
+
 const TAGS: &[&str] = &[
     "p",
     "br",
@@ -95,12 +97,12 @@ pub fn image_urls(markdown: &str) -> Vec<String> {
 
 /// The text that the Markdown shows, without markup: raw HTML (with the content of `script` and
 /// `style`) and images (with their alternative text) are left out. Entities are decoded, so the
-/// result is untrusted text and may contain `<`.
+/// result is untrusted text and may contain `<`. Snippet tags (see [`snippet`]) are left out too.
 pub fn plain_text(markdown: &str) -> String {
     let mut options = Options::empty();
     options.insert(Options::ENABLE_TABLES);
     options.insert(Options::ENABLE_STRIKETHROUGH);
-    let expanded = expand_gallery_fences(markdown);
+    let expanded = expand_gallery_fences(&snippet::strip_tags(markdown));
     let mut out = String::new();
     let (mut images, mut hidden) = (0usize, false);
     for event in Parser::new_ext(&expanded, options) {

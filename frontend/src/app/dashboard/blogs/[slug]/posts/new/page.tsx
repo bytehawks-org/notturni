@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { CategorySelect } from "@/components/editor/CategorySelect";
 import { CoverImageUpload } from "@/components/editor/CoverImageUpload";
 import { CustomFieldsPanel } from "@/components/editor/CustomFieldsPanel";
+import { SnippetsPanel } from "@/components/editor/SnippetsPanel";
 import { EditorRail } from "@/components/editor/EditorRail";
 import {
   NewPostStatusControl,
@@ -227,6 +228,7 @@ export default function NewPostPage() {
                   <NewPostStatusControl value={status} onChange={setStatus} />
                   <CategorySelect blogSlug={params.slug} value={categoryId} onChange={setCategoryId} />
                   <CustomFieldsPanel blogSlug={params.slug} value={customFields} onChange={setCustomFields} />
+                  <SnippetsPanel blogSlug={params.slug} />
                   {hasWiki && <ContentKindSelect value={contentKind} onChange={setContentKind} />}
                   {!isPage && <PublicationSelect blogSlug={params.slug} value={publicationId} onChange={setPublicationId} />}
                   {isPage && <PageParentSelect blogSlug={params.slug} value={parentId} onChange={setParentId} />}

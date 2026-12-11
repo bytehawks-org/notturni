@@ -191,6 +191,27 @@ effects:
 - Raw HTML is not kept. The editor is set up without HTML support.
 - A link you type as a full address (for example `https://example.com`) becomes a link automatically.
 
+### 5.3.4 Snippets and short-tags
+
+> **Note:** Requires the `snippets` module.
+
+A snippet is a block of content you can use again. In the text you write a short-tag; the reader sees the expanded content.
+
+| Form | Example |
+| --- | --- |
+| No parameters | `[[noct:divider]]` |
+| One parameter (positional) | `[[noct:latest_posts:5]]` |
+| Named parameters | `[[noct:button:url=https://example.com,label=Read]]` |
+
+- The **Snippets** panel in the editor rail lists the available snippets with their parameters and an example to copy.
+- The base snippets are `field`, `latest_posts`, `latest_media`, `latest_links`, `button` and `divider`. The space owner
+  creates more snippets in the **Snippets** tab of the space; administrators create snippets for the whole platform.
+- A tag alone in a paragraph becomes a block; a tag inside a sentence stays in the line.
+- At most 20 tags per post. A tag inside code (`` `...` `` or a code block) is not expanded.
+- If a tag is not valid (unknown name, wrong parameters) the reader sees the tag as text.
+- Excerpts and new-post notifications remove the tags. Newsletters expand them.
+- Wiki links `[[page]]` do not include `[[noct:...]]` tags.
+
 ## 5.4 Links and link previews
 
 ### 5.4.1 Insert a link with the dialog

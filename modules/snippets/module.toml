@@ -1,0 +1,11 @@
+[module]
+name = "snippets"
+version = "0.3.21"
+kind = "optional"
+default_enabled = true
+requires = ["users", "blogs", "posts", "audit"]
+description = "Snippets and short-tags: [[noct:name]] in posts, Space pages and newsletters, expanded by the backend into HTML and plain text; base snippets compiled in, Space snippets (owner) and platform snippets (administrators) in a sandboxed template engine"
+
+[lifecycle]
+extensions = true
+admin_sections = true

@@ -1,6 +1,6 @@
 # API reference — endpoints by module
 
-List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (337 routes in total: 331 from the `api.toml` manifests of 32 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
+List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (347 routes in total: 341 from the `api.toml` manifests of 33 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
 This page complements [API.md](API.md), which describes payloads, domain rules and examples of the main flows. Here the goal is to
 know **which routes exist, with which verb, who can access them, and why they exist**. The complete machine-readable schema
 (request/response types) is served by `GET /api/v1/openapi.json` of the running backend.
@@ -567,6 +567,23 @@ Reports of blogs and posts by registered readers, one per target, to be closed f
 | POST | `/posts/{post_id}/report` | user | Reports a published post (once only; not your own content) | 201; rate limit 10/1 h per user |
 | GET | `/admin/blogs/{blog_id}/reports` | role: super admin, administrator | Open reports on a blog and its posts, with reason, note and reporter |  |
 | POST | `/admin/blogs/{blog_id}/action` | role: super admin, administrator | Action from the reports panel (note required): closes the blog's open reports |  |
+
+## snippets  (optional)
+
+Snippets and short-tags: `[[noct:name]]`, `[[noct:name:value]]` or `[[noct:name:key=value,...]]` in posts, Space pages, platform pages and newsletters, expanded by the backend into sanitized HTML and plain text (`snippets` field of the post and page responses). Base snippets are compiled in (reserved names); Space snippets (owner) and platform snippets (administrators) use a sandboxed minijinja template.
+
+| Verb | Path | Access | Description | Notes |
+|---|---|---|---|---|
+| GET | `/blogs/{slug}/snippets` | user | Catalog usable in the Space: `base`, `platform`, `space` (owner and members) |  |
+| POST | `/blogs/{slug}/snippets` | user | Creates a Space snippet: `name`, `description`, `params`, `template_html`, `template_text` (owner only; max 50 per Space; `409` if the name exists or is a base name) | 201 |
+| PATCH | `/blogs/{slug}/snippets/{snippet_id}` | user | Changes description, parameters or templates; the name is fixed (owner only) |  |
+| DELETE | `/blogs/{slug}/snippets/{snippet_id}` | user | Deletes a Space snippet; its tags stay as text (owner only) | 204 |
+| POST | `/blogs/{slug}/snippets/preview` | user | Expands the tags of `content` with the data of the Space, with an optional unsaved `draft` (owner and members) | rate limit 60/1 min per user |
+| GET | `/admin/snippets` | role: super admin, administrator | Base and platform snippets |  |
+| POST | `/admin/snippets` | role: super admin, administrator | Creates a platform snippet, usable in every Space (max 100) | 201 |
+| PATCH | `/admin/snippets/{snippet_id}` | role: super admin, administrator | Changes a platform snippet |  |
+| DELETE | `/admin/snippets/{snippet_id}` | role: super admin, administrator | Deletes a platform snippet | 204 |
+| POST | `/admin/snippets/preview` | role: super admin, administrator | Like the Space preview, with platform snippets; data from the Space `space` (slug) if given | rate limit 60/1 min per user |
 
 ## taxonomy  (optional)
 

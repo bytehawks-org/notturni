@@ -415,7 +415,7 @@ The complete guide is in [INSTALL.md, section 3](../../../INSTALL.md#3-k3s) and 
    ```
 
 3. Check the images. `k8s/kustomization.yaml` sets the tag of the backend, frontend and moderation images
-   (`0.3.20` in this release). The CI workflow `publish-images` publishes them when a `vX.Y.Z` git tag is
+   (`0.3.21` in this release). The CI workflow `publish-images` publishes them when a `vX.Y.Z` git tag is
    pushed. The GHCR packages must be readable by the cluster: public, or with an image pull secret.
 
    To build the images on the node instead, follow INSTALL.md, section 3.4-B.
@@ -561,7 +561,7 @@ Check the file before you install. It contains example values.
 
 The chart is published to `oci://ghcr.io/bytehawks-org/charts/notturni` (Helm 3.8 or later). A release
 installs with `helm install notturni oci://ghcr.io/bytehawks-org/charts/notturni --version <chart version> -n notturni -f my-solo.yaml`.
-The chart version of this release is `0.3.20`. The `develop` tags are mutable: pin a version for a reproducible install.
+The chart version of this release is `0.3.21`. The `develop` tags are mutable: pin a version for a reproducible install.
 
 ## 3.9 Method F: virtual machine without containers
 

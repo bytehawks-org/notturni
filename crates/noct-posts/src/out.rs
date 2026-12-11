@@ -132,7 +132,7 @@ pub async fn render_open(
     .into_iter()
     .filter_map(|(u, b, alias)| alias.map(|a| ((u, b), a)))
     .collect();
-    let mut extra = st.extensions.enrich(&st.db, Entity::Post, &ids).await?;
+    let mut extra = st.extensions.enrich(st, Entity::Post, &ids).await?;
 
     let mut out = Vec::with_capacity(rows.len());
     for r in rows {

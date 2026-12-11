@@ -33,7 +33,7 @@ pub async fn fetch(st: &AppState, ids: &[Uuid]) -> Result<Vec<BlogOut>, ApiError
 /// of the active modules added with one query per module.
 pub async fn render(st: &AppState, rows: Vec<BlogOut>, viewer: Option<Uuid>) -> Result<Vec<Value>, ApiError> {
     let ids: Vec<Uuid> = rows.iter().map(|b| b.id).collect();
-    let mut extra = st.extensions.enrich(&st.db, Entity::Blog, &ids).await?;
+    let mut extra = st.extensions.enrich(st, Entity::Blog, &ids).await?;
     let mut out = Vec::with_capacity(rows.len());
     for mut b in rows {
         if viewer.is_none() || viewer != b.owner_id {

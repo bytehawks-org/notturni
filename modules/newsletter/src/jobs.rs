@@ -12,7 +12,7 @@ use noct_core::{
     AppState,
     bus::{HandlerError, Kind, Message, outbox},
     mail::{Email, MailError},
-    markdown::render_safe_html,
+    markdown::{render_safe_html, snippet::strip_tags},
 };
 use noct_posts::permalink::Permalinks;
 use serde_json::json;
@@ -156,7 +156,7 @@ async fn build_content(
     if !visible {
         return Ok(Outcome::Skip("canceled", "il post non è più pubblicato"));
     }
-    let excerpt = content::excerpt(&content);
+    let excerpt = content::excerpt(&strip_tags(&content));
     let url = format!("https://{}{}", fqdn(st), links.of(blog_slug, &slug));
     Ok(Outcome::Send(Content {
         subject,
@@ -232,13 +232,14 @@ async fn process(st: &AppState, id: Uuid, delivered: u32) -> Result<(), HandlerE
         }
     };
     let links = Permalinks::load(st).await.map_err(|e| retry(format!("{e:?}")))?;
-    let content = match build_content(st, &links, &kind, post, slug.as_deref(), subject, body).await.map_err(retry)? {
-        Outcome::Send(c) => c,
-        Outcome::Skip(status, why) => {
-            tracing::warn!(campaign = %id, why, "campagna non inviabile");
-            return finish(&st.db, id, status).await.map_err(retry);
-        }
-    };
+    let mut content =
+        match build_content(st, &links, &kind, post, slug.as_deref(), subject, body).await.map_err(retry)? {
+            Outcome::Send(c) => c,
+            Outcome::Skip(status, why) => {
+                tracing::warn!(campaign = %id, why, "campagna non inviabile");
+                return finish(&st.db, id, status).await.map_err(retry);
+            }
+        };
     let mailer = match resolve_mailer(st, blog).await {
         Ok(m) => m,
         Err(e) => {
@@ -252,7 +253,21 @@ async fn process(st: &AppState, id: Uuid, delivered: u32) -> Result<(), HandlerE
         }
     };
     let settings = load_settings(&st.db, blog).await.map_err(retry)?;
-    let rendered = render_safe_html(&content.markdown);
+    let rendered = if kind == "post_notification" {
+        render_safe_html(&content.markdown)
+    } else if st.module_enabled("snippets") {
+        // `[[noct:...]]` tags of the campaign: HTML in the HTML part, text in the text part
+        let doc = noct_snippets::engine::Doc { blog_id: blog, post_id: None };
+        let (html, text) = noct_snippets::expand::render_document(st, &doc, &content.markdown)
+            .await
+            .map_err(|e| retry(format!("{e:?}")))?;
+        content.text = text;
+        html
+    } else {
+        // module off: the tags are not shown as text
+        content.text = strip_tags(&content.text);
+        render_safe_html(&strip_tags(&content.markdown))
+    };
     let key = list_key(blog);
     let failed = deliver(st, &mailer, id, &key, &label, &content, &rendered, &settings).await?;
     let sent: i64 = sqlx::query_scalar("SELECT count(*) FROM newsletter_deliveries WHERE campaign_id = $1")

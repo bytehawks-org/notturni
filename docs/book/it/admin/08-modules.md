@@ -26,8 +26,8 @@ amministrazione per attivare o disattivare i moduli: l'interruttore è una chiam
   - [8.6.15 `graph`](#8615-graph) · [8.6.16 `image_moderation`](#8616-image_moderation) · [8.6.17 `import`](#8617-import) · [8.6.18 `interests`](#8618-interests)
   - [8.6.19 `legal`](#8619-legal) · [8.6.20 `link_preview`](#8620-link_preview) · [8.6.21 `newsletter`](#8621-newsletter)
   - [8.6.22 `notes`](#8622-notes) · [8.6.23 `pages`](#8623-pages) · [8.6.24 `publications`](#8624-publications)
-  - [8.6.25 `reports`](#8625-reports) · [8.6.26 `sandbox`](#8626-sandbox) · [8.6.27 `taxonomy`](#8627-taxonomy)
-  - [8.6.28 `wiki`](#8628-wiki)
+  - [8.6.25 `reports`](#8625-reports) · [8.6.26 `sandbox`](#8626-sandbox) · [8.6.27 `snippets`](#8627-snippets)
+  - [8.6.28 `taxonomy`](#8628-taxonomy) · [8.6.29 `wiki`](#8629-wiki)
 - [8.7 Attività comuni](#87-attività-comuni)
 
 ## 8.1 Moduli core e opzionali
@@ -48,7 +48,7 @@ con il messaggio `Un modulo core è sempre attivo e non si può disattivare.`
 | `profiles` | Profili pubblici |
 | `users` | Account e ruoli |
 
-I **moduli opzionali** si trovano sotto `modules/`. Sono 28, tutti alla versione 0.3.20. Ognuno ha un file
+I **moduli opzionali** si trovano sotto `modules/`. Sono 28, tutti alla versione 0.3.21. Ognuno ha un file
 `module.toml`. Il file dichiara il nome del modulo, `kind = "optional"`, `default_enabled`, la lista `requires`,
 le chiavi di configurazione (con le loro variabili d'ambiente), i job, gli eventi e gli hook di ciclo di vita. Il modulo
 `modules/sandbox` è un banco di prova e non è una funzione del prodotto.
@@ -191,6 +191,7 @@ Le dipendenze di tutti i moduli opzionali, dai rispettivi file `module.toml`:
 | `publications` | `blogs`, `posts` |
 | `reports` | `users`, `blogs`, `posts`, `audit` |
 | `sandbox` | `blogs`, `posts`, `events` |
+| `snippets` | `users`, `blogs`, `posts`, `audit` |
 | `taxonomy` | `blogs`, `posts` |
 | `wiki` | `users`, `blogs`, `posts`, `audit` |
 
@@ -866,7 +867,38 @@ Non è una funzione del prodotto.
 
 **Quando spento.** Le route del sandbox restituiscono 404.
 
-### 8.6.27 `taxonomy`
+### 8.6.27 `snippets`
+
+**Scopo.** Snippet e short-tag nel testo. Un autore scrive `[[noct:nome]]`, `[[noct:nome:valore]]` (parametro posizionale)
+o `[[noct:nome:k1=v1,k2=v2]]` (parametri con nome) in un post o in una pagina; il backend espande il tag in HTML e in testo.
+Ci sono tre livelli: gli snippet **di base** (nel codice: `field`, `latest_posts`, `latest_media`, `latest_links`, `button`,
+`divider`), gli snippet **dello spazio** (li crea il proprietario nella scheda **Snippet**) e gli snippet **della piattaforma**
+(li creano gli amministratori in **Admin → Snippet**). Se due livelli hanno lo stesso nome, vince quello di base, poi quello dello
+spazio, poi quello della piattaforma. I nomi di base sono riservati.
+
+**Predefinito:** attivo. **Richiede:** `users`, `blogs`, `posts`, `audit`. **Modalità:** entrambe. Nessuna impostazione.
+
+I modelli usano minijinja in sandbox: niente `include`/`import`, nessun accesso a file o rete, limite di calcolo (fuel), output
+massimo 64 KiB, 20 letture di dati per documento, 5 secondi per documento. I dati disponibili sono solo pubblici: post pubblicati
+e non protetti dello spazio, media, link, campi personalizzati pubblici. Il risultato passa sempre dal sanitizer HTML. Limiti: 20 tag
+per documento (gli altri restano testo), nessuna ricorsione (un tag nel risultato di uno snippet non viene espanso), 50 snippet per
+spazio, 100 per la piattaforma. Il risultato resta in cache per 60 secondi; una modifica a uno snippet svuota la cache.
+
+Nelle newsletter (campagne) i tag sono espansi in entrambe le parti del messaggio (`multipart/alternative`): la parte HTML ha gli
+stili in linea per i client di posta, la parte testo usa il modello testo dello snippet. Le notifiche dei nuovi post e gli estratti
+tolgono i tag. I collegamenti wiki `[[pagina]]` ignorano i tag `noct:`.
+
+**Route.** `GET`, `POST /blogs/{slug}/snippets`, `PATCH` e `DELETE /blogs/{slug}/snippets/{snippet_id}` (proprietario; il `GET` anche
+per i membri), `POST /blogs/{slug}/snippets/preview` (anteprima di un testo e di una bozza di snippet; 60 al minuto).
+Le stesse route sotto `/admin/snippets` per gli snippet della piattaforma (super admin, amministratore). Le modifiche sono
+registrate nell'audit (`snippet.created`, `snippet.updated`, `snippet.deleted`).
+
+**Ciclo di vita.** `extensions` (il campo `snippets` dei post), `admin_sections` (gli snippet nell'export completo dello spazio).
+
+**Quando spento.** Le route restituiscono 404, i post e le pagine non hanno il campo `snippets`, le newsletter tolgono i tag. I tag
+restano nel testo e il frontend li mostra come testo.
+
+### 8.6.28 `taxonomy`
 
 **Scopo.** Categorie per ogni spazio. Un post di uno spazio può avere una categoria. I campi del post sono `category_id` e `category`.
 
@@ -880,7 +912,7 @@ Non è una funzione del prodotto.
 **Quando spento.** Le route delle categorie restituiscono 404. I campi `category_id` e `category` vengono collegati solo mentre il
 modulo è attivo (vedi 8.5).
 
-### 8.6.28 `wiki`
+### 8.6.29 `wiki`
 
 **Scopo.** Spazi wiki e di documentazione (`kind` = `wiki` o `docs`). Un albero di pagine, collegamenti interni `[[pagina]]` con
 backlink, e uno storico delle revisioni con i confronti.

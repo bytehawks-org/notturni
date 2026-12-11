@@ -17,7 +17,7 @@ crates/          core: noct-core (registry, runtime, hook), manifest/codegen/mig
                  blogs, posts, media, audit, events, platform, admin; infrastructure: bus, cache, storage, telemetry (logs, metrics, traces, monitor access),
                  mail, http, markdown, security; noct-bundle (the list of compiled modules)
 modules/         optional modules: taxonomy, publications, pages, link_preview, notes, fragments, comments,
-                 discovery, wiki, git_sync, import, export, interests, auth_mfa, auth_sso, reports, newsletter, custom_domains, custom_fields, gdpr,
+                 discovery, wiki, git_sync, import, export, interests, auth_mfa, auth_sso, reports, newsletter, custom_domains, custom_fields, snippets, gdpr,
                  image_moderation, backup, branding, directory, federation, graph, legal (+ sandbox, for reference)
 ```
 

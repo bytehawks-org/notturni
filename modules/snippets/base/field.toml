@@ -1,0 +1,18 @@
+# Value of a public custom field of the post that contains the tag (module `custom_fields`).
+# [[noct:field:isbn]] or [[noct:field:key=isbn,label=yes]]
+name = "field"
+description = { it = "Valore di un campo personalizzato pubblico del post.", en = "Value of a public custom field of the post." }
+params = [
+  { name = "key", required = true, description = { it = "Chiave del campo.", en = "Key of the field." } },
+  { name = "label", default = "no", description = { it = "`yes` per mostrare anche l'etichetta.", en = "`yes` to show the label too." } },
+]
+html = """
+{%- set f = field(params.key) -%}
+{%- if f -%}
+<span class="noct-snippet noct-field noct-field-{{ params.key }}">{% if params.label == "yes" %}<strong>{{ f.label }}:</strong> {% endif %}{{ f.value }}</span>
+{%- endif -%}
+"""
+text = """
+{%- set f = field(params.key) -%}
+{%- if f %}{% if params.label == "yes" %}{{ f.label }}: {% endif %}{{ f.value }}{% endif -%}
+"""

@@ -1,0 +1,12 @@
+# A call-to-action button, laid out with a table so that e-mail clients show it too.
+# [[noct:button:url=https://example.com,label="Read more"]]
+name = "button"
+description = { it = "Pulsante con un link (adatto anche alle newsletter).", en = "Button with a link (fit for newsletters too)." }
+params = [
+  { name = "url", required = true, description = { it = "Indirizzo http(s) o mailto.", en = "http(s) or mailto address." } },
+  { name = "label", default = "Leggi", description = { it = "Testo del pulsante.", en = "Text of the button." } },
+]
+html = """
+<table role="presentation" class="noct-snippet noct-button"><tr><td align="center"><a class="noct-button-link" href="{{ params.url }}">{{ params.label }}</a></td></tr></table>
+"""
+text = """{{ params.label }}: {{ params.url }}"""

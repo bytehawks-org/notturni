@@ -9,6 +9,19 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-11 (0.3.21)
+
+### Added (snippets and short-tags)
+- New optional module `snippets` (on by default). A tag `[[noct:name]]`, `[[noct:name:value]]` or `[[noct:name:key=value,...]]` in a post, a Space page, a platform page or a newsletter campaign is expanded by the backend into sanitized HTML and plain text. Tags in code are text; the escaped form saved by the WYSIWYG editor is accepted.
+- Base snippets compiled in from TOML files (`field`, `latest_posts`, `latest_media`, `latest_links`, `button`, `divider`), Space snippets (owner, max 50) and platform snippets (administrators, max 100). Templates use minijinja (Apache-2.0) with no loader, a fuel limit, a 5 s timeout and data functions that read only public data of the Space (`posts`, `media`, `links`, `field`).
+- API: `GET/POST /blogs/{slug}/snippets`, `PATCH/DELETE /blogs/{slug}/snippets/{snippet_id}`, `POST /blogs/{slug}/snippets/preview`, and the same under `/admin/snippets` for the platform. Post responses and single page responses gain `snippets` (`[{tag, name, html, text, error}]`). Audit `snippet.created/updated/deleted`; Space snippets in the full Space export.
+- Newsletter: tags expanded at send time in both parts of the e-mail, with inline styles for the base snippets; the excerpt of post notifications never contains tags.
+- Frontend: rendering of the results in posts, stream view, gated posts and pages; tab **Snippet** in the Space dashboard (catalog for writers, editor with preview for the owner), page `/admin/snippet`, panel with the tags to copy in the post editor.
+
+### Changed
+- `EntityExtension` has `enrich_state` (default: `enrich` with the pool), for extensions that need the application state; `Extensions::enrich` takes the state.
+- `noct_markdown::plain_text` and the frontend excerpts leave out the snippet tags; the wiki links `[[page]]` ignore the `noct:` prefix (backend and frontend).
+
 ## 2026-12-11 (0.3.20)
 
 ### Added (password-protected posts)

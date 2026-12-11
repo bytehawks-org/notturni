@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { CategorySelect } from "@/components/editor/CategorySelect";
 import { CoverImageUpload } from "@/components/editor/CoverImageUpload";
 import { CustomFieldsPanel } from "@/components/editor/CustomFieldsPanel";
+import { SnippetsPanel } from "@/components/editor/SnippetsPanel";
 import { EditorRail } from "@/components/editor/EditorRail";
 import { PostCommentsModeControl, PostCrawlingControl, PostPasswordControl } from "@/components/editor/PostMetaControls";
 import { PageParentSelect } from "@/components/editor/PageParentSelect";
@@ -333,6 +334,7 @@ export default function PostEditorPage() {
                   </div>
                   <CategorySelect blogSlug={params.slug} value={categoryId} onChange={setCategoryId} />
                   <CustomFieldsPanel blogSlug={params.slug} postId={params.postId} value={customFields} onChange={setCustomFields} />
+                  <SnippetsPanel blogSlug={params.slug} />
                   {hasWiki && <ContentKindSelect value={contentKind} onChange={setContentKind} />}
                   {!isPage && <PublicationSelect blogSlug={params.slug} value={publicationId} onChange={setPublicationId} />}
                   {isPage && (

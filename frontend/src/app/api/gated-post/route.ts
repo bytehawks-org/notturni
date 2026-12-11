@@ -102,6 +102,7 @@ export async function GET(request: Request): Promise<Response> {
     expandImageLabel: t("expandImage"),
     copyCodeLabel: t("copyCode"),
     copiedCodeLabel: t("copiedCode"),
+    snippets: data.snippets,
   });
   const body: GatedPost = {
     id: data.id,

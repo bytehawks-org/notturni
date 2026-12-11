@@ -53,13 +53,17 @@ pub fn slugify(raw: &str) -> String {
 }
 
 /// The internal links of the Markdown, in order, ignoring code blocks and fragments. At most
-/// [`MAX_WIKILINKS`]; targets that do not produce a slug are discarded.
+/// [`MAX_WIKILINKS`]; targets that do not produce a slug are discarded, and so are the snippet
+/// tags `[[noct:...]]` (module `snippets`).
 pub fn extract_wikilinks(markdown: &str) -> Vec<WikiLink> {
     let no_fences = FENCE.replace_all(markdown, "");
     let text = INLINE_CODE.replace_all(&no_fences, "");
     WIKILINK
         .captures_iter(&text)
         .filter_map(|c| {
+            if c[1].replace('\\', "").trim_start().starts_with("noct:") {
+                return None;
+            }
             let target = slugify(&c[1]);
             if target.is_empty() {
                 return None;
@@ -191,6 +195,8 @@ mod tests {
             ]
         );
         assert!(extract_wikilinks("[[ ]] [[]] [[!!]]").is_empty());
+        // snippet tags are not links, in both forms
+        assert!(extract_wikilinks(r"[[noct:latest_posts]] \[\[noct:field:isbn\]\]").is_empty());
     }
 
     fn texts(h: &[Hunk]) -> Vec<(&str, &str)> {
