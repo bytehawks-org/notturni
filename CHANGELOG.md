@@ -9,6 +9,18 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-11 (0.3.26)
+
+### Fixed (stabilization)
+- Solo with subdomains: `{primary}.<host>/post/<slug>` answered `404` (the subdomain rewrite gave `/{primary}/post/<slug>`); it now answers `308` to the canonical `<host>/post/<slug>`.
+- Newsletter: the automatic notification of a post went also to readers who confirmed the subscription after the publication, while the event was still being handled. It now goes only to the subscribers confirmed before `published_at`. This was the cause of the intermittent failure of the test `snippets_module`.
+
+### Security
+- `lettre` 0.11.24 → 0.11.26 (RUSTSEC-2026-0665, -0666, -0667, -0668, -0669: SMTP command and header injection, among others); minimum pinned in `Cargo.toml`. `serde` 1.0.229 (yanked) → 1.0.230. `cargo deny` and `cargo audit` are clean.
+
+### Removed
+- Unused dependencies: `tokio-util` (workspace) and `tracing` (`noct-mail`).
+
 ## 2026-12-11 (0.3.25)
 
 ### Added (personal domain of a Space, closing block)

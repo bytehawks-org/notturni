@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "modules/*", "bins/*"]
 
 [workspace.package]
-version = "0.3.25"
+version = "0.3.26"
 edition = "2024"
 rust-version = "1.99"
 license = "AGPL-3.0-only"
@@ -114,13 +114,12 @@ bytes = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 webp = { version = "0.3", default-features = false }
 futures = "0.3"
-tokio-util = "0.7"
 rust-i18n = "4.2.4"
 aws-config = { version = "1", default-features = false, features = ["rt-tokio", "default-https-client", "behavior-version-latest"] }
 aws-sdk-s3 = { version = "1", default-features = false, features = ["rt-tokio", "default-https-client", "behavior-version-latest"] }
 redis = { version = "1", default-features = false, features = ["tokio-comp", "connection-manager", "script"] }
 async-nats = "0.50"
-lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "ring"] }
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "ring"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 ammonia = "4"
 # sandboxed templates of the snippets: no loader, no include/import, fuel limit

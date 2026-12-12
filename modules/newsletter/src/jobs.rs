@@ -281,8 +281,19 @@ async fn process(st: &AppState, id: Uuid, delivered: u32) -> Result<(), HandlerE
         }
         None => rendered,
     };
+    // A post notification goes to whoever was subscribed when the post came out: the event is handled
+    // asynchronously, and a reader who confirms in between must not receive an older post as news
+    let cutoff: Option<Timestamp> = match (kind.as_str(), post) {
+        ("post_notification", Some(post)) => sqlx::query_scalar("SELECT published_at FROM posts WHERE id = $1")
+            .bind(post)
+            .fetch_optional(&st.db)
+            .await
+            .map_err(retry)?
+            .flatten(),
+        _ => None,
+    };
     let key = list_key(blog);
-    let failed = deliver(st, &mailer, id, &key, &label, &content, &rendered, &settings).await?;
+    let failed = deliver(st, &mailer, id, &key, cutoff, &label, &content, &rendered, &settings).await?;
     let sent: i64 = sqlx::query_scalar("SELECT count(*) FROM newsletter_deliveries WHERE campaign_id = $1")
         .bind(id)
         .fetch_one(&st.db)
@@ -309,6 +320,7 @@ async fn deliver(
     mailer: &Resolved,
     campaign: Uuid,
     list: &str,
+    cutoff: Option<Timestamp>,
     label: &str,
     content: &Content,
     rendered: &str,
@@ -322,12 +334,14 @@ async fn deliver(
             "SELECT s.id, s.email, s.confirmed_at FROM newsletter_subscribers s
              WHERE s.list_key = $1 AND s.status = 'confirmed' AND s.id > $2
                AND NOT EXISTS (SELECT 1 FROM newsletter_deliveries d WHERE d.campaign_id = $3 AND d.subscriber_id = s.id)
+               AND ($5::timestamptz IS NULL OR s.confirmed_at IS NULL OR s.confirmed_at <= $5)
              ORDER BY s.id LIMIT $4",
         )
         .bind(list)
         .bind(last)
         .bind(campaign)
         .bind(BATCH)
+        .bind(cutoff)
         .fetch_all(&st.db)
         .await
         .map_err(retry)?;

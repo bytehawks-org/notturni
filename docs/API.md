@@ -3700,7 +3700,9 @@ same logic as `can_write_posts`):
   turns the automatic notification on every published post off or on for
   this blog (on by default, `Blog.newsletter_auto_notify_enabled`),
   with one automatic send per post even if it is republished
-  (unique constraint on `post_id`). The other three customize the campaign email:
+  (unique constraint on `post_id`). The notification goes to the subscribers
+  confirmed before the post's `published_at`, not to those who confirm while it
+  is processed. The other three customize the campaign email:
   display name in the `From` header (the address is always `NOCT_SMTP_FROM_EMAIL`, never an arbitrary domain) and a banner shown at the top
   of the HTML body (`newsletter_banner_url` must start with `http://`
   or `https://`, as the links in the notes/bibliography do). **PATCH is tri-state**:

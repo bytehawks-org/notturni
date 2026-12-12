@@ -142,6 +142,11 @@ async function spaceDomains(): Promise<SpaceDomains> {
   }
 }
 
+/** Test hook: forgets the cached primary slug. */
+export function resetPrimarySlugCache() {
+  primarySlugCache = null;
+}
+
 /** Test hook: forgets the cached domain list. */
 export function resetSpaceDomainsCache() {
   domainsCache = null;
@@ -280,6 +285,12 @@ export async function proxy(request: NextRequest) {
   const firstSegment = request.nextUrl.pathname.split("/")[1];
   if (PLATFORM_ONLY_PATHS.has(firstSegment)) {
     return withCsp(NextResponse.next({ request: { headers: requestHeaders } }));
+  }
+
+  // Solo: the posts of the primary blog live at `/post/{slug}` on the main host. On the primary's subdomain the
+  // rewrite would give `/{primary}/post/{slug}`, which is no route: send the reader to the canonical address.
+  if (isSolo() && request.nextUrl.pathname.startsWith("/post/") && subdomain === (await primarySlug())) {
+    return withCsp(NextResponse.redirect(`${siteUrl()}${request.nextUrl.pathname}${request.nextUrl.search}`, 308));
   }
 
   const url = request.nextUrl.clone();

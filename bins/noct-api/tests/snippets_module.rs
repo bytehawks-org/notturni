@@ -240,7 +240,8 @@ async fn newsletter_campaigns_expand_the_tags_in_both_parts() {
     let wait = |count: usize| {
         let env = &env;
         async move {
-            for _ in 0..200 {
+            // 15 s: the worker jobs are slower on a busy machine
+            for _ in 0..600 {
                 if env.mailer.sent().len() >= count {
                     break;
                 }

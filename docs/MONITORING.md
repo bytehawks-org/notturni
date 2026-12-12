@@ -50,7 +50,7 @@ Example (synthetic values, platform mode):
 
 ```json
 {
-  "version": "0.3.25",
+  "version": "0.3.26",
   "mode": "platform",
   "uptime_seconds": 4211,
   "status": "degraded",

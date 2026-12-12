@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { proxy, resetSpaceDomainsCache } from "@/proxy";
+import { proxy, resetPrimarySlugCache, resetSpaceDomainsCache } from "@/proxy";
 
 function req(host: string, path = "/") {
   return new NextRequest(`http://${host}${path}`, { headers: { host } });
@@ -15,6 +15,7 @@ let domains: { domain: string; slug: string }[] = [];
 beforeEach(() => {
   domains = [];
   resetSpaceDomainsCache();
+  resetPrimarySlugCache();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) =>
@@ -163,5 +164,32 @@ describe("personal domains of the Spaces", () => {
     vi.stubEnv("NOCT_DEPLOYMENT_MODE", "solo");
     const res = await proxy(req("foo.example.org", "/post-1"));
     expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+});
+
+describe("solo with subdomains: the primary blog posts", () => {
+  beforeEach(() => {
+    vi.stubEnv("NOCT_DEPLOYMENT_MODE", "solo");
+    vi.stubEnv("NOCT_SUBDOMAINS_ENABLED", "true");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        String(url).endsWith("/api/v1/config")
+          ? Response.json({ primary_blog_slug: "diario" })
+          : new Response("{}", { status: 404 }),
+      ),
+    );
+  });
+
+  it("redirects /post/<slug> on the primary subdomain to the main host", async () => {
+    const res = await proxy(req("diario.example.com", "/post/primo?x=1"));
+    expect([res.status, res.headers.get("location")]).toEqual([308, "https://example.com/post/primo?x=1"]);
+  });
+
+  it("keeps the other paths and the other blogs on their subdomain", async () => {
+    expect((await proxy(req("diario.example.com", "/primo"))).headers.get("x-middleware-rewrite")).toContain("/diario/primo");
+    const other = await proxy(req("altro.example.com", "/post/primo"));
+    expect(other.status).not.toBe(308);
+    expect(other.headers.get("x-middleware-rewrite")).toContain("/altro/post/primo");
   });
 });

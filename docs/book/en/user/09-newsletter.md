@@ -223,7 +223,8 @@ Rules for the notification:
   is cut to 255 characters.
 - If the post has a publication time in the future, the notification is **scheduled** for that
   time. If the time is past or empty, the notification is sent right away.
-- The notification is sent to the confirmed subscribers of the space at the moment of sending.
+- The notification is sent to the subscribers of the space who confirmed before the post was published.
+  A reader who subscribes later does not receive an older post as news.
 - The body of the email is built from the post. It contains the post title, an excerpt, the link to
   the post and the banner of the space, if set. The post has no separate summary field: the excerpt
   is the raw Markdown of the post, cut at 400 characters at a word boundary, with `…` at the end.

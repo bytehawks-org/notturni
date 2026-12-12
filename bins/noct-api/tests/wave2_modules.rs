@@ -604,6 +604,14 @@ async fn publishing_a_post_notifies_subscribers_once_unless_disabled() {
     let background = env.registry.start_background(&env.enabled, &env.state).await.unwrap();
     newsletter::confirmed(&env, "uno@example.com", Some("diario")).await;
     newsletter::confirmed(&env, "due@example.com", Some("muto")).await;
+    // a reader who confirms after the publication (the event is handled later): no old post as news
+    newsletter::confirmed(&env, "tre@example.com", Some("diario")).await;
+    sqlx::query(
+        "UPDATE newsletter_subscribers SET confirmed_at = now() + interval '1 hour' WHERE email = 'tre@example.com'",
+    )
+    .execute(&env.pool)
+    .await
+    .unwrap();
 
     let (_, p) = env
         .post(
@@ -614,8 +622,8 @@ async fn publishing_a_post_notifies_subscribers_once_unless_disabled() {
         .await;
     let post = p["id"].as_str().unwrap().to_string();
     assert_eq!(env.post(&format!("/posts/{post}/publish"), Some(anna), json!({})).await.0, StatusCode::OK);
-    let mails = newsletter::wait_mail(&env, 3).await;
-    let m = &mails[2];
+    let mails = newsletter::wait_mail(&env, 4).await;
+    let m = &mails[3];
     assert_eq!((m.to[0].as_str(), m.subject.as_str()), ("uno@example.com", "Nuovo post su diario: Il primo"));
     assert!(
         m.text.contains("Il primo")
@@ -642,7 +650,7 @@ async fn publishing_a_post_notifies_subscribers_once_unless_disabled() {
     // republishing the same post does not notify again
     env.post(&format!("/posts/{post}/unpublish"), Some(anna), json!({})).await;
     env.post(&format!("/posts/{post}/publish"), Some(anna), json!({})).await;
-    newsletter::settle(&env, 3).await;
+    newsletter::settle(&env, 4).await;
     let campaigns: i64 =
         sqlx::query_scalar("SELECT count(*) FROM newsletter_campaigns").fetch_one(&env.pool).await.unwrap();
     assert_eq!(campaigns, 1);
@@ -657,7 +665,7 @@ async fn publishing_a_post_notifies_subscribers_once_unless_disabled() {
     let (_, q) =
         env.post("/blogs/muto/posts", Some(anna), json!({"slug": "zitto", "title": "Zitto", "content": "x"})).await;
     env.post(&format!("/posts/{}/publish", q["id"].as_str().unwrap()), Some(anna), json!({})).await;
-    newsletter::settle(&env, 3).await;
+    newsletter::settle(&env, 4).await;
 
     // a post scheduled in the future gives a scheduled campaign at the same time
     let future = (noct_core::Timestamp::now() + time::Duration::days(2)).to_rfc3339();
@@ -667,7 +675,7 @@ async fn publishing_a_post_notifies_subscribers_once_unless_disabled() {
         .post(&format!("/posts/{}/publish", r["id"].as_str().unwrap()), Some(anna), json!({"published_at": future}))
         .await;
     assert_eq!(s, StatusCode::OK, "{b}");
-    newsletter::settle(&env, 3).await;
+    newsletter::settle(&env, 4).await;
     let (st, at): (String, Option<noct_core::Timestamp>) =
         sqlx::query_as("SELECT status::text, scheduled_at FROM newsletter_campaigns WHERE subject LIKE '%Dopo'")
             .fetch_one(&env.pool)
