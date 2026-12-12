@@ -94,7 +94,7 @@ Su un sito solo, le regole per lo slug sono più semplici che su una piattaforma
 
 - Uno slug può contenere lettere minuscole, cifre e trattini singoli. Non può iniziare o finire con un trattino.
 - Uno slug può avere al massimo **63 caratteri**. Non c'è una lunghezza minima.
-- Uno slug non può essere il nome di una pagina del sito, per esempio `dashboard`, `login`, `media` o `users`. Il messaggio è *'<slug>' è in conflitto con una pagina del sito.*
+- Uno slug non può essere il nome di una pagina del sito, per esempio `dashboard`, `login`, `media` o `users`. Il messaggio è *'\<slug\>' è in conflitto con una pagina del sito.*
 
 Scegli un nome che non sia il nome di una pagina del sito: un nome personale è una buona scelta.
 
@@ -170,8 +170,8 @@ Usa questa lista dopo aver configurato il sito.
 1. Accedi con l'account del proprietario e apri **Profilo** (`/dashboard/profile`). Imposta il nome visualizzato, la bio e l'avatar.
 2. Apri lo spazio principale dalla dashboard. Imposta il titolo, il sottotitolo e la descrizione nella scheda **Impostazioni** (vedi il
    [capitolo 4](04-blogs.md)).
-3. Scegli l'aspetto dello spazio nella scheda **Aspetto**.
-4. Scrivi il tuo primo post nella scheda **Post** (vedi il [capitolo 5](05-writing-posts.md)).
+3. Scegli l'aspetto dello spazio nella scheda **Aspetto** → **Tema**.
+4. Scrivi il tuo primo post nella scheda **Contenuti** → **Post** (vedi il [capitolo 5](05-writing-posts.md)).
 5. Decidi se i lettori possono creare account. Chiedi all'amministratore di attivare gli account lettore, se li vuoi.
 6. Decidi se vuoi una newsletter. Attiva **Avvisa gli iscritti a ogni nuovo post** nella scheda **Newsletter**, se la vuoi
    (vedi il [capitolo 9](09-newsletter.md)).
@@ -199,7 +199,7 @@ Usa questa lista dopo aver configurato il sito.
 | *Registrazione non disponibile: questa istanza è configurata per un singolo proprietario.* | Il sito ha già un proprietario, e la registrazione è chiusa | Accedi con l'account del proprietario. I lettori si registrano solo quando gli account lettore sono attivi. |
 | Il messaggio **Registrazione dei lettori non attiva su questo sito.** | Gli account lettore sono disattivati, oppure manca l'SMTP o il captcha | Chiedi all'amministratore di attivare gli account lettore dopo aver configurato SMTP e captcha. |
 | La home mostra lo spazio principale, non il feed | Modalità solo | Questo è il comportamento previsto. Il feed non fa parte della modalità solo. |
-| *'<slug>' è in conflitto con una pagina del sito.* | Lo slug è il nome di una pagina del sito | Scegli un altro slug, per esempio un nome personale. |
+| *'\<slug\>' è in conflitto con una pagina del sito.* | Lo slug è il nome di una pagina del sito | Scegli un altro slug, per esempio un nome personale. |
 | *Il blog primario non può essere trasferito.* | Hai provato a trasferire lo spazio principale | Lo spazio principale resta al proprietario. |
 | *Un Super Admin non può cancellare il proprio account da qui.* | Il proprietario ha provato a eliminare l'account | L'account del proprietario non può essere eliminato dalla pagina del profilo. Chiedi all'amministratore il passo successivo. |
 | La voce **Frammenti** manca nella dashboard | Modalità solo | I frammenti non sono disponibili in modalità solo. |

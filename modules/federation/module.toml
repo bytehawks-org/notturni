@@ -1,6 +1,6 @@
 [module]
 name = "federation"
-version = "0.3.28"
+version = "0.3.29"
 kind = "optional"
 default_enabled = false
 requires = ["users", "blogs", "posts", "audit", "platform", "events"]

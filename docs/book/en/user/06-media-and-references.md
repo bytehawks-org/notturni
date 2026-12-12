@@ -130,7 +130,7 @@ Each card shows badges:
 | In use | **In use** | At least one item uses the image. The image cannot be deleted. |
 | Sensitive | **Sensitive** | The image has a content warning. |
 
-Selecting several images: each card has a checkbox with the label *Select <name>*. Once you select files, the bar shows **N selected**, with
+Selecting several images: each card has a checkbox with the label *Select \<name\>*. Once you select files, the bar shows **N selected**, with
 the buttons **Select unused**, **Clear selection** and **Delete selected (N)**. Any change of search, filter, space, sort or page clears the selection.
 
 ## 6.4 Image details: title, alt text, caption and warning
@@ -176,7 +176,7 @@ Rules:
 
 - An image has up to **5 tags** of its own.
 - A tag uses unaccented letters, digits and hyphens, with a maximum of **30 characters**. The field hint reads *Optional, up to 5: unaccented letters, digits and hyphens, 30 characters at most. Press Enter or comma to add.*
-- Press **Enter** or the comma key to add a tag. Click the **×** of a tag, labelled *Remove the tag <name>*, to remove it.
+- Press **Enter** or the comma key to add a tag. Click the **×** of a tag, labelled *Remove the tag \<name\>*, to remove it.
 - The field shows *Limit of 5 tags reached* when the image has 5 tags. Remove one to add another.
 - The section **Tags of the posts that use it (read-only)** lists the tags that the posts using the image have. You cannot change these tags here. They change when you change the posts.
 

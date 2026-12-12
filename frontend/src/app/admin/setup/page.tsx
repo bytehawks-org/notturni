@@ -53,7 +53,7 @@ export default function SetupWizardPage() {
   if (user && user.platform_role !== "super_admin") return <Alert kind="error">{t("superAdminOnly")}</Alert>;
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-1">
         <h1 className="font-serif text-[28px] font-medium leading-tight text-foreground">{t("title")}</h1>
         <p className="text-sm text-muted">{t("subtitle")}</p>

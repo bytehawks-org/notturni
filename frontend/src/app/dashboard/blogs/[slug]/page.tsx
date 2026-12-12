@@ -74,13 +74,47 @@ function tabsForRole(isOwner: boolean, role: BlogRole | null): Tab[] {
   return tabs;
 }
 
-/** Tabs shown: those of the role, without the outline when the wiki is off for the Space and without the tabs of
- * the optional modules that are off. */
-export function visibleTabsFor(isOwner: boolean, role: BlogRole | null, wikiEnabled: boolean, moduleActive: (name: string) => boolean): Tab[] {
+/** Tabs shown: those of the role, without the outline when the wiki is off for the Space, without the static pages
+ * until the Space switches them on in its settings, and without the tabs of the optional modules that are off. */
+export function visibleTabsFor(
+  isOwner: boolean,
+  role: BlogRole | null,
+  wikiEnabled: boolean,
+  moduleActive: (name: string) => boolean,
+  staticPagesEnabled = true,
+): Tab[] {
   return tabsForRole(isOwner, role)
     .filter((id) => id !== "outline" || wikiEnabled)
+    .filter((id) => id !== "pages" || staticPagesEnabled)
     .filter((id) => !TAB_MODULES[id] || moduleActive(TAB_MODULES[id]!));
 }
+
+/** Menu entries: a group collects several tabs under one entry, with a second row for its tabs. The tab ids stay
+ * the `?tab=` values, so links to a tab keep working. */
+type TabGroup = { id: string; tabs: Tab[] };
+const TAB_GROUPS: TabGroup[] = [
+  { id: "overview", tabs: ["overview"] },
+  { id: "contents", tabs: ["posts", "outline", "pages"] },
+  { id: "publications", tabs: ["publications"] },
+  { id: "notes", tabs: ["notes"] },
+  { id: "media", tabs: ["media"] },
+  { id: "newsletter", tabs: ["newsletter"] },
+  { id: "comments", tabs: ["comments"] },
+  { id: "look", tabs: ["appearance", "layout"] },
+  { id: "fields", tabs: ["fields"] },
+  { id: "snippets", tabs: ["snippets"] },
+  { id: "backup", tabs: ["import", "export", "git"] },
+  { id: "collaborators", tabs: ["collaborators"] },
+  { id: "settings", tabs: ["settings"] },
+];
+
+/** Menu groups with at least one visible tab, each with its visible tabs only. */
+export function visibleGroupsFor(visibleTabs: Tab[]): TabGroup[] {
+  return TAB_GROUPS.map((g) => ({ id: g.id, tabs: g.tabs.filter((tab) => visibleTabs.includes(tab)) })).filter((g) => g.tabs.length > 0);
+}
+
+/** Groups with a label of their own; the others take the label of their only tab. */
+const GROUP_LABELS: Record<string, string> = { contents: "groupContents", look: "groupLook", backup: "groupBackup" };
 
 /** Blog card in the dashboard (mockup 5a-5c/2e/5g): header with
  * visibility and role, actions "Vedi il blog"/"Scrivi un post", tabs
@@ -130,11 +164,16 @@ export default function BlogDetailPage() {
   const isWriter = isOwner || role === "autore" || role === "co_autore";
   const isModerator = isOwner || role === "mediatore";
   // The index exists only in wiki and docs spaces
-  const visibleTabs = visibleTabsFor(isOwner, role, blog.wiki_enabled, moduleActive);
+  const visibleTabs = visibleTabsFor(isOwner, role, blog.wiki_enabled, moduleActive, blog.static_pages_enabled);
+  const groups = visibleGroupsFor(visibleTabs);
   // first visible tab: "overview", unless its module (discovery) is off
   const defaultTab: Tab = visibleTabs[0] ?? "overview";
   const tab: Tab = visibleTabs.includes(tabParam as Tab) ? (tabParam as Tab) : defaultTab;
   const setTab = (next: Tab) => router.replace(`/dashboard/blogs/${slug}${next === defaultTab ? "" : `?tab=${next}`}`);
+  const activeGroup = groups.find((g) => g.tabs.includes(tab));
+  const groupLabel = (g: TabGroup) => (GROUP_LABELS[g.id] ? t(GROUP_LABELS[g.id]) : t(g.tabs[0]));
+  // inside a group the appearance tab is the theme: "Aspetto" is the name of the group
+  const subLabel = (id: Tab) => (id === "appearance" ? t("appearanceTheme") : t(id));
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
@@ -177,19 +216,40 @@ export default function BlogDetailPage() {
         </>
       )}
 
-      <div className="-mx-5 flex gap-1 overflow-x-auto border-b border-border px-5 lg:mx-0 lg:px-0">
-        {visibleTabs.map((id) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            className={`whitespace-nowrap border-b-2 px-3.5 py-2 text-sm transition ${
-              tab === id ? "border-primary font-medium text-foreground" : "border-transparent text-muted hover:text-foreground"
-            }`}
-          >
-            {t(id)}
-          </button>
-        ))}
+      <div className="flex flex-col gap-3">
+        <div className="-mx-5 flex gap-1 overflow-x-auto border-b border-border px-5 lg:mx-0 lg:px-0">
+          {groups.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              onClick={() => setTab(g.tabs[0])}
+              aria-current={activeGroup?.id === g.id ? "page" : undefined}
+              className={`whitespace-nowrap border-b-2 px-3.5 py-2 text-sm transition ${
+                activeGroup?.id === g.id ? "border-primary font-medium text-foreground" : "border-transparent text-muted hover:text-foreground"
+              }`}
+            >
+              {groupLabel(g)}
+            </button>
+          ))}
+        </div>
+        {activeGroup && activeGroup.tabs.length > 1 && (
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label={groupLabel(activeGroup)}>
+            {activeGroup.tabs.map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                onClick={() => setTab(id)}
+                className={`rounded-full border px-3 py-1 text-[13px] transition ${
+                  tab === id ? "border-foreground bg-foreground text-background" : "border-border text-muted hover:text-foreground"
+                }`}
+              >
+                {subLabel(id)}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {tab === "overview" && <OverviewTab blogSlug={blog.slug} />}

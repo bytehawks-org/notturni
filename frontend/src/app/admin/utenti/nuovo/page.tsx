@@ -71,7 +71,7 @@ export default function NewUserPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-1">
         <h1 className="font-serif text-[28px] font-medium leading-tight text-foreground">{t("title")}</h1>
         <p className="text-sm text-muted">{t("subtitle")}</p>

@@ -6,7 +6,7 @@ tests:
   - name: component down fires after 3 minutes
     interval: 1m
     input_series:
-      - series: 'noct_build_info{version="0.3.28",mode="platform"}'
+      - series: 'noct_build_info{version="0.3.29",mode="platform"}'
         values: "1x10"
       - series: 'noct_component_up{component="nats"}'
         values: "1 0 0 0 0 0"

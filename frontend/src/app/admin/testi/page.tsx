@@ -100,7 +100,7 @@ export default function AdminTextsPage() {
   if (isSolo) return null;
 
   return (
-    <div className="flex max-w-3xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <div>
         <h1 className="font-serif text-2xl text-foreground">{t("title")}</h1>
         <p className="mt-2 text-sm text-muted">{t("intro")}</p>

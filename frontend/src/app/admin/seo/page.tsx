@@ -197,7 +197,7 @@ export default function AdminSeoPage() {
   const host = new URL(siteUrl()).host;
 
   return (
-    <form onSubmit={save} className="flex max-w-3xl flex-col gap-6">
+    <form onSubmit={save} className="flex flex-col gap-6">
       <div>
         <h1 className="font-serif text-2xl text-foreground">{t("title")}</h1>
         <p className="mt-2 text-sm text-muted">{t("intro")}</p>

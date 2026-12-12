@@ -45,7 +45,7 @@ sono nel [capitolo 8](08-comments-and-moderation.md).
 
 Procedura:
 
-1. Apri la dashboard dello spazio su `/dashboard/blogs/<slug>` e seleziona la scheda **Post**.
+1. Apri la dashboard dello spazio su `/dashboard/blogs/<slug>` e seleziona la scheda **Contenuti** → **Post**.
 2. Fai clic su **Nuovo post**. Si apre la pagina `/dashboard/blogs/<slug>/posts/new`.
 3. Scrivi il **Titolo** nel campo grande in alto. Il titolo è obbligatorio.
 4. Controlla lo **slug** sotto il titolo. Viene compilato dal titolo mentre scrivi. Quando modifichi lo slug a mano, non segue più il titolo.
@@ -82,7 +82,7 @@ Lo slug è l'ultima parte dell'indirizzo del post. L'indirizzo è `/<slug dello 
 | Caratteri ammessi | Lettere, cifre e i caratteri `.`, `_`, `~` e `-`. Il primo carattere deve essere una lettera o una cifra. |
 | Lunghezza massima | 255 caratteri. |
 | Unicità | Lo slug deve essere unico nello spazio per ogni lingua. Due post dello stesso spazio possono avere lo stesso slug solo se le lingue sono diverse. |
-| Slug riservati | `archivio`, `bibliografia`, `cronologia`, `link`, `mappa`, `media`, `pagina`, `pub`, `search`, `versioni`, `wiki`, `feed.xml` e `atom.xml`. Sono percorsi del sito pubblico. Un post con uno di questi slug è rifiutato con il messaggio *'<slug>' è riservato dal frontend (bibliografia/mappa/media/link/pagina) e non può essere usato come slug di un post.* |
+| Slug riservati | `archivio`, `bibliografia`, `cronologia`, `link`, `mappa`, `media`, `pagina`, `pub`, `search`, `versioni`, `wiki`, `feed.xml` e `atom.xml`. Sono percorsi del sito pubblico. Un post con uno di questi slug è rifiutato con il messaggio *'\<slug\>' è riservato dal frontend (bibliografia/mappa/media/link/pagina) e non può essere usato come slug di un post.* |
 
 > **Nota:** Lo slug di un post pubblicato fa parte del suo indirizzo pubblico. Cambiare lo slug cambia il link.
 > L'editor mostra lo slug nella colonna sotto **Slug**, ma il campo è modificabile solo quando crei il post.
@@ -497,7 +497,7 @@ Come funziona il campo:
 - Un `#` iniziale è rimosso quando aggiungi il tag. `#Viaggi` diventa `viaggi`.
 - Le lettere maiuscole diventano minuscole. Spazi e trattini bassi diventano trattini.
 - Premi **Backspace** in un campo vuoto per rimuovere l'ultimo tag.
-- Fai clic sulla **×** di un tag per rimuoverlo. Il pulsante ha l'etichetta *Rimuovi tag <nome>*.
+- Fai clic sulla **×** di un tag per rimuoverlo. Il pulsante ha l'etichetta *Rimuovi tag \<nome\>*.
 - Quando il post ha 5 tag, il campo è sostituito dal testo *massimo 5*. Rimuovi un tag per aggiungerne un altro.
 
 Regole dei tag:
@@ -645,7 +645,7 @@ Pubblicare un post già pubblicato non ha effetto. La richiesta riesce e il post
 Regole:
 
 - L'orario più vicino che puoi scegliere è tra 5 minuti da ora.
-- L'orario è salvato come istante UTC. L'etichetta **Pianificato per <data>** mostra la data nel tuo orario locale.
+- L'orario è salvato come istante UTC. L'etichetta **Pianificato per \<data\>** mostra la data nel tuo orario locale.
 - Il post è pubblico da quel momento. Fino ad allora, i lettori non lo vedono.
 - Fai clic su **Cambia data** per scegliere un altro orario. Fai clic su **Pubblica ora** per pubblicare subito.
 
@@ -702,7 +702,7 @@ Regole:
 
 ## 5.18 Elenco dei post
 
-L'elenco dei post si trova nella scheda **Post** della dashboard dello spazio, su `/dashboard/blogs/<slug>`. Un elenco di tutti i post di tutti i tuoi spazi
+L'elenco dei post si trova nella scheda **Contenuti** → **Post** della dashboard dello spazio, su `/dashboard/blogs/<slug>`. Un elenco di tutti i post di tutti i tuoi spazi
 si trova su `/dashboard/post`.
 
 Filtri:
@@ -749,7 +749,7 @@ Solo il proprietario, un autore o un coautore può eliminare un post.
 
 | Messaggio o sintomo | Causa e soluzione |
 | --- | --- |
-| *'<slug>' è riservato dal frontend (bibliografia/mappa/media/link/pagina) e non può essere usato come slug di un post.* | Lo slug è un percorso riservato. Scegline un altro. |
+| *'\<slug\>' è riservato dal frontend (bibliografia/mappa/media/link/pagina) e non può essere usato come slug di un post.* | Lo slug è un percorso riservato. Scegline un altro. |
 | *Lo slug del post può contenere solo lettere, cifre e i caratteri . _ ~ - (max 255).* | Lo slug contiene un carattere non ammesso, oppure è troppo lungo. |
 | *Tag non valido: ...* | Un tag contiene un carattere non ammesso, oppure supera i 30 caratteri. Usa lettere minuscole, cifre e trattini singoli. |
 | *Massimo 5 tag per post ...* | Il post ha più di 5 tag, contando gli hashtag. Rimuovi un tag o un hashtag. |

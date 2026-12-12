@@ -95,7 +95,13 @@ jobs:
           if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
              || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             git fetch --no-tags origin develop
-            BEFORE=$(git merge-base origin/develop HEAD)
+            BEFORE=$(git merge-base origin/develop HEAD 2>/dev/null || true)
+          fi
+          # nothing to compare with (develop already at this commit, or no common history): check every area,
+          # so a green run never means "nothing ran"
+          if [ -z "$BEFORE" ] || [ "$(git rev-parse "$BEFORE")" = "$(git rev-parse HEAD)" ]; then
+            .github/scripts/ci-changes.sh --all-areas
+            exit 0
           fi
           .github/scripts/ci-changes.sh "$BEFORE" HEAD
 

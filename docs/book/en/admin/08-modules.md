@@ -51,7 +51,7 @@ with the message `A core module is always active and cannot be disabled.`
 | `profiles` | Public profiles |
 | `users` | Accounts and roles |
 
-**Optional modules** live under `modules/`. There are 30 of them (29 product modules and the `sandbox` test bench), all at version 0.3.28. Each one has a
+**Optional modules** live under `modules/`. There are 30 of them (29 product modules and the `sandbox` test bench), all at version 0.3.29. Each one has a
 `module.toml` file. It declares the module name, `kind = "optional"`, `default_enabled`, the `requires`
 list, the configuration keys (with their environment variables), the jobs, the events and the lifecycle
 hooks. The `modules/sandbox` module is a test bench and is not a product feature.
@@ -530,7 +530,7 @@ and users, the overview of a space, read counts and mentions.
 
 **Purpose.** Export the posts and images of a space as a ZIP archive: WordPress (WXR), Ghost (JSON), Drupal and Joomla
 (JSON with their field names), and generic CSV, JSON and XML files. Only the owner of the space can export, from the
-**Export** tab of the space in the dashboard. Each format can be imported again with `import`.
+**Backup** → **Export** tab of the space in the dashboard. Each format can be imported again with `import`.
 
 **Default:** on. **Requires:** `users`, `blogs`, `posts`, `media`, `audit`, `events`. **Mode:** both.
 
@@ -710,7 +710,7 @@ as sensitive.
 
 **Purpose.** Import the contents of another site into an existing space, from its export file: WordPress (WXR), Ghost
 (JSON), Drupal and Joomla (presets over their CSV, JSON or XML exports), and generic CSV, JSON and XML files with a field
-mapping. Only the owner of the space can import, from the **Import** tab of the space in the dashboard.
+mapping. Only the owner of the space can import, from the **Backup** → **Import** tab of the space in the dashboard.
 
 **Default:** on. **Requires:** `users`, `blogs`, `posts`, `media`, `audit`, `events`. **Mode:** both.
 
@@ -755,7 +755,7 @@ installation), the list is empty.
 ### 8.6.19 `layouts`
 
 **Purpose.** Visual builder: block layouts of the pages of a Space (home page, home page filtered by category and the
-newsletter frame; the owner builds them in the **Home** tab of the dashboard) and of the platform pages (home page, Space
+newsletter frame; the owner builds them in the **Appearance** → **Layout** tab of the dashboard) and of the platform pages (home page, Space
 directory, user directory, tag page, home page filtered by category and the digest frame; administrators build them in
 **Admin → Home page**). The page has a main column and an
 optional side column; blocks are added, dragged or moved with the arrows, duplicated and removed. Without a saved layout the
@@ -775,7 +775,7 @@ normalizes the layout: unknown keys are refused, default values are filled in, a
 with `/`. Limits: 30 blocks in the main column, 15 in the side column, 40 in all, 60,000 characters of text.
 
 In `solo` mode with a primary blog the home page `/` is the blog home: the **Admin → Home page** page is not shown, and the
-**Home** tab of the Space is used. Wiki and documentation Spaces show the page index as home page until they save a home page
+**Appearance** → **Layout** tab of the Space is used. Wiki and documentation Spaces show the page index as home page until they save a home page
 layout (with the **Index** block).
 
 **Routes.** `GET /blogs/{slug}/layouts/{page}` (public; 404 if the Space is not visible), `PUT` and `DELETE

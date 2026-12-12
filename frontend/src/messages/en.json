@@ -321,7 +321,11 @@
     "import": "Import",
     "export": "Export",
     "git": "Git",
-    "layout": "Home"
+    "layout": "Layout",
+    "appearanceTheme": "Theme",
+    "groupContents": "Content",
+    "groupLook": "Appearance",
+    "groupBackup": "Backup"
   },
   "Overview": {
     "attention": {
@@ -349,7 +353,8 @@
     "mediaCount": "{count, plural, one {# image} other {# images}} in posts",
     "approvedComments": "{count, plural, one {# approved comment} other {# approved comments}}",
     "lastPublished": "Last post published on {date}",
-    "storageUnknown": "n/a"
+    "storageUnknown": "n/a",
+    "attentionTitle": "Needs attention"
   },
   "Comments": {
     "approveN": "Approve {count}",

@@ -174,7 +174,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           )
         }
       >
-        {children}
+        {/* every admin page shares one centered body, as wide as the Spaces list */}
+        <div className="mx-auto w-full max-w-6xl">{children}</div>
       </DashboardShell>
       <StepUpDialogHost />
     </div>

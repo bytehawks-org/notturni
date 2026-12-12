@@ -109,7 +109,7 @@ export function OverviewTab({ blogSlug }: { blogSlug: string }) {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <Card className="flex flex-col gap-3">
           <div className="flex items-baseline justify-between">
-            <span className="font-mono text-[11px] uppercase tracking-[.08em] text-muted">{t("attention")}</span>
+            <span className="font-mono text-[11px] uppercase tracking-[.08em] text-muted">{t("attentionTitle")}</span>
             <span className="text-[13px] text-muted">{t("items", { count: attention.length })}</span>
           </div>
           {attention.length === 0 ? (

@@ -41,7 +41,7 @@ La panoramica è la prima pagina dell'area di amministrazione. Ha cinque parti.
 - Un punto di stato con il testo **tutti i sistemi operativi** quando nessun servizio riporta `down`. Un servizio con
   stato `non configurato` non cambia il testo. Quando un servizio riporta `down`, il testo diventa
   **un servizio non risponde**.
-- **Modalità <modalità>**, la modalità di deployment, per esempio `modalità platform`.
+- **Modalità \<modalità\>**, la modalità di deployment, per esempio `modalità platform`.
 
 ### 6.1.2 Dati principali
 
@@ -211,7 +211,7 @@ La tabella ha una riga per ogni account. Le righe sono ordinate per data di crea
 ### 6.3.3 Cambia un ruolo
 
 1. Trova l'account. Apri il menu a tendina del ruolo nella sua riga.
-2. Seleziona il nuovo ruolo. Si apre una finestra di nota con il titolo **Modifica di @<username>**.
+2. Seleziona il nuovo ruolo. Si apre una finestra di nota con il titolo **Modifica di @\<username\>**.
 3. Scrivi il motivo nella nota. La nota è obbligatoria e deve avere almeno 3 caratteri. Viene scritta nel registro di audit.
 4. Clicca **Conferma**. La riga si aggiorna. Se il server rifiuta la modifica, il testo dell'errore compare sotto il menu a tendina.
 
@@ -384,7 +384,7 @@ arrivano da `GET /site-texts`. La pagina è disponibile solo in modalità `platf
 - Un campo contrassegnato **non salvato** ha una modifica non ancora memorizzata. Un campo contrassegnato **personalizzato** ha un testo memorizzato.
 - **Ripristina** rimette il testo predefinito nel campo.
 - **Apri la home** apre la home pubblica in una nuova scheda.
-- Il pulsante **Salva** mostra il numero di modifiche: **Nessuna modifica**, **Salva 1 modifica**, oppure **Salva <n> modifiche**.
+- Il pulsante **Salva** mostra il numero di modifiche: **Nessuna modifica**, **Salva 1 modifica**, oppure **Salva \<n\> modifiche**.
   Il salvataggio è atomico: o vengono memorizzate tutte le modifiche, o nessuna.
 - Le modifiche raggiungono i visitatori entro un minuto.
 
@@ -769,8 +769,8 @@ La pagina newsletter della piattaforma contiene il riepilogo della piattaforma e
 <!-- ![Newsletter di piattaforma](../../images/it/admin-dashboard-10.png) -->
 
 - I contatori mostrano gli iscritti in tre stati: **In attesa di conferma**, **Confermati** e **Disiscritti**.
-- **Campagne** elenca le campagne, dalla più recente. Ogni riga mostra i destinatari (`<count> destinatari`) e lo stato: **inviata il <data>**
-  oppure **pianificata per il <data>**.
+- **Campagne** elenca le campagne, dalla più recente. Ogni riga mostra i destinatari (`<count> destinatari`) e lo stato: **inviata il \<data\>**
+  oppure **pianificata per il \<data\>**.
 - **Nuova campagna** apre il modulo della campagna. Una campagna può essere inviata subito o pianificata.
 - **Annulla** interrompe una campagna pianificata. La conferma dice **Annullare questa campagna pianificata? Non verrà inviata.**
   Si può annullare solo una campagna pianificata.

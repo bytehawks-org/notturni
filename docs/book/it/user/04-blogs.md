@@ -244,7 +244,7 @@ Procedura per salvare i campi dell'identità:
 
 ## 4.10 Aspetto
 
-La scheda **Aspetto** (solo proprietario) controlla i colori, i font e il layout delle pagine pubbliche dello spazio. Ha
+La scheda **Aspetto** → **Tema** (solo proprietario) controlla i colori, i font e il layout delle pagine pubbliche dello spazio. Ha
 un'anteprima dal vivo, *Anteprima live · vista lettore*, che si aggiorna quando cambi le impostazioni.
 
 | Impostazione | Opzioni e regole |
@@ -270,7 +270,7 @@ deve essere un font monospazio. Gli elenchi dei font sono fissi:
 
 Procedura:
 
-1. Apri la scheda **Aspetto**.
+1. Apri la scheda **Aspetto** → **Tema**.
 2. Scegli un preset oppure cambia la palette, i font e il layout.
 3. Controlla l'anteprima e il controllo del contrasto.
 4. Fai clic su **Salva aspetto**. La pagina mostra *Salvato.*
@@ -392,7 +392,7 @@ La moderazione dei commenti è nel [capitolo 8](08-comments-and-moderation.md).
 > **Solo il proprietario.** La scheda c'è quando l'amministratore tiene attivo il modulo `import`.
 
 Puoi portare in uno spazio di cui sei proprietario i post di un altro sito. Esporta i contenuti dal vecchio sito, poi
-apri la scheda **Importa** dello spazio.
+apri la scheda **Backup** → **Importa** dello spazio.
 
 | Origine | Cosa esportare |
 | --- | --- |
@@ -421,7 +421,7 @@ scaricare mantiene l'indirizzo originale.
 
 > **Solo il proprietario.** La scheda c'è quando l'amministratore tiene attivo il modulo `export`.
 
-La scheda **Esporta** di uno spazio prepara un archivio ZIP con i suoi post, pronto per un'altra piattaforma o per una
+La scheda **Backup** → **Esporta** di uno spazio prepara un archivio ZIP con i suoi post, pronto per un'altra piattaforma o per una
 tua copia. È diversa da **Esporta tutto** nella zona pericolosa (vedi [4.11.3](#4113-esporta-tutto)), che dà subito
 l'intero spazio in formati aperti.
 
@@ -458,7 +458,7 @@ campi pubblici con un valore compaiono sotto il post. Una traduzione parte con i
 
 > **Solo proprietario.** La scheda esiste se l'amministratore tiene attivo il modulo `layouts`.
 
-La scheda **Home** di uno spazio costruisce a blocchi tre pagine, una per linguetta:
+La scheda **Aspetto** → **Layout** di uno spazio costruisce a blocchi tre pagine, una per linguetta:
 
 - **Home**: la pagina iniziale dello spazio. In uno spazio wiki o documentazione sostituisce l'indice delle pagine: usa il
   blocco **Indice** per mostrarlo.

@@ -41,7 +41,7 @@ The overview is the first page of the administration area. It has five parts.
 - A status dot with the text **all systems operational** when no service reports `down`. A service with the
   status `not configured` does not change the text. When one service reports `down`, the text changes to
   **a service is not responding**.
-- **<mode> mode**, the deployment mode, for example `platform mode`.
+- **\<mode\> mode**, the deployment mode, for example `platform mode`.
 
 ### 6.1.2 Key figures
 
@@ -211,7 +211,7 @@ The table has one row for each account. The rows are sorted by creation date, ol
 ### 6.3.3 Change a role
 
 1. Find the account. Open the role dropdown in its row.
-2. Select the new role. A note dialog opens with the title **Change for @<username>**.
+2. Select the new role. A note dialog opens with the title **Change for @\<username\>**.
 3. Write the reason in the note. The note is required and must have at least 3 characters. It is written to
    the audit register.
 4. Click **Confirm**. The row updates. If the server refuses the change, the error text appears under the dropdown.
@@ -384,7 +384,7 @@ reads come from `GET /site-texts`. The page is available only in `platform` mode
 - A field marked **unsaved** has a change that is not stored yet. A field marked **customized** has a stored text.
 - **Restore** puts the default text back into the field.
 - **Open the home page** opens the public home page in a new tab.
-- The **Save** button shows the number of changes: **No changes**, **Save 1 change**, or **Save <n> changes**.
+- The **Save** button shows the number of changes: **No changes**, **Save 1 change**, or **Save \<n\> changes**.
   The save is atomic: either every change is stored, or none is.
 - Changes reach visitors within one minute.
 
@@ -772,7 +772,7 @@ module. The full description of the subscriber flow, the double opt-in, the send
 
 - The counters show the subscribers in three states: **Awaiting confirmation**, **Confirmed** and **Unsubscribed**.
 - **Campaigns** lists the campaigns, from the most recent. Each row shows the recipients (`<count> recipients`) and the
-  state: **sent on <date>** or **scheduled for <date>**.
+  state: **sent on \<date\>** or **scheduled for \<date\>**.
 - **New campaign** opens the campaign form. A campaign can be sent at once or scheduled.
 - **Cancel** stops a campaign that is scheduled. The confirmation says **Cancel this scheduled campaign? It won't be sent.**
   Only a scheduled campaign can be cancelled.

@@ -132,7 +132,7 @@ Ogni scheda mostra dei badge:
 | In uso | **In uso** | Almeno un elemento usa l'immagine. L'immagine non può essere eliminata. |
 | Sensibile | **Sensibile** | L'immagine ha un avviso sul contenuto. |
 
-Selezione di più immagini: ogni scheda ha una casella con l'etichetta *Seleziona <nome>*. Quando selezioni dei file, la barra mostra **N selezionate**, con
+Selezione di più immagini: ogni scheda ha una casella con l'etichetta *Seleziona \<nome\>*. Quando selezioni dei file, la barra mostra **N selezionate**, con
 i pulsanti **Seleziona non usate**, **Deseleziona tutto** ed **Elimina selezionate (N)**. Ogni cambio di ricerca, filtro, spazio, ordinamento o pagina
 cancella la selezione.
 
@@ -179,7 +179,7 @@ Regole:
 
 - Un'immagine ha fino a **5 tag** propri.
 - Un tag usa lettere senza accenti, cifre e trattini, con un massimo di **30 caratteri**. Il suggerimento del campo dice *Facoltativi, fino a 5: lettere senza accenti, cifre e trattini, massimo 30 caratteri. Premi Invio o virgola per aggiungere.*
-- Premi **Invio** o il tasto virgola per aggiungere un tag. Fai clic sulla **×** di un tag, con etichetta *Rimuovi il tag <nome>*, per rimuoverlo.
+- Premi **Invio** o il tasto virgola per aggiungere un tag. Fai clic sulla **×** di un tag, con etichetta *Rimuovi il tag \<nome\>*, per rimuoverlo.
 - Il campo mostra *Raggiunto il limite di 5 tag* quando l'immagine ha 5 tag. Rimuovine uno per aggiungerne un altro.
 - La sezione **Tag dei post che la usano (sola lettura)** elenca i tag che hanno i post che usano l'immagine. Non puoi cambiarli qui. Cambiano quando cambi i post.
 

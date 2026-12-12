@@ -9,6 +9,18 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-12 (0.3.29)
+
+### Changed
+- Space dashboard: the menu groups its tabs so that it fits without a scroll bar. **Contenuti** (posts, outline, pages), **Aspetto** (theme and layout; the "Home" tab is now "Layout") and **Backup** (import, export, Git) show a second row with the tabs of the group. The `?tab=` values do not change, so the existing links keep working.
+- The **Pagine** tab shows only when the Space turns on its static pages in the settings.
+- Admin: every page shares one centered body, as wide as "Tutti gli spazi" (`max-w-6xl`). Before, some pages (privacy, modules, domains, Git, SEO…) were left-aligned and narrower.
+
+### Fixed
+- CI: on the first push of a branch, when `develop` already pointed to the same commit, the diff was empty and every job was skipped while the run showed green. With no base to compare with, `ci.yml` now checks every area.
+- Space overview: the title of the "to do" card showed the translation key `Overview.attention`.
+- Documentation: ROADMAP tables broken by blank lines inside them (their rows were shown as plain text); placeholders such as `<slug>` and `<nome>` in the book were dropped by the Markdown renderer and are now escaped; the book follows the new Space menu.
+
 ## 2026-12-12 (0.3.28)
 
 ### Fixed

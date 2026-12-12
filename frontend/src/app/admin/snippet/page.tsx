@@ -22,7 +22,7 @@ export default function AdminSnippetsPage() {
     [authFetch]
   );
   return (
-    <div className="flex max-w-4xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold text-foreground">{t("adminTitle")}</h1>
       <SnippetManager backend={backend} editable="platform" />
     </div>
