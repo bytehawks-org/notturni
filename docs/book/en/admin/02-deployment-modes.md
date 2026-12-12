@@ -239,9 +239,10 @@ The **lean profile** is the smallest working installation. It is the default of 
 - local filesystem storage on a named volume (compose) or a PersistentVolumeClaim (Helm).
 
 It does not run Redis, NATS, Garage, the image moderation service, the SMTP relay or MailHog. The
-`.env.example` file sets `NOCT_MODULES` to 21 modules: `link_preview`, `gdpr`, `auth_mfa`, `auth_sso`,
-`pages`, `backup`, `comments`, `discovery`, `fragments`, `git_sync`, `graph`, `interests`, `legal`,
-`newsletter`, `notes`, `publications`, `reports`, `taxonomy`, `wiki`, `branding` and `custom_domains`.
+`.env.example` file sets `NOCT_MODULES` to 26 modules: `link_preview`, `gdpr`, `auth_mfa`, `auth_sso`,
+`pages`, `backup`, `comments`, `discovery`, `fragments`, `git_sync`, `graph`, `import`, `export`, `interests`,
+`legal`, `newsletter`, `notes`, `publications`, `reports`, `taxonomy`, `wiki`, `branding`, `custom_domains`,
+`custom_fields`, `snippets` and `layouts`.
 
 Modules that are **not** in that list: `image_moderation`, `federation`, `directory` and `sandbox`. Enable
 them through the admin API when you need them.

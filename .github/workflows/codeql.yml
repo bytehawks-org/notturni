@@ -9,7 +9,12 @@ name: SAST (CodeQL)
 # result has a rule with security-severity >= 7.0 (High and Critical).
 # No schedule, push or pull_request trigger.
 on:
-  workflow_call: {}
+  workflow_call:
+    inputs:
+      ref:
+        description: "Branch or SHA to analyse (default: the ref of the caller)"
+        type: string
+        default: ""
   workflow_dispatch: {}
 
 permissions:
@@ -34,6 +39,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Inizializza CodeQL
         uses: github/codeql-action/init@v4

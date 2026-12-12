@@ -4,7 +4,9 @@ This page describes how Notturni exposes its health and metrics: the endpoints a
 the access model, the metric catalogue, the probes, the optional `observability` stack, the Zabbix
 templates, the exposure rules and the scale-up signals. Variable names are in
 [CONFIGURATION.md](CONFIGURATION.md#monitoring-and-telemetry). Deployment steps are in
-[INSTALL.md](INSTALL.md), [HELM.md](HELM.md) and [k8s/README.md](../k8s/README.md).
+[INSTALL.md](INSTALL.md), [HELM.md](HELM.md) and [k8s/README.md](../k8s/README.md). Installation and configuration
+of the external tools (Prometheus, Alertmanager, Grafana, Jaeger, Loki, Zabbix server and proxy), with ready alert
+rules: [MONITORING_STACK.md](MONITORING_STACK.md).
 
 ## Contents
 
@@ -50,7 +52,7 @@ Example (synthetic values, platform mode):
 
 ```json
 {
-  "version": "0.3.27",
+  "version": "0.3.28",
   "mode": "platform",
   "uptime_seconds": 4211,
   "status": "degraded",
@@ -323,7 +325,8 @@ Using your own tools:
   production deployment that serves Grafana to users or modifies it.
 
 Configuration files: `observability/otel-collector.yaml`, `observability/prometheus.yml`,
-`observability/grafana/`.
+`observability/grafana/`. A full stack (Alertmanager, Jaeger, Loki, alert rules) and the Kubernetes setup are in
+[MONITORING_STACK.md](MONITORING_STACK.md).
 
 ## 9. OpenTelemetry traces
 
@@ -448,7 +451,8 @@ Validation files: `check_paths.py` checks every JSONPath against `sample_status.
 `sample_metrics.txt` and `sample_worker_metrics.txt` are synthetic Prometheus samples. Run with
 `python3 -I monitoring/zabbix/check_paths.py`. The templates contain no real hostnames or tokens.
 
-Details and the setup steps: [monitoring/zabbix/README.md](../monitoring/zabbix/README.md).
+Details and the setup steps: [monitoring/zabbix/README.md](../monitoring/zabbix/README.md). Zabbix server on Podman
+and an active Zabbix proxy inside K3s: [MONITORING_STACK.md §9](MONITORING_STACK.md#9-zabbix).
 
 ## 12. Scale-up signals and HPA hints
 
@@ -495,5 +499,6 @@ in the bundled manifests.
 | Zabbix templates | Imported and tested live on Zabbix 7.0 against a stub. The JSON paths match a live API response, but a Zabbix server has not polled a running Notturni instance. |
 | Helm, k8s manifests | `helm lint`, `helm template` assertions, `kubectl apply --dry-run=client`. |
 | PodMonitor, k8s probes, ingress deny, Traefik allowlist | Not verified on a cluster. |
+| Prometheus alert rules (`monitoring/prometheus/`), full Collector configuration, Alertmanager example | `promtool check rules` and `promtool test rules`, `otelcol-contrib validate`, `amtool check-config`. Not run against a live instance. |
 
 See also [ROADMAP.md](../ROADMAP.md) for the status of the monitoring rows.

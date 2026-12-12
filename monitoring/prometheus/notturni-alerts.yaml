@@ -1,0 +1,124 @@
+# Prometheus alerting rules for Notturni (API, worker, outbox, components, monitor auth).
+# Plain Prometheus rule file: load it with `rule_files` (standalone Prometheus) or wrap it in a PrometheusRule
+# (Prometheus Operator / kube-prometheus-stack). See docs/MONITORING_STACK.md.
+#
+# The expressions do not filter on `job`/`instance`: the metric names are unique to Notturni, and the labels
+# differ when the metrics pass through the OpenTelemetry Collector (exported_job) or come from a PodMonitor.
+# Thresholds match the defaults of the Zabbix templates (monitoring/zabbix). Validate with:
+#   promtool check rules monitoring/prometheus/notturni-alerts.yaml
+#   promtool test rules monitoring/prometheus/notturni-alerts.test.yaml
+groups:
+  - name: notturni-availability
+    rules:
+      - alert: NotturniApiMetricsAbsent
+        expr: absent(noct_build_info)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Notturni API metrics missing"
+          description: "No noct_build_info series for 5 minutes: the API is down, the scrape fails, or NOCT_MONITORING_TOKEN is wrong."
+      - alert: NotturniComponentDown
+        expr: noct_component_up == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Notturni component {{ $labels.component }} down"
+          description: "The API probe reports the component {{ $labels.component }} as down for 3 minutes."
+      - alert: NotturniWorkerStalled
+        # platform only (separate worker); in solo the series is absent and the alert never fires
+        expr: time() - max(noct_worker_last_tick_timestamp_seconds) > 60
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Notturni worker heartbeat stale"
+          description: "The last worker tick is {{ $value | humanizeDuration }} old."
+
+  - name: notturni-http
+    rules:
+      - alert: NotturniHighErrorRate
+        expr: |
+          (
+            sum(rate(noct_http_requests_total{status_class="5xx"}[5m]))
+            / sum(rate(noct_http_requests_total[5m]))
+          ) > 0.05
+          and sum(rate(noct_http_requests_total[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Notturni API 5xx ratio above 5%"
+          description: "{{ $value | humanizePercentage }} of the API responses are 5xx."
+      - alert: NotturniHighLatencyP95
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(noct_http_request_duration_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Notturni API p95 latency above 1 s"
+          description: "p95 latency is {{ $value | humanizeDuration }}."
+      - alert: NotturniDbPoolSaturated
+        expr: |
+          sum(noct_db_pool_connections{state="used"}) / sum(noct_db_pool_connections{state="max"}) > 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Notturni database pool above 90%"
+          description: "{{ $value | humanizePercentage }} of the database connections are in use."
+
+  - name: notturni-jobs
+    rules:
+      - alert: NotturniOutboxBacklog
+        expr: max(noct_outbox_pending) > 500
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Notturni outbox backlog"
+          description: "{{ $value }} outbox rows wait for the relay."
+      - alert: NotturniOutboxStale
+        expr: max(noct_outbox_oldest_age_seconds) > 300
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Notturni outbox not moving"
+          description: "The oldest outbox row is {{ $value | humanizeDuration }} old."
+      - alert: NotturniDeadLetters
+        expr: max(noct_dlq_messages) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Notturni dead-letter queue not empty"
+          description: "{{ $value }} messages in the DLQ. Scaling does not fix them: read the worker logs."
+      - alert: NotturniJobsDead
+        expr: sum(increase(noct_worker_jobs_total{result="dead"}[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Notturni jobs exhausted their retries"
+          description: "Jobs went to the DLQ after the last retry in the last 15 minutes."
+      - alert: NotturniOutboxRelayFailures
+        expr: sum(increase(noct_outbox_relay_failed_total[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Notturni outbox relay failures"
+          description: "The relay failed to publish outbox rows to NATS in the last 15 minutes."
+
+  - name: notturni-security
+    rules:
+      - alert: NotturniMonitorAuthFailures
+        # wrong token or address outside NOCT_MONITORING_ALLOWED_CIDRS: guessing or a misconfigured scraper
+        expr: sum(rate(noct_monitor_auth_failures_total{reason=~"wrong|forbidden_ip"}[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Notturni monitor endpoint authentication failures"
+          description: "{{ $value }} failed calls per second to /api/v1/monitor. Keep it in the NIS2 incident runbook."

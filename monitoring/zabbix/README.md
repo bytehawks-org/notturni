@@ -1,6 +1,7 @@
 # Zabbix template for Notturni
 
 Full guide (endpoints, access model, triggers, validation): [docs/MONITORING.md](../../docs/MONITORING.md#11-zabbix).
+Zabbix server installation and an in-cluster proxy for K3s: [docs/MONITORING_STACK.md](../../docs/MONITORING_STACK.md#9-zabbix).
 
 `template_notturni.yaml` is a Zabbix 7.0 LTS template ("Notturni by HTTP"). It works for solo and platform installations.
 Components that are `disabled` (for example Redis in solo mode) are not discovered, so they raise no alarm.

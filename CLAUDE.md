@@ -23,6 +23,10 @@ correggere quando capita di passarci vicino.
 | Riferimento endpoint (richieste/risposte, autorizzazione) | [docs/API.md](docs/API.md), [docs/API_REFERENCE.md](docs/API_REFERENCE.md) |
 | Struttura, sviluppo e test del backend | [docs/BACKEND.md](docs/BACKEND.md) |
 | Variabili d'ambiente e configurazione | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) |
+| Mappa variabili ENV ↔ valori Helm per ambito | [docs/PARAMETERS.md](docs/PARAMETERS.md) |
+| Matrice moduli core/opzionali, dipendenze, letture tra moduli | [docs/MODULES.md](docs/MODULES.md) — aggiornala quando aggiungi un modulo o un `requires` |
+| Priorità dei moduli per il primo rilascio (proposta) | [docs/RELEASE_PLAN.md](docs/RELEASE_PLAN.md) |
+| Endpoint e metriche di monitoraggio / stack esterno (Prometheus, Grafana, Zabbix…) | [docs/MONITORING.md](docs/MONITORING.md), [docs/MONITORING_STACK.md](docs/MONITORING_STACK.md) |
 | Installazione (Podman, K3s) | [docs/INSTALL.md](docs/INSTALL.md) |
 | Setup frontend | [frontend/README.md](frontend/README.md) |
 | Manifest Kubernetes | [k8s/README.md](k8s/README.md) |
@@ -56,7 +60,8 @@ sessione/richiesta — non a "big bang" su più funzionalità insieme.
      * `cargo run --locked -q -p noct-ctl -- openapi`
      * `cargo test --workspace --locked` (richiede PostgreSQL e NATS JetStream,
        vedi il workflow CI e [docs/BACKEND.md](docs/BACKEND.md#development))
-     * `cargo deny` / `cargo audit` se cambiano le dipendenze
+     * `cargo deny check licenses bans sources advisories` se cambiano le dipendenze (in CI è l'unico controllo
+       Rust delle dipendenze; `npm audit --omit=dev --audit-level=high` per il frontend)
    * Frontend (in `frontend/`): `npx tsc --noEmit`, `npm run lint`, `npm run build`.
    * Se la modifica cambia comportamento a runtime (non solo tipi/test):
      rebuild del/i servizio/i coinvolto/i (`podman compose build --no-cache

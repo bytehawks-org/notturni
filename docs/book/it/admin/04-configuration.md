@@ -8,6 +8,8 @@ impostarle in modo sicuro.
 La tabella di riferimento completa, con ogni variabile, il suo ambito e il suo valore predefinito esatto, è in
 [docs/CONFIGURATION.md](../../../CONFIGURATION.md). Questo capitolo non la ripete per intero. Usa il riferimento quando
 ti serve una variabile che non è elencata qui. Il file di esempio è [.env.example](../../../../.env.example).
+La corrispondenza tra ogni variabile e il valore Helm, divisa per ambito, è in
+[docs/PARAMETERS.md](../../../PARAMETERS.md) (in inglese).
 
 ## Indice
 

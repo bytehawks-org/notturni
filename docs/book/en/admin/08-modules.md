@@ -7,8 +7,11 @@ and its data stays in the database.
 
 This chapter lists the modules and explains how the switch works. It gives, for each optional module, its
 purpose, its default state, its dependencies, its settings, its main routes and the effect of switching it
-off. It has no admin page for switching modules: the switch is an API call (see 8.3). The page
-`/admin/impostazioni` shows the active modules as read-only information.
+off. The Super Admin switches modules from the page `/admin/moduli` or with the admin API (see 8.3).
+
+The module matrix (core and optional modules, dependencies, cross-module reads, hidden screens) is in
+[docs/MODULES.md](../../../MODULES.md). The proposed priority of each module for the first release is in
+[docs/RELEASE_PLAN.md](../../../RELEASE_PLAN.md).
 
 ## Contents
 
@@ -48,12 +51,12 @@ with the message `A core module is always active and cannot be disabled.`
 | `profiles` | Public profiles |
 | `users` | Accounts and roles |
 
-**Optional modules** live under `modules/`. There are 28 of them, all at version 0.3.27. Each one has a
+**Optional modules** live under `modules/`. There are 30 of them (29 product modules and the `sandbox` test bench), all at version 0.3.28. Each one has a
 `module.toml` file. It declares the module name, `kind = "optional"`, `default_enabled`, the `requires`
 list, the configuration keys (with their environment variables), the jobs, the events and the lifecycle
 hooks. The `modules/sandbox` module is a test bench and is not a product feature.
 
-Three optional modules are off by default: `directory`, `federation` and `sandbox`. The other 25 optional
+Three optional modules are off by default: `directory`, `federation` and `sandbox`. The other 27 optional
 modules are on by default.
 
 ## 8.2 How the active set is decided

@@ -6,7 +6,8 @@ token-protected monitor endpoints, the Prometheus metrics, the worker listener, 
 
 The full metric names, JSON fields and exposure rules are in [docs/MONITORING.md](../../../MONITORING.md). The
 environment variables are in [docs/CONFIGURATION.md](../../../CONFIGURATION.md#monitoring-and-telemetry). This chapter
-shows how to use them.
+shows how to use them. The installation of the external tools (Prometheus, Alertmanager, Grafana, Jaeger, Loki,
+Zabbix) and the ready alert rules are in [docs/MONITORING_STACK.md](../../../MONITORING_STACK.md).
 
 ## Contents
 

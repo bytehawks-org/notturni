@@ -9,6 +9,35 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-12 (0.3.28)
+
+### Fixed
+- Infrastructure backup with a Unix-socket database URL (`postgres://u@%2Fvar%2Frun%2Fpostgresql/db` or `?host=/run/postgresql`): the socket directory reaches `pg_dump` as a plain path. Before, `pg_dump` got the percent-encoded host and failed.
+- Tests `web_settings` (`the_supervisor_swaps_the_router…`, `a_job_published_after_a_settings_reload…`): they read a probe file from the content bucket, which `/storage` serves only for media of public Spaces (since 0.3.13), so the answer was always 404. They now use the avatars bucket. CI did not show the failure before: `cargo test` stopped at the first failing test binary.
+- Frontend: `markdown-it` 15.0.1 → 15.0.3 (high severity advisories GHSA-r7fv-28h4-cvq7, GHSA-vfgh-jcmw-g37q, GHSA-gfr2-rv44-r23c). `npm audit --omit=dev` reports 0 vulnerabilities.
+
+### Changed (CI)
+- `ci.yml` starts only the jobs of the changed areas (`.github/scripts/ci-changes.sh`: Rust, frontend, Helm, dependencies). Pushes that change only Markdown, `docs/`, `monitoring/` or `observability/` do not run it.
+- The PostgreSQL 16/17/18 matrix runs only when a component version changes (Rust toolchain, Node/Next/React/TypeScript, PostgreSQL, NATS, Redis, Garage, sqlx/async-nats/S3 clients), weekly and on release; otherwise PostgreSQL 16 only.
+- Manifests, migrations (`plan`, `apply`, `verify`), OpenAPI and the Rust chart tests run in the test job and share its build; the `helm` job keeps `lint` and `template`.
+- `cargo test --workspace --no-fail-fast`: a failing binary no longer hides the next ones.
+- Dependencies: prebuilt `cargo-deny` with RustSec advisories replaces `rustsec/audit-check` (which compiled `cargo-audit` at every run and printed yanked-crate warnings of its own lockfile); `npm audit --omit=dev --audit-level=high` added. `deny.toml`: `[advisories]` with one documented ignore (RUSTSEC-2026-0620, nightly-only code), no warnings for unused allowed licenses or duplicate versions.
+- New final job `CI completata`: the only check to require in branch protection.
+- New `weekly.yml` (Monday 02:37 UTC, on `develop`): full CI, CodeQL and SBOM of sources and images. `develop.yml` keeps the source SBOM, images and chart; CodeQL leaves the develop pipeline.
+
+## 2026-12-12 (documentation, no version change)
+
+### Added
+- `docs/MODULES.md`: module matrix: 10 core and 29 optional modules with routes, tables, jobs, hard dependencies (`legal` → `pages`, `directory` → `federation`) and their lock closure, soft integrations between modules, needed infrastructure, screens hidden per module, solo behavior, update procedure.
+- `docs/PARAMETERS.md`: every environment variable mapped to its Helm value, grouped by scope, with secret, default, web-editable and required columns; Helm values without a variable; minimal sets per profile.
+- `docs/RELEASE_PLAN.md`: maturity and value of each module, proposed priorities for the first production release (P0–P3), Helm values for it, work before the release, cross-cutting blockers. Proposal pending owner confirmation.
+- `docs/MONITORING_STACK.md`: installation and configuration of Collector, Prometheus, Alertmanager, Grafana, Jaeger, Loki and Zabbix (server on Podman, active proxy in K3s), platform side and monitoring side, security and verification checklist.
+- `monitoring/prometheus/notturni-alerts.yaml` (12 rules) with `promtool` unit tests, `monitoring/otel-collector/collector-full.yaml` (metrics, traces to Jaeger, logs to Loki), `monitoring/alertmanager/alertmanager.example.yaml`.
+
+### Fixed (documentation)
+- HELM.md: `modulesEnabled` / `modulesDisabled` in the values reference; default module list (26 modules).
+- Admin book (it/en): module counts (30 optional, 27 on by default), `.env.example` module list, `/admin/moduli` as the module switch page.
+
 ## 2026-12-12 (0.3.27)
 
 ### Added (independent optional modules)

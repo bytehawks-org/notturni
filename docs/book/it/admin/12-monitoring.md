@@ -6,7 +6,8 @@ facoltativo (OpenTelemetry Collector, Prometheus e Grafana), i template Zabbix, 
 
 I nomi completi delle metriche, i campi JSON e le regole di esposizione sono in [docs/MONITORING.md](../../../MONITORING.md).
 Le variabili d'ambiente sono in [docs/CONFIGURATION.md](../../../CONFIGURATION.md#monitoring-and-telemetry). Questo
-capitolo mostra come usarle.
+capitolo mostra come usarle. L'installazione degli strumenti esterni (Prometheus, Alertmanager, Grafana, Jaeger, Loki,
+Zabbix) e le regole di allarme pronte sono in [docs/MONITORING_STACK.md](../../../MONITORING_STACK.md) (in inglese).
 
 ## Indice
 

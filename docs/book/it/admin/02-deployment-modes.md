@@ -236,9 +236,10 @@ chart Helm. Avvia:
 - lo storage su filesystem locale, su un volume con nome (compose) o su un PersistentVolumeClaim (Helm).
 
 Non avvia Redis, NATS, Garage, il servizio di moderazione delle immagini, il relay SMTP o MailHog. Il file
-`.env.example` imposta `NOCT_MODULES` a 21 moduli: `link_preview`, `gdpr`, `auth_mfa`, `auth_sso`, `pages`, `backup`,
-`comments`, `discovery`, `fragments`, `git_sync`, `graph`, `interests`, `legal`, `newsletter`, `notes`,
-`publications`, `reports`, `taxonomy`, `wiki`, `branding` e `custom_domains`.
+`.env.example` imposta `NOCT_MODULES` a 26 moduli: `link_preview`, `gdpr`, `auth_mfa`, `auth_sso`, `pages`,
+`backup`, `comments`, `discovery`, `fragments`, `git_sync`, `graph`, `import`, `export`, `interests`, `legal`,
+`newsletter`, `notes`, `publications`, `reports`, `taxonomy`, `wiki`, `branding`, `custom_domains`,
+`custom_fields`, `snippets` e `layouts`.
 
 I moduli **non** presenti in quell'elenco sono: `image_moderation`, `federation`, `directory` e `sandbox`. Attivali tramite
 l'API di amministrazione quando ti servono.

@@ -8,6 +8,7 @@ and shows how to set them safely.
 The complete reference table, with every variable, its scope and its exact default, is in
 [docs/CONFIGURATION.md](../../../CONFIGURATION.md). This chapter does not repeat all of it. Use the
 reference when you need a variable that is not listed here. The sample file is [.env.example](../../../../.env.example).
+The map of each variable to its Helm value, grouped by scope, is in [docs/PARAMETERS.md](../../../PARAMETERS.md).
 
 ## Contents
 

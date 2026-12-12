@@ -6,9 +6,12 @@ amministratore può spegnere un modulo. L'istanza smette allora di servire le su
 e i suoi dati restano nel database.
 
 Questo capitolo elenca i moduli e spiega come funziona l'interruttore. Per ogni modulo opzionale fornisce lo scopo, lo stato
-predefinito, le dipendenze, le impostazioni, le route principali e l'effetto dello spegnimento. Non esiste una pagina di
-amministrazione per attivare o disattivare i moduli: l'interruttore è una chiamata API (vedi 8.3). La pagina
-`/admin/impostazioni` mostra i moduli attivi come informazione in sola lettura.
+predefinito, le dipendenze, le impostazioni, le route principali e l'effetto dello spegnimento. Il Super Admin attiva e
+disattiva i moduli dalla pagina `/admin/moduli` o con l'API di amministrazione (vedi 8.3).
+
+La matrice dei moduli (core e opzionali, dipendenze, letture tra moduli, schermate nascoste) è in
+[docs/MODULES.md](../../../MODULES.md) (in inglese). La priorità proposta di ogni modulo per il primo rilascio è in
+[docs/RELEASE_PLAN.md](../../../RELEASE_PLAN.md).
 
 ## Indice
 
@@ -48,12 +51,12 @@ con il messaggio `Un modulo core è sempre attivo e non si può disattivare.`
 | `profiles` | Profili pubblici |
 | `users` | Account e ruoli |
 
-I **moduli opzionali** si trovano sotto `modules/`. Sono 28, tutti alla versione 0.3.27. Ognuno ha un file
+I **moduli opzionali** si trovano sotto `modules/`. Sono 30 (29 moduli di prodotto e il banco di prova `sandbox`), tutti alla versione 0.3.28. Ognuno ha un file
 `module.toml`. Il file dichiara il nome del modulo, `kind = "optional"`, `default_enabled`, la lista `requires`,
 le chiavi di configurazione (con le loro variabili d'ambiente), i job, gli eventi e gli hook di ciclo di vita. Il modulo
 `modules/sandbox` è un banco di prova e non è una funzione del prodotto.
 
-Tre moduli opzionali sono spenti di default: `directory`, `federation` e `sandbox`. Gli altri 25 moduli opzionali sono
+Tre moduli opzionali sono spenti di default: `directory`, `federation` e `sandbox`. Gli altri 27 moduli opzionali sono
 accesi di default.
 
 ## 8.2 Come si decide l'insieme attivo

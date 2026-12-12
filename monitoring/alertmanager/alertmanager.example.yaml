@@ -1,0 +1,39 @@
+# Example Alertmanager configuration for the Notturni rules (monitoring/prometheus/notturni-alerts.yaml).
+# Replace the placeholders; keep the SMTP password in a file mounted from a Secret (smtp_auth_password_file).
+# Validate with: amtool check-config monitoring/alertmanager/alertmanager.example.yaml
+global:
+  smtp_smarthost: smtp.example.com:587
+  smtp_from: alerts@example.com
+  smtp_auth_username: alerts@example.com
+  smtp_auth_password_file: /etc/alertmanager/secrets/smtp_password
+  smtp_require_tls: true
+
+route:
+  receiver: ops-email
+  group_by: [alertname, component]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: ['severity="critical"']
+      receiver: ops-urgent
+      repeat_interval: 1h
+
+# A down API makes the other Notturni alerts meaningless: mute them while it lasts.
+inhibit_rules:
+  - source_matchers: ['alertname="NotturniApiMetricsAbsent"']
+    target_matchers: ['alertname=~"Notturni.+"', 'alertname!="NotturniApiMetricsAbsent"']
+
+receivers:
+  - name: ops-email
+    email_configs:
+      - to: ops@example.com
+        send_resolved: true
+  - name: ops-urgent
+    email_configs:
+      - to: ops@example.com
+        send_resolved: true
+    # Optional chat or paging hook (Matrix, Mattermost, ntfy, ...), e.g. through a webhook bridge
+    webhook_configs:
+      - url: http://alert-bridge.monitoring.svc:8080/alerts
+        send_resolved: true

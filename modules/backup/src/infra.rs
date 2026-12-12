@@ -44,12 +44,20 @@ struct PgTarget {
 fn pg_target(database_url: &str) -> Result<PgTarget, String> {
     let url = url::Url::parse(database_url).map_err(|e| format!("URL del database non valido: {e}"))?;
     let decode = |s: &str| percent_encoding::percent_decode_str(s).decode_utf8_lossy().into_owned();
+    // a Unix socket directory comes percent-encoded in the host (`postgres://u@%2Fvar%2Frun%2Fpostgresql/db`)
+    // or in the `host` query parameter, as sqlx accepts it; pg_dump wants the plain path
+    let host = url
+        .query_pairs()
+        .find(|(k, _)| k == "host")
+        .map(|(_, v)| v.into_owned())
+        .or_else(|| url.host_str().filter(|h| !h.is_empty()).map(decode))
+        .unwrap_or_else(|| "localhost".to_string());
     Ok(PgTarget {
-        host: url.host_str().unwrap_or("localhost").to_string(),
+        host,
         port: url.port().unwrap_or(5432),
         user: decode(url.username()),
         password: decode(url.password().unwrap_or_default()),
-        database: url.path().trim_start_matches('/').to_string(),
+        database: decode(url.path().trim_start_matches('/')),
     })
 }
 
@@ -131,5 +139,13 @@ mod tests {
         let t = pg_target("postgres://postgres@localhost/db").unwrap();
         assert_eq!((t.port, t.password.as_str()), (5432, ""));
         assert!(pg_target("non un url").is_err());
+    }
+
+    #[test]
+    fn a_unix_socket_directory_reaches_pg_dump_as_a_plain_path() {
+        let t = pg_target("postgres://root@%2Fvar%2Frun%2Fpostgresql/postgres").unwrap();
+        assert_eq!((t.host.as_str(), t.database.as_str()), ("/var/run/postgresql", "postgres"));
+        let t = pg_target("postgres://noct@localhost/notturni?host=/run/postgresql").unwrap();
+        assert_eq!(t.host, "/run/postgresql");
     }
 }

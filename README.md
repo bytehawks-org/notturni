@@ -207,7 +207,8 @@ status of each feature, including those that are partial or not yet started, see
 
 - **Monitoring:** token-protected status and Prometheus endpoints for the API, a worker listener in platform
   mode, a frontend health route, an admin monitoring card, Zabbix templates and an optional `observability`
-  compose profile (OpenTelemetry Collector, Prometheus, Grafana). See [docs/MONITORING.md](docs/MONITORING.md).
+  compose profile (OpenTelemetry Collector, Prometheus, Grafana). See [docs/MONITORING.md](docs/MONITORING.md)
+  and, for the external tools and the alert rules, [docs/MONITORING_STACK.md](docs/MONITORING_STACK.md).
 
 ## What is still to do
 
@@ -306,7 +307,14 @@ A per-module list of all routes (verb, access, purpose) is in
 [docs/API_REFERENCE.md](docs/API_REFERENCE.md). All environment variables, with
 defaults and examples, are in [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 Deploying with the Helm chart (profiles, values, secrets, operations):
-[docs/HELM.md](docs/HELM.md).
+[docs/HELM.md](docs/HELM.md). A map of every variable and Helm value, grouped by
+scope, is in [docs/PARAMETERS.md](docs/PARAMETERS.md).
+
+Modules (core and optional, dependencies, what each one adds) are listed in
+[docs/MODULES.md](docs/MODULES.md); the proposed priority of each module for the
+first production release is in [docs/RELEASE_PLAN.md](docs/RELEASE_PLAN.md).
+External monitoring tools (Prometheus, Alertmanager, Grafana, Jaeger, Loki,
+Zabbix): [docs/MONITORING_STACK.md](docs/MONITORING_STACK.md).
 
 ## Tests
 
@@ -329,26 +337,39 @@ The workflows are in [.github/workflows/](.github/workflows/). They follow a bra
 feature branches are checked, `develop` is integrated and gated, and `main` is released.
 
 - **Feature branches.** A push to any branch except `main` and `develop` runs
-  [ci.yml](.github/workflows/ci.yml): `cargo fmt`, `cargo clippy` with warnings as errors,
-  consistency of manifests and migrations (`noct-ctl validate`, `migrate plan`), the Helm chart
-  checks, the test suite on PostgreSQL 16 with Redis, NATS and a fake S3, the frontend (`tsc`,
-  lint, tests, build), and dependency licenses, sources and known vulnerabilities (`cargo-deny`,
-  `cargo-audit`). Pushes that change only `*.md` files or `docs/` do not run it. There is no
-  `pull_request` trigger: the branch push already runs on the same commit. A new push to the
-  same branch cancels the previous run.
+  [ci.yml](.github/workflows/ci.yml). A first job ([ci-changes.sh](.github/scripts/ci-changes.sh))
+  reads the files changed by the push and starts only the jobs of those areas:
+
+  | Area changed | Jobs |
+  |---|---|
+  | Rust (`crates/`, `bins/`, `modules/`, Cargo files, backend `Dockerfile`) | `cargo fmt`, `cargo clippy -D warnings`; tests on PostgreSQL 16 with Redis, NATS and a fake S3, in the same job as `noct-ctl validate`, `migrate plan/apply/verify`, OpenAPI and the Rust chart tests (one build) |
+  | `frontend/` | `tsc`, lint, tests, build |
+  | `helm/` | `helm lint` and `helm template` |
+  | Lockfiles, `deny.toml` | `cargo-deny` (licenses, sources, bans, RustSec advisories; prebuilt, no build) and `npm audit` (production, high and critical) |
+  | A **component version** (Rust, Node/Next/React, PostgreSQL, NATS, Redis, Garage, sqlx/async-nats/S3 clients) | the test job on PostgreSQL 16, 17 and 18 |
+
+  A Notturni version bump alone is not a component change. Pushes that change only `*.md`,
+  `docs/`, `monitoring/` or `observability/` do not run the workflow. The last job,
+  `CI completata`, sums up the others. There is no `pull_request` trigger: the branch push
+  already runs on the same commit. A new push to the same branch cancels the previous run.
 - **Pull requests into `main`.** [pr-source.yml](.github/workflows/pr-source.yml) fails unless
   the source branch is `develop`.
 - **Develop pipeline.** A merge into `develop` runs [develop.yml](.github/workflows/develop.yml):
-  [codeql.yml](.github/workflows/codeql.yml) (SAST) and [dast.yml](.github/workflows/dast.yml)
-  (DAST, baseline scan only) run in parallel, then [sbom.yml](.github/workflows/sbom.yml), then
-  [publish-images.yml](.github/workflows/publish-images.yml) and
+  the SBOM of the sources with the grype scan ([sbom.yml](.github/workflows/sbom.yml), without
+  the images), then [publish-images.yml](.github/workflows/publish-images.yml) and
   [publish-chart.yml](.github/workflows/publish-chart.yml) with the `develop` channel. Each stage
-  starts only when the previous one passes. A newer run cancels a running one.
+  starts only when the previous one passes. A newer run cancels a running one. Merges that change
+  only documentation or monitoring add-ons do not run it.
+- **Weekly checks.** [weekly.yml](.github/workflows/weekly.yml), Monday 02:37 UTC, on `develop`:
+  the full `ci.yml` (every job, PostgreSQL 16, 17 and 18, the RustSec and npm advisories of the
+  week), SAST ([codeql.yml](.github/workflows/codeql.yml)) and the SBOM of sources and images.
+  The scheduled run also saves the Rust build cache on the default branch, so the first push of a
+  new branch does not start from a cold cache.
 - **Release pipeline.** A merge of `develop` into `main` runs [release.yml](.github/workflows/release.yml):
   the full `ci.yml` (PostgreSQL 16, 17 and 18), SAST, and DAST with the full active scan, in
   parallel; then SBOM, images and chart with the `release` channel. Runs are never cancelled.
-- **Manual runs.** `ci.yml` (input `full_matrix`), `codeql.yml`, `dast.yml` (input `full_scan`)
-  and `sbom.yml` can be started by hand from the Actions tab. They do not publish anything.
+- **Manual runs.** `ci.yml` (every job; input `full_matrix` for PostgreSQL 16-18), `weekly.yml`,
+  `codeql.yml`, `dast.yml` (input `full_scan`) and `sbom.yml` can be started by hand from the Actions tab. They do not publish anything.
   `publish-images.yml` and `publish-chart.yml` run only from the pipelines above.
 
 ### Gates
@@ -380,10 +401,9 @@ The `develop` tags are overwritten by each run. Only `sha-<short>` identifies on
 ### Required checks (branch protection)
 
 - `main`: `main-accepts-develop-only` (from `pr-source.yml`).
-- Feature branches and `develop`: the job names of `ci.yml` (`Formattazione e clippy`,
-  `Manifest, migrazioni e OpenAPI`, `Chart Helm (lint, template, test)`,
-  `Test (Postgres 16, Redis, NATS, S3)`, `Frontend (tsc, lint, test, build)`,
-  `Licenze e vulnerabilità (cargo-deny, cargo-audit)`).
+- Feature branches and `develop`: `CI completata` only. It fails when any job of `ci.yml` fails or
+  is cancelled, and passes when the jobs of unchanged areas are skipped. Do not require the single
+  jobs: a skipped matrix job never reports under its expanded name.
 
 ### Permissions
 

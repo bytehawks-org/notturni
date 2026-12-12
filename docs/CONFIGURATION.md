@@ -4,6 +4,7 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 `podman compose up`, `compose.yaml` overrides many values with the internal service names. In Kubernetes, they live in
 `k8s/configmap.yaml` (non-sensitive values) and `k8s/secret.yaml` (secrets).
 
+- The map of each variable to its Helm value, grouped by scope, is in [PARAMETERS.md](PARAMETERS.md). The modules and their dependencies are in [MODULES.md](MODULES.md).
 - The **Scope** column shows who reads the variable: `core` (platform, `crates/noct-core/src/config.rs`) or the module that declares it in the `[config]` section of its `module.toml`. A name belongs to one module only.
 - **Secret**: do not commit it, do not log it. In Kubernetes, it goes in the `Secret`. `scripts/gen-env.sh` generates random values.
 - An empty value is the same as an unset variable.

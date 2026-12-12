@@ -14,12 +14,21 @@ name: SBOM
 # più un conteggio componenti nel riepilogo della run (tab "Summary"),
 # leggibile senza scaricare nulla — solo per farsi un'idea delle dimensioni,
 # il dettaglio completo resta nel file CycloneDX.
-# Reusable workflow: called by develop.yml and release.yml after SAST/DAST, or
-# run by hand. No push, pull_request or schedule trigger.
+# Reusable workflow: called by develop.yml (sources only), weekly.yml and
+# release.yml (sources and images), or run by hand. No push, pull_request or schedule trigger.
 # Gate: each generated SBOM is scanned with grype (anchore/scan-action); the job
 # fails on any Critical vulnerability. The SARIF output is kept as an artifact.
 on:
-  workflow_call: {}
+  workflow_call:
+    inputs:
+      ref:
+        description: "Branch or SHA to scan (default: the ref of the caller)"
+        type: string
+        default: ""
+      images:
+        description: "Also build the images and scan them (slow: about 17 minutes)"
+        type: boolean
+        default: true
   workflow_dispatch: {}
 
 permissions:
@@ -35,6 +44,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: SBOM backend (Rust, da Cargo.lock)
         uses: anchore/sbom-action@v0
@@ -144,6 +155,8 @@ jobs:
 
   sbom-immagini:
     name: SBOM immagini container
+    # develop skips it (weekly and release run it); a manual run has no inputs and runs it
+    if: inputs.images != false
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -151,6 +164,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Build immagine backend
         run: docker build -t notturni-backend:ci .
