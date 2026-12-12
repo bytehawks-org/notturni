@@ -5,7 +5,7 @@ import { ReportButton } from "@/components/blog/ReportDialog";
 import { renderWithIntl } from "@/test/render";
 
 const state = vi.hoisted(() => ({ solo: false, loggedIn: false }));
-vi.mock("@/components/SiteConfigProvider", () => ({
+vi.mock("@/components/SiteConfigProvider", () => ({ useModule: () => true, useModules: () => () => true,
   useSiteFlags: () => ({ isSolo: state.solo, subdomainsEnabled: false }),
 }));
 vi.mock("@/lib/auth-context", () => ({

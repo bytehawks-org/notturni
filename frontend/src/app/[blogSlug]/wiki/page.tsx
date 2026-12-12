@@ -12,7 +12,7 @@ import { BlogHeader } from "@/components/shell/BlogHeader";
 import { WikiIndex } from "@/components/space/WikiIndex";
 import { AccessRequiredError } from "@/lib/access-required";
 import { currentBlogLinks } from "@/lib/blog-links";
-import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicOutline, getPublicPublications } from "@/lib/server-api";
+import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicOutline, getPublicPublications, isModuleActive } from "@/lib/server-api";
 import { spaceHref, spaceCanonical } from "@/lib/site";
 import { hasIntegratedWiki } from "@/lib/space-mode";
 
@@ -47,6 +47,8 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
  * A blog without the integrated wiki: 404. A `members` blog and an anonymous visitor: the `AccessGate`
  * (members-only notice with sign-in and, where allowed, sign-up links), which loads the index for a signed-in reader. */
 export default async function BlogWikiPage({ params }: { params: Promise<PageParams> }) {
+  // the `wiki` module is off: the page does not exist
+  if (!(await isModuleActive("wiki"))) notFound();
   const { blogSlug } = await params;
   let loaded;
   try {

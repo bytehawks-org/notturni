@@ -1015,6 +1015,8 @@ export interface InstanceConfig {
   primary_blog_slug: string | null;
   /** Solo only: true when reader sign-up is on and SMTP and a captcha secret are set. */
   reader_signup_enabled?: boolean;
+  /** Active optional modules: the UI hides the menus, tabs and blocks of the others. */
+  modules?: string[];
 }
 
 export type SmtpSecurity = "none" | "starttls" | "tls";
@@ -2022,6 +2024,8 @@ export interface ModuleInfo {
   required_by: string[];
   /** In solo, the mode switches it off anyway. */
   off_in_solo: boolean;
+  /** Fixed by the server configuration (NOCT_MODULES_ENABLED / NOCT_MODULES_DISABLED): not editable here. */
+  locked: boolean;
 }
 
 export type CustomFieldType = "text" | "textarea" | "number" | "date" | "url" | "boolean" | "select";

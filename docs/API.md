@@ -3120,7 +3120,9 @@ Every change is written to the audit log (`platform.config_updated`, with
 `changes: {field: {from, to}}`). If a `footer_*` field changes, the frontend
 cache is invalidated on the shared tag `platform-footer` (all public pages, not only those of one blog).
 `GET /api/v1/config` (public) exposes the effective `default_locale`, `registration_mode`
-and `sso_providers`.
+and `sso_providers`, plus `modules`: the optional modules active in the replica that answers (in `solo`
+without the ones the mode turns off, such as `interests`). The frontend hides the menus, tabs and public
+pages of the modules that are not listed.
 
 **`GET /api/v1/footer`** — public, no auth. Platform footer,
 raw Markdown not yet rendered (the frontend renders it at read time, same principle as posts):
@@ -3143,20 +3145,24 @@ goes to the audit log (`module.enabled`/`module.disabled`).
 
 **`GET /api/v1/admin/modules`** — all modules compiled into the binary: `{name, version, kind:
 core|optional, description, requires[], default_enabled, enabled, active, pending, error,
-required_by[], off_in_solo}`. `enabled` is the desired state, `active` the one running in the replica that
+required_by[], off_in_solo, locked}`. `enabled` is the desired state, `active` the one running in the replica that
 answers, `pending = enabled != active`. `off_in_solo` is `true` in `solo` for the modules that the
 mode turns off whatever their state (today `interests`): they are never `active` there, and
 `pending` ignores them; `error` explains why a change was not applied
-(e.g. failed migration; retried every 30 seconds).
+(e.g. failed migration; retried every 30 seconds). `locked` is `true` for the modules fixed by the
+environment (`NOCT_MODULES_ENABLED` / `NOCT_MODULES_DISABLED`, Helm `modulesEnabled` / `modulesDisabled`) and for the
+modules that their dependencies force on or off: the start-up reapplies them, see
+[CONFIGURATION](CONFIGURATION.md#modules-fixed-by-the-operator).
 
 **`POST /api/v1/admin/modules/{name}/enable`** / **`.../disable`** — returns the module as above.
 `404` for an unknown module, `400` for a core module (always active), for an activation whose
 dependency is missing, and for a deactivation of a module required by another active module.
-Idempotent. `NOCT_MODULES` is only used to seed the first installation. Disabling `auth_mfa` needs
+`409` for a `locked` module asked to change state. Idempotent. `NOCT_MODULES` is only used to seed the first installation. Disabling `auth_mfa` needs
 [step-up](#step-up-authentication).
 
 The web interface is `/admin/moduli` (super admin, section System): optional modules with a toggle (a toggle
-whose dependency is off, or that other active modules require, is disabled with the reason), the core
+whose dependency is off, that other active modules require, or that the server configuration fixes, is
+disabled with the reason), the core
 modules read-only, and the state refreshed every 3 seconds while a change is being applied.
 
 ### Step-up authentication

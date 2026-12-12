@@ -10,8 +10,11 @@ const state = vi.hoisted(() => ({
   reader: false,
   path: "/dashboard",
   replace: vi.fn(),
+  off: [] as string[],
 }));
 vi.mock("@/components/SiteConfigProvider", () => ({
+  useModule: (name: string) => !state.off.includes(name),
+  useModules: () => (name: string) => !state.off.includes(name),
   useSiteFlags: () => ({ isSolo: state.solo, subdomainsEnabled: false }),
 }));
 vi.mock("next/navigation", () => ({
@@ -39,6 +42,19 @@ describe("dashboard nav", () => {
     state.reader = false;
     state.path = "/dashboard";
     state.replace.mockClear();
+    state.off = [];
+  });
+
+  it("hides the entries of the optional modules that are off", () => {
+    state.solo = false;
+    state.off = ["graph", "fragments", "notes", "publications"];
+    renderWithIntl(<DashboardLayout>{null}</DashboardLayout>);
+    const hrefs = state.nav.map((i) => i.href);
+    for (const href of ["/dashboard/mappa", FRAGMENTS_HREF, "/dashboard/bibliografia", "/dashboard/pubblicazioni"]) {
+      expect(hrefs).not.toContain(href);
+    }
+    expect(hrefs).toContain("/dashboard/post");
+    expect(hrefs).toContain("/dashboard/link");
   });
 
   it("solo: no fragments item", () => {

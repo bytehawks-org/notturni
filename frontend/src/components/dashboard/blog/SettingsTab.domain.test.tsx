@@ -4,9 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsTab } from "@/components/dashboard/blog/SettingsTab";
 import { renderWithIntl } from "@/test/render";
 
-const flags = vi.hoisted(() => ({ isSolo: true, subdomainsEnabled: false }));
+const flags = vi.hoisted(() => ({ isSolo: true, subdomainsEnabled: false, domainsModule: true }));
 const domainState = vi.hoisted(() => ({ current: null as unknown }));
-vi.mock("@/components/SiteConfigProvider", () => ({ useSiteFlags: () => flags }));
+vi.mock("@/components/SiteConfigProvider", () => ({
+  useModule: (name: string) => name !== "custom_domains" || flags.domainsModule,
+  useModules: () => () => true,
+  useSiteFlags: () => flags,
+}));
 vi.mock("@/components/editor/CoverImageUpload", () => ({ CoverImageUpload: () => null }));
 vi.mock("@/components/dashboard/blog/FaviconUpload", () => ({ FaviconUpload: () => null }));
 vi.mock("@/components/dashboard/blog/FederationSharing", () => ({ FederationSharing: () => null }));
@@ -59,6 +63,15 @@ const blog = {
 describe("SettingsTab custom domain box", () => {
   beforeEach(() => {
     flags.isSolo = true;
+    flags.domainsModule = true;
+  });
+
+  it("hides the domain section in platform when the custom_domains module is off", () => {
+    flags.isSolo = false;
+    flags.domainsModule = false;
+    const { container } = renderWithIntl(<SettingsTab blog={blog} canEdit onUpdated={vi.fn()} />);
+    expect(container.querySelector("#settings-domain")).toBeNull();
+    expect(container.querySelector('a[href="#settings-domain"]')).toBeNull();
   });
 
   it("hides the domain section and its sub-nav entry in solo", () => {

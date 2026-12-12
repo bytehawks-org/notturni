@@ -6,7 +6,7 @@ import { renderWithIntl } from "@/test/render";
 
 const h = vi.hoisted(() => ({ solo: false, role: "super_admin" as string }));
 
-vi.mock("@/components/SiteConfigProvider", () => ({ useSiteFlags: () => ({ isSolo: h.solo, subdomainsEnabled: false }) }));
+vi.mock("@/components/SiteConfigProvider", () => ({ useModule: () => true, useModules: () => () => true, useSiteFlags: () => ({ isSolo: h.solo, subdomainsEnabled: false }) }));
 vi.mock("@/components/graph/KnowledgeGraph", () => ({ KnowledgeGraph: () => null, NODE_COLOR: {} }));
 vi.mock("@/lib/primary-blog-client", () => ({ usePrimaryBlogSlug: () => null }));
 vi.mock("@/lib/auth-context", () => ({

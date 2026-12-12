@@ -2,7 +2,7 @@
 
 Installs Notturni on Kubernetes. The default profile is the lean **solo** stack: PostgreSQL, the backend (1 replica, uploaded files on a PVC, in-process bus and inline worker), the frontend and a Traefik Ingress. Redis, NATS with a separate worker, Garage, image moderation, an SMTP relay and per-blog subdomains are switched on with values (the **platform** profile).
 
-The chart lives next to the Kustomize manifests in [`k8s/`](../../k8s/README.md), which stay the reference for the full platform deployment. Pick one of the two for an installation; do not apply both to the same namespace. Chart `version` is `0.3.26`, `appVersion` is `0.3.26`, `kubeVersion` is `>=1.27.0-0`. The chart was checked with Helm 3.19.0 (`helm lint`, `helm template`, the `helm_chart.rs` tests and the CI job `helm`); it has **not** been installed on a real cluster yet. The manual checklist is at the end of this file.
+The chart lives next to the Kustomize manifests in [`k8s/`](../../k8s/README.md), which stay the reference for the full platform deployment. Pick one of the two for an installation; do not apply both to the same namespace. Chart `version` is `0.3.27`, `appVersion` is `0.3.27`, `kubeVersion` is `>=1.27.0-0`. The chart was checked with Helm 3.19.0 (`helm lint`, `helm template`, the `helm_chart.rs` tests and the CI job `helm`); it has **not** been installed on a real cluster yet. The manual checklist is at the end of this file.
 
 The full deployment guide (values reference, secrets, backup and restore, operations, troubleshooting) is [docs/HELM.md](../../docs/HELM.md). For what each profile means and the operating caveats (MemoryBus, moderation, collaborators, password recovery), see [docs/CONFIGURATION.md](../../docs/CONFIGURATION.md#deployment-profiles-solo-and-platform).
 
@@ -78,7 +78,7 @@ helm upgrade notturni helm/notturni -n notturni -f my-solo.yaml
 
 Switching a component on is a values change plus `helm upgrade`, for example `--set redis.enabled=true` adds the Redis Deployment and the `NOCT_REDIS_*` variables. Database migrations run at backend start (`NOCT_AUTO_MIGRATE`, advisory lock). The chart-created Secret keeps its generated keys across upgrades through `lookup`.
 
-Changing `mode`, `storage.type` or `modules` on an installed release does not rewrite the state already in the database: the module table in the database wins over `NOCT_MODULES` after the first start ([details](../../docs/CONFIGURATION.md#existing-database-moved-to-solo)). Moving from local storage to S3 does not copy the existing files.
+Changing `mode`, `storage.type` or `modules` on an installed release does not rewrite the state already in the database: the module table in the database wins over `NOCT_MODULES` after the first start ([details](../../docs/CONFIGURATION.md#existing-database-moved-to-solo)). To force a module on or off on an installed release, use `modulesEnabled` / `modulesDisabled` ([details](../../docs/CONFIGURATION.md#modules-fixed-by-the-operator)). Moving from local storage to S3 does not copy the existing files.
 
 ## Uninstall and data
 
@@ -138,6 +138,8 @@ Defaults are in [`values.yaml`](values.yaml); the schema in [`values.schema.json
 | `federation.directory.maxPerDomain` | `0` | `NOCT_DIRECTORY_MAX_PER_DOMAIN`; `0` = module default (5); authority only |
 | `smtp.relay.enabled`, `.host` | `false` | Postfix relay (`NOCT_SMTP_HOST` points at it, port 587, no TLS inside the cluster) |
 | `modules` | solo list without `image_moderation` | `NOCT_MODULES` at first start; empty list omits the variable |
+| `modulesEnabled` | `[]` | `NOCT_MODULES_ENABLED`: optional modules always on, reapplied at every start and locked in the web UI |
+| `modulesDisabled` | `[]` | `NOCT_MODULES_DISABLED`: optional modules always off, reapplied at every start and locked in the web UI |
 | `persistence.keepOnUninstall` | `true` | Keep PVCs on uninstall |
 | `persistence.postgres.*`, `persistence.storage.*` | 5Gi, 10Gi | `size`, `storageClass`, `existingClaim`, `accessMode` |
 | `persistence.nats.*`, `persistence.garage.*` | 2Gi; 1Gi meta, 10Gi data | Platform options |

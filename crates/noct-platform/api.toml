@@ -15,6 +15,8 @@ registration_mode = "string"
 reader_signup_enabled = "bool"
 # slug del blog primario (solo `solo`); null in `platform` o se non ancora creato
 primary_blog_slug = { type = "string", nullable = true }
+# moduli opzionali attivi in questa replica (il frontend nasconde menu e blocchi degli altri)
+modules = "string[]"
 # provider di accesso abilitati (con il modulo `auth_sso`); altrimenti assente
 
 [type.PublicFooter]

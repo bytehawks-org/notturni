@@ -40,7 +40,7 @@ pub use error::{AccessRequirement, ApiError};
 pub use extension::{Entity, EntityExtension, ExtCtx, Extensions, JsonMap, Op};
 pub mod archive;
 pub mod catalog;
-pub use catalog::ModuleInfo;
+pub use catalog::{ModuleInfo, OFF_IN_SOLO, locked_modules};
 pub mod schedule;
 pub mod timestamp;
 pub use hooks::{

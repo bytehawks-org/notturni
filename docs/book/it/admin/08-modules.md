@@ -48,7 +48,7 @@ con il messaggio `Un modulo core è sempre attivo e non si può disattivare.`
 | `profiles` | Profili pubblici |
 | `users` | Account e ruoli |
 
-I **moduli opzionali** si trovano sotto `modules/`. Sono 28, tutti alla versione 0.3.26. Ognuno ha un file
+I **moduli opzionali** si trovano sotto `modules/`. Sono 28, tutti alla versione 0.3.27. Ognuno ha un file
 `module.toml`. Il file dichiara il nome del modulo, `kind = "optional"`, `default_enabled`, la lista `requires`,
 le chiavi di configurazione (con le loro variabili d'ambiente), i job, gli eventi e gli hook di ciclo di vita. Il modulo
 `modules/sandbox` è un banco di prova e non è una funzione del prodotto.
@@ -58,7 +58,19 @@ accesi di default.
 
 ## 8.2 Come si decide l'insieme attivo
 
-Tre fonti determinano l'insieme attivo. Dopo il primo avvio, la tabella del database ha la precedenza più alta.
+Quattro fonti determinano l'insieme attivo. Le liste fissate dall'operatore (punto 0) hanno sempre la precedenza.
+Per gli altri moduli, dopo il primo avvio, vale la tabella del database.
+
+0. **`NOCT_MODULES_ENABLED` / `NOCT_MODULES_DISABLED` a ogni avvio** (Helm: `modulesEnabled` / `modulesDisabled`).
+   Sono due liste di moduli opzionali, separati da virgola. A ogni avvio il backend scrive questi moduli in
+   `noct_modules`, sopra il valore salvato dal web, e le altre repliche si allineano entro pochi secondi. Le dipendenze
+   seguono le liste. Un modulo richiesto da un modulo della prima lista si attiva. Un modulo che richiede un modulo della
+   seconda lista si spegne. Questi moduli risultano `locked: true` in `GET /api/v1/admin/modules`. In `/admin/moduli` il
+   loro interruttore è disattivato, e `enable`/`disable` risponde `409`. Questi casi bloccano l'avvio con un messaggio chiaro:
+   un nome presente in entrambe le liste, un nome sconosciuto, un modulo core in `NOCT_MODULES_DISABLED`, oppure due liste
+   che le dipendenze rendono incompatibili. Togli un nome dalla lista per restituire il modulo alla gestione web: il modulo
+   mantiene l'ultimo stato. Dettagli e tabella delle dipendenze:
+   [CONFIGURATION](../../../CONFIGURATION.md#modules-fixed-by-the-operator).
 
 1. **Stato desiderato nel database.** La tabella `noct_modules` contiene il flag `enabled` di ogni modulo opzionale.
    L'API di amministrazione scrive in questa tabella. Ogni repliche (API e worker) la legge e applica la modifica.
@@ -207,9 +219,14 @@ Gli effetti descritti sotto derivano dal framework dei moduli e dai test dell'AP
 
 - **Route.** Le route del modulo vengono rimosse dal router al ricaricamento successivo. Una richiesta a una route rimossa
   restituisce 404. Per esempio, con `pages` spento, `GET /api/v1/pages` restituisce 404.
-- **Menu e pagine.** Il menu di amministrazione non controlla lo stato della maggior parte dei moduli. L'eccezione è
-  **Federazione** (`/admin/federazione`), che compare solo quando `federation` è attivo. Le altre pagine di amministrazione restano nel menu, e le loro
-  chiamate API restituiscono 404 mentre il modulo è spento.
+- **Menu e pagine.** `GET /api/v1/config` elenca i moduli opzionali attivi (`modules`). L'interfaccia nasconde le voci
+  dei moduli spenti: menu di amministrazione e della dashboard, schede della dashboard dello Spazio, voci della
+  navigazione pubblica dello Spazio (wiki, pubblicazioni, bibliografia, mappa). Le pagine pubbliche di un modulo spento
+  (per esempio `/{spazio}/mappa` o `/p/{pagina}`) rispondono 404. Con `discovery` spento, la dashboard dello Spazio
+  si apre sulla prima scheda disponibile invece che sulla Panoramica.
+- **Contenuti di altri moduli.** Sitemap, mappa dei collegamenti e snippet non leggono più i dati di un modulo spento
+  (pagine, pubblicazioni, categorie, campi personalizzati, link wiki). Esportazione, backup e controlli d'uso dei media
+  continuano a leggerli, così niente viene perso o cancellato mentre il modulo è spento.
 - **Job e consumer.** I job schedulati e i consumer di eventi del modulo si fermano.
 - **Dati.** Le tabelle del modulo restano nel database. Riattivare il modulo usa gli stessi dati.
   I test verificano che le tabelle di `pages` restino dopo una disattivazione.

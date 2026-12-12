@@ -175,7 +175,12 @@ struct AltRow {
     path: String,
 }
 
-async fn table_exists(st: &AppState, name: &str) -> Result<bool, ApiError> {
+/// The table of an optional module is read only while the module is active: after a switch-off the table stays
+/// (data kept), but its content must not show up in the sitemaps.
+async fn module_table(st: &AppState, module: &str, name: &str) -> Result<bool, ApiError> {
+    if !st.module_enabled(module) {
+        return Ok(false);
+    }
     Ok(sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL").bind(name).fetch_one(&st.db).await?)
 }
 
@@ -213,7 +218,7 @@ fn entry(path: &str, updated_at: Option<Timestamp>, alternates: Vec<Value>) -> V
 
 /// The portal is closed to search engine indexes (setting of the `branding` module, if present).
 pub async fn portal_noindex(st: &AppState) -> Result<bool, ApiError> {
-    if !table_exists(st, "site_branding").await? {
+    if !module_table(st, "branding", "site_branding").await? {
         return Ok(false);
     }
     Ok(sqlx::query_scalar("SELECT COALESCE((SELECT noindex FROM site_branding WHERE id = 1), false)")
@@ -241,7 +246,7 @@ pub async fn sitemap_page(ctx: RouteCtx) -> Result<Value, ApiError> {
     if noindex {
         return Ok(json!({"total": 0, "noindex": true, "entries": []}));
     }
-    let pages = if table_exists(&ctx.state, "platform_pages").await? {
+    let pages = if module_table(&ctx.state, "pages", "platform_pages").await? {
         "SELECT 1 AS ord, '/p/' || slug AS path, max(updated_at) AS updated_at, NULL::uuid AS grp FROM platform_pages
          WHERE is_published GROUP BY slug UNION ALL "
     } else {
@@ -333,7 +338,7 @@ pub async fn space_sitemap(ctx: RouteCtx) -> Result<Value, ApiError> {
     for r in &posts {
         entries.push(entry(&r.path, r.updated_at, r.grp.and_then(|g| alts.get(&g).cloned()).unwrap_or_default()));
     }
-    if table_exists(&ctx.state, "blog_pages").await? {
+    if module_table(&ctx.state, "pages", "blog_pages").await? {
         let pages: Vec<(String, Timestamp)> = sqlx::query_as(
             "SELECT slug, max(updated_at) FROM blog_pages WHERE blog_id = $1 AND is_published GROUP BY slug ORDER BY slug",
         )
@@ -344,7 +349,7 @@ pub async fn space_sitemap(ctx: RouteCtx) -> Result<Value, ApiError> {
             pages.into_iter().map(|(s, at)| entry(&links.space(&slug, &format!("/pagina/{s}")), Some(at), Vec::new())),
         );
     }
-    if table_exists(&ctx.state, "publications").await? {
+    if module_table(&ctx.state, "publications", "publications").await? {
         let pubs: Vec<(String, Timestamp)> = sqlx::query_as(
             "SELECT pu.name, pu.updated_at FROM publications pu WHERE pu.blog_id = $1
                AND EXISTS (SELECT 1 FROM post_publications pp JOIN posts p ON p.id = pp.post_id

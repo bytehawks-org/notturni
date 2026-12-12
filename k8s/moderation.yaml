@@ -26,7 +26,7 @@ spec:
     spec:
       containers:
         - name: moderation
-          image: ghcr.io/bytehawks-org/notturni-moderation:0.3.26
+          image: ghcr.io/bytehawks-org/notturni-moderation:0.3.27
           imagePullPolicy: Always
           ports:
             - containerPort: 8100

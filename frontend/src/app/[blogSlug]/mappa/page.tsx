@@ -11,7 +11,7 @@ import { PublicEmptyState } from "@/components/blog/PublicIndexParts";
 import { PublicMapGraph } from "@/components/graph/PublicMapGraph";
 import { BlogHeader } from "@/components/shell/BlogHeader";
 import { currentBlogLinks } from "@/lib/blog-links";
-import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicBlogGraph, getPublicPublications } from "@/lib/server-api";
+import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicBlogGraph, getPublicPublications, isModuleActive } from "@/lib/server-api";
 import { spaceHref, spaceCanonical } from "@/lib/site";
 import { hasIntegratedWiki } from "@/lib/space-mode";
 
@@ -36,6 +36,8 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
 /** /{blog}/mappa: the link map of the Space. It is public only if the owner enabled it.
  * When the map is disabled, the backend responds 404 and the page does not exist (`notFound`). */
 export default async function BlogMapPage({ params }: { params: Promise<PageParams> }) {
+  // the `graph` module is off: the page does not exist
+  if (!(await isModuleActive("graph"))) notFound();
   const { blogSlug } = await params;
   const [blog, graph, config, t, links] = await Promise.all([
     getPublicBlog(blogSlug),

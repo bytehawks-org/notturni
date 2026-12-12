@@ -131,6 +131,7 @@ async fn desired_modules(
     registry: &Registry,
     pool: &sqlx::PgPool,
     seed: Option<&[String]>,
+    locked: &std::collections::BTreeMap<String, bool>,
 ) -> Result<(Vec<usize>, i64)> {
     for m in registry.catalog().iter().filter(|m| !m.is_core()) {
         let on = seed.map_or(m.default_enabled, |s| s.iter().any(|n| n == &m.name));
@@ -142,6 +143,30 @@ async fn desired_modules(
             .context("stato dei moduli")?;
     }
     sqlx::query("INSERT INTO noct_module_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING").execute(pool).await?;
+    // the modules fixed by the environment (`NOCT_MODULES_ENABLED` / `NOCT_MODULES_DISABLED`) win over the web UI:
+    // reapplied at every start-up, and the version changes so that the other replicas follow
+    let mut changed = Vec::new();
+    for (name, on) in locked {
+        let n = sqlx::query(
+            "UPDATE noct_modules SET enabled = $2, updated_at = now(), updated_by_id = NULL
+             WHERE name = $1 AND enabled <> $2",
+        )
+        .bind(name)
+        .bind(on)
+        .execute(pool)
+        .await
+        .context("stato dei moduli")?
+        .rows_affected();
+        if n > 0 {
+            changed.push(format!("{name}={}", if *on { "on" } else { "off" }));
+        }
+    }
+    if !changed.is_empty() {
+        tracing::info!(modules = ?changed, "moduli allineati alla configurazione dell'ambiente");
+        sqlx::query("UPDATE noct_module_state SET version = version + 1, last_error = NULL WHERE id = 1")
+            .execute(pool)
+            .await?;
+    }
     let version: i64 = sqlx::query_scalar("SELECT version FROM noct_module_state WHERE id = 1").fetch_one(pool).await?;
     let names: Vec<String> = sqlx::query_scalar("SELECT name FROM noct_modules WHERE enabled").fetch_all(pool).await?;
     let known: std::collections::BTreeSet<String> = registry.catalog().into_iter().map(|m| m.name).collect();
@@ -165,6 +190,9 @@ pub async fn bootstrap(env: EnvFn) -> Result<Runtime> {
             .map_err(|e| anyhow::anyhow!("moduli non attivabili:\n{e}"))?;
     }
 
+    let locked = noct_core::locked_modules(&registry.catalog(), &config.modules_enabled, &config.modules_disabled)
+        .map_err(|e| anyhow::anyhow!("moduli non attivabili: {e}"))?;
+
     let pool = PgPoolOptions::new()
         .max_connections(metrics_layer::DB_POOL_MAX)
         .connect(&config.database_url)
@@ -176,7 +204,7 @@ pub async fn bootstrap(env: EnvFn) -> Result<Runtime> {
     if auto_migrate {
         registry.migrate(&pool, &core).await.context("migrazioni del core")?;
     }
-    let (enabled, version) = desired_modules(&registry, &pool, config.modules.as_deref()).await?;
+    let (enabled, version) = desired_modules(&registry, &pool, config.modules.as_deref(), &locked).await?;
     if auto_migrate {
         // the migrations of the active modules run at start-up (advisory lock: safe with several replicas)
         for m in registry.migrate(&pool, &enabled).await.context("migrazioni")? {

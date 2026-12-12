@@ -104,7 +104,8 @@ export default function AdminModulesPage() {
                     {m.default_enabled ? t("defaultOn") : t("defaultOff")}
                     {m.off_in_solo && ` · ${t("offInSolo")}`}
                   </p>
-                  {blocked && (
+                  {m.locked && <p className="mt-1 text-[12px] text-warn">{t("locked")}</p>}
+                  {!m.locked && blocked && (
                     <p className="mt-1 text-[12px] text-warn">
                       {t(blocked.kind === "requires" ? "blockedRequires" : "blockedRequiredBy", { modules: blocked.modules.join(", ") })}
                     </p>
@@ -114,7 +115,7 @@ export default function AdminModulesPage() {
                   <Toggle
                     checked={m.enabled}
                     onChange={(v) => toggle(m, v)}
-                    disabled={busy !== null || blocked !== null}
+                    disabled={busy !== null || blocked !== null || m.locked}
                     label={m.pending ? t("statePending") : m.active ? t("stateActive") : t("stateInactive")}
                   />
                 </div>

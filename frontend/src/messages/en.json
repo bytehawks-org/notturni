@@ -3424,6 +3424,7 @@
     "requires": "Requires: {modules}",
     "defaultOn": "on by default",
     "defaultOff": "off by default",
+    "locked": "Fixed by the server configuration (NOCT_MODULES_ENABLED / NOCT_MODULES_DISABLED or Helm values): cannot be changed here.",
     "offInSolo": "off in solo mode",
     "blockedRequires": "To switch it on, first switch on: {modules}.",
     "blockedRequiredBy": "To switch it off, first switch off: {modules}.",

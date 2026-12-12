@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/server-api", () => ({
+vi.mock("@/lib/server-api", () => ({ isModuleActive: vi.fn(async () => true), getActiveModules: vi.fn(async () => null),
   getSitemapPage: vi.fn(),
   getPrimaryBlogSlug: vi.fn(async () => null),
   getSpaceSitemap: vi.fn(async () => null),

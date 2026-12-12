@@ -317,6 +317,7 @@ error = { type = "string", nullable = true }
 required_by = "string[]"
 # true in solo per i moduli che la modalità spegne comunque (es. interests)
 off_in_solo = "bool"
+locked = "bool"
 
 [[route]]
 id = "list_modules"

@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SegmentedControl, Toggle } from "@/components/ui/Controls";
 import { FieldGroup, FieldHelp, Input, Label, TextArea } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
-import { useSiteFlags } from "@/components/SiteConfigProvider";
+import { useModule, useSiteFlags } from "@/components/SiteConfigProvider";
 import { CoverImageUpload } from "@/components/editor/CoverImageUpload";
 import { FaviconUpload } from "@/components/dashboard/blog/FaviconUpload";
 import { FederationSharing } from "@/components/dashboard/blog/FederationSharing";
@@ -59,6 +59,8 @@ const COMMENT_MODES: CommentsMode[] = ["members", "everyone", "closed"];
 export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit: boolean; onUpdated: (blog: Blog) => void }) {
   const { user, authFetch } = useAuth();
   const { isSolo } = useSiteFlags();
+  // personal domain: platform only (the API refuses it in solo), with the custom_domains module
+  const domainsOn = useModule("custom_domains") && !isSolo;
   const primarySlug = usePrimaryBlogSlug();
   const t = useTranslations("Settings");
   const tc = useTranslations("Common");
@@ -252,7 +254,7 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
   return (
     <div className="grid gap-8 lg:grid-cols-[170px_minmax(0,1fr)]">
       <nav className="hidden flex-col gap-0.5 text-sm text-muted lg:sticky lg:top-6 lg:flex lg:h-fit">
-        {SECTIONS.filter((id) => (id !== "display" || blog.kind !== "blog") && !(id === "domain" && isSolo)).map((id) => (
+        {SECTIONS.filter((id) => (id !== "display" || blog.kind !== "blog") && !(id === "domain" && !domainsOn)).map((id) => (
           <a key={id} href={`#settings-${id}`} className={`rounded-md px-2.5 py-1.5 no-underline hover:text-foreground ${id === "danger" ? "text-danger" : ""}`}>
             {t(`sections.${id}`)}
           </a>
@@ -600,7 +602,7 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
         </section>
 
         {/* Personal domain: platform only, hidden in solo (the API refuses it there). */}
-        {!isSolo && (
+        {domainsOn && (
           <section id="settings-domain" className="flex scroll-mt-6 flex-col gap-3">
             <CardTitle>{t("sections.domain")}</CardTitle>
             <SpaceDomainCard blog={blog} isOwner={!!user && user.id === blog.owner_id} />

@@ -218,6 +218,13 @@ modules:
   - snippets
   - layouts
 
+# Optional modules fixed by the operator (NOCT_MODULES_ENABLED / NOCT_MODULES_DISABLED): reapplied at
+# EVERY start over the state saved from the web UI, and locked in /admin/modules. The dependencies follow:
+# a module needed by an enabled one is enabled too, a module that needs a disabled one is disabled too.
+# A conflict between the two lists stops the backend start. Empty = everything stays managed from the web UI.
+modulesEnabled: []
+modulesDisabled: []
+
 # ---- persistence (DB and storage PVCs hold personal data: back them up) ------------------------
 persistence:
   # Add `helm.sh/resource-policy: keep` to the PVCs so `helm uninstall` does not delete user data.

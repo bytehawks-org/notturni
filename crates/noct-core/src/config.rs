@@ -288,6 +288,10 @@ pub struct Config {
     pub bind_addr: String,
     /// `None` = the modules with `default_enabled = true`; `Some` = explicit list.
     pub modules: Option<Vec<String>>,
+    /// Optional modules always on (`NOCT_MODULES_ENABLED`): reapplied at every start-up, locked in the web UI.
+    pub modules_enabled: Vec<String>,
+    /// Optional modules always off (`NOCT_MODULES_DISABLED`): reapplied at every start-up, locked in the web UI.
+    pub modules_disabled: Vec<String>,
     /// HMAC secret of the JWTs (the OTPs derive from it too): at least 32 bytes, never an example value.
     pub jwt_secret: String,
     pub jwt_access_ttl_minutes: i64,
@@ -365,6 +369,8 @@ impl fmt::Debug for Config {
             database_url: _,
             bind_addr,
             modules,
+            modules_enabled,
+            modules_disabled,
             jwt_secret: _,
             jwt_access_ttl_minutes,
             secrets_key,
@@ -398,6 +404,8 @@ impl fmt::Debug for Config {
             .field("database_url", &REDACTED)
             .field("bind_addr", bind_addr)
             .field("modules", modules)
+            .field("modules_enabled", modules_enabled)
+            .field("modules_disabled", modules_disabled)
             .field("jwt_secret", &REDACTED)
             .field("jwt_access_ttl_minutes", jwt_access_ttl_minutes)
             .field("secrets_key", &redacted(secrets_key))
@@ -511,6 +519,8 @@ impl Config {
             database_url: database_url.into(),
             bind_addr: "127.0.0.1:8000".into(),
             modules: None,
+            modules_enabled: Vec::new(),
+            modules_disabled: Vec::new(),
             // for tests and local trials only: `from_env` always requires NOCT_JWT_SECRET
             jwt_secret: "segreto-di-test-NON-usare-in-produzione-0123456789".into(),
             jwt_access_ttl_minutes: 15,
@@ -574,8 +584,17 @@ impl Config {
         let database_url = Self::database_url_from_env(env)?;
         let mut cfg = Config::minimal(database_url);
         cfg.bind_addr = get("NOCT_BIND_ADDR").unwrap_or_else(|| "0.0.0.0:8000".into());
-        cfg.modules =
-            get("NOCT_MODULES").map(|v| v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect());
+        let list = |k: &str| -> Vec<String> {
+            get(k)
+                .map(|v| v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect())
+                .unwrap_or_default()
+        };
+        cfg.modules = get("NOCT_MODULES").map(|_| list("NOCT_MODULES"));
+        cfg.modules_enabled = list("NOCT_MODULES_ENABLED");
+        cfg.modules_disabled = list("NOCT_MODULES_DISABLED");
+        if let Some(both) = cfg.modules_enabled.iter().find(|m| cfg.modules_disabled.contains(m)) {
+            return Err(format!("modulo `{both}` presente sia in NOCT_MODULES_ENABLED sia in NOCT_MODULES_DISABLED"));
+        }
         cfg.jwt_secret = get("NOCT_JWT_SECRET").ok_or("manca NOCT_JWT_SECRET (almeno 32 byte casuali)")?;
         if cfg.jwt_secret.len() < 32 {
             return Err("NOCT_JWT_SECRET troppo corto: servono almeno 32 byte".into());

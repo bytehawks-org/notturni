@@ -138,24 +138,40 @@ export async function getPublicPlatformPages(): Promise<Page[]> {
   return (await res.json()) as Page[];
 }
 
-const PRIMARY_SLUG_REVALIDATE_SECONDS = 5;
+const PUBLIC_CONFIG_REVALIDATE_SECONDS = 5;
+
+/** `GET /api/v1/config` read on the server. Short window: before the first registration the primary slug is null, and
+ * a module switched on or off from the admin should show within seconds. `null` if the request fails. */
+async function getPublicConfig(): Promise<Partial<InstanceConfig> | null> {
+  try {
+    const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/config`, {
+      next: { revalidate: PUBLIC_CONFIG_REVALIDATE_SECONDS },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as Partial<InstanceConfig>;
+  } catch {
+    return null;
+  }
+}
 
 /** Slug of the instance's primary blog (`primary_blog_slug` of `GET /api/v1/config`). `null` in platform mode,
  * if not set, or if the request fails (the site stays usable without it). */
 export async function getPrimaryBlogSlug(): Promise<string | null> {
   if (!isSolo()) return null;
-  try {
-    // Short window: before the first registration the slug is null, and a long cache would keep the
-    // platform-style home for minutes after the owner registers.
-    const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/config`, {
-      next: { revalidate: PRIMARY_SLUG_REVALIDATE_SECONDS },
-    });
-    if (!res.ok) return null;
-    const config = (await res.json()) as Partial<InstanceConfig>;
-    return config.primary_blog_slug ?? null;
-  } catch {
-    return null;
-  }
+  return (await getPublicConfig())?.primary_blog_slug ?? null;
+}
+
+/** Active optional modules (`modules` of `GET /api/v1/config`). `null` if unknown (request failed, older backend):
+ * then nothing is hidden. */
+export async function getActiveModules(): Promise<string[] | null> {
+  return (await getPublicConfig())?.modules ?? null;
+}
+
+/** Whether an optional module is active. Unknown list (see `getActiveModules`): `true`, the page works as before and
+ * the backend answers 404 for the routes of a module that is off. */
+export async function isModuleActive(name: string): Promise<boolean> {
+  const modules = await getActiveModules();
+  return modules === null || modules.includes(name);
 }
 
 /** Public detail of a blog. `null` if not found or not visible (404). With `gate` throws `AccessRequiredError` if the

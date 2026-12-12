@@ -155,7 +155,7 @@ async fn render(
     let has = |name: &'static str| async move {
         sqlx::query_scalar::<_, bool>("SELECT to_regclass($1) IS NOT NULL").bind(name).fetch_one(&st.db).await
     };
-    let categories: Vec<(Uuid, Uuid, String)> = if has("categories").await? {
+    let categories: Vec<(Uuid, Uuid, String)> = if st.module_enabled("taxonomy") && has("categories").await? {
         sqlx::query_as(
             "SELECT pc.post_id, c.id, c.name FROM post_categories pc JOIN categories c ON c.id = pc.category_id
              WHERE pc.post_id = ANY($1)",
@@ -166,7 +166,7 @@ async fn render(
     } else {
         Vec::new()
     };
-    let wikilinks: Vec<(Uuid, String)> = if has("post_wikilinks").await? {
+    let wikilinks: Vec<(Uuid, String)> = if st.module_enabled("wiki") && has("post_wikilinks").await? {
         sqlx::query_as("SELECT post_id, target_slug FROM post_wikilinks WHERE post_id = ANY($1)")
             .bind(&post_ids)
             .fetch_all(&st.db)

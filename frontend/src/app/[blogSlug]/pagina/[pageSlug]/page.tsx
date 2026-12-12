@@ -8,7 +8,7 @@ import { LightboxMetadata } from "@/components/Lightbox";
 import { BlogHeader } from "@/components/shell/BlogHeader";
 import { currentBlogLinks } from "@/lib/blog-links";
 import { excerpt, renderMarkdown } from "@/lib/markdown";
-import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPage, getPublicPublications } from "@/lib/server-api";
+import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPage, getPublicPublications, isModuleActive } from "@/lib/server-api";
 import { spaceHref, spaceCanonical } from "@/lib/site";
 import { hasIntegratedWiki } from "@/lib/space-mode";
 
@@ -49,6 +49,8 @@ export default async function PublicBlogPagePage({
   params: Promise<PageParams>;
   searchParams: Promise<{ locale?: string }>;
 }) {
+  // the `pages` module is off: the page does not exist
+  if (!(await isModuleActive("pages"))) notFound();
   const { blogSlug, pageSlug } = await params;
   const { locale = "it" } = await searchParams;
   const [page, blog, links, config, publications] = await Promise.all([

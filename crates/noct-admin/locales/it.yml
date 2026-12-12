@@ -78,6 +78,7 @@ admin:
   site_texts_fixed_solo: "Site texts are fixed in solo mode."
   module_requires_modules: "`%{name}` richiede i moduli %{modules}: attivali prima."
   module_needed_by_active: "`%{name}` serve ai moduli attivi %{modules}: disattivali prima."
+  module_locked: "`%{name}` è fissato dalla configurazione del server (NOCT_MODULES_ENABLED / NOCT_MODULES_DISABLED o values Helm): cambialo lì."
   audit_retention_range: "La conservazione del registro di audit deve essere tra %{min} e %{max} giorni; quella degli archivi tra %{archive_min} e %{max} giorni e non inferiore a quella del database."
   retention_set_by_env: "Questa conservazione è impostata da una variabile d'ambiente e non si può cambiare dal pannello."
   footer_text_too_long: "Il testo del footer supera i %{max} caratteri."

@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { SearchTrigger } from "@/components/SearchTrigger";
+import { getActiveModules } from "@/lib/server-api";
 
 import { PlatformMark } from "./PlatformMark";
 
@@ -53,7 +54,13 @@ export async function BlogHeader({
   hasLinks = true,
   actions,
 }: BlogNavProps) {
-  const t = await getTranslations("BlogNav");
+  const [t, modules] = await Promise.all([getTranslations("BlogNav"), getActiveModules()]);
+  // items of an optional module that is off are hidden (unknown list: nothing hidden)
+  const on = (name: string) => modules === null || modules.includes(name);
+  hasWiki = hasWiki && on("wiki");
+  hasPublications = hasPublications && on("publications");
+  hasBibliography = hasBibliography && on("notes");
+  hasMap = hasMap && on("graph");
   const home = homeHref ?? (basePath || "/");
   const items: [BlogNavProps["current"], string, string][] = [
     ["posts", t("posts"), home],

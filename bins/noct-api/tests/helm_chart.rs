@@ -317,6 +317,19 @@ fn moderation_flag_and_module_list_stay_consistent() {
 }
 
 #[test]
+fn modules_fixed_by_the_operator_become_environment_variables() {
+    need_helm!();
+    let d = docs(&render("solo-values.yaml", &[]).unwrap());
+    assert!(config_value(&d, "NOCT_MODULES_ENABLED").is_none() && config_value(&d, "NOCT_MODULES_DISABLED").is_none());
+    let out = render("solo-values.yaml", &["modulesEnabled={wiki,graph}", "modulesDisabled={newsletter}"]).unwrap();
+    let d = docs(&out);
+    assert_eq!(config_value(&d, "NOCT_MODULES_ENABLED").as_deref(), Some("wiki,graph"));
+    assert_eq!(config_value(&d, "NOCT_MODULES_DISABLED").as_deref(), Some("newsletter"));
+    // the schema refuses names that are not module names
+    assert!(render("solo-values.yaml", &["modulesDisabled={Bad-Name}"]).is_err());
+}
+
+#[test]
 fn smtp_host_alone_configures_external_smtp() {
     need_helm!();
     let out = render("solo-values.yaml", &["smtp.host=smtp.example.com"]).unwrap();

@@ -9,7 +9,7 @@ const h = vi.hoisted(() => ({ primary: null as string | null }));
 
 vi.mock("next-intl/server", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/server-api", () => ({ getPrimaryBlogSlug: async () => h.primary }));
+vi.mock("@/lib/server-api", () => ({ isModuleActive: vi.fn(async () => true), getActiveModules: vi.fn(async () => null), getPrimaryBlogSlug: async () => h.primary }));
 
 // Synthetic blogs: only the fields the directory reads.
 const blogs = [

@@ -15,7 +15,7 @@ import { ArchivePager, ArchiveSearchForm, archiveActiveFilterCount, archiveContr
 import { ARCHIVE_PAGE_SIZE, archiveHref, parseArchiveQuery, type ArchiveParams } from "@/lib/archive";
 import { renderNoteInline } from "@/lib/markdown";
 import { currentBlogLinks } from "@/lib/blog-links";
-import { getBlogBibliographyPage, getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPublications } from "@/lib/server-api";
+import { getBlogBibliographyPage, getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPublications, isModuleActive } from "@/lib/server-api";
 import { spaceHref, spaceCanonical } from "@/lib/site";
 import { hasIntegratedWiki } from "@/lib/space-mode";
 
@@ -49,6 +49,8 @@ export default async function BlogBibliographyPage({
   params: Promise<PageParams>;
   searchParams: Promise<ArchiveParams & { sort?: string; kind?: string }>;
 }) {
+  // the `notes` module is off: the page does not exist
+  if (!(await isModuleActive("notes"))) notFound();
   const [{ blogSlug }, sp] = await Promise.all([params, searchParams]);
   const { sort, kind } = sp;
   const query = parseArchiveQuery(sp);

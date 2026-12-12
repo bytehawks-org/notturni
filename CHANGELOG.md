@@ -9,6 +9,19 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-12 (0.3.27)
+
+### Added (independent optional modules)
+- `NOCT_MODULES_ENABLED` / `NOCT_MODULES_DISABLED` (Helm `modulesEnabled` / `modulesDisabled`): optional modules fixed by the operator, reapplied at every start over the state saved from the web UI. Dependencies follow (a required module is switched on, a dependent module is switched off). A name in both lists, an unknown name, a core module to disable or a dependency conflict stops the start with a clear error.
+- `/admin/modules`: new field `locked`; `enable`/`disable` of a locked module answers `409`, and `/admin/moduli` shows it read-only with the reason.
+- `GET /config` exposes `modules`, the active optional modules. The frontend hides the admin and dashboard menu entries, the Space dashboard tabs, the public Space navigation items and the domain section of the modules that are off; their public pages (`/{space}/mappa`, `/bibliografia`, `/pub`, `/wiki`, `/pagina/…`, `/p/…`) answer 404. With `discovery` off, the Space dashboard opens on the first available tab.
+
+### Changed
+- Sitemaps (`pages`, `publications`, `branding`), the link map (`taxonomy`, `wiki`) and the snippets (`taxonomy`, `custom_fields`) no longer read the tables of a module that was switched off after use. Export, backup and the media usage checks still read them, so no data is lost.
+
+### Tests
+- `module_matrix`: every optional module off (with its dependents), then all off, on a database migrated with all modules: core routes answer 200, nothing answers 5xx. `modules_env_lock`: precedence of the environment, dependencies, 409, start-up errors. Vitest for the hidden menus, tabs and pages.
+
 ## 2026-12-11 (0.3.26)
 
 ### Fixed (stabilization)

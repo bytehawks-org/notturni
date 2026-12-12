@@ -35,6 +35,12 @@ data:
   {{- if $modules }}
   NOCT_MODULES: {{ $modules | quote }}
   {{- end }}
+  {{- with .Values.modulesEnabled }}
+  NOCT_MODULES_ENABLED: {{ join "," . | quote }}
+  {{- end }}
+  {{- with .Values.modulesDisabled }}
+  NOCT_MODULES_DISABLED: {{ join "," . | quote }}
+  {{- end }}
 
   # database (service name or external host); the password comes from the Secret
   NOCT_POSTGRES_HOST: {{ include "notturni.postgresHost" . | quote }}

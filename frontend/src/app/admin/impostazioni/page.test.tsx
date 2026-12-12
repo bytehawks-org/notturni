@@ -6,7 +6,7 @@ import { renderWithIntl } from "@/test/render";
 import type { PlatformConfig } from "@/lib/types";
 
 const flags = vi.hoisted(() => ({ isSolo: true, subdomainsEnabled: false }));
-vi.mock("@/components/SiteConfigProvider", () => ({ useSiteFlags: () => flags }));
+vi.mock("@/components/SiteConfigProvider", () => ({ useModule: () => true, useModules: () => () => true, useSiteFlags: () => flags }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => vi.fn() }));
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({

@@ -23,7 +23,16 @@ pub async fn public_config(ctx: RouteCtx) -> Result<Value, ApiError> {
     } else {
         platform.registration_mode
     };
+    // active optional modules: the frontend hides the menus and the blocks of the others
+    let modules: Vec<&str> = st
+        .catalog
+        .iter()
+        .filter(|m| !m.is_core() && st.module_enabled(&m.name))
+        .filter(|m| !(st.is_solo() && noct_core::OFF_IN_SOLO.contains(&m.name.as_str())))
+        .map(|m| m.name.as_str())
+        .collect();
     let mut out = json!({
+        "modules": modules,
         "deployment_mode": st.module_config_str("auth", "deployment_mode").unwrap_or("platform"),
         "subdomains_enabled": st.config.subdomains_enabled,
         "turnstile_site_key": st.config.turnstile_site_key,

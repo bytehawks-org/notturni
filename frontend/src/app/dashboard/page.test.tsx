@@ -6,7 +6,7 @@ import { renderWithIntl } from "@/test/render";
 import { siteUrl } from "@/lib/site";
 
 const flags = vi.hoisted(() => ({ isSolo: true, subdomainsEnabled: false }));
-vi.mock("@/components/SiteConfigProvider", () => ({ useSiteFlags: () => flags }));
+vi.mock("@/components/SiteConfigProvider", () => ({ useModule: () => true, useModules: () => () => true, useSiteFlags: () => flags }));
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({
     user: { username: "anna" },

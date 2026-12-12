@@ -101,7 +101,7 @@ impl Data {
         self.handle.block_on(fut).map_err(|e| err(e.to_string()))
     }
 
-    /// `(taxonomy, custom_fields)`: the optional tables that exist.
+    /// `(taxonomy, custom_fields)`: the optional tables that exist, of modules that are active.
     fn tables(&self) -> Result<(bool, bool), Error> {
         if let Some(t) = self.tables.get() {
             return Ok(*t);
@@ -112,6 +112,8 @@ impl Data {
             )
             .fetch_one(&self.st.db),
         )?;
+        // a module switched off keeps its tables, but its data no longer shows in the snippets
+        let t = (t.0 && self.st.module_enabled("taxonomy"), t.1 && self.st.module_enabled("custom_fields"));
         Ok(*self.tables.get_or_init(|| t))
     }
 

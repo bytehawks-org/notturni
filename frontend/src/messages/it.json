@@ -3424,6 +3424,7 @@
     "requires": "Richiede: {modules}",
     "defaultOn": "attivo di default",
     "defaultOff": "spento di default",
+    "locked": "Fissato dalla configurazione del server (NOCT_MODULES_ENABLED / NOCT_MODULES_DISABLED o values Helm): non modificabile da qui.",
     "offInSolo": "spento in modalità solo",
     "blockedRequires": "Per attivarlo accendi prima: {modules}.",
     "blockedRequiredBy": "Per spegnerlo spegni prima: {modules}.",

@@ -10,7 +10,7 @@ import { BlogStateNotice, blogIsOffline } from "@/components/blog/BlogStateNotic
 import { BlogHeaderActions } from "@/components/blog/PostHeaderActions";
 import { BlogHeader } from "@/components/shell/BlogHeader";
 import { currentBlogLinks } from "@/lib/blog-links";
-import { getPublicBlog, getPublicBlogConfig, getPublicPublications } from "@/lib/server-api";
+import { getPublicBlog, getPublicBlogConfig, getPublicPublications, isModuleActive } from "@/lib/server-api";
 import { hasIntegratedWiki } from "@/lib/space-mode";
 
 interface PageParams {
@@ -25,6 +25,8 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
 
 /** /{blog}/pub: list of publications with published chapters (B9). */
 export default async function PublicationsPage({ params }: { params: Promise<PageParams> }) {
+  // the `publications` module is off: the page does not exist
+  if (!(await isModuleActive("publications"))) notFound();
   const { blogSlug } = await params;
   const [blog, config, publications, t, links] = await Promise.all([
     getPublicBlog(blogSlug),

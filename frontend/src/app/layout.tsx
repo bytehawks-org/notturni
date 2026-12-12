@@ -9,7 +9,7 @@ import { CodeCopyProvider } from "@/components/blog/CodeCopyProvider";
 import { ToastProvider } from "@/components/ui/Toast";
 import { AuthProvider } from "@/lib/auth-context";
 import { NonceProvider } from "@/lib/nonce-context";
-import { getPrimaryBlogSlug, getSiteSeo } from "@/lib/server-api";
+import { getActiveModules, getPrimaryBlogSlug, getSiteSeo } from "@/lib/server-api";
 import { SiteConfigProvider } from "@/components/SiteConfigProvider";
 import { siteConfig, siteUrl } from "@/lib/site";
 import { ThemeProvider } from "@/lib/theme-context";
@@ -75,7 +75,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const seo = await getSiteSeo(locale);
   const config = { ...siteConfig(), siteName: seo?.site_name || siteConfig().siteName };
   // Primary blog slug (solo mode; `null` in platform mode). The server needs it in the first render, without a client-side fetch.
-  const primarySlug = await getPrimaryBlogSlug();
+  const [primarySlug, modules] = await Promise.all([getPrimaryBlogSlug(), getActiveModules()]);
   // CSP nonce of the current request (proxy.ts). `'self'` is not enough for inline
   // scripts, neither ours nor those that Next injects for hydration. Pass it explicitly to every <Script>.
   const nonce = (await headers()).get("x-nonce");
@@ -90,7 +90,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <Script src="/theme-init.js" strategy="beforeInteractive" nonce={nonce ?? undefined} />
         <NonceProvider nonce={nonce}>
           <NextIntlClientProvider locale={locale} messages={messages}>
-            <SiteConfigProvider config={config} primarySlug={primarySlug}>
+            <SiteConfigProvider config={config} primarySlug={primarySlug} modules={modules}>
             <ThemeProvider>
               <AuthProvider>
                 <ToastProvider>

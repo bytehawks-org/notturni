@@ -12,7 +12,7 @@ vi.mock("@/components/shell/BlogHeader", () => ({ BlogHeader: () => null }));
 vi.mock("@/lib/blog-links", () => ({
   currentBlogLinks: vi.fn(async () => ({ basePath: "", homeHref: "/", fromPermalink: (p: string) => p })),
 }));
-vi.mock("@/lib/server-api", () => ({
+vi.mock("@/lib/server-api", () => ({ isModuleActive: vi.fn(async () => true), getActiveModules: vi.fn(async () => null),
   getPrimaryBlogSlug: vi.fn(async () => null),
   getPublicBlog: vi.fn(async () => ({ title: "Diario", default_locale: "it", is_suspended: false, is_paused: false })),
   getPublicBlogConfig: vi.fn(async () => ({})),

@@ -12,7 +12,7 @@ import { PublicationIndex } from "@/components/publications/PublicationIndex";
 import { BlogHeader } from "@/components/shell/BlogHeader";
 import { Button } from "@/components/ui/Button";
 import { currentBlogLinks } from "@/lib/blog-links";
-import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPublication } from "@/lib/server-api";
+import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPublication, isModuleActive } from "@/lib/server-api";
 import { spaceHref, spaceCanonical } from "@/lib/site";
 import { hasIntegratedWiki } from "@/lib/space-mode";
 
@@ -34,6 +34,8 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
 
 /** /{blog}/pub/{name}: index of the publication (mockup 2d). */
 export default async function PublicationPage({ params }: { params: Promise<PageParams> }) {
+  // the `publications` module is off: the page does not exist
+  if (!(await isModuleActive("publications"))) notFound();
   const { blogSlug, name } = await params;
   const [blog, config, pub, t, links] = await Promise.all([
     getPublicBlog(blogSlug),

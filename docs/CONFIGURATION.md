@@ -25,6 +25,8 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 | `NOCT_DEFAULT_INTERESTS` | interests | list of 16 entries | no | JSON with the initial list of interests. Empty = default. | `[{"key":"music","translations":{"it":"Musica","en":"Music"}}]` |
 | `NOCT_EXPERIMENTAL_FEATURES` | core | empty (all off) | no | **Experimental, opt-in.** Comma-separated list of `wiki` and/or `docs`: enables the creation of Spaces of that type and their display mode. When off, the platform offers only blogs (the API answers `400` and the interface does not offer the types). Turning a feature off later does not delete or hide the Spaces already created. An unknown name prevents startup. In Kubernetes, it lives in the ConfigMap `notturni-config`; backend and worker must be restarted. | `wiki,docs` |
 | `NOCT_MODULES` | core | default modules | no | Optional modules active at the **first** installation (comma-separated). After that, the state in the database applies: see the [caveat](#existing-database-moved-to-solo). Change it with `POST /api/v1/admin/modules/{name}/enable` or `.../disable` (Super Admin). The solo list in `.env.example` is the default set without `image_moderation`. | `wiki,git_sync,newsletter` |
+| `NOCT_MODULES_ENABLED` | core | empty | no | Optional modules always **on** (comma-separated). Reapplied at **every** start over the state saved from the web UI, and locked in `/admin/modules` (`locked: true`, enable/disable answer 409). The modules they require are switched on and locked too. See [Modules fixed by the operator](#modules-fixed-by-the-operator). | `wiki,graph` |
+| `NOCT_MODULES_DISABLED` | core | empty | no | Optional modules always **off** (comma-separated), with the same rules. The modules that require them are switched off and locked too. A module in both lists, a core module, an unknown name or a dependency conflict between the two lists stops the start-up. | `newsletter,comments` |
 | `NOCT_BIND_ADDR` | core | `0.0.0.0:8000` | no | API listen address. | `127.0.0.1:8000` |
 | `NOCT_TRUSTED_PROXIES` | core | `1` | no | Number of trusted proxies in front of the API (real IP in rate limiting and audit). | `2` |
 | `NOCT_TRUSTED_PROXY_CIDRS` | api | `127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,::1/128,fc00::/7` | no | Comma-separated networks of the proxies allowed to send `X-Forwarded-For`. From any other TCP peer the header is removed, so a client that reaches the API port directly cannot forge its address. Empty value: no peer is trusted. | `10.42.0.0/16` |
@@ -334,6 +336,33 @@ With compose, `--profile platform` alone starts the services but does not wire t
 ### Existing database moved to solo
 
 `NOCT_MODULES` applies only at the first installation. After that, the module table in the database wins. If you point a solo install at a database that already ran as `platform`, `image_moderation` stays active until you turn it off in `/admin/modules`, whatever `NOCT_MODULES` says.
+
+### Modules fixed by the operator
+
+Each optional module can be switched on or off in two ways:
+
+| Way | Where | When it applies | In `/admin/modules` |
+| --- | --- | --- | --- |
+| Web UI | `/admin/modules` (Super Admin, step-up) | at once, on every replica | editable |
+| Environment | `NOCT_MODULES_ENABLED` / `NOCT_MODULES_DISABLED`, Helm `modulesEnabled` / `modulesDisabled` | at **every** start | `locked: true`, read-only (409) |
+
+The environment wins: at start-up the backend writes these modules into the module table, and the other replicas follow within seconds. Remove a name from the lists to give the module back to the web UI; it keeps its last state.
+
+Dependencies follow the lists. A module that an enabled one requires is enabled and locked too. A module that requires a disabled one is disabled and locked too. The start-up stops with a clear error for a name in both lists, an unknown name, a core module in `NOCT_MODULES_DISABLED`, or two lists that contradict each other through the dependencies.
+
+A switched-off module keeps its tables and data. Its routes answer 404. `GET /api/v1/config` lists the active modules (`modules`), and the frontend hides the menus, tabs and public pages of the others. Export, backup and the media usage checks still read the data of a switched-off module, so nothing is lost or deleted while it is off.
+
+Dependencies between optional modules (the core modules are always on):
+
+| Module | Requires | Needed by |
+| --- | --- | --- |
+| `legal` | `pages` | — |
+| `directory` | `federation` | — |
+| `pages` | — | `legal` |
+| `federation` | — | `directory` |
+| all the others | — | — |
+
+`noct-ctl modules` lists the modules compiled into the binary.
 
 ### Solo personal site
 

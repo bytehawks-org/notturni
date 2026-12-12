@@ -48,7 +48,7 @@ with the message `A core module is always active and cannot be disabled.`
 | `profiles` | Public profiles |
 | `users` | Accounts and roles |
 
-**Optional modules** live under `modules/`. There are 28 of them, all at version 0.3.26. Each one has a
+**Optional modules** live under `modules/`. There are 28 of them, all at version 0.3.27. Each one has a
 `module.toml` file. It declares the module name, `kind = "optional"`, `default_enabled`, the `requires`
 list, the configuration keys (with their environment variables), the jobs, the events and the lifecycle
 hooks. The `modules/sandbox` module is a test bench and is not a product feature.
@@ -58,8 +58,20 @@ modules are on by default.
 
 ## 8.2 How the active set is decided
 
-Three sources set the active set. The table in the database has the highest precedence after the first
-start.
+Four sources set the active set. The lists fixed by the operator (item 0) always win. For the other
+modules, the table in the database has the highest precedence after the first start.
+
+0. **`NOCT_MODULES_ENABLED` / `NOCT_MODULES_DISABLED` at every start** (Helm: `modulesEnabled` /
+   `modulesDisabled`). Two comma-separated lists of optional modules. At every start the backend writes
+   these modules into `noct_modules`, over the value saved from the web UI, and the other replicas follow
+   within seconds. Dependencies follow the lists. A module that a module of the first list requires is
+   switched on. A module that requires a module of the second list is switched off. These modules show
+   `locked: true` in `GET /api/v1/admin/modules`. In `/admin/moduli` their toggle is disabled, and
+   `enable`/`disable` answers `409`. These cases stop the start with a clear error: a name in both lists,
+   an unknown name, a core module in `NOCT_MODULES_DISABLED`, or two lists that the dependencies make
+   incompatible. Remove a name from the list to give the module back to the web UI: it keeps its last
+   state. Details and dependency table:
+   [CONFIGURATION](../../../CONFIGURATION.md#modules-fixed-by-the-operator).
 
 1. **Desired state in the database.** The table `noct_modules` holds the `enabled` flag of each optional
    module. The admin API writes this table. Each replica (API and worker) reads it and applies the change.
@@ -215,9 +227,14 @@ The effects below come from the module framework and the tests of the admin API.
 
 - **Routes.** The module's routes are removed from the router at the next reload. A request to a removed
   route returns 404. For example, with `pages` off, `GET /api/v1/pages` returns 404.
-- **Menu and pages.** The admin menu does not check the state of most modules. The exception is
-  **Federazione** (`/admin/federazione`), which appears only when `federation` is on. The other admin
-  pages stay in the menu, and their API calls return 404 while the module is off.
+- **Menu and pages.** `GET /api/v1/config` lists the active optional modules (`modules`). The interface hides
+  the entries of the modules that are off: admin and dashboard menus, tabs of the Space dashboard, items of
+  the public Space navigation (wiki, publications, bibliography, map). The public pages of a module that is off
+  (for example `/{space}/mappa` or `/p/{page}`) answer 404. With `discovery` off, the Space dashboard opens
+  on the first available tab instead of the Overview.
+- **Content of other modules.** Sitemaps, the link map and snippets no longer read the data of a module that
+  is off (pages, publications, categories, custom fields, wiki links). Export, backup and the media usage
+  checks still read it, so nothing is lost or deleted while the module is off.
 - **Jobs and consumers.** The scheduled jobs and the event consumers of the module stop.
 - **Data.** The module's tables stay in the database. Switching the module on again uses the same data.
   The tests check that the `pages` tables remain after a disable.

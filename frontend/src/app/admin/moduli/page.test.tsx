@@ -26,6 +26,7 @@ const mod = (name: string, over: Partial<ModuleInfo> = {}): ModuleInfo => ({
   error: null,
   required_by: [],
   off_in_solo: false,
+  locked: false,
   ...over,
 });
 
@@ -46,6 +47,16 @@ describe("blockedReason", () => {
 });
 
 describe("AdminModulesPage", () => {
+  it("shows a module fixed by the server configuration as read-only", async () => {
+    modulesApi.list.mockResolvedValue([mod("wiki", { locked: true }), mod("docs")]);
+    renderWithIntl(<AdminModulesPage />);
+    const row = (await screen.findByText("wiki module")).closest("li")!;
+    expect(within(row).getByText(/Fixed by the server configuration/)).toBeInTheDocument();
+    expect(within(row).getByRole("switch")).toBeDisabled();
+    const other = screen.getByText("docs module").closest("li")!;
+    expect(within(other).getByRole("switch")).not.toBeDisabled();
+  });
+
   it("switches an optional module off and lists the core ones read-only", async () => {
     modulesApi.list.mockResolvedValue([mod("users", { kind: "core" }), mod("wiki"), mod("federation", { enabled: false, active: false, required_by: [] })]);
     modulesApi.disable.mockResolvedValue(mod("wiki", { enabled: false, active: false }));

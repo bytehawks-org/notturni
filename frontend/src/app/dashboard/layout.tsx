@@ -9,7 +9,7 @@ import { DashboardShell, type NavItem } from "@/components/shell/DashboardShell"
 import { UiLanguagePicker } from "@/components/shell/UiLanguagePicker";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/Button";
-import { useSiteFlags } from "@/components/SiteConfigProvider";
+import { useModules, useSiteFlags } from "@/components/SiteConfigProvider";
 import { useAuth } from "@/lib/auth-context";
 import { usePrimaryBlogSlug } from "@/lib/primary-blog-client";
 import { spaceHref } from "@/lib/site";
@@ -20,6 +20,14 @@ import { PLATFORM_ADMIN_ROLES, PLATFORM_MODERATION_ROLES } from "@/lib/types";
 // "vedi il blog" link in DashboardShell. It has no other effect on routing.
 const BLOG_CONTEXT_RE = /^\/dashboard\/blogs\/([^/]+)/;
 
+/** Dashboard entries that belong to an optional module: hidden when the module is off. */
+const DASHBOARD_ITEM_MODULES: Record<string, string> = {
+  "/dashboard/pubblicazioni": "publications",
+  "/dashboard/bibliografia": "notes",
+  "/dashboard/mappa": "graph",
+  "/dashboard/frammenti": "fragments",
+};
+
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -29,6 +37,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const currentBlogSlug = BLOG_CONTEXT_RE.exec(pathname)?.[1];
   const primarySlug = usePrimaryBlogSlug();
   const { isSolo } = useSiteFlags();
+  const moduleActive = useModules();
 
   useEffect(() => {
     if (!loading && !user) {
@@ -62,7 +71,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const readerItems: NavItem[] = [
     { href: "/dashboard/profile", label: t("readerArea"), icon: "◯", mobile: true, section: t("sectionAccount") },
   ];
-  const items: NavItem[] = isReader ? readerItems : [
+  const allItems: NavItem[] = isReader ? readerItems : [
     { href: "/dashboard", label: t("myBlogs"), icon: "✎", mobile: true, section: t("sectionContent") },
     { href: "/dashboard/post", label: t("posts"), icon: "▤", mobile: true, section: t("sectionContent") },
     { href: "/dashboard/pubblicazioni", label: t("publications"), icon: "▥", mobile: true, section: t("sectionContent") },
@@ -79,6 +88,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       ? [{ href: "/admin", label: t("administrationShort"), icon: "⚙", mobile: true, separated: true } as NavItem]
       : []),
   ];
+  // entries of an optional module that is off are hidden (its routes answer 404)
+  const items = allItems.filter((i) => !DASHBOARD_ITEM_MODULES[i.href] || moduleActive(DASHBOARD_ITEM_MODULES[i.href]));
 
   return (
     <div className="flex flex-1 flex-col">

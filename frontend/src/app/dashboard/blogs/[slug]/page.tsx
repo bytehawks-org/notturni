@@ -34,11 +34,29 @@ import { SkeletonRows } from "@/components/ui/States";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { usePrimaryBlogSlug } from "@/lib/primary-blog-client";
+import { useModules } from "@/components/SiteConfigProvider";
 import { blogAddress, isPrimaryBlog, siteHost, spaceHref } from "@/lib/site";
 import { type Blog, type BlogRole } from "@/lib/types";
 
 type Tab = "overview" | "posts" | "outline" | "pages" | "publications" | "notes" | "media" | "newsletter" | "comments" | "appearance" | "layout" | "fields" | "snippets" | "import" | "export" | "git" | "collaborators" | "settings";
 const TABS: Tab[] = ["overview", "posts", "outline", "pages", "publications", "notes", "media", "newsletter", "comments", "appearance", "layout", "fields", "snippets", "import", "export", "git", "collaborators", "settings"];
+
+/** Tabs that belong to an optional module: hidden when the module is off (its routes answer 404). */
+const TAB_MODULES: Partial<Record<Tab, string>> = {
+  overview: "discovery",
+  outline: "wiki",
+  pages: "pages",
+  publications: "publications",
+  notes: "notes",
+  newsletter: "newsletter",
+  comments: "comments",
+  layout: "layouts",
+  fields: "custom_fields",
+  snippets: "snippets",
+  import: "import",
+  export: "export",
+  git: "git_sync",
+};
 
 /** Tabs visible per role. They mirror the real capabilities
  * of the backend (`crates/noct-core/src/authz.rs`:
@@ -56,6 +74,14 @@ function tabsForRole(isOwner: boolean, role: BlogRole | null): Tab[] {
   return tabs;
 }
 
+/** Tabs shown: those of the role, without the outline when the wiki is off for the Space and without the tabs of
+ * the optional modules that are off. */
+export function visibleTabsFor(isOwner: boolean, role: BlogRole | null, wikiEnabled: boolean, moduleActive: (name: string) => boolean): Tab[] {
+  return tabsForRole(isOwner, role)
+    .filter((id) => id !== "outline" || wikiEnabled)
+    .filter((id) => !TAB_MODULES[id] || moduleActive(TAB_MODULES[id]!));
+}
+
 /** Blog card in the dashboard (mockup 5a-5c/2e/5g): header with
  * visibility and role, actions "Vedi il blog"/"Scrivi un post", tabs
  * that scroll on mobile. The active tab is in the URL (`?tab=`), so other
@@ -68,6 +94,7 @@ export default function BlogDetailPage() {
   const { user, accessToken, authFetch } = useAuth();
   const primarySlug = usePrimaryBlogSlug();
   const t = useTranslations("BlogTabs");
+  const moduleActive = useModules();
   const { isSolo } = useSiteFlags();
   const ta = useTranslations("BlogAdmin");
   const tc = useTranslations("Common");
@@ -103,9 +130,11 @@ export default function BlogDetailPage() {
   const isWriter = isOwner || role === "autore" || role === "co_autore";
   const isModerator = isOwner || role === "mediatore";
   // The index exists only in wiki and docs spaces
-  const visibleTabs = tabsForRole(isOwner, role).filter((id) => id !== "outline" || blog.wiki_enabled);
-  const tab: Tab = visibleTabs.includes(tabParam as Tab) ? (tabParam as Tab) : "overview";
-  const setTab = (next: Tab) => router.replace(`/dashboard/blogs/${slug}${next === "overview" ? "" : `?tab=${next}`}`);
+  const visibleTabs = visibleTabsFor(isOwner, role, blog.wiki_enabled, moduleActive);
+  // first visible tab: "overview", unless its module (discovery) is off
+  const defaultTab: Tab = visibleTabs[0] ?? "overview";
+  const tab: Tab = visibleTabs.includes(tabParam as Tab) ? (tabParam as Tab) : defaultTab;
+  const setTab = (next: Tab) => router.replace(`/dashboard/blogs/${slug}${next === defaultTab ? "" : `?tab=${next}`}`);
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">

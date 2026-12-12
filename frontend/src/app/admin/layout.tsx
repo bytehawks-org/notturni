@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { StepUpDialogHost } from "@/components/admin/StepUpDialog";
+import { useModules } from "@/components/SiteConfigProvider";
 import { DashboardShell, type NavItem } from "@/components/shell/DashboardShell";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/Button";
@@ -13,8 +14,23 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { PLATFORM_ADMIN_ROLES, PLATFORM_MODERATION_ROLES } from "@/lib/types";
 
+/** Admin entries that belong to an optional module: hidden when the module is off. */
+const ADMIN_ITEM_MODULES: Record<string, string> = {
+  "/admin/pagine": "pages",
+  "/admin/moderazione-commenti": "comments",
+  "/admin/legale": "legal",
+  "/admin/impaginazione": "layouts",
+  "/admin/domini": "custom_domains",
+  "/admin/snippet": "snippets",
+  "/admin/newsletter": "newsletter",
+  "/admin/git-sync": "git_sync",
+  "/admin/federazione": "federation",
+  "/admin/gdpr": "gdpr",
+};
+
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const moduleActive = useModules();
   const { user, loading, logout, authFetch } = useAuth();
   const t = useTranslations("Nav");
   const tc = useTranslations("Common");
@@ -61,7 +77,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   // Sections: see DashboardShell (the group title appears only if there is a visible item).
-  const items: NavItem[] = [
+  const allItems: NavItem[] = [
     ...(isAdmin ? [{ href: "/admin/pagine", label: t("pages"), icon: "▤", mobile: true, section: t("sectionContent") } as NavItem] : []),
     ...(isAdmin ? [{ href: "/admin/blog", label: t("allBlogs"), icon: "✎", mobile: true, section: t("sectionContent") } as NavItem] : []),
     ...(isAdmin ? [{ href: "/admin/moderazione", label: t("moderation"), icon: "◔", mobile: true, section: t("sectionModeration") } as NavItem] : []),
@@ -105,6 +121,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       ? [{ href: "/admin/setup", label: t("setup"), icon: "✦", mobile: false, section: t("sectionSystem") } as NavItem]
       : []),
   ];
+  // entries of an optional module that is off are hidden (its routes answer 404)
+  const items = allItems.filter((i) => !ADMIN_ITEM_MODULES[i.href] || moduleActive(ADMIN_ITEM_MODULES[i.href]));
 
   // The personal dashboard goes at the top of the sidebar (blogLink), not in the footer.
   // The footer keeps only theme and logout. The mobile top bar keeps its link.
