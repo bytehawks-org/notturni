@@ -402,7 +402,7 @@ To run the maintenance now, without waiting for the daily job, use:
 podman compose exec backend noct-ctl audit maintain
 ```
 
-Retention is set in **Platform settings** (default 105 days, minimum 7). Events older than the window are not shown in
+Retention is set in **Platform settings** (default 35 days, minimum 7; archives 365 days by default). Events older than the window are not shown in
 the audit log page. See [6.9](06-admin-dashboard.md#69-audit-register-adminregistro).
 
 ## 11.11 Test restore

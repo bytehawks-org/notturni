@@ -12,22 +12,23 @@ vi.mock("@/components/shell/BlogHeader", () => ({ BlogHeader: () => null }));
 vi.mock("@/lib/blog-links", () => ({
   currentBlogLinks: vi.fn(async () => ({ basePath: "", homeHref: "/", fromPermalink: (p: string) => p })),
 }));
-vi.mock("@/lib/server-api", () => ({
+vi.mock("@/lib/server-api", () => ({ isModuleActive: vi.fn(async () => true), getActiveModules: vi.fn(async () => null),
   getPrimaryBlogSlug: vi.fn(async () => null),
   getPublicBlog: vi.fn(async () => ({ title: "Diario", default_locale: "it", is_suspended: false, is_paused: false })),
   getPublicBlogConfig: vi.fn(async () => ({})),
   getPublicPublications: vi.fn(async () => []),
-  getBlogLinksBibliography: vi.fn(),
+  getBlogLinksBibliographyPage: vi.fn(),
 }));
 
 import LinksPage from "@/app/[blogSlug]/link/page";
-import { getBlogLinksBibliography } from "@/lib/server-api";
+import { getBlogLinksBibliographyPage } from "@/lib/server-api";
+import { linksPage } from "@/test/archive-server";
 
 const citation = { permalink: "/p/uno", idx: 1, post_title: "Primo post", locale: "it", used_at: "2026-01-05T00:00:00Z" };
 const item = (url: string, link_text: string) => ({ url, link_text, citations: [citation] });
 
 const render = async (entries: unknown[], searchParams: Record<string, string> = {}) => {
-  vi.mocked(getBlogLinksBibliography).mockResolvedValue(entries as never);
+  vi.mocked(getBlogLinksBibliographyPage).mockImplementation(async (_slug, q) => linksPage(entries as never, q) as never);
   return renderToStaticMarkup(await LinksPage({ params: Promise.resolve({ blogSlug: "diario" }), searchParams: Promise.resolve(searchParams) }));
 };
 

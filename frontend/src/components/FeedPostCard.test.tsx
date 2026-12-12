@@ -12,7 +12,7 @@ vi.mock("next-intl/server", () => ({
   getLocale: async () => "en",
 }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/server-api", () => ({ getPrimaryBlogSlug: async () => h.primary }));
+vi.mock("@/lib/server-api", () => ({ isModuleActive: vi.fn(async () => true), getActiveModules: vi.fn(async () => null), getPrimaryBlogSlug: async () => h.primary }));
 
 // Synthetic post: only the fields FeedPostCard reads.
 const post = {

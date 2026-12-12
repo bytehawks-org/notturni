@@ -407,7 +407,7 @@ La guida completa è in [INSTALL.md, sezione 3](../../../INSTALL.md#3-k3s) e le 
    ```
 
 3. Controlla le immagini. `k8s/kustomization.yaml` imposta il tag delle immagini di backend, frontend e moderazione
-   (`0.3.10` in questa release). Il workflow CI `publish-images` le pubblica quando viene inviato un tag git `vX.Y.Z`. I
+   (`0.3.28` in questa release). Il workflow CI `publish-images` le pubblica quando viene inviato un tag git `vX.Y.Z`. I
    pacchetti GHCR devono essere leggibili dal cluster: pubblici, oppure con un image pull secret.
 
    Per compilare invece le immagini sul nodo, segui INSTALL.md, sezione 3.4-B.
@@ -478,8 +478,8 @@ Sostituire la storage class: i manifest usano `local-path`. Longhorn è l'obiett
 ## 3.8 Metodo E: chart Helm
 
 Il chart Helm in `helm/notturni/` installa lo stesso stack con i values. Il suo predefinito è il profilo solo. Il chart è
-testato con `helm lint` e `helm template`, e i suoi test sono in `bins/noct-api/tests/helm_chart.rs`. Non è ancora stato
-installato su un cluster reale (vedi [HELM.md](../../../HELM.md)).
+testato con `helm lint` e `helm template`, e i suoi test sono in `bins/noct-api/tests/helm_chart.rs`. Il profilo solo è stato
+installato e verificato su un cluster reale; il profilo piattaforma non ancora (vedi [HELM.md](../../../HELM.md)).
 
 ### 3.8.1 Avvio rapido solo
 
@@ -553,7 +553,7 @@ Controlla il file prima di installare. Contiene valori di esempio.
 
 Il chart è pubblicato in `oci://ghcr.io/bytehawks-org/charts/notturni` (Helm 3.8 o successivo). Una release si installa con
 `helm install notturni oci://ghcr.io/bytehawks-org/charts/notturni --version <versione del chart> -n notturni -f my-solo.yaml`.
-La versione del chart di questa release è `0.3.10`. I tag `develop` sono mutabili: fissa una versione per un'installazione
+La versione del chart di questa release è `0.3.28`. I tag `develop` sono mutabili: fissa una versione per un'installazione
 riproducibile.
 
 ## 3.9 Metodo F: macchina virtuale senza container

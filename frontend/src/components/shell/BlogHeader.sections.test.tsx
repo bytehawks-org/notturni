@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("next-intl/server", () => ({
   getTranslations: () => Promise.resolve((key: string) => key),
 }));
+vi.mock("@/lib/server-api", () => ({ getActiveModules: vi.fn(async () => null) }));
 vi.mock("@/components/SearchTrigger", () => ({ SearchTrigger: () => null }));
 vi.mock("@/components/shell/PlatformMark", () => ({ PlatformMark: () => null }));
 

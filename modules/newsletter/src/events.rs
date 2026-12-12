@@ -18,7 +18,11 @@ fn retry(e: impl ToString) -> HandlerError {
 /// When a post is published, a notification campaign is created for the blog subscribers: only one per
 /// post (unique constraint on `post_id`), even if the event is delivered more than once or the post
 /// is published again. A post scheduled in the future gives a campaign scheduled at the same time.
+/// A post created by a content import (`"imported": true`) is not announced: it is not news.
 pub async fn on_posts_post_published(st: AppState, msg: Message) -> Result<(), HandlerError> {
+    if msg.payload.pointer("/data/imported").and_then(|v| v.as_bool()) == Some(true) {
+        return Ok(());
+    }
     // The event carries the post data under `data` (together with `module`, `blog_id` and `actor_id`)
     let post = msg
         .payload

@@ -1146,6 +1146,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "csv"
+version = "1.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "52cd9d68cf7efc6ddfaaee42e7288d3a99d613d4b50f76ce9827ae0c6e14f938"
+dependencies = [
+ "csv-core",
+ "itoa",
+ "ryu",
+ "serde_core",
+]
+
+[[package]]
+name = "csv-core"
+version = "0.1.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "704a3c26996a80471189265814dbc2c257598b96b8a7feae2d31ace646bb9782"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "ctutils"
 version = "0.4.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1295,6 +1316,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "ego-tree"
+version = "0.11.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7bd50d24b1b75aa817bb0339cb9f2e0e664bdfab1e160a69a0fda9145b77fab2"
+
+[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1305,9 +1332,9 @@ dependencies = [
 
 [[package]]
 name = "email-encoding"
-version = "0.4.3"
+version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9f690ae2169f2ceb3f45b28b6fcd8fa16839f2f5c8818546774b9425f5f71004"
+checksum = "3a39e1f97267413d1585683852a5abb1dd99046e53ad175512f193565a1edc2b"
 dependencies = [
  "base64 0.23.1",
  "memchr",
@@ -1865,6 +1892,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "htmd"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d70f7abdc99b25529b315f3502e1f169307baa670c606ef1a4fe28967e0ce2bd"
+dependencies = [
+ "ego-tree",
+ "html5ever",
+]
+
+[[package]]
 name = "html5ever"
 version = "0.40.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2322,9 +2359,9 @@ dependencies = [
 
 [[package]]
 name = "lettre"
-version = "0.11.24"
+version = "0.11.26"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f294f3d7cdb313e578acef7d7727d4e8d897e0fcd0d6d58c19959cec95073f19"
+checksum = "35263186e88019728d6587ceb8f70b0ce8fd1b9eb53de5b0707fbf9aecff237e"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -2557,6 +2594,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "minijinja"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "509eeb2603a84eccabb4d75f6ec8ba23b46bbf441aaeb863d6b83a5887fd51e4"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "miniz_oxide"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2678,7 +2724,7 @@ dependencies = [
 
 [[package]]
 name = "noct-admin"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -2701,7 +2747,7 @@ dependencies = [
 
 [[package]]
 name = "noct-api"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2720,16 +2766,22 @@ dependencies = [
  "noct-bundle",
  "noct-comments",
  "noct-core",
+ "noct-custom-fields",
  "noct-directory",
+ "noct-export",
  "noct-federation",
  "noct-gdpr",
  "noct-git-sync",
  "noct-graph",
+ "noct-import",
+ "noct-layouts",
  "noct-legal",
  "noct-manifest",
+ "noct-media",
  "noct-newsletter",
  "noct-platform",
  "noct-security",
+ "noct-snippets",
  "noct-storage",
  "noct-telemetry",
  "regex",
@@ -2747,7 +2799,7 @@ dependencies = [
 
 [[package]]
 name = "noct-audit"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -2770,7 +2822,7 @@ dependencies = [
 
 [[package]]
 name = "noct-auth"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -2792,7 +2844,7 @@ dependencies = [
 
 [[package]]
 name = "noct-auth-mfa"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -2817,7 +2869,7 @@ dependencies = [
 
 [[package]]
 name = "noct-auth-sso"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -2839,7 +2891,7 @@ dependencies = [
 
 [[package]]
 name = "noct-backup"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -2860,7 +2912,7 @@ dependencies = [
 
 [[package]]
 name = "noct-blogs"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -2882,7 +2934,7 @@ dependencies = [
 
 [[package]]
 name = "noct-branding"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "axum",
  "bytes",
@@ -2904,7 +2956,7 @@ dependencies = [
 
 [[package]]
 name = "noct-bundle"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "noct-admin",
  "noct-audit",
@@ -2917,16 +2969,20 @@ dependencies = [
  "noct-comments",
  "noct-core",
  "noct-custom-domains",
+ "noct-custom-fields",
  "noct-directory",
  "noct-discovery",
  "noct-events",
+ "noct-export",
  "noct-federation",
  "noct-fragments",
  "noct-gdpr",
  "noct-git-sync",
  "noct-graph",
  "noct-image-moderation",
+ "noct-import",
  "noct-interests",
+ "noct-layouts",
  "noct-legal",
  "noct-link-preview",
  "noct-media",
@@ -2939,6 +2995,7 @@ dependencies = [
  "noct-publications",
  "noct-reports",
  "noct-sandbox",
+ "noct-snippets",
  "noct-taxonomy",
  "noct-users",
  "noct-wiki",
@@ -2946,7 +3003,7 @@ dependencies = [
 
 [[package]]
 name = "noct-bus"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-nats",
  "async-trait",
@@ -2963,7 +3020,7 @@ dependencies = [
 
 [[package]]
 name = "noct-cache"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "redis",
@@ -2974,7 +3031,7 @@ dependencies = [
 
 [[package]]
 name = "noct-codegen"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "noct-manifest",
  "noct-migrate",
@@ -2982,7 +3039,7 @@ dependencies = [
 
 [[package]]
 name = "noct-comments"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -3007,7 +3064,7 @@ dependencies = [
 
 [[package]]
 name = "noct-core"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -3031,12 +3088,13 @@ dependencies = [
  "tokio",
  "tower",
  "tracing",
+ "unicode-normalization",
  "uuid",
 ]
 
 [[package]]
 name = "noct-ctl"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "anyhow",
  "clap",
@@ -3056,7 +3114,7 @@ dependencies = [
 
 [[package]]
 name = "noct-custom-domains"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -3066,6 +3124,7 @@ dependencies = [
  "noct-core",
  "noct-manifest",
  "regex",
+ "reqwest",
  "rust-i18n",
  "serde",
  "serde_json",
@@ -3076,8 +3135,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "noct-custom-fields"
+version = "0.3.28"
+dependencies = [
+ "async-trait",
+ "axum",
+ "noct-audit",
+ "noct-codegen",
+ "noct-core",
+ "regex",
+ "rust-i18n",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "time",
+ "uuid",
+]
+
+[[package]]
 name = "noct-directory"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "axum",
  "hex",
@@ -3097,7 +3174,7 @@ dependencies = [
 
 [[package]]
 name = "noct-discovery"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -3117,7 +3194,7 @@ dependencies = [
 
 [[package]]
 name = "noct-events"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "axum",
  "noct-codegen",
@@ -3130,8 +3207,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "noct-export"
+version = "0.3.28"
+dependencies = [
+ "async-trait",
+ "axum",
+ "bytes",
+ "csv",
+ "noct-audit",
+ "noct-codegen",
+ "noct-core",
+ "noct-markdown",
+ "rust-i18n",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "time",
+ "tokio",
+ "tracing",
+ "uuid",
+ "zip",
+]
+
+[[package]]
 name = "noct-federation"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -3156,7 +3256,7 @@ dependencies = [
 
 [[package]]
 name = "noct-fragments"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -3175,7 +3275,7 @@ dependencies = [
 
 [[package]]
 name = "noct-gdpr"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "axum",
  "noct-audit",
@@ -3192,7 +3292,7 @@ dependencies = [
 
 [[package]]
 name = "noct-git-sync"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -3216,7 +3316,7 @@ dependencies = [
 
 [[package]]
 name = "noct-graph"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "axum",
  "noct-codegen",
@@ -3234,7 +3334,7 @@ dependencies = [
 
 [[package]]
 name = "noct-http"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "bytes",
  "hickory-resolver",
@@ -3248,7 +3348,7 @@ dependencies = [
 
 [[package]]
 name = "noct-image-moderation"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "axum",
  "noct-codegen",
@@ -3261,8 +3361,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "noct-import"
+version = "0.3.28"
+dependencies = [
+ "async-trait",
+ "axum",
+ "bytes",
+ "csv",
+ "futures",
+ "htmd",
+ "multer",
+ "noct-audit",
+ "noct-codegen",
+ "noct-core",
+ "noct-custom-fields",
+ "noct-http",
+ "noct-markdown",
+ "noct-media",
+ "noct-posts",
+ "quick-xml",
+ "regex",
+ "rust-i18n",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "time",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "noct-interests"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -3278,8 +3410,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "noct-layouts"
+version = "0.3.28"
+dependencies = [
+ "async-trait",
+ "axum",
+ "noct-audit",
+ "noct-codegen",
+ "noct-core",
+ "noct-snippets",
+ "regex",
+ "rust-i18n",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "time",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "noct-legal"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "axum",
  "hex",
@@ -3301,7 +3453,7 @@ dependencies = [
 
 [[package]]
 name = "noct-link-preview"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "axum",
  "hex",
@@ -3323,18 +3475,17 @@ dependencies = [
 
 [[package]]
 name = "noct-mail"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "lettre",
  "thiserror",
  "tokio",
- "tracing",
 ]
 
 [[package]]
 name = "noct-manifest"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "regex",
  "serde",
@@ -3345,15 +3496,16 @@ dependencies = [
 
 [[package]]
 name = "noct-markdown"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "ammonia",
  "pulldown-cmark",
+ "regex",
 ]
 
 [[package]]
 name = "noct-media"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "axum",
  "bytes",
@@ -3379,7 +3531,7 @@ dependencies = [
 
 [[package]]
 name = "noct-migrate"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "hex",
  "noct-manifest",
@@ -3392,7 +3544,7 @@ dependencies = [
 
 [[package]]
 name = "noct-newsletter"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -3402,9 +3554,11 @@ dependencies = [
  "noct-blogs",
  "noct-codegen",
  "noct-core",
+ "noct-layouts",
  "noct-mail",
  "noct-posts",
  "noct-security",
+ "noct-snippets",
  "regex",
  "rust-i18n",
  "serde",
@@ -3419,7 +3573,7 @@ dependencies = [
 
 [[package]]
 name = "noct-notes"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -3437,13 +3591,14 @@ dependencies = [
 
 [[package]]
 name = "noct-pages"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
  "noct-audit",
  "noct-codegen",
  "noct-core",
+ "noct-snippets",
  "regex",
  "rust-i18n",
  "serde",
@@ -3454,7 +3609,7 @@ dependencies = [
 
 [[package]]
 name = "noct-platform"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "axum",
  "noct-codegen",
@@ -3470,18 +3625,23 @@ dependencies = [
 
 [[package]]
 name = "noct-posts"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
+ "hex",
+ "hmac 0.13.0",
  "noct-blogs",
  "noct-codegen",
  "noct-core",
+ "noct-security",
  "regex",
  "rust-i18n",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "sqlx",
+ "tokio",
  "tracing",
  "uuid",
  "zip",
@@ -3489,7 +3649,7 @@ dependencies = [
 
 [[package]]
 name = "noct-profiles"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -3511,7 +3671,7 @@ dependencies = [
 
 [[package]]
 name = "noct-publications"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -3528,7 +3688,7 @@ dependencies = [
 
 [[package]]
 name = "noct-reports"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -3546,7 +3706,7 @@ dependencies = [
 
 [[package]]
 name = "noct-sandbox"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -3562,7 +3722,7 @@ dependencies = [
 
 [[package]]
 name = "noct-security"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -3583,8 +3743,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "noct-snippets"
+version = "0.3.28"
+dependencies = [
+ "async-trait",
+ "axum",
+ "minijinja",
+ "noct-audit",
+ "noct-codegen",
+ "noct-core",
+ "regex",
+ "rust-i18n",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "time",
+ "tokio",
+ "toml 0.9.12+spec-1.1.0",
+ "uuid",
+]
+
+[[package]]
 name = "noct-storage"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "aws-config",
@@ -3597,7 +3778,7 @@ dependencies = [
 
 [[package]]
 name = "noct-taxonomy"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -3613,7 +3794,7 @@ dependencies = [
 
 [[package]]
 name = "noct-telemetry"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "axum",
  "metrics",
@@ -3632,7 +3813,7 @@ dependencies = [
 
 [[package]]
 name = "noct-users"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "axum",
  "noct-codegen",
@@ -3646,7 +3827,7 @@ dependencies = [
 
 [[package]]
 name = "noct-wiki"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "async-trait",
  "axum",
@@ -3665,7 +3846,7 @@ dependencies = [
 
 [[package]]
 name = "noct-worker"
-version = "0.3.10"
+version = "0.3.28"
 dependencies = [
  "anyhow",
  "noct-api",
@@ -4204,6 +4385,15 @@ name = "quick-error"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3"
+
+[[package]]
+name = "quick-xml"
+version = "0.42.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
+dependencies = [
+ "memchr",
+]
 
 [[package]]
 name = "quinn"
@@ -4746,9 +4936,9 @@ checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -4761,7 +4951,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8050abb251097357e24aff63ba2c52a6309ecb7d23a5474023df960a02694d8"
 dependencies = [
  "annotate-snippets",
- "base64 0.23.1",
+ "base64 0.22.1",
  "encoding_rs_io",
  "granit-parser",
  "nohash-hasher",
@@ -4773,18 +4963,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -6189,7 +6379,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]

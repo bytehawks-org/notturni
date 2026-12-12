@@ -16,6 +16,7 @@ import type { DisplayPostStatus } from "@/lib/post-status";
 import type { OutlineNode } from "@/lib/types";
 
 import { errorMessage } from "./shared";
+import { VersionsPanel } from "./VersionsPanel";
 
 const MAX_DEPTH = 8;
 
@@ -27,7 +28,7 @@ function displayStatus(n: OutlineNode): DisplayPostStatus {
 
 /** Outline of a wiki/docs Space: the page tree, with arrows to reorder, indent and outdent.
  * Changes stay local until you save. A single `PUT` saves them atomically. */
-export function OutlineTab({ blogSlug, canWrite }: { blogSlug: string; canWrite: boolean }) {
+export function OutlineTab({ blogSlug, canWrite, versioned = false }: { blogSlug: string; canWrite: boolean; versioned?: boolean }) {
   const { accessToken, authFetch } = useAuth();
   const t = useTranslations("OutlineTab");
   const notify = useToast();
@@ -50,9 +51,20 @@ export function OutlineTab({ blogSlug, canWrite }: { blogSlug: string; canWrite:
   useEffect(load, [load]);
 
   if (error && !nodes) return <Alert kind="error">{error}</Alert>;
+  const versions = versioned ? <VersionsPanel blogSlug={blogSlug} canWrite={canWrite} /> : null;
   if (!nodes) return <SkeletonRows rows={4} />;
   if (nodes.length === 0) {
-    return <EmptyState title={t("emptyTitle")} body={t("emptyBody")} />;
+    return (
+      <div className="flex flex-col gap-4">
+        <EmptyState title={t("emptyTitle")} body={t("emptyBody")} />
+        {canWrite && (
+          <Link href={`/dashboard/blogs/${blogSlug}/posts/new?content_kind=wiki`} className="self-start text-sm font-medium text-primary no-underline hover:underline">
+            {t("newPage")}
+          </Link>
+        )}
+        {versions}
+      </div>
+    );
   }
 
   const dirty = signature(nodes) !== saved;
@@ -79,6 +91,11 @@ export function OutlineTab({ blogSlug, canWrite }: { blogSlug: string; canWrite:
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted">{t("hint")}</p>
+      {canWrite && (
+        <Link href={`/dashboard/blogs/${blogSlug}/posts/new?content_kind=wiki`} className="self-start text-sm font-medium text-primary no-underline hover:underline">
+          {t("newPage")}
+        </Link>
+      )}
       {error && <Alert kind="error">{error}</Alert>}
       <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-surface">
         {nodes.map((n, i) => (
@@ -88,10 +105,21 @@ export function OutlineTab({ blogSlug, canWrite }: { blogSlug: string; canWrite:
               className="min-w-0 flex-1 truncate text-sm text-foreground no-underline hover:underline"
             >
               {n.title}
-              <span className="ml-2 font-mono text-xs text-muted">
-                {n.slug} · {n.locale}
-              </span>
+              <span className="ml-2 font-mono text-xs text-muted">{n.slug}</span>
             </Link>
+            {/* one node per translation group: every language links to its own post */}
+            <span className="flex shrink-0 items-center gap-1 font-mono text-[11px] uppercase">
+              {(n.translations?.length ? n.translations : [{ id: n.id, locale: n.locale }]).map((tr) => (
+                <Link
+                  key={tr.id}
+                  href={`/dashboard/blogs/${blogSlug}/posts/${tr.id}`}
+                  title={t("openTranslation", { locale: tr.locale })}
+                  className={`rounded px-1 no-underline ${tr.id === n.id ? "bg-primary/10 text-primary" : "text-muted hover:text-foreground"}`}
+                >
+                  {tr.locale}
+                </Link>
+              ))}
+            </span>
             <StatusPill status={displayStatus(n)} />
             {canWrite && (
               <span className="flex shrink-0 items-center">
@@ -129,6 +157,7 @@ export function OutlineTab({ blogSlug, canWrite }: { blogSlug: string; canWrite:
           )}
         </div>
       )}
+      {versions}
     </div>
   );
 }

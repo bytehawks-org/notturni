@@ -4,7 +4,7 @@ vi.mock("@/lib/site", () => ({
   siteUrl: () => "https://example.com",
   spaceHref: (slug: string, suffix: string) => `/${slug}${suffix}`,
 }));
-vi.mock("@/lib/server-api", () => ({
+vi.mock("@/lib/server-api", () => ({ isModuleActive: vi.fn(async () => true), getActiveModules: vi.fn(async () => null),
   getPrimaryBlogSlug: vi.fn(async () => null),
   getPublicBlog: vi.fn(),
   getSpaceSitemap: vi.fn(async () => ({

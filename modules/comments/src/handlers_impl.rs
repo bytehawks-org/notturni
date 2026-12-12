@@ -183,7 +183,8 @@ fn email_hmac_of(st: &AppState, email: &str) -> String {
 
 async fn is_blocked(st: &AppState, blog: Uuid, user: Option<Uuid>, email: Option<&str>) -> Result<bool, ApiError> {
     let email = email.filter(|e| !e.trim().is_empty());
-    // the keyed hash, and the legacy SHA-256 of blocks created before the keyed hash (until the backfill converts them)
+    // the keyed hash, and the legacy SHA-256 of blocks created before the keyed hash whose comments were gone
+    // when the (now removed) backfill ran: those blocks were never converted
     let hashes: Option<Vec<String>> = email.map(|e| vec![email_hmac_of(st, e), rules::email_hash(e)]);
     if user.is_none() && hashes.is_none() {
         return Ok(false);
@@ -517,15 +518,7 @@ pub async fn block_comment_author(ctx: RouteCtx, body: BlockRequest) -> Result<V
     }
     let mut hash = comment.author_email_hash.clone().filter(|h| !h.is_empty());
     if comment.author_id.is_none() && hash.is_none() {
-        // a row not yet converted by the backfill job still has the clear email: compute the hash from it
-        let legacy: Option<String> = sqlx::query_scalar("SELECT author_email FROM comments WHERE id = $1")
-            .bind(comment.id)
-            .fetch_one(&ctx.state.db)
-            .await?;
-        hash = legacy.filter(|e| !e.is_empty()).map(|e| email_hmac_of(&ctx.state, &e));
-        if hash.is_none() {
-            return Err(ApiError::bad_request(noct_core::tr!("comments.author_unidentifiable")));
-        }
+        return Err(ApiError::bad_request(noct_core::tr!("comments.author_unidentifiable")));
     }
     if comment.author_id.is_some() {
         hash = None;

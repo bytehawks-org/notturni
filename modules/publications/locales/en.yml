@@ -7,3 +7,4 @@ publications:
   not_authenticated: "Authentication required."
   not_found: "Publication not found."
   posts_not_in_publication: "Some posts do not belong to this publication."
+  wiki_page_not_allowed: "A wiki page cannot be part of a publication: publications collect articles."

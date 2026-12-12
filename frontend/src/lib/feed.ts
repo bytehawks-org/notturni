@@ -1,7 +1,7 @@
 import "server-only";
 
 import { excerpt } from "./markdown";
-import { siteUrl } from "./site";
+import { siteUrl, spaceAbsoluteUrl } from "./site";
 import type { Post } from "./types";
 
 /** RSS 2.0 / Atom 1.0 (explicit request): platform feeds
@@ -53,10 +53,17 @@ export function postSummary(post: Pick<Post, "subtitle" | "content">, limit = 16
 
 /** A post to a feed entry: only title and excerpt, never the full Markdown.
  * See the note at the top of the file for the reason. */
-export function postToFeedItem(post: Post): FeedItem {
+/** The Space of `slug` with its active personal domain from `getSpaceDomains`, for [`postToFeedItem`]. */
+export function spaceOf(slug: string, domains: Map<string, string>): { slug: string; custom_domain: string | null } {
+  return { slug, custom_domain: domains.get(slug) ?? null };
+}
+
+/** `blog`: the Space of the post, when known. With an active personal domain the link points there; the
+ * `guid` stays the portal address, so feed readers do not see the items as new when a domain is added. */
+export function postToFeedItem(post: Post, blog?: { slug: string; custom_domain?: string | null } | null): FeedItem {
   return {
     title: post.title,
-    link: `${siteUrl()}${post.permalink}`,
+    link: spaceAbsoluteUrl(blog, post.permalink),
     description: postSummary(post, FEED_ITEM_LIMIT_CHARS),
     guid: `${siteUrl()}${post.permalink}`,
     pubDate: post.published_at,

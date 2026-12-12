@@ -19,6 +19,37 @@ pub fn space_path_for(blog_slug: &str, suffix: &str, primary: Option<&str>, solo
     }
 }
 
+/// Absolute URL of `path` (a permalink or a [`space_path_for`] path of `blog_slug`). With the
+/// `custom_domains` module on, a Space with an active personal domain (verified, public) is
+/// served there: the slug prefix moves out of the path (`/{slug}/x` → `https://{domain}/x`).
+/// Otherwise `https://{instance_fqdn}{path}`.
+pub async fn absolute_url(st: &AppState, blog_slug: &str, path: &str) -> String {
+    if st.module_enabled("custom_domains") && !st.is_solo() {
+        let domain: Result<Option<String>, sqlx::Error> = sqlx::query_scalar(
+            "SELECT d.domain FROM blog_domains d JOIN blogs b ON b.id = d.blog_id
+             WHERE b.slug = $1 AND d.status = 'verified' AND b.visibility = 'public'
+               AND NOT b.is_suspended AND b.deleted_at IS NULL",
+        )
+        .bind(blog_slug)
+        .fetch_optional(&st.db)
+        .await;
+        if let Ok(Some(domain)) = domain {
+            return format!("https://{domain}{}", on_own_domain(blog_slug, path));
+        }
+    }
+    format!("https://{}{path}", st.config.instance_fqdn)
+}
+
+/// `path` as served on the Space's own host: without the `/{slug}` prefix (`/` for the home).
+pub fn on_own_domain(blog_slug: &str, path: &str) -> String {
+    let prefix = format!("/{blog_slug}");
+    match path.strip_prefix(&prefix) {
+        Some("") => "/".to_string(),
+        Some(rest) if rest.starts_with('/') || rest.starts_with('?') => rest.to_string(),
+        _ => path.to_string(),
+    }
+}
+
 /// Context loaded once per response: avoids one query per post.
 #[derive(Debug, Clone, Default)]
 pub struct Permalinks {
@@ -57,7 +88,16 @@ impl Permalinks {
 
 #[cfg(test)]
 mod tests {
-    use super::{Permalinks, permalink_for, space_path_for};
+    use super::{Permalinks, on_own_domain, permalink_for, space_path_for};
+
+    #[test]
+    fn paths_on_the_space_domain_lose_the_slug() {
+        assert_eq!(on_own_domain("foo", "/foo/bar"), "/bar");
+        assert_eq!(on_own_domain("foo", "/foo"), "/");
+        assert_eq!(on_own_domain("foo", "/foo?x=1"), "?x=1");
+        assert_eq!(on_own_domain("foo", "/foobar/x"), "/foobar/x");
+        assert_eq!(on_own_domain("foo", "/post/x"), "/post/x");
+    }
 
     #[test]
     fn primary_blog_uses_post_prefix_only_in_solo() {

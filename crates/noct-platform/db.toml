@@ -13,7 +13,9 @@ columns = [
   { name = "max_blogs_per_user", type = "integer", default = "5" },
   # spazio massimo per blog in MB (media + backup); null = nessun limite
   { name = "max_blog_storage_mb", type = "integer", null = true },
-  { name = "audit_retention_days", type = "integer", default = "105" },
+  { name = "audit_retention_days", type = "integer", default = "35" },
+  # archivi settimanali dell'audit su storage (contengono IP e user agent): cancellati oltre questo limite
+  { name = "audit_archive_retention_days", type = "integer", default = "365" },
   # gli amministratori senza MFA non usano l'area di amministrazione finché non la attivano
   { name = "mfa_required_for_admins", type = "boolean", default = "false" },
   # footer di piattaforma: colonne 1-2 sovrascrivibili per blog, colonna 3 e barra inferiore no

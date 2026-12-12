@@ -1,19 +1,28 @@
 [module]
 name = "audit"
-version = "0.3.10"
+version = "0.3.28"
 kind = "core"
 requires = ["events", "platform"]
 description = "Registro di audit append-only delle azioni sensibili, scritto nella stessa transazione dell'azione"
 
 [lifecycle]
 personal_data = true
+# valida le variabili di conservazione: un valore errato blocca l'avvio
+startup = true
 
 [config]
 # Archivia le settimane ISO concluse su storage (bucket privato) prima di cancellarle dal database
 archive_enabled = { type = "bool", env = "NOCT_AUDIT_ARCHIVE_ENABLED", default = true }
+# Giorni nel database (7-3650). Se impostata vince su `platform_config.audit_retention_days`
+# e il pannello admin la mostra in sola lettura; assente = valore del pannello (default 35)
+retention_days = { type = "int", env = "NOCT_AUDIT_RETENTION_DAYS", optional = true }
+# Giorni degli archivi settimanali su storage (30-3650, mai meno del database); stessa regola
+# con `platform_config.audit_archive_retention_days` (default 365)
+archive_retention_days = { type = "int", env = "NOCT_AUDIT_ARCHIVE_RETENTION_DAYS", optional = true }
 
-# Un giro al giorno: archivia le settimane concluse e cancella quanto oltre la conservazione
-# (`platform_config.audit_retention_days`), mai più recente dell'ultima settimana archiviata.
+# Un giro al giorno: archivia le settimane concluse, cancella dal database quanto oltre la
+# conservazione (mai più recente dell'ultima settimana archiviata) e cancella dallo storage
+# gli archivi oltre la loro conservazione.
 [jobs.maintenance]
 subject = "audit.maintenance.run"
 schedule = "1d"

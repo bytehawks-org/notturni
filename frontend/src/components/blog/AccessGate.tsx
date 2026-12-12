@@ -9,11 +9,16 @@ import { ApiClientError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatDate } from "@/lib/format";
 import type { GatedPost } from "@/lib/gated-post";
-import type { Blog, Post } from "@/lib/types";
+import { WikiIndex } from "@/components/space/WikiIndex";
+import { canSignUp } from "@/lib/access-required";
+import type { Blog, OutlineNode, Post } from "@/lib/types";
+import { articlesOf } from "@/lib/space-mode";
 
 export type AccessGateProps =
   | { kind: "post"; blogSlug: string; postSlug: string; basePath: string }
-  | { kind: "blog"; blogSlug: string; basePath: string };
+  | { kind: "blog"; blogSlug: string; basePath: string }
+  /** `/{slug}/wiki` of a blog with its integrated wiki. */
+  | { kind: "wiki"; blogSlug: string; basePath: string };
 
 /** Reads a gated post through the server route. The browser sends the in-memory access token. The route renders
  * the Markdown and answers `private, no-store`. A non-2xx answer becomes an `ApiClientError`, so `authFetch`
@@ -27,11 +32,15 @@ async function fetchGatedPost(token: string, blogSlug: string, postSlug: string)
   return (await res.json()) as GatedPost;
 }
 
-type Loaded = { kind: "post"; post: GatedPost } | { kind: "blog"; blog: Blog; posts: Post[] };
+type Loaded =
+  | { kind: "post"; post: GatedPost }
+  | { kind: "blog"; blog: Blog; posts: Post[] }
+  | { kind: "wiki"; blog: Blog; outline: OutlineNode[] };
 
 /** Stands in for content that exists but needs a signed-in reader (`401 access_required`, `requires: login`).
  * The server HTML carries no content. While the session is restored, nothing is shown. An anonymous visitor
- * gets a sign-in notice. A signed-in visitor gets the content loaded from the browser. */
+ * gets a page that says the content is for members only, with a sign-in link and, when the instance accepts
+ * new accounts (`canSignUp`), a sign-up link. A signed-in visitor gets the content loaded from the browser. */
 export function AccessGate(props: AccessGateProps) {
   const t = useTranslations("AccessGate");
   const locale = useLocale();
@@ -39,8 +48,24 @@ export function AccessGate(props: AccessGateProps) {
   const { user, loading, authFetch } = useAuth();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
+  const [signUp, setSignUp] = useState(false);
   const { kind, blogSlug } = props;
   const postSlug = props.kind === "post" ? props.postSlug : null;
+
+  // anonymous visitor: offer the sign-up only where the instance accepts new accounts
+  useEffect(() => {
+    if (loading || user) return;
+    let cancelled = false;
+    api.config
+      .get()
+      .then((config) => {
+        if (!cancelled) setSignUp(canSignUp(config));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, user]);
 
   useEffect(() => {
     if (loading || !user) return;
@@ -48,8 +73,12 @@ export function AccessGate(props: AccessGateProps) {
     const load: Promise<Loaded> =
       kind === "post" && postSlug
         ? authFetch((token) => fetchGatedPost(token, blogSlug, postSlug)).then((post) => ({ kind: "post", post }))
-        : authFetch((token) => Promise.all([api.blogs.get(blogSlug, token), api.posts.list(token, blogSlug)])).then(
-            ([blog, posts]) => ({ kind: "blog", blog, posts }),
+        : kind === "wiki"
+          ? authFetch((token) => Promise.all([api.blogs.get(blogSlug, token), api.wiki.outline(token, blogSlug)])).then(
+              ([blog, outline]) => ({ kind: "wiki", blog, outline }),
+            )
+          : authFetch((token) => Promise.all([api.blogs.get(blogSlug, token), api.posts.list(token, blogSlug)])).then(
+            ([blog, posts]) => ({ kind: "blog", blog, posts: articlesOf(blog, posts) }),
           );
     load
       .then((result) => {
@@ -72,12 +101,23 @@ export function AccessGate(props: AccessGateProps) {
       <main className={shell}>
         <h1 className="font-serif text-[34px] font-medium leading-[1.12] tracking-tight text-foreground">{t("title")}</h1>
         <p className="mt-4 text-[15px] leading-relaxed text-foreground/80">{t("loginNotice")}</p>
-        <Link
-          href={`/login?next=${encodeURIComponent(pathname)}`}
-          className="mt-6 inline-block rounded-lg bg-primary px-4 py-2 text-sm font-medium text-background no-underline"
-        >
-          {t("signIn")}
-        </Link>
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <Link
+            href={`/login?next=${encodeURIComponent(pathname)}`}
+            className="inline-block rounded-lg bg-primary px-4 py-2 text-sm font-medium text-background no-underline"
+          >
+            {t("signIn")}
+          </Link>
+          {signUp && (
+            <Link
+              href="/register"
+              className="inline-block rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground no-underline hover:border-primary/50"
+            >
+              {t("signUp")}
+            </Link>
+          )}
+        </div>
+        {signUp && <p className="mt-3 text-sm text-muted">{t("signUpNotice")}</p>}
       </main>
     );
   }
@@ -115,6 +155,17 @@ export function AccessGate(props: AccessGateProps) {
             dangerouslySetInnerHTML={{ __html: post.html }}
           />
         </article>
+      </main>
+    );
+  }
+
+  if (loaded.kind === "wiki") {
+    return (
+      <main className={shell}>
+        <h1 className="font-serif text-[34px] font-medium leading-[1.12] tracking-tight text-foreground md:text-[44px]">
+          {loaded.blog.title} · Wiki
+        </h1>
+        <WikiIndex outline={loaded.outline} basePath={props.basePath} emptyLabel={t("noPages")} />
       </main>
     );
   }

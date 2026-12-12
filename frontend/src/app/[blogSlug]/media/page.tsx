@@ -15,11 +15,12 @@ import { PublicEmptyState, PublicFilterDisclosure, PublicFilterGroup, PublicFilt
 import { ArchivePager, ArchiveSearchForm, archiveActiveFilterCount, archiveControlLabels } from "@/components/blog/ArchiveControls";
 import { isMediaSensitive, type SensitivityCategory } from "@/lib/content-media";
 import { currentBlogLinks } from "@/lib/blog-links";
-import { ARCHIVE_IMAGE_PAGE_SIZE, archiveHref, filterArchive, listArchiveYears, paginateArchive, parseArchiveQuery, type ArchiveParams } from "@/lib/archive";
+import { ARCHIVE_IMAGE_PAGE_SIZE, archiveHref, parseArchiveQuery, type ArchiveParams } from "@/lib/archive";
 import { formatDate } from "@/lib/format";
-import { getBlogMediaBibliography, getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPublications } from "@/lib/server-api";
-import { spaceHref } from "@/lib/site";
+import { getBlogMediaBibliographyPage, getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicPublications } from "@/lib/server-api";
+import { spaceHref, spaceCanonical } from "@/lib/site";
 import type { MediaBibliographyEntry } from "@/lib/types";
+import { hasIntegratedWiki } from "@/lib/space-mode";
 
 interface PageParams {
   blogSlug: string;
@@ -33,9 +34,9 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
   const href = spaceHref(blogSlug, "/media", primary);
   return {
     title,
-    alternates: { canonical: href },
+    alternates: { canonical: spaceCanonical(blog, href) },
     robots: blog.search_indexing_enabled ? undefined : { index: false, follow: false },
-    openGraph: await withSiteOpenGraph(parent, { title, type: "website", url: href }),
+    openGraph: await withSiteOpenGraph(parent, { title, type: "website", url: spaceCanonical(blog, href) }),
   };
 }
 
@@ -143,9 +144,9 @@ export default async function BlogMediaBibliographyPage({
   const [{ blogSlug }, sp] = await Promise.all([params, searchParams]);
   const { view } = sp;
   const query = parseArchiveQuery(sp);
-  const [blog, allEntries, config, t, tf, locale, links] = await Promise.all([
+  const [blog, result, config, t, tf, locale, links] = await Promise.all([
     getPublicBlog(blogSlug),
-    getBlogMediaBibliography(blogSlug),
+    getBlogMediaBibliographyPage(blogSlug, { q: query.q, year: query.year, month: query.month, page: query.page, page_size: ARCHIVE_IMAGE_PAGE_SIZE }),
     getPublicBlogConfig(blogSlug),
     getTranslations("MediaPage"),
     getTranslations("ArchiveControls"),
@@ -159,23 +160,17 @@ export default async function BlogMediaBibliographyPage({
   if (blogIsOffline(blog)) {
     return (
       <BlogPageShell config={config}>
-        <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="media" />
+        <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasWiki={hasIntegratedWiki(blog)} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="media" />
         <BlogStateNotice blog={blog} />
       </BlogPageShell>
     );
   }
-  if (!allEntries) notFound();
+  if (!result) notFound();
   const basePath = `${links.basePath}/media`;
-  const entries = filterArchive(
-    allEntries,
-    {
-      text: (e) => [e.title, e.alt_text, e.caption, ...e.tags, ...e.inherited_tags, ...e.citations.map((c) => c.post_title)],
-      dates: (e) => e.citations.map((c) => c.used_at),
-    },
-    query,
-  );
-  const pageData = paginateArchive(entries, query.page, ARCHIVE_IMAGE_PAGE_SIZE);
-  const years = listArchiveYears(allEntries, (e) => e.citations.map((c) => c.used_at));
+  // searched, filtered and paginated by the API (`/media-bibliography/page`)
+  const pageData = { items: result.items, page: result.page, pageCount: result.page_count };
+  const total = result.total;
+  const years = result.years;
   const filterActive = query.q !== "" || query.year !== null || query.month !== null;
   const { form: formLabels, pager } = archiveControlLabels(tf);
   const tagHref = (tag: string) => archiveHref(basePath, sp, { q: tag, page: "" });
@@ -198,15 +193,15 @@ export default async function BlogMediaBibliographyPage({
   }
 
   const metadata = Object.fromEntries(
-    allEntries.map((e) => [e.url, { title: e.title ?? "", caption: e.caption ?? null, alt_text: e.alt_text }]),
+    result.items.map((e) => [e.url, { title: e.title ?? "", caption: e.caption ?? null, alt_text: e.alt_text }]),
   );
 
   return (
     <BlogPageShell config={config}>
       <LightboxMetadata items={metadata} />
-      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="media" actions={<BlogHeaderActions slug={blogSlug} />} />
+      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasMap={blog.public_map_enabled} hasWiki={hasIntegratedWiki(blog)} hasBibliography={blog.public_bibliography_enabled} hasMedia={blog.public_media_enabled} hasLinks={blog.public_links_enabled} hasPublications={hasPublications} current="media" actions={<BlogHeaderActions slug={blogSlug} />} />
       <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
-        <PublicIndexHeader title={t("title")} description={t("subtitle", { count: entries.length })} />
+        <PublicIndexHeader title={t("title")} description={t("subtitle", { count: total })} />
         <PublicFilterDisclosure label={formLabels.legend} activeCount={archiveActiveFilterCount(query)} open={filterActive}>
           <ArchiveSearchForm
             action={basePath}
@@ -228,7 +223,7 @@ export default async function BlogMediaBibliographyPage({
             </PublicFilterLink>
           </PublicFilterGroup>
         </PublicToolbar>
-        {entries.length === 0 ? (
+        {total === 0 ? (
           <PublicEmptyState>{filterActive ? tf("emptyFiltered") : t("empty")}</PublicEmptyState>
         ) : view === "post" ? (
           <div className="mt-6 flex flex-col gap-8">
@@ -257,7 +252,7 @@ export default async function BlogMediaBibliographyPage({
             ))}
           </div>
         )}
-        {entries.length > 0 && (
+        {total > 0 && (
           <ArchivePager
             page={pageData.page}
             pageCount={pageData.pageCount}

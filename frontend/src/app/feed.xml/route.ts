@@ -1,5 +1,5 @@
-import { FEED_HEADERS, buildRss, postToFeedItem } from "@/lib/feed";
-import { getPublicFeed } from "@/lib/server-api";
+import { FEED_HEADERS, buildRss, postToFeedItem, spaceOf } from "@/lib/feed";
+import { getPublicFeed, getSpaceDomains } from "@/lib/server-api";
 import { getPrimaryBlogFeed } from "@/lib/primary-feed";
 import { siteName, siteUrl } from "@/lib/site";
 
@@ -15,7 +15,7 @@ const FEED_LIMIT = 50;
 export async function GET() {
   const primary = await getPrimaryBlogFeed("/feed.xml");
   if (primary) return new Response(buildRss(primary.meta, primary.items), { headers: FEED_HEADERS.rss });
-  const posts = await getPublicFeed({ limit: FEED_LIMIT }).catch(() => []);
+  const [posts, domains] = await Promise.all([getPublicFeed({ limit: FEED_LIMIT }).catch(() => []), getSpaceDomains()]);
   const xml = buildRss(
     {
       title: siteName(),
@@ -24,7 +24,7 @@ export async function GET() {
       feedUrl: `${siteUrl()}/feed.xml`,
       language: "it",
     },
-    posts.map((post) => postToFeedItem(post))
+    posts.map((post) => postToFeedItem(post, spaceOf(post.blog_slug, domains)))
   );
   return new Response(xml, { headers: FEED_HEADERS.rss });
 }

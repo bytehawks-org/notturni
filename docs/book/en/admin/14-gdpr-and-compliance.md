@@ -204,11 +204,12 @@ These periods are in the code. You can change some of them in the admin settings
 
 | Data | Period | Where it is set | What happens at the end |
 | --- | --- | --- | --- |
-| Audit log | 105 days by default, minimum 7, maximum 3650 | **Platform settings** (`audit_retention_days`) | The daily maintenance job archives completed ISO weeks to the audit bucket and deletes the events older than the window. See [13.9](13-maintenance-and-upgrades.md#139-audit-log-maintenance). |
+| Audit log | 35 days by default, minimum 7, maximum 3650 | **Platform settings** (`audit_retention_days`) or `NOCT_AUDIT_RETENTION_DAYS` | The daily maintenance job archives completed ISO weeks to the audit bucket and deletes the events older than the window. See [13.9](13-maintenance-and-upgrades.md#139-audit-log-maintenance). |
+| Audit archives (weekly files with IP addresses) | 365 days by default, minimum 30, maximum 3650, never fewer than the audit log | **Platform settings** (`audit_archive_retention_days`) or `NOCT_AUDIT_ARCHIVE_RETENTION_DAYS` | The daily maintenance job deletes the archive files whose week ended before the window. A deleted week cannot be restored. |
 | Refresh session | 30 days | `NOCT_JWT_REFRESH_TOKEN_TTL_DAYS` | The session expires. The user signs in again. |
 | Access token | 15 minutes | `NOCT_JWT_ACCESS_TOKEN_TTL_MINUTES` | The token expires. The frontend renews it. |
 | Pending reader sign-up | 30 minutes | Fixed in the code | The purge job `auth.reader_signup.purge` deletes the expired sign-ups every 15 minutes. |
-| Email of an anonymous commenter | Not stored in clear: a keyed hash is kept with the comment, for blocks | Fixed in the code | The job `comments.backfill_email_hash` (hourly) converts the emails stored by earlier versions and clears them. |
+| Email of an anonymous commenter | Not stored in clear: a keyed hash is kept with the comment, for blocks | Fixed in the code | Since 0.3.16 the clear-text column is dropped. An upgrade from a version before 0.3.2 must pass through a release from 0.3.2 to 0.3.15 first: its hourly job converts the stored emails, and the 0.3.16 migration stops while a clear email remains. |
 | Password reset code | 10 minutes | Fixed in the code | The code is invalid after expiry. |
 | Email MFA code | 10 minutes | Fixed in the code | The code is invalid after expiry. |
 | MFA challenge at sign-in | 5 minutes | Fixed in the code | The user signs in again. |

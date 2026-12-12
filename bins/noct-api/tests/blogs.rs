@@ -55,9 +55,11 @@ async fn create_blog_applies_domain_rules() {
         let (s, b) = env.post("/blogs", Some(anna), new_blog(slug)).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{slug}: {b}");
         assert!(detail(&b).contains(needle), "{slug}: {b}");
+        assert_eq!(b["code"], "slug_invalid", "{slug}: {b}");
     }
     let (s, b) = env.post("/blogs", Some(anna), new_blog("diario")).await;
     assert_eq!((s, detail(&b)), (StatusCode::CONFLICT, "Slug già in uso."));
+    assert_eq!(b["code"], "slug_taken");
 
     for body in [
         json!({"slug": "altro", "title": "x", "default_locale": "ita"}),
@@ -66,7 +68,10 @@ async fn create_blog_applies_domain_rules() {
         json!({"slug": "altro", "title": "  "}),
         json!({"slug": "altro", "title": "x", "visibility": "segreto"}),
     ] {
-        assert_eq!(env.post("/blogs", Some(anna), body.clone()).await.0, StatusCode::BAD_REQUEST, "{body}");
+        let (s, b) = env.post("/blogs", Some(anna), body.clone()).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{body}");
+        // other fields: no slug code, the form shows them in its general alert
+        assert!(b["code"].as_str().is_none_or(|c| !c.starts_with("slug")), "{b}");
     }
     let (s, b) = env
         .post(

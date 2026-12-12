@@ -410,7 +410,7 @@ Per eseguire subito la manutenzione, senza attendere il job giornaliero, usa:
 podman compose exec backend noct-ctl audit maintain
 ```
 
-La conservazione si imposta in **Impostazioni piattaforma** (default 105 giorni, minimo 7). Gli eventi più vecchi della
+La conservazione si imposta in **Impostazioni piattaforma** (default 35 giorni, minimo 7; archivi 365 giorni per default). Gli eventi più vecchi della
 finestra non compaiono nella pagina del registro di audit. Vedi [6.9](06-admin-dashboard.md#69-registro-di-audit-adminregistro).
 
 ## 11.11 Test di ripristino

@@ -3,7 +3,7 @@
 use crate::{FragmentCreate, validate_text};
 use noct_core::Timestamp;
 use noct_core::{ApiError, RouteCtx, can_view_blog, load_blog, parse_uuid};
-use noct_posts::{VISIBLE_SQL, permalink::Permalinks};
+use noct_posts::{UNPROTECTED_SQL, VISIBLE_SQL, permalink::Permalinks};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -47,7 +47,7 @@ pub async fn create_fragment(ctx: RouteCtx, body: FragmentCreate) -> Result<Valu
 
     // A fragment is saved only on a published and visible post (same rule as the permalink)
     let (content, blog_slug, visible): (String, String, bool) = sqlx::query_as(&format!(
-        "SELECT p.content, b.slug, ({VISIBLE_SQL}) FROM posts p JOIN blogs b ON b.id = p.blog_id WHERE p.id = $1"
+        "SELECT p.content, b.slug, ({VISIBLE_SQL}) AND {UNPROTECTED_SQL} FROM posts p JOIN blogs b ON b.id = p.blog_id WHERE p.id = $1"
     ))
     .bind(post_id)
     .fetch_optional(&st.db)

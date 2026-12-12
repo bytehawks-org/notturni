@@ -114,7 +114,7 @@ async fn audit_maintenance_archives_closed_weeks_then_prunes_only_what_is_archiv
 
     let report = noct_audit::maintenance::run_once(&env.state, true).await.unwrap();
     assert!(report.archived_weeks.len() >= 28, "{:?}", report.archived_weeks);
-    // beyond retention (105 days) and already archived: gone; the rest stays
+    // beyond retention (35 days) and already archived: gone; the rest stays
     assert_eq!(report.deleted_rows, 2);
     assert_eq!(count_audit(&env).await, 2);
     // the archive is on storage, with a recorded checksum
@@ -147,6 +147,69 @@ async fn audit_maintenance_archives_closed_weeks_then_prunes_only_what_is_archiv
     assert!(noct_audit::maintenance::restore_week(&env.state, "2000w01").await.is_err());
     assert!(noct_audit::maintenance::restore_week(&env.state, "../x").await.is_err());
     env.teardown().await;
+}
+
+#[tokio::test]
+async fn audit_archives_expire_after_their_retention_and_cannot_be_restored() {
+    let env = setup(&[], &[]).await;
+    old_event(&env, 400, "molto.vecchio").await;
+    old_event(&env, 100, "vecchio").await;
+    let report = noct_audit::maintenance::run_once(&env.state, true).await.unwrap();
+    assert_eq!(report.deleted_rows, 2, "entrambi oltre i 35 giorni del database");
+    // default 365 days: only the week of 400 days ago expires (the empty weeks before a year ago too)
+    assert!(!report.expired_archives.is_empty(), "{report:?}");
+    let rows: Vec<(String, Option<String>, Option<Timestamp>, i32)> = sqlx::query_as(
+        "SELECT week_label, object_key, purged_at, row_count FROM audit_archive_runs WHERE row_count > 0 ORDER BY period_start",
+    )
+    .fetch_all(&env.pool)
+    .await
+    .unwrap();
+    assert_eq!(rows.len(), 2);
+    let bucket = env.state.config.storage.bucket_audit.clone();
+    let storage = &env.state.services.storage;
+    let (old_label, old_key, old_purged, _) = &rows[0];
+    assert!(old_purged.is_some());
+    assert!(storage.get(&bucket, old_key.as_ref().unwrap()).await.unwrap().is_none(), "oggetto cancellato");
+    let err = noct_audit::maintenance::restore_week(&env.state, old_label).await.unwrap_err();
+    assert!(err.to_string().contains("scaduto"), "{err}");
+    let (label, key, purged, _) = &rows[1];
+    assert!(purged.is_none());
+    assert!(storage.get(&bucket, key.as_ref().unwrap()).await.unwrap().is_some());
+    assert_eq!(noct_audit::maintenance::restore_week(&env.state, label).await.unwrap(), 1);
+    // idempotent
+    assert!(noct_audit::maintenance::run_once(&env.state, true).await.unwrap().expired_archives.is_empty());
+
+    // a shorter archive retention from the panel expires the other week too
+    sqlx::query("UPDATE platform_config SET audit_archive_retention_days = 60").execute(&env.pool).await.unwrap();
+    let expired = noct_audit::maintenance::expire_archives(&env.state, Timestamp::now()).await.unwrap();
+    assert!(expired.contains(label), "{expired:?}");
+    assert!(storage.get(&bucket, key.as_ref().unwrap()).await.unwrap().is_none());
+    env.teardown().await;
+}
+
+#[tokio::test]
+async fn the_environment_sets_the_audit_retention() {
+    let env = setup(&[], &[("NOCT_AUDIT_ARCHIVE_RETENTION_DAYS", "40")]).await;
+    old_event(&env, 60, "vecchio").await;
+    // the panel value (365) is ignored: the archive of 60 days ago is already expired
+    let report = noct_audit::maintenance::run_once(&env.state, true).await.unwrap();
+    assert_eq!(report.deleted_rows, 1);
+    let purged: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit_archive_runs WHERE row_count > 0 AND purged_at IS NOT NULL")
+            .fetch_one(&env.pool)
+            .await
+            .unwrap();
+    assert_eq!(purged, 1);
+    assert!(noct_platform::retention::validate_env(&env.state).is_ok());
+    env.teardown().await;
+
+    // an archive shorter than the hot retention blocks the boot
+    let boot = futures::FutureExt::catch_unwind(std::panic::AssertUnwindSafe(setup(
+        &[],
+        &[("NOCT_AUDIT_RETENTION_DAYS", "100"), ("NOCT_AUDIT_ARCHIVE_RETENTION_DAYS", "40")],
+    )))
+    .await;
+    assert!(boot.is_err(), "lo startup deve rifiutare una conservazione incoerente");
 }
 
 #[tokio::test]
@@ -337,12 +400,25 @@ impl Fresh {
 }
 
 async fn call(app: &axum::Router, method: &str, path: &str, token: Option<&str>) -> (StatusCode, serde_json::Value) {
+    call_step_up(app, method, path, token, None).await
+}
+
+async fn call_step_up(
+    app: &axum::Router,
+    method: &str,
+    path: &str,
+    token: Option<&str>,
+    step_up: Option<&str>,
+) -> (StatusCode, serde_json::Value) {
     use axum::{body::Body, http::Request};
     use http_body_util::BodyExt;
     use tower::ServiceExt;
     let mut req = Request::builder().method(method).uri(format!("/api/v1{path}"));
     if let Some(t) = token {
         req = req.header("authorization", format!("Bearer {t}"));
+    }
+    if let Some(t) = step_up {
+        req = req.header(noct_core::STEP_UP_HEADER, t);
     }
     let res = app.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
     let status = res.status();
@@ -366,6 +442,14 @@ async fn modules_are_enabled_and_disabled_at_runtime_without_restarting() {
         Timestamp::now().unix(),
         900,
     );
+    // every module switch needs a fresh confirmation (account without password and MFA: no factor in it)
+    let su = noct_core::issue_step_up_token(
+        rt.state.config.jwt_secret.as_bytes(),
+        root,
+        None,
+        false,
+        Timestamp::now().unix(),
+    );
     let live = noct_api::LiveRouter::new(noct_api::app(&rt.registry, &rt.enabled, rt.state.clone()));
     let service = live.service();
 
@@ -384,6 +468,8 @@ async fn modules_are_enabled_and_disabled_at_runtime_without_restarting() {
     assert_eq!(call(&service, "POST", "/admin/modules/pages/enable", None).await.0, StatusCode::UNAUTHORIZED);
     // activation: the desired state changes at once, the running one after the reload
     let (s, e) = call(&service, "POST", "/admin/modules/pages/enable", Some(&token)).await;
+    assert_eq!((s, e["code"].as_str()), (StatusCode::FORBIDDEN, Some("step_up_required")), "{e}");
+    let (s, e) = call_step_up(&service, "POST", "/admin/modules/pages/enable", Some(&token), Some(&su)).await;
     assert_eq!(s, StatusCode::OK, "{e}");
     assert_eq!(
         (e["enabled"].as_bool(), e["active"].as_bool(), e["pending"].as_bool()),
@@ -398,7 +484,7 @@ async fn modules_are_enabled_and_disabled_at_runtime_without_restarting() {
     // no change: no reload
     assert!(rt.reload_if_changed().await.unwrap().is_none());
 
-    let (s, e) = call(&service, "POST", "/admin/modules/pages/disable", Some(&token)).await;
+    let (s, e) = call_step_up(&service, "POST", "/admin/modules/pages/disable", Some(&token), Some(&su)).await;
     assert_eq!(s, StatusCode::OK, "{e}");
     let state = rt.reload_if_changed().await.unwrap().expect("ricaricamento");
     live.swap(noct_api::app(&rt.registry, &rt.enabled, state));

@@ -69,6 +69,9 @@ describe("admin menu sections and visibility", () => {
       "/admin/seo",
       "/admin/testi",
       "/admin/legale",
+      "/admin/impaginazione",
+      "/admin/domini",
+      "/admin/snippet",
       "/admin/newsletter",
       "/admin/registro",
       "/admin/gdpr",
@@ -82,6 +85,7 @@ describe("admin menu sections and visibility", () => {
     await settle("/admin/setup");
     expect(hrefs()).not.toContain("/admin/utenti");
     expect(hrefs()).not.toContain("/admin/testi");
+    expect(hrefs()).not.toContain("/admin/impaginazione");
     expect(hrefs()).toContain("/admin/utenti/nuovo");
     expect(hrefs()).toContain("/admin/git-sync");
     expect(hrefs()).toContain("/admin/impostazioni");

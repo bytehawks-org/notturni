@@ -10,6 +10,7 @@ import { notFound } from "next/navigation";
 import { BlogPageShell, blogMeasure } from "@/components/blog/BlogPageShell";
 import { JsonLd } from "@/components/blog/JsonLd";
 import { PostActions } from "@/components/blog/PostActions";
+import { PostCustomFields } from "@/components/blog/PostCustomFields";
 import { BlogHeaderActions } from "@/components/blog/PostHeaderActions";
 import { PostToc } from "@/components/blog/PostToc";
 import { SensitiveImage } from "@/components/blog/SensitiveImage";
@@ -24,16 +25,18 @@ import { TagPills } from "@/components/TagPills";
 import { formatDate, readingMinutes } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { AccessGate } from "@/components/blog/AccessGate";
+import { PasswordGate } from "@/components/blog/PasswordGate";
 import { AccessRequiredError } from "@/lib/access-required";
 import { renderPost } from "@/lib/markdown";
 import { postSummary } from "@/lib/feed";
-import { getPrimaryBlogSlug, getPublicBacklinks, getPublicBlog, getPublicOutline, getPublicBlogConfig, getPublicPostByPermalink, getPublicPostTranslations, getPublicPublication, getPublicPublications } from "@/lib/server-api";
-import { siteUrl, spaceHref } from "@/lib/site";
+import { getPrimaryBlogSlug, getPublicBacklinks, getPublicBlog, getPublicOutline, getPublicBlogConfig, getPublicPostByPermalink, getPublicPostTranslations, getPublicPublication, getPublicPublications, getPublicVersions } from "@/lib/server-api";
+import { siteUrl, spaceCanonical, spaceHref } from "@/lib/site";
 import { blogLinks } from "@/lib/blog-path";
 import { ancestorsOf, neighbours } from "@/lib/outline-tree";
-import { effectiveDisplayMode } from "@/lib/space-mode";
+import { effectiveDisplayMode, hasIntegratedWiki, isWikiPage } from "@/lib/space-mode";
 import { SpaceNav } from "@/components/space/SpaceNav";
 import { Breadcrumbs, PrevNext } from "@/components/space/SpacePageChrome";
+import { VersionSelect } from "@/components/space/VersionChrome";
 
 export interface PageParams {
   blogSlug: string;
@@ -62,7 +65,7 @@ export async function generatePostMetadata(
     title: await spaceTitleOf(blog ? { page: post.title, title: blog.title, subtitle: blog.subtitle } : { page: post.title }),
     ...(root ? { icons: spaceIcons(blog?.favicon_url) } : {}),
     description,
-    alternates: { canonical: post.permalink },
+    alternates: { canonical: spaceCanonical(blog, post.permalink) },
     // Per-crawler opt-out (app/domain/seo.py::effective_search_indexing).
     // Blocking specific AI/LLM crawlers goes through robots.txt
     // (frontend/src/app/robots.ts), not through this meta tag.
@@ -72,7 +75,7 @@ export async function generatePostMetadata(
       title: post.title,
       description,
       type: "article",
-      url: post.permalink,
+      url: spaceCanonical(blog, post.permalink),
       publishedTime: post.published_at ?? undefined,
       authors: [post.author_display_name],
       images: post.cover_image_url && !post.cover_image_is_sensitive ? [post.cover_image_url] : undefined,
@@ -132,17 +135,21 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
   const chapterIndex = publication ? publication.chapters.findIndex((c) => c.post_id === post.id) : -1;
   const chapter = chapterIndex >= 0 && publication ? { current: chapterIndex + 1, total: publication.chapters.length, prev: publication.chapters[chapterIndex - 1], next: publication.chapters[chapterIndex + 1] } : null;
 
-  const isWikiSpace = !!blog && blog.kind !== "blog";
+  // wiki page: every post of a wiki/docs Space, and the pages of a blog's integrated wiki
+  const isWikiSpace = isWikiPage(blog, post);
+  // `[[links]]` resolve wherever the Space has wiki pages, so an article can cite them too
+  const spaceHasWiki = isWikiSpace || hasIntegratedWiki(blog);
   const backlinks = isWikiSpace ? await getPublicBacklinks(post.id).catch(() => []) : [];
   const { html, headings } = await renderPost(post.content, {
     mentions: post.mentions_enabled,
-    wikiLinks: isWikiSpace ? { hrefFor: (slug) => `${basePath}/${slug}` } : undefined,
+    wikiLinks: spaceHasWiki ? { hrefFor: (slug) => `${basePath}/${slug}` } : undefined,
     tags: post.tags,
     notes: post.notes,
     footnoteLabels: { title: tPost("notes"), backToText: tPost("backToText") },
     expandImageLabel: tPost("expandImage"),
     copyCodeLabel: tPost("copyCode"),
     copiedCodeLabel: tPost("copiedCode"),
+    snippets: post.snippets,
   });
   const blogTitle = blog?.title ?? blogSlug;
   const minutes = readingMinutes(post.content);
@@ -222,7 +229,11 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
   if (blog && isWikiSpace) {
     const mode = effectiveDisplayMode(blog);
     const tSpace = await getTranslations("SpacePage");
-    const outline = await getPublicOutline(blogSlug, post.locale).catch(() => []);
+    const [outline, versions, tVersions] = await Promise.all([
+      getPublicOutline(blogSlug, post.locale).catch(() => []),
+      blog.kind !== "blog" ? getPublicVersions(blogSlug) : Promise.resolve([]),
+      getTranslations("DocVersions"),
+    ]);
     const hrefFor = (n: { slug: string }) => `${basePath}/${n.slug}`;
     const trail = ancestorsOf(outline, post.id);
     const { prev, next } = neighbours(outline, post.id);
@@ -233,7 +244,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
       <BlogPageShell config={config}>
         <JsonLd data={jsonLd} />
         <LightboxMetadata items={post.image_metadata} />
-        <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blogTitle} hasMap={blog?.public_map_enabled} hasBibliography={blog?.public_bibliography_enabled} hasMedia={blog?.public_media_enabled} hasLinks={blog?.public_links_enabled} current="posts" hasPublications={publications.length > 0} actions={<BlogHeaderActions slug={blogSlug} />} />
+        <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blogTitle} hasMap={blog?.public_map_enabled} hasWiki={hasIntegratedWiki(blog)} hasBibliography={blog?.public_bibliography_enabled} hasMedia={blog?.public_media_enabled} hasLinks={blog?.public_links_enabled} current={hasIntegratedWiki(blog) ? "wiki" : "posts"} hasPublications={publications.length > 0} actions={<BlogHeaderActions slug={blogSlug} />} />
         <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 py-8 lg:px-10 lg:py-12">
           <div
             className={`grid gap-8 lg:gap-12 ${
@@ -241,6 +252,13 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
             }`}
           >
             <aside className="lg:sticky lg:top-8 lg:max-h-[calc(100vh-4rem)] lg:self-start lg:overflow-y-auto">
+              <VersionSelect
+                versions={versions}
+                current={null}
+                currentHref={links.homeHref}
+                hrefFor={(v) => `${basePath}/versioni/${encodeURIComponent(v)}`}
+                labels={{ title: tVersions("version"), latest: tVersions("latest") }}
+              />
               <details className="rounded-xl border border-border bg-surface px-4 py-3 text-sm lg:hidden">
                 <summary className="cursor-pointer font-medium text-foreground">{tSpace("index")}</summary>
                 <div className="mt-3">{sidebar}</div>
@@ -250,8 +268,8 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
 
             <article className="min-w-0 max-w-[760px]">
               <Breadcrumbs
-                spaceName={blogTitle}
-                spaceHref={basePath || "/"}
+                spaceName={hasIntegratedWiki(blog) ? `${blogTitle} · Wiki` : blogTitle}
+                spaceHref={hasIntegratedWiki(blog) ? `${basePath}/wiki` : basePath || "/"}
                 trail={trail}
                 hrefFor={hrefFor}
                 label={tSpace("breadcrumb")}
@@ -265,7 +283,28 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
                 <span>{t("minRead", { min: minutes })}</span>
                 <PostActions permalink={links.fromPermalink(post.permalink)} title={post.title} citation={citation} />
                 <ReportButton target={{ type: "post", id: post.id }} />
+                {blog.public_history_enabled && (
+                  <Link href={`${basePath}/cronologia/${post.slug}`} className="no-underline hover:text-foreground">
+                    {tSpace("history")}
+                  </Link>
+                )}
               </div>
+              {translations.length > 1 && (
+                <p className="mt-2 flex flex-wrap gap-x-2 text-sm text-muted">
+                  {translations.map((tr, i) => (
+                    <span key={tr.id}>
+                      {i > 0 && <span className="mr-2">·</span>}
+                      {tr.locale === post.locale ? (
+                        <span className="font-medium text-foreground">{languageName(tr.locale, locale)}</span>
+                      ) : (
+                        <Link href={`${basePath}/${tr.slug}`} className="no-underline hover:text-foreground">
+                          {languageName(tr.locale, locale)}
+                        </Link>
+                      )}
+                    </span>
+                  ))}
+                </p>
+              )}
               {mode === "docs" && headings.length > 0 && (
                 <details className="mt-6 rounded-xl border border-border bg-surface px-4 py-3 text-sm xl:hidden">
                   <summary className="cursor-pointer font-medium text-foreground">{t("inThisPost")}</summary>
@@ -275,14 +314,23 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
                 </details>
               )}
               <div style={{ fontSize: "var(--blog-body-size)" }}>
-                <FragmentReader
-                  postId={post.id}
-                  html={html}
-                  permalink={links.fromPermalink(post.permalink)}
-                  quoteAttribution={`${post.author_display_name}, ${post.title}`}
-                  className="notturni-prose notturni-prose--reading mt-8 leading-[1.7]"
-                />
+                {post.locked ? (
+                  <PasswordGate postId={post.id} blogSlug={blogSlug} postSlug={post.slug} />
+                ) : (
+                  <FragmentReader
+                    postId={post.id}
+                    html={html}
+                    permalink={links.fromPermalink(post.permalink)}
+                    quoteAttribution={`${post.author_display_name}, ${post.title}`}
+                    className="notturni-prose notturni-prose--reading mt-8 leading-[1.7]"
+                  />
+                )}
               </div>
+              {post.custom_fields && post.custom_fields.length > 0 && (
+                <div className="mt-10">
+                  <PostCustomFields fields={post.custom_fields} />
+                </div>
+              )}
               {post.tags.length > 0 && (
                 <div className="mt-10">
                   <TagPills tags={post.tags} />
@@ -305,7 +353,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
               {mode === "docs" && (
                 <PrevNext prev={prev} next={next} hrefFor={hrefFor} prevLabel={tSpace("previous")} nextLabel={tSpace("next")} />
               )}
-              {post.effective_comments_mode && <CommentsSection postId={post.id} mode={post.effective_comments_mode} />}
+              {post.effective_comments_mode && !post.locked && <CommentsSection postId={post.id} mode={post.effective_comments_mode} />}
               <ReadBeacon postId={post.id} />
             </article>
 
@@ -327,7 +375,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
     <BlogPageShell config={config}>
       <JsonLd data={jsonLd} />
       <LightboxMetadata items={post.image_metadata} />
-      <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blogTitle} hasMap={blog?.public_map_enabled} hasBibliography={blog?.public_bibliography_enabled} hasMedia={blog?.public_media_enabled} hasLinks={blog?.public_links_enabled} current={chapter ? "publications" : "posts"} hasPublications={publications.length > 0} actions={<BlogHeaderActions slug={blogSlug} />} />
+      <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blogTitle} hasMap={blog?.public_map_enabled} hasWiki={hasIntegratedWiki(blog)} hasBibliography={blog?.public_bibliography_enabled} hasMedia={blog?.public_media_enabled} hasLinks={blog?.public_links_enabled} current={chapter ? "publications" : "posts"} hasPublications={publications.length > 0} actions={<BlogHeaderActions slug={blogSlug} />} />
       {chapter && <ChapterProgress current={chapter.current} total={chapter.total} />}
       <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
         <div
@@ -410,14 +458,24 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
             )}
 
             <div style={{ fontSize: "var(--blog-body-size)" }}>
-              <FragmentReader
-                postId={post.id}
-                html={html}
-                permalink={links.fromPermalink(post.permalink)}
-                quoteAttribution={`${post.author_display_name}, ${post.title}`}
-                className="notturni-prose notturni-prose--reading mt-8 leading-[1.7]"
-              />
+              {post.locked ? (
+                <PasswordGate postId={post.id} blogSlug={blogSlug} postSlug={post.slug} />
+              ) : (
+                <FragmentReader
+                  postId={post.id}
+                  html={html}
+                  permalink={links.fromPermalink(post.permalink)}
+                  quoteAttribution={`${post.author_display_name}, ${post.title}`}
+                  className="notturni-prose notturni-prose--reading mt-8 leading-[1.7]"
+                />
+              )}
             </div>
+
+            {post.custom_fields && post.custom_fields.length > 0 && (
+              <div className="mt-10">
+                <PostCustomFields fields={post.custom_fields} />
+              </div>
+            )}
 
             {post.tags.length > 0 && (
               <div className="mt-10">
@@ -431,7 +489,7 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
               <ChapterNav prev={chapter.prev} next={chapter.next} index={{ title: publication.title, href: `${basePath}/pub/${publication.name}` }} resolvePermalink={links.fromPermalink} />
             )}
 
-            {post.effective_comments_mode && <CommentsSection postId={post.id} mode={post.effective_comments_mode} />}
+            {post.effective_comments_mode && !post.locked && <CommentsSection postId={post.id} mode={post.effective_comments_mode} />}
             <ReadBeacon postId={post.id} />
 
             <p className="mt-10 text-[13px] leading-relaxed text-muted">{t("privacyNote")}</p>

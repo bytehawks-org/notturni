@@ -14,6 +14,10 @@ workspace = true
 rust-i18n.workspace = true
 zip.workspace = true
 noct-core.workspace = true
+noct-security.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+hex.workspace = true
 async-trait.workspace = true
 noct-blogs.workspace = true
 axum.workspace = true
@@ -23,6 +27,7 @@ sqlx.workspace = true
 uuid.workspace = true
 regex.workspace = true
 tracing.workspace = true
+tokio.workspace = true
 
 [build-dependencies]
 noct-codegen.workspace = true

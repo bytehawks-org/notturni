@@ -148,6 +148,23 @@ impl Cidr {
     }
 }
 
+/// Comma-separated CIDRs; blanks are skipped, so an empty value is an empty list.
+pub fn parse_cidr_list(raw: &str) -> Result<Vec<Cidr>, String> {
+    raw.split(',').map(str::trim).filter(|s| !s.is_empty()).map(Cidr::parse).collect()
+}
+
+/// Loopback, RFC 1918, CGNAT (RFC 6598) and IPv6 ULA/loopback: the networks where an ingress
+/// controller or a sidecar proxy normally lives.
+pub fn default_trusted_proxy_cidrs() -> Vec<Cidr> {
+    parse_cidr_list("127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,::1/128,fc00::/7")
+        .expect("static CIDR list")
+}
+
+/// True when the TCP peer may send `X-Forwarded-For`.
+pub fn is_trusted_proxy(cidrs: &[Cidr], peer: std::net::IpAddr) -> bool {
+    cidrs.iter().any(|c| c.contains(peer))
+}
+
 fn mask(ip: std::net::IpAddr, prefix: u8) -> std::net::IpAddr {
     use std::net::IpAddr;
     let keep = |bits: u32, total: u32| if bits == 0 { 0u128 } else { (!0u128 >> (128 - total)) << (total - bits) };
@@ -271,6 +288,10 @@ pub struct Config {
     pub bind_addr: String,
     /// `None` = the modules with `default_enabled = true`; `Some` = explicit list.
     pub modules: Option<Vec<String>>,
+    /// Optional modules always on (`NOCT_MODULES_ENABLED`): reapplied at every start-up, locked in the web UI.
+    pub modules_enabled: Vec<String>,
+    /// Optional modules always off (`NOCT_MODULES_DISABLED`): reapplied at every start-up, locked in the web UI.
+    pub modules_disabled: Vec<String>,
     /// HMAC secret of the JWTs (the OTPs derive from it too): at least 32 bytes, never an example value.
     pub jwt_secret: String,
     pub jwt_access_ttl_minutes: i64,
@@ -283,6 +304,10 @@ pub struct Config {
     /// How many trusted proxies sit in front of the API (Traefik = 1). The client IP is read
     /// from the N-th value *from the right* of `X-Forwarded-For`; 0 ignores the header and uses the IP of the peer.
     pub trusted_proxies: usize,
+    /// Networks whose TCP peers may send `X-Forwarded-For` (`NOCT_TRUSTED_PROXY_CIDRS`). A request from
+    /// any other peer has the header removed, so a client that reaches the API port directly cannot
+    /// forge its address. Default: loopback and private networks (where an ingress controller runs).
+    pub trusted_proxy_cidrs: Vec<Cidr>,
     pub storage: StorageConfig,
     /// Without Redis the counters and locks live in memory (one process only).
     pub redis_url: Option<String>,
@@ -299,6 +324,10 @@ pub struct Config {
     pub subdomains_enabled: bool,
     /// First component of the path of the objects in storage (`{site_slug}/userdata/...`).
     pub site_slug: String,
+    /// Public origin of the API (`NOCT_API_PUBLIC_URL`, fallback `NOCT_SITE_URL`): base of the URLs of
+    /// the private media. Empty = relative URLs (`/api/v1/...`), valid when the Ingress serves the API
+    /// on the same origin as the site.
+    pub api_public_url: String,
     /// Frontend cache invalidation (both values are required, otherwise it is off).
     pub frontend_revalidate_url: Option<String>,
     pub revalidate_secret: Option<String>,
@@ -340,11 +369,14 @@ impl fmt::Debug for Config {
             database_url: _,
             bind_addr,
             modules,
+            modules_enabled,
+            modules_disabled,
             jwt_secret: _,
             jwt_access_ttl_minutes,
             secrets_key,
             secrets_salt,
             trusted_proxies,
+            trusted_proxy_cidrs,
             storage,
             redis_url,
             nats_url,
@@ -353,6 +385,7 @@ impl fmt::Debug for Config {
             worker_inline,
             subdomains_enabled,
             site_slug,
+            api_public_url,
             frontend_revalidate_url,
             revalidate_secret,
             moderation_service_url,
@@ -371,11 +404,14 @@ impl fmt::Debug for Config {
             .field("database_url", &REDACTED)
             .field("bind_addr", bind_addr)
             .field("modules", modules)
+            .field("modules_enabled", modules_enabled)
+            .field("modules_disabled", modules_disabled)
             .field("jwt_secret", &REDACTED)
             .field("jwt_access_ttl_minutes", jwt_access_ttl_minutes)
             .field("secrets_key", &redacted(secrets_key))
             .field("secrets_salt", &redacted(secrets_salt))
             .field("trusted_proxies", trusted_proxies)
+            .field("trusted_proxy_cidrs", trusted_proxy_cidrs)
             .field("storage", storage)
             .field("redis_url", &redacted(redis_url))
             .field("nats_url", &redacted(nats_url))
@@ -384,6 +420,7 @@ impl fmt::Debug for Config {
             .field("worker_inline", worker_inline)
             .field("subdomains_enabled", subdomains_enabled)
             .field("site_slug", site_slug)
+            .field("api_public_url", api_public_url)
             .field("frontend_revalidate_url", frontend_revalidate_url)
             .field("revalidate_secret", &redacted(revalidate_secret))
             .field("moderation_service_url", moderation_service_url)
@@ -482,12 +519,15 @@ impl Config {
             database_url: database_url.into(),
             bind_addr: "127.0.0.1:8000".into(),
             modules: None,
+            modules_enabled: Vec::new(),
+            modules_disabled: Vec::new(),
             // for tests and local trials only: `from_env` always requires NOCT_JWT_SECRET
             jwt_secret: "segreto-di-test-NON-usare-in-produzione-0123456789".into(),
             jwt_access_ttl_minutes: 15,
             secrets_key: None,
             secrets_salt: None,
             trusted_proxies: 1,
+            trusted_proxy_cidrs: default_trusted_proxy_cidrs(),
             storage: StorageConfig {
                 backend: StorageBackend::Local,
                 s3: S3Config::default(),
@@ -504,6 +544,7 @@ impl Config {
             worker_inline: true,
             subdomains_enabled: true,
             site_slug: "notturni".into(),
+            api_public_url: String::new(),
             frontend_revalidate_url: None,
             revalidate_secret: None,
             moderation_service_url: None,
@@ -543,8 +584,17 @@ impl Config {
         let database_url = Self::database_url_from_env(env)?;
         let mut cfg = Config::minimal(database_url);
         cfg.bind_addr = get("NOCT_BIND_ADDR").unwrap_or_else(|| "0.0.0.0:8000".into());
-        cfg.modules =
-            get("NOCT_MODULES").map(|v| v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect());
+        let list = |k: &str| -> Vec<String> {
+            get(k)
+                .map(|v| v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect())
+                .unwrap_or_default()
+        };
+        cfg.modules = get("NOCT_MODULES").map(|_| list("NOCT_MODULES"));
+        cfg.modules_enabled = list("NOCT_MODULES_ENABLED");
+        cfg.modules_disabled = list("NOCT_MODULES_DISABLED");
+        if let Some(both) = cfg.modules_enabled.iter().find(|m| cfg.modules_disabled.contains(m)) {
+            return Err(format!("modulo `{both}` presente sia in NOCT_MODULES_ENABLED sia in NOCT_MODULES_DISABLED"));
+        }
         cfg.jwt_secret = get("NOCT_JWT_SECRET").ok_or("manca NOCT_JWT_SECRET (almeno 32 byte casuali)")?;
         if cfg.jwt_secret.len() < 32 {
             return Err("NOCT_JWT_SECRET troppo corto: servono almeno 32 byte".into());
@@ -579,6 +629,9 @@ impl Config {
         }
         if let Some(v) = get("NOCT_TRUSTED_PROXIES") {
             cfg.trusted_proxies = v.parse().map_err(|_| format!("NOCT_TRUSTED_PROXIES non valido: `{v}`"))?;
+        }
+        if let Some(v) = get("NOCT_TRUSTED_PROXY_CIDRS") {
+            cfg.trusted_proxy_cidrs = parse_cidr_list(&v).map_err(|e| format!("NOCT_TRUSTED_PROXY_CIDRS: {e}"))?;
         }
 
         let st = &mut cfg.storage;
@@ -648,6 +701,16 @@ impl Config {
                 return Err(format!("NOCT_SITE_SLUG non valido: `{v}` (minuscole, cifre, `-`)"));
             }
             cfg.site_slug = v;
+        }
+        cfg.api_public_url = get("NOCT_API_PUBLIC_URL")
+            .or_else(|| get("NOCT_SITE_URL"))
+            .map(|v| v.trim().trim_end_matches('/').to_string())
+            .unwrap_or_default();
+        if !cfg.api_public_url.is_empty()
+            && !cfg.api_public_url.starts_with("http://")
+            && !cfg.api_public_url.starts_with("https://")
+        {
+            return Err(format!("NOCT_API_PUBLIC_URL non valido: `{}` (http:// o https://)", cfg.api_public_url));
         }
         cfg.frontend_revalidate_url = get("NOCT_FRONTEND_REVALIDATE_URL");
         cfg.revalidate_secret = get("NOCT_REVALIDATE_SECRET");
@@ -787,6 +850,12 @@ mod tests {
         assert!(!Cidr::parse("10.0.0.5").unwrap().contains(ip("10.0.0.6")));
         assert!(Cidr::parse("0.0.0.0/0").unwrap().contains(ip("8.8.8.8")));
         assert!(Cidr::parse("garbage").is_err());
+        assert!(parse_cidr_list(" ").unwrap().is_empty());
+        assert_eq!(parse_cidr_list("10.0.0.0/8, ::1").unwrap().len(), 2);
+        assert!(parse_cidr_list("10.0.0.0/8,nope").is_err());
+        let d = default_trusted_proxy_cidrs();
+        assert!(is_trusted_proxy(&d, ip("10.42.1.2")) && is_trusted_proxy(&d, ip("::ffff:192.168.1.1")));
+        assert!(!is_trusted_proxy(&d, ip("8.8.8.8")) && !is_trusted_proxy(&d, ip("2001:db8::1")));
     }
 
     #[test]

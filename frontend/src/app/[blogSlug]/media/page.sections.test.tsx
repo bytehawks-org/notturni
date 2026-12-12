@@ -16,12 +16,12 @@ vi.mock("@/components/shell/BlogHeader", () => ({ BlogHeader: () => null }));
 vi.mock("@/lib/blog-links", () => ({
   currentBlogLinks: vi.fn(async () => ({ basePath: "", homeHref: "/", fromPermalink: (p: string) => p })),
 }));
-vi.mock("@/lib/server-api", () => ({
+vi.mock("@/lib/server-api", () => ({ isModuleActive: vi.fn(async () => true), getActiveModules: vi.fn(async () => null),
   getPrimaryBlogSlug: vi.fn(async () => null),
   getPublicBlog: vi.fn(),
   getPublicBlogConfig: vi.fn(async () => ({})),
   getPublicPublications: vi.fn(async () => []),
-  getBlogMediaBibliography: vi.fn(async () => []),
+  getBlogMediaBibliographyPage: vi.fn(async (_slug: string, q: object) => (await import("@/test/archive-server")).mediaPage([], q)),
 }));
 
 import MediaPage from "@/app/[blogSlug]/media/page";

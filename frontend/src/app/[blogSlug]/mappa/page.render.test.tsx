@@ -18,7 +18,8 @@ vi.mock("@/components/graph/PublicMapGraph", () => ({ PublicMapGraph: () => <div
 vi.mock("@/lib/blog-links", () => ({
   currentBlogLinks: vi.fn(async () => ({ basePath: "/diario", homeHref: "/diario", fromPermalink: (p: string) => p })),
 }));
-vi.mock("@/lib/server-api", () => ({
+const offModule = vi.hoisted(() => ({ name: "" }));
+vi.mock("@/lib/server-api", () => ({ isModuleActive: vi.fn(async (name: string) => name !== offModule.name), getActiveModules: vi.fn(async () => null),
   getPrimaryBlogSlug: vi.fn(async () => null),
   getPublicBlog: vi.fn(),
   getPublicBlogConfig: vi.fn(async () => ({})),
@@ -41,6 +42,13 @@ const graph = { scope: "space", nodes: [{ id: "b", type: "blog", label: "Diario"
 const render = () => MapPage({ params: Promise.resolve({ blogSlug: "diario" }) });
 
 describe("public map page", () => {
+  it("returns 404 when the graph module is off, even with the map enabled", async () => {
+    offModule.name = "graph";
+    vi.mocked(getPublicBlog).mockResolvedValue(blog(true) as never);
+    await expect(render()).rejects.toThrow("NEXT_NOT_FOUND");
+    offModule.name = "";
+  });
+
   it("returns 404 when the owner has not enabled the map", async () => {
     vi.mocked(getPublicBlog).mockResolvedValue(blog(false) as never);
     vi.mocked(getPublicBlogGraph).mockResolvedValue(null);

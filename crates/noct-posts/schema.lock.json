@@ -1,6 +1,13 @@
 {
   "enums": [
     {
+      "name": "post_content_kind",
+      "values": [
+        "article",
+        "wiki"
+      ]
+    },
+    {
       "name": "post_status",
       "values": [
         "draft",
@@ -231,6 +238,14 @@
           "renamed_from": null
         },
         {
+          "name": "content_kind",
+          "type": "enum:post_content_kind",
+          "null": false,
+          "default": "'article'",
+          "references": null,
+          "renamed_from": null
+        },
+        {
           "name": "title",
           "type": "varchar(255)",
           "null": false,
@@ -343,6 +358,14 @@
           "renamed_from": null
         },
         {
+          "name": "password_hash",
+          "type": "text",
+          "null": true,
+          "default": null,
+          "references": null,
+          "renamed_from": null
+        },
+        {
           "name": "created_at",
           "type": "timestamptz",
           "null": false,
@@ -382,6 +405,14 @@
           "columns": [
             "status",
             "published_at"
+          ],
+          "unique": false
+        },
+        {
+          "name": "ix_posts_blog_id_content_kind",
+          "columns": [
+            "blog_id",
+            "content_kind"
           ],
           "unique": false
         }

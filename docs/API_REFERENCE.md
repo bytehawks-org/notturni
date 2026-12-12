@@ -1,6 +1,6 @@
 # API reference — endpoints by module
 
-List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (311 routes in total: 305 from the `api.toml` manifests of 29 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
+List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (365 routes in total: 359 from the `api.toml` manifests of 34 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
 This page complements [API.md](API.md), which describes payloads, domain rules and examples of the main flows. Here the goal is to
 know **which routes exist, with which verb, who can access them, and why they exist**. The complete machine-readable schema
 (request/response types) is served by `GET /api/v1/openapi.json` of the running backend.
@@ -102,6 +102,8 @@ Registration, session login (access JWT + refresh with rotation), forgotten pass
 | POST | `/auth/login` | public | Login with email and password; the refresh token travels in an httpOnly cookie | raw |
 | POST | `/auth/refresh` | public | Renews the session from the refresh cookie (rotation); requires X-CSRF-Token | raw |
 | POST | `/auth/logout` | public | Revokes the current session; requires X-CSRF-Token | 204; raw |
+| POST | `/auth/domain-handoff` | user | One-time code (60 s) to carry the session to an active Space domain | rate limit 30/10 min per user |
+| POST | `/auth/domain-handoff/redeem` | public | On the Space domain (same origin): exchanges the code for a session with host-only cookies | raw; rate limit 30/10 min per IP |
 | GET | `/auth/me` | user | The user of the current session, with `is_reader` | reader allowed |
 | POST | `/auth/password/forgot` | public | Sends a reset code (always responds 202, so the email cannot be enumerated) | 202 |
 | POST | `/auth/password/reset` | public | Sets a new password with the received code | 204 |
@@ -145,6 +147,7 @@ Blog images: upload for the editor with media library, blog cover and favicon, s
 
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
+| GET | `/media/private/{site}/privdata/{owner}/{blog}/media/{file}` | public | Image (or WebP variant) of a `members` or `private` Space: Bearer or cookie `noct_media_token`, same visibility as the Space | raw; 401/404 |
 | POST | `/blogs/{slug}/media` | write on the Space | Image to embed in the Markdown (PNG, JPEG, WEBP, GIF; max 25 MiB; metadata removed and resized to 2500 px on the long side unless `keep_original=true`) | 201; upload |
 | GET | `/blogs/{slug}/media` | user | Blog media library (owner and collaborators) |  |
 | POST | `/blogs/{slug}/media/sync` | write on the Space | Imports into the library the images cited in posts that do not yet have a row |  |
@@ -181,7 +184,10 @@ Posts: drafts, review, publishing and scheduling, translations, tags, cited medi
 | GET | `/blogs/{slug}/posts/{post_slug}` | public | Resolves the public permalink /{blog}/{post} |  |
 | GET | `/blogs/{slug}/media-bibliography` | public | Images cited in published posts, grouped by URL | `404` when `public_media_enabled` is off |
 | GET | `/blogs/{slug}/links-bibliography` | public | Links cited in published posts, grouped by URL | `404` when `public_links_enabled` is off |
-| GET | `/posts/{post_id}` | public | Post details by id (404 if not visible) |  |
+| GET | `/blogs/{slug}/media-bibliography/page` | public | One page of the media bibliography, searched and filtered on the server (`q`, `year`, `month`, `page`, `page_size` max 100, default 24) | `404` when `public_media_enabled` is off |
+| GET | `/blogs/{slug}/links-bibliography/page` | public | One page of the cited links, searched on the server and grouped by host (`q`, `year`, `month`, `page`, `page_size` max 100, default 20) | `404` when `public_links_enabled` is off |
+| GET | `/posts/{post_id}` | public | Post details by id (404 if not visible); a password-protected post is `locked` without the `x-noct-post-unlock` token |  |
+| POST | `/posts/{post_id}/unlock` | public | Checks the reading password of a post: token valid 12 hours for the `x-noct-post-unlock` header (403 `password_wrong`) | rate limit 10/1 min per ip |
 | PATCH | `/posts/{post_id}` | user | Edits a post |  |
 | POST | `/posts/{post_id}/translations` | user | Adds a translation of a post | 201 |
 | GET | `/posts/{post_id}/translations` | public | Published translations of a post (for the language selector) |  |
@@ -277,13 +283,32 @@ Post comments: registered users without moderation, anonymous users (captcha) wi
 
 ## custom_domains  (optional)
 
-The user's personal domain, verified with a TXT record in DNS: grants the "bronze" verification badge and makes the profile reachable from the domain too.
+Personal domains verified with a TXT record in DNS: the user's (grants the "bronze" verification badge and makes the profile reachable from the domain too) and one per Space (the Space is served on the domain, which becomes its canonical address).
 
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
 | POST | `/users/me/domain` | user | Registers (or replaces) the domain, pending verification, and returns the TXT record to publish | rate limit 20/1 h per user |
 | POST | `/users/me/domain/verify` | user | Queries DNS: if the TXT record matches, verifies the domain and grants the bronze badge | rate limit 5/10 min per user |
 | DELETE | `/users/me/domain` | user | Removes the domain (also if verified) | 204 |
+| GET | `/blogs/{slug}/domain` | user | Personal domain of the Space with status, DNS records and `active` (`404` if not set) | owner only; `400` in solo |
+| PUT | `/blogs/{slug}/domain` | user | Registers (or replaces) the Space domain, pending verification; the same domain again keeps its token | owner only; rate limit 20/1 h per user; `409` if verified by another Space |
+| POST | `/blogs/{slug}/domain/verify` | user | Queries DNS: if the TXT record matches, the domain serves the Space (when public) | owner only; rate limit 5/10 min per user |
+| DELETE | `/blogs/{slug}/domain` | user | Removes the Space domain (also if verified) | owner only; 204 |
+| GET | `/domains` | public | Active Space domains `[{domain, slug}]` (verified, public Space), read by the frontend proxy; `[]` in solo |  |
+| GET | `/admin/blog-domains` | role: super admin, administrator | Domains of every Space with state, Space and owner (`?q=` filters by domain, slug or title) | at most 500 |
+| DELETE | `/admin/blog-domains/{id}` | role: super admin, administrator | Removes the domain of a Space | 204; audit `blog.domain_removed_by_admin` |
+
+## custom_fields  (optional)
+
+Custom fields per Space: the owner defines typed fields, the writers fill them in each post (`custom_fields` in post create/update/translation; the post response lists the public fields with a value).
+
+| Verb | Path | Access | Description | Notes |
+|---|---|---|---|---|
+| GET | `/blogs/{slug}/custom-fields` | user | Field definitions of the Space, in display order (owner and members) |  |
+| POST | `/blogs/{slug}/custom-fields` | user | Adds a field: `key`, `label`, `field_type` (text\|textarea\|number\|date\|url\|boolean\|select), `options` (select), `help`, `public`, `position` (owner only; max 30 per Space; `409` if the key exists) | 201 |
+| PATCH | `/blogs/{slug}/custom-fields/{field_id}` | user | Changes label, choices, help, visibility or position; key and type are fixed (owner only) |  |
+| DELETE | `/blogs/{slug}/custom-fields/{field_id}` | user | Deletes a field and its values in every post (owner only) | 204 |
+| GET | `/posts/{post_id}/custom-fields` | user | All the fields and typed values of a post, also the private ones (owner and members of the Space) |  |
 
 ## discovery  (optional)
 
@@ -309,6 +334,17 @@ Discovery: portal feed, trends, global search, Space directory, following blogs 
 | GET | `/blogs/{slug}/overview` | user | Overview (counts, reads over the last 30 days, storage): owner and members |  |
 | GET | `/blogs/{slug}/mentionable-users` | write on the Space | Suggestions for @mentions: owner, collaborators and followers (`q`, `limit` max 25) |  |
 | POST | `/posts/{post_id}/read` | public | Counts a read (aggregated per day, no reader data) | 204 |
+
+## export  (optional)
+
+Export of the posts and images of a Space as a ZIP archive, in the formats of WordPress (WXR), Ghost (JSON), Drupal and Joomla (JSON), or as generic CSV, JSON and XML files. The archive is prepared in the worker and kept in the private bucket until it expires.
+
+| Verb | Path | Access | Description | Notes |
+|---|---|---|---|---|
+| POST | `/blogs/{slug}/exports` | user | Starts an export in the worker (one active export per Space, `409` `export_running`; owner only) | 202 |
+| GET | `/blogs/{slug}/exports` | user | Last 20 exports of the Space (owner only) |  |
+| GET | `/blogs/{slug}/exports/{export_id}` | user | One export: status, counters, `downloadable`, expiry (poll while `queued`/`running`) |  |
+| GET | `/blogs/{slug}/exports/{export_id}/download` | user | The ZIP archive of a finished export that has not expired (owner only; `409` `export_not_ready` otherwise) | raw `application/zip` |
 
 ## federation  (optional)
 
@@ -402,6 +438,17 @@ Link map: graph of posts, Spaces, tags, categories and links between posts, comp
 | GET | `/blogs/{slug}/graph` | public | Map of one Space, only if the owner enabled it (`public_map_enabled`); `404` otherwise. Published posts only; `limit` (max 800); rate limit 120/min per ip | |
 | GET | `/graph` | user | Graph of non-hidden published posts in owned or member Spaces (`scope=mine`, excluding suspended and deleted Spaces). `drafts=true` adds unpublished posts in Spaces where the user can write. Administrators can request public content with `scope=platform`. Filters `blog`, `kind`, `limit` (max 800) |  |
 
+## import  (optional)
+
+Import of contents and media into an existing Space from the export file of another site (WordPress WXR, Ghost JSON, Drupal and Joomla presets, generic CSV, JSON and XML with a field mapping). The file is read at once; the import runs in the worker.
+
+| Verb | Path | Access | Description | Notes |
+|---|---|---|---|---|
+| POST | `/blogs/{slug}/imports/preview` | user | Reads a file without saving anything: items found, fields and the first items converted (owner only; a generic file without a mapping returns only its fields) | multipart |
+| POST | `/blogs/{slug}/imports` | user | Starts an import in the worker (one active import per Space, `409` `import_running`; owner only) | 202, multipart |
+| GET | `/blogs/{slug}/imports` | user | Last 20 imports of the Space with counters and item errors (owner only) |  |
+| GET | `/blogs/{slug}/imports/{import_id}` | user | One import: status, counters, item errors (poll while `queued`/`running`) |  |
+
 ## interests  (optional)
 
 Public list of platform interests, chosen by users in their profile and used to filter the user directory.
@@ -409,6 +456,22 @@ Public list of platform interests, chosen by users in their profile and used to 
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
 | GET | `/interests` | public | Platform interests selectable in the profile. Returns `[]` in solo | |
+
+## layouts  (optional)
+
+Visual builder: block layouts of the pages of a Space (owner: `home`, `category`, `newsletter`) and of the platform (administrators: `home`, `blogs`, `users`, `tag`, `category`, `newsletter`); other values: 404. Pages other than `home` hold one `content` block; the `newsletter` layout is the frame of the emails, rendered by the backend. `layout` is `{main: [block], aside: [block]}` or `null` (the default page); `snippets` holds the expansion of the `[[noct:...]]` tags of the `text` blocks when the `snippets` module is on. Block types and limits: [API.md](API.md#layouts-layouts-module).
+
+| Verb | Path | Access | Description | Notes |
+|---|---|---|---|---|
+| GET | `/blogs/{slug}/layouts/{page}` | public | Layout of a Space page (`null` = default); a Space that is not visible answers 404 |  |
+| PUT | `/blogs/{slug}/layouts/{page}` | user | Saves the layout `{layout}` (owner only); validated and normalized (`400` with the path of the wrong block) | audited `layout.updated` |
+| DELETE | `/blogs/{slug}/layouts/{page}` | user | Back to the default page (owner only) | 204; audited `layout.reset` |
+| GET | `/layouts/{page}` | public | Layout of a platform page (`null` = default) |  |
+| PUT | `/admin/layouts/{page}` | role: super admin, administrator | Saves the layout of a platform page | audited `layout.updated` |
+| DELETE | `/admin/layouts/{page}` | role: super admin, administrator | Back to the default platform page | 204; audited `layout.reset` |
+| POST | `/blogs/{slug}/layouts/{page}/preview` | user | Stores a draft `{layout}` for the live preview (owner only): `{token, expires_in, html?, text?}`; `html`/`text` only for `newsletter` | rate limit 120/10m per user |
+| POST | `/admin/layouts/{page}/preview` | role: super admin, administrator | Stores a draft of a platform page for the live preview | rate limit 120/10m per user |
+| GET | `/layouts/previews/{token}` | public | The draft of a preview token `{page, blog, layout, snippets}` (404 once expired, after 10 minutes) |  |
 
 ## legal  (optional)
 
@@ -481,6 +544,7 @@ Footnotes of posts, the blog's notes library (duplicates, merge, BibTeX) and bib
 | DELETE | `/blogs/{slug}/notes/{note_id}` | write on the Space | Deletes a note not cited by any post (409 otherwise) | 204 |
 | POST | `/blogs/{slug}/notes/{note_id}/merge` | write on the Space | Merges the note into another: citations move to the target |  |
 | GET | `/blogs/{slug}/bibliography` | public | Bibliography of published posts, grouped by identical text | `404` when `public_bibliography_enabled` is off |
+| GET | `/blogs/{slug}/bibliography/page` | public | One page of the bibliography, searched and filtered on the server (`q`, `kind`, `year`, `month`, `sort=cited`, `page`, `page_size` max 100, default 20) | `404` when `public_bibliography_enabled` is off |
 | GET | `/users/me/bibliography` | user | Notes of all posts (any status) across all my blogs |  |
 
 ## pages  (optional)
@@ -529,6 +593,23 @@ Reports of blogs and posts by registered readers, one per target, to be closed f
 | GET | `/admin/blogs/{blog_id}/reports` | role: super admin, administrator | Open reports on a blog and its posts, with reason, note and reporter |  |
 | POST | `/admin/blogs/{blog_id}/action` | role: super admin, administrator | Action from the reports panel (note required): closes the blog's open reports |  |
 
+## snippets  (optional)
+
+Snippets and short-tags: `[[noct:name]]`, `[[noct:name:value]]` or `[[noct:name:key=value,...]]` in posts, Space pages, platform pages and newsletters, expanded by the backend into sanitized HTML and plain text (`snippets` field of the post and page responses). Base snippets are compiled in (reserved names); Space snippets (owner) and platform snippets (administrators) use a sandboxed minijinja template.
+
+| Verb | Path | Access | Description | Notes |
+|---|---|---|---|---|
+| GET | `/blogs/{slug}/snippets` | user | Catalog usable in the Space: `base`, `platform`, `space` (owner and members) |  |
+| POST | `/blogs/{slug}/snippets` | user | Creates a Space snippet: `name`, `description`, `params`, `template_html`, `template_text` (owner only; max 50 per Space; `409` if the name exists or is a base name) | 201 |
+| PATCH | `/blogs/{slug}/snippets/{snippet_id}` | user | Changes description, parameters or templates; the name is fixed (owner only) |  |
+| DELETE | `/blogs/{slug}/snippets/{snippet_id}` | user | Deletes a Space snippet; its tags stay as text (owner only) | 204 |
+| POST | `/blogs/{slug}/snippets/preview` | user | Expands the tags of `content` with the data of the Space, with an optional unsaved `draft` (owner and members) | rate limit 60/1 min per user |
+| GET | `/admin/snippets` | role: super admin, administrator | Base and platform snippets |  |
+| POST | `/admin/snippets` | role: super admin, administrator | Creates a platform snippet, usable in every Space (max 100) | 201 |
+| PATCH | `/admin/snippets/{snippet_id}` | role: super admin, administrator | Changes a platform snippet |  |
+| DELETE | `/admin/snippets/{snippet_id}` | role: super admin, administrator | Deletes a platform snippet | 204 |
+| POST | `/admin/snippets/preview` | role: super admin, administrator | Like the Space preview, with platform snippets; data from the Space `space` (slug) if given | rate limit 60/1 min per user |
+
 ## taxonomy  (optional)
 
 Per-blog post categories (`category_id`/`category` fields in post create, update and response).
@@ -546,12 +627,19 @@ Wiki and documentation Spaces: page tree, internal links [[page]] with backlinks
 
 | Verb | Path | Access | Description | Notes |
 |---|---|---|---|---|
-| GET | `/blogs/{slug}/outline` | public | Space outline (`?locale=`): readers see published posts, writers see all of them |  |
-| PUT | `/blogs/{slug}/outline` | write on the Space | Reorders and moves pages (wiki/docs Spaces only); 409 if the list does not match the Space's posts |  |
-| GET | `/posts/{post_id}/revisions` | user | Revision history, newest first (users who can write in the Space) |  |
-| GET | `/posts/{post_id}/revisions/{revision}` | user | One revision with its full content |  |
-| GET | `/posts/{post_id}/revisions/{revision}/diff` | user | Line-by-line differences between the revision and `?against=` (default: the previous one) |  |
+| GET | `/blogs/{slug}/outline` | public | Space outline (`?locale=`), one node per translation group: readers see published posts, writers see all of them |  |
+| PUT | `/blogs/{slug}/outline` | write on the Space | Reorders and moves pages, one item per translation group (the place applies to all the translations); 409 if the list does not match the Space's groups |  |
+| GET | `/posts/{post_id}/revisions` | public | Revision history, newest first: owner, authors, co-authors and reviewers; also the readers of the published page when the Space has `public_history_enabled` |  |
+| GET | `/posts/{post_id}/revisions/{revision}` | public | One revision with its full content (same access as the history) |  |
+| GET | `/posts/{post_id}/revisions/{revision}/diff` | public | Line-by-line differences between the revision and `?against=` (default: the previous one; same access as the history) |  |
 | GET | `/posts/{post_id}/backlinks` | public | Pages of the same Space that link to this one with [[link]] (only those visible to the caller) |  |
+| GET | `/blogs/{slug}/versions` | public | Versions of the documentation, newest first |  |
+| POST | `/blogs/{slug}/versions` | write on the Space | Creates a version: snapshot of the published pages (wiki/docs Spaces only, max 20); 409 if the slug exists | 201 |
+| PATCH | `/blogs/{slug}/versions/{version}` | write on the Space | Renames the label of a version |  |
+| DELETE | `/blogs/{slug}/versions/{version}` | write on the Space | Deletes a version with all its pages | 204 |
+| GET | `/blogs/{slug}/versions/{version}/outline` | public | Index of a version (`?locale=`), same shape as the current index |  |
+| GET | `/blogs/{slug}/versions/{version}/pages/{page}` | public | A page of a version by slug (`?locale=`) |  |
+| PATCH | `/blogs/{slug}/versions/{version}/pages/{page}` | write on the Space | Fixes the title or the content of a page of a version (`page` = id of the page of the version) |  |
 
 ## How this file is maintained
 

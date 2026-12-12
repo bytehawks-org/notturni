@@ -450,7 +450,8 @@ d'ambiente `NOCT_DEFAULT_LOCALE` e `NOCT_REGISTRATION_MODE` impostano solo il pr
 | **Soglia di moderazione delle immagini** | Da `0.50` a `0.99`, passo `0.01`. Predefinito `0.80`. | Mostrata quando il modulo `image_moderation` è attivo. Sopra la soglia, l'immagine viene sfocata e messa in coda per la revisione. Se il servizio di moderazione è giù, il caricamento viene accettato. |
 | **Spazi massimi per utente** | Da `1` a `100`. Predefinito `5`. | Il numero massimo di spazi che un account può possedere. In `solo`, il blog principale non conta. |
 | **Storage massimo per spazio (MB)** | `0` o più, fino a `1048576`. Predefinito `0`. | `0` significa nessun limite. Il limite copre i file multimediali e i backup Markdown di uno spazio. |
-| **Conservazione del registro di audit (giorni)** | Da `7` a `3650`. Predefinito `105`. | Gli eventi più vecchi vengono archiviati su storage quando l'archiviazione è attiva, poi rimossi dal database. Minimo 7 giorni. |
+| **Conservazione del registro di audit (giorni)** | Da `7` a `3650`. Predefinito `35`. | Gli eventi più vecchi vengono archiviati su storage quando l'archiviazione è attiva, poi rimossi dal database. Minimo 7 giorni. |
+| **Conservazione archivi di audit (giorni)** | Da `30` a `3650`, mai meno della conservazione del registro. Predefinito `365`. | I file di archivio settimanali su storage vengono cancellati oltre questo limite. Un campo impostato da `NOCT_AUDIT_*_RETENTION_DAYS` è in sola lettura. |
 | **Commenti anonimi (consenso a livello di piattaforma)** | Attivo o disattivo | Consente i commenti anonimi sull'istanza. Ogni spazio sceglie comunque la propria politica dei commenti. Se è disattivo, il server rifiuta i commenti anonimi su ogni spazio, anche su quelli con la politica **Iscritti + anonimi**. |
 | **Registrazione dei lettori** | Attivo o disattivo | Solo modalità solo. L'interruttore resta disabilitato finché non sono configurati sia un server SMTP sia un captcha Turnstile. Un'opzione già attiva resta modificabile. I lettori registrati vedono i contenuti riservati agli iscritti e possono commentare. I loro commenti restano in moderazione finché tre di essi non vengono approvati. |
 
@@ -577,7 +578,7 @@ compaiono con il loro nome tecnico quando il frontend non ha un'etichetta per es
 
 Gli eventi più vecchi della finestra di conservazione escono dal database. Prima di uscire, vengono archiviati su storage
 quando l'archiviazione è attiva. La finestra si imposta in **Impostazioni di piattaforma**, campo **Conservazione del registro di audit (giorni)**, con
-un predefinito di 105 giorni e un minimo di 7. La pagina dice che gli eventi archiviati non compaiono qui. I comandi di manutenzione
+un predefinito di 35 giorni e un minimo di 7. La pagina dice che gli eventi archiviati non compaiono qui. I comandi di manutenzione
 del registro di audit sono in [13. Manutenzione e aggiornamenti](13-maintenance-and-upgrades.md).
 
 ## 6.10 Identità e SEO (`/admin/seo`)

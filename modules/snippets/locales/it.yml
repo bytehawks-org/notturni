@@ -1,0 +1,13 @@
+snippets:
+  not_authenticated: "Accesso richiesto."
+  owner_only: "Solo il proprietario dello Spazio gestisce gli snippet."
+  members_only: "Solo il proprietario e i membri dello Spazio vedono gli snippet."
+  not_found: "Snippet non trovato."
+  name_invalid: "Il nome deve iniziare con una lettera minuscola e contenere solo lettere minuscole, cifre, `_` e `-`, max 40 caratteri."
+  name_reserved: "Questo nome è di uno snippet base."
+  name_taken: "Esiste già uno snippet con questo nome."
+  params_invalid: "Parametri non validi: max 10, nomi in minuscolo unici, descrizione max 200 caratteri, valore predefinito max 400 caratteri e senza `]`."
+  template_invalid: "Il modello HTML è obbligatorio (max 16 KiB)."
+  template_syntax: "Errore nel modello: %{error}"
+  too_many: "Raggiunto il numero massimo di snippet (%{max})."
+  draft_invalid: "Bozza di snippet non valida."

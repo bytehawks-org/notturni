@@ -1,0 +1,49 @@
+name: Weekly checks
+
+# The slow and periodic checks, once a week on develop instead of at every push or merge:
+#   - full CI: every job, test matrix on PostgreSQL 16, 17 and 18, cargo-deny with the RustSec advisories
+#     published during the week, npm audit;
+#   - SAST (CodeQL) on Rust, Python and TypeScript;
+#   - SBOM of the sources and of the built images, scanned with grype.
+# A scheduled run also saves the Rust build cache on the default branch, which every feature branch can
+# restore: their first push no longer starts from a cold cache.
+# Monday 02:37 UTC (outside the busy hours); also runnable by hand.
+on:
+  schedule:
+    - cron: "37 2 * * 1"
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: weekly-checks
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: CI
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      full_matrix: true
+      ref: develop
+
+  sast:
+    name: SAST
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    uses: ./.github/workflows/codeql.yml
+    with:
+      ref: develop
+
+  sbom:
+    name: SBOM
+    permissions:
+      contents: read
+    uses: ./.github/workflows/sbom.yml
+    with:
+      ref: develop
+      images: true

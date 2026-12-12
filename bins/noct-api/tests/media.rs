@@ -851,6 +851,23 @@ async fn bulk_delete_removes_only_unused_media_of_the_blog() {
     w.env.teardown().await;
 }
 
+/// A write that holds a lock on a searched table for longer than `lock_timeout` (5 s) makes the
+/// delete answer `503` `media_busy`, not a server error; nothing is deleted.
+#[tokio::test]
+async fn bulk_delete_answers_busy_when_the_lock_times_out() {
+    let w = world().await;
+    let env = &w.env;
+    let (free, free_url) = uploaded(env, "diario", w.anna).await;
+    let mut writer = env.pool.begin().await.unwrap();
+    sqlx::query("LOCK TABLE blogs IN ROW EXCLUSIVE MODE").execute(&mut *writer).await.unwrap();
+    let (s, out) = env.post("/blogs/diario/media/delete", Some(w.anna), json!({"ids": [free]})).await;
+    writer.rollback().await.unwrap();
+    assert_eq!(s, StatusCode::SERVICE_UNAVAILABLE, "{out}");
+    assert_eq!(out["code"], "media_busy");
+    assert!(on_disk(env, &free_url).exists());
+    w.env.teardown().await;
+}
+
 // ---- resize on upload ----------------------------------------------------------------------------------------
 
 /// Synthetic image encoded in the requested format.

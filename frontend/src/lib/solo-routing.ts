@@ -3,9 +3,9 @@
 export type SoloRoute = { type: "rewrite" | "redirect"; pathname: string } | { type: "none" };
 
 /** Subpages of the primary blog served at the root: exact paths. */
-const EXACT_PAGES = new Set(["/search", "/media", "/link", "/bibliografia", "/mappa", "/pub", "/archivio"]);
+const EXACT_PAGES = new Set(["/search", "/media", "/link", "/bibliografia", "/mappa", "/pub", "/archivio", "/wiki", "/versioni"]);
 /** Subpages of the primary blog served at the root: path prefixes. */
-const PAGE_PREFIXES = ["/pub/", "/pagina/"];
+const PAGE_PREFIXES = ["/pub/", "/pagina/", "/cronologia/", "/versioni/"];
 /** Files with their own root route: old URLs redirect to them, the root path is never rewritten. */
 const ROOT_FILES = new Set(["/feed.xml", "/atom.xml", "/sitemap.xml", "/robots.txt"]);
 

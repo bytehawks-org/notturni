@@ -79,6 +79,7 @@ struct PostRow {
     tags: Vec<String>,
     parent_id: Option<Uuid>,
     position: i32,
+    is_wiki: bool,
 }
 
 enum Outcome {
@@ -100,7 +101,7 @@ async fn collect(st: &AppState, cfg: &Cfg) -> Result<Vec<rules::ExportPost>, sql
                 p.author_display_name,
                 COALESCE((SELECT array_agg(t.name ORDER BY t.name) FROM post_tags pt JOIN tags t ON t.id = pt.tag_id
                           WHERE pt.post_id = p.id), '{{}}') AS tags,
-                {cols}
+                {cols}, p.content_kind = 'wiki' AS is_wiki
          FROM posts p {join}
          WHERE p.blog_id = $1 AND NOT p.is_hidden
            AND ($2 OR (p.status = 'published' AND (p.published_at IS NULL OR p.published_at <= now())))
@@ -125,6 +126,7 @@ async fn collect(st: &AppState, cfg: &Cfg) -> Result<Vec<rules::ExportPost>, sql
             tags: r.tags,
             parent_id: r.parent_id,
             position: r.position,
+            is_wiki: r.is_wiki,
         })
         .collect())
 }

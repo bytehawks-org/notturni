@@ -1,0 +1,82 @@
+# Esportazione dei contenuti di uno Spazio in un archivio ZIP (solo il proprietario). L'archivio si
+# prepara nel worker e si scarica finché non scade.
+
+[type.ExportIn]
+# wordpress | ghost | drupal | joomla | csv | json | xml
+format = { type = "string", max = 16 }
+# solo csv, json e xml: `markdown` (predefinito) o `html`; gli altri formati usano HTML
+content_format = { type = "string", max = 16, optional = true }
+# include bozze e testi in revisione (predefinito true)
+include_drafts = "bool?"
+# include i file delle immagini della libreria e delle copertine (predefinito true)
+include_media = "bool?"
+
+[type.ExportJobOut]
+id = "uuid"
+format = "string"
+# queued | running | done | failed | expired
+status = "string"
+options = "json"
+items_count = "int"
+media_count = "int"
+media_skipped = "int"
+file_size = "int"
+# l'archivio si può scaricare (status done e non scaduto)
+downloadable = "bool"
+error = { type = "string", nullable = true }
+created_at = "timestamp"
+started_at = { type = "timestamp", nullable = true }
+finished_at = { type = "timestamp", nullable = true }
+expires_at = { type = "timestamp", nullable = true }
+
+[type.ExportArchive]
+# il corpo reale è un archivio `application/zip`, non JSON
+archive = "string"
+
+[[route]]
+id = "create_export"
+method = "POST"
+path = "/blogs/{slug}/exports"
+auth = "user"
+kind = "custom"
+handler = "create_export"
+scope = { blog = "slug" }
+request = "ExportIn"
+response = "ExportJobOut"
+status = 202
+rate_limit = { key = "user", max = 30, window = "1h" }
+summary = "Avvia un'esportazione nel worker (una sola esportazione attiva per Spazio; solo proprietario)"
+
+[[route]]
+id = "list_exports"
+method = "GET"
+path = "/blogs/{slug}/exports"
+auth = "user"
+kind = "custom"
+handler = "list_exports"
+scope = { blog = "slug" }
+response = "ExportJobOut[]"
+summary = "Ultime esportazioni dello Spazio (solo proprietario)"
+
+[[route]]
+id = "get_export"
+method = "GET"
+path = "/blogs/{slug}/exports/{export_id}"
+auth = "user"
+kind = "custom"
+handler = "get_export"
+scope = { blog = "slug" }
+response = "ExportJobOut"
+summary = "Stato di un'esportazione (solo proprietario)"
+
+[[route]]
+id = "download_export"
+method = "GET"
+path = "/blogs/{slug}/exports/{export_id}/download"
+auth = "user"
+kind = "custom"
+handler = "download_export"
+scope = { blog = "slug" }
+raw = true
+response = "ExportArchive"
+summary = "Scarica l'archivio ZIP di un'esportazione completata e non scaduta (solo proprietario)"

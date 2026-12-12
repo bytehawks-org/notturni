@@ -6,7 +6,7 @@ import { renderWithIntl } from "@/test/render";
 import type { PlatformConfig } from "@/lib/types";
 
 const flags = vi.hoisted(() => ({ isSolo: true, subdomainsEnabled: false }));
-vi.mock("@/components/SiteConfigProvider", () => ({ useSiteFlags: () => flags }));
+vi.mock("@/components/SiteConfigProvider", () => ({ useModule: () => true, useModules: () => () => true, useSiteFlags: () => flags }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => vi.fn() }));
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({
@@ -42,6 +42,7 @@ function makeConfig(): PlatformConfig {
     max_blogs_per_user: 3,
     anonymous_comments_allowed: false,
     audit_retention_days: 90,
+    audit_archive_retention_days: 365,
     footer_column1_markdown: "",
     footer_column2_markdown: "",
     footer_column3_markdown: "",
@@ -293,5 +294,28 @@ describe("PlatformSettingsPage in platform", () => {
     await screen.findByText("Footer");
     const body = await editFooterAndSave();
     expect(body.reserved_blog_names).toEqual(["staff"]);
+  });
+});
+
+describe("PlatformSettingsPage audit retention", () => {
+  it("sends both retention values in the PATCH body", async () => {
+    renderWithIntl(<PlatformSettingsPage />);
+    await screen.findByText("Footer");
+    fireEvent.change(screen.getByLabelText("Audit archive retention (days)"), { target: { value: "180" } });
+    const body = await editFooterAndSave();
+    expect(body.audit_retention_days).toBe(90);
+    expect(body.audit_archive_retention_days).toBe(180);
+  });
+
+  it("locks a value set by the environment and names the variable", async () => {
+    api.getConfig.mockReset().mockImplementation(async () => ({
+      ...makeConfig(),
+      audit_archive_retention_from_env: true,
+    }));
+    renderWithIntl(<PlatformSettingsPage />);
+    await screen.findByText("Footer");
+    expect(screen.getByLabelText("Audit archive retention (days)")).toBeDisabled();
+    expect(screen.getByLabelText("Audit log retention (days)")).not.toBeDisabled();
+    expect(screen.getByText(/Set by NOCT_AUDIT_ARCHIVE_RETENTION_DAYS/)).toBeInTheDocument();
   });
 });

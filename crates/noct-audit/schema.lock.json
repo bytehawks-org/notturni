@@ -94,6 +94,14 @@
           "default": null,
           "references": null,
           "renamed_from": null
+        },
+        {
+          "name": "purged_at",
+          "type": "timestamptz",
+          "null": true,
+          "default": null,
+          "references": null,
+          "renamed_from": null
         }
       ],
       "primary_key": [

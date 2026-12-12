@@ -264,7 +264,8 @@ istanza. La descrizione completa della pagina e delle altre schede di impostazio
 | **Soglia moderazione immagini** | `0.80` | Cursore da `0.50` a `0.99`, passo `0.01` | Mostrata solo quando il modulo `image_moderation` è attivo. Sopra la soglia, l'immagine viene sfocata e messa in coda. Se il servizio di moderazione è giù, l'upload viene accettato (fail open). |
 | **Spazi massimi per utente** | `5` | Da `1` a `100` | Limite al numero di spazi che un utente può possedere. In modalità solo, il blog principale non conta. |
 | **Archiviazione massima per spazio (MB)** | Nessun limite (`0`) | `0` oppure fino a `1048576` | `0` significa nessun limite. Il valore conta i file multimediali e i backup Markdown di uno spazio. |
-| **Conservazione registro di audit (giorni)** | `105` | Da `7` a `3650` | Gli eventi più vecchi vengono cancellati dal database dopo essere stati archiviati, se l'archiviazione è attiva. Vedi [6.9](06-admin-dashboard.md#69-registro-di-audit-adminregistro). |
+| **Conservazione registro di audit (giorni)** | `35` | Da `7` a `3650` | Gli eventi più vecchi vengono cancellati dal database dopo essere stati archiviati, se l'archiviazione è attiva. Vedi [6.9](06-admin-dashboard.md#69-registro-di-audit-adminregistro). |
+| **Conservazione archivi di audit (giorni)** | `365` | Da `30` a `3650` | I file di archivio settimanali su storage vengono cancellati oltre questo limite. |
 | **Commenti anonimi (consentiti a livello di piattaforma)** | Disattivo | Attivo o disattivo | Attiva l'opzione per i commenti anonimi su ogni spazio. Ogni spazio sceglie comunque la propria politica. |
 | **Registrazione dei lettori** | Disattiva | Attiva o disattiva | **Solo modalità solo.** Richiede un server SMTP e un captcha Turnstile. Vedi [9.5](09-storage-and-email.md#95-configurazione-smtp). |
 | **Footer** | Vuoto | Quattro campi Markdown, 5000 caratteri ciascuno | La colonna 1 e la colonna 2 possono essere sostituite da uno spazio. La colonna 3 e la barra inferiore le imposta solo la piattaforma. |
@@ -295,9 +296,9 @@ L'elenco integrato è in `crates/noct-blogs/src/rules.rs`:
   Nessuno può creare uno spazio con questi nomi, in nessuna modalità.
 - **Nomi di piattaforma** (`RESERVED_BLOG_SLUGS`, usati per l'autoservizio): `blog`, `www`, `mail`, `journal`, `api`, `admin`,
   `monitor`, `stats`, `status`, `search`, `users`, `s3`.
-- **Nomi di rotta** (`SOLO_ROUTE_COLLISIONS`, in modalità `solo`): `admin`, `api`, `archivio`, `bibliografia`, `blogs`, `dashboard`,
+- **Nomi di rotta** (`SOLO_ROUTE_COLLISIONS`, in modalità `solo`): `admin`, `api`, `archivio`, `bibliografia`, `blogs`, `cronologia`, `dashboard`,
   `forgot-password`, `link`, `login`, `mappa`, `media`, `newsletter`, `p`, `pagina`, `post`, `pub`, `register`, `search`,
-  `sitemaps`, `tag`, `u`, `users`, `_next`, `storage`. Uno spazio in modalità solo non può usare uno di questi nomi, perché
+  `sitemaps`, `tag`, `u`, `users`, `versioni`, `wiki`, `_next`, `storage`. Uno spazio in modalità solo non può usare uno di questi nomi, perché
   il nome nasconderebbe una rotta del sito.
 
 ### 5.6.2 Regole per uno spazio self-service

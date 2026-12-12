@@ -44,6 +44,9 @@ const DEADLINE: Duration = Duration::from_millis(2500);
 /// Searches sent to one peer in each minute. A peer accepts 60 signed requests per minute in fixed
 /// windows: two of ours can fall into one of its windows, and other signed requests need room.
 const PEER_BUDGET: u32 = 25;
+/// Share of [`PEER_BUDGET`] that anonymous callers may use: the rest stays for signed-in users, so a few
+/// anonymous IPs (20 searches a minute each) cannot exhaust a peer for everyone.
+const ANONYMOUS_PEER_BUDGET: u32 = 15;
 const BUDGET_WINDOW: Duration = Duration::from_secs(60);
 const BREAKER_FAILURES: u64 = 3;
 /// Window in which failures are counted, and time for which a peer is then skipped.
@@ -151,6 +154,7 @@ async fn page_of(
     q: Arc<str>,
     permits: Arc<Semaphore>,
     deadline: Instant,
+    anonymous: bool,
 ) -> Fetched {
     let cache = st.services.cache.clone();
     // the epoch changes with every revoke and block: older entries are never found again
@@ -174,6 +178,12 @@ async fn page_of(
         }
         let _local = permits.acquire().await.map_err(|_| Miss::Skipped)?;
         let _process = PROCESS_PERMITS.acquire().await.map_err(|_| Miss::Skipped)?;
+        if anonymous {
+            let share = format!("fed:search:out:anon:{}", target.fqdn);
+            if st.limiter.check_closed(&share, ANONYMOUS_PEER_BUDGET, BUDGET_WINDOW).await.is_err() {
+                return Err(Miss::Skipped);
+            }
+        }
         let budget = format!("fed:search:out:{}", target.fqdn);
         if st.limiter.check_closed(&budget, PEER_BUDGET, BUDGET_WINDOW).await.is_err() {
             return Err(Miss::Skipped);
@@ -254,9 +264,10 @@ pub async fn federated_search(ctx: RouteCtx) -> Result<Response, ApiError> {
     let permits = Arc::new(Semaphore::new(REQUEST_CONCURRENCY));
     // dropping the set (caller gone) stops the requests
     let mut tasks = JoinSet::new();
+    let anonymous = ctx.actor.is_none();
     for target in &targets {
         let (st, target, q, permits) = (st.clone(), target.clone(), q.clone(), permits.clone());
-        tasks.spawn(async move { (target.fqdn.clone(), page_of(st, target, q, permits, deadline).await) });
+        tasks.spawn(async move { (target.fqdn.clone(), page_of(st, target, q, permits, deadline, anonymous).await) });
     }
     let mut pages = HashMap::new();
     while let Some(done) = tasks.join_next().await {

@@ -1,7 +1,7 @@
 use crate::{
     CoverImageUpdate, MediaBulkDelete, MediaBulkDeleteOut, MediaEdit, MediaFileUpdate, MediaLibraryOut, MediaUploaded,
     edit::{self, Edit},
-    metadata,
+    metadata, private,
     upload::{self, FAVICON_TYPES, MAX_FAVICON_BYTES, MAX_MEDIA_BYTES, MEDIA_TYPES, Upload},
     usage::{self, Usage},
     variants::{self, EditError, PrepareError, Prepared},
@@ -84,7 +84,7 @@ async fn read_content_upload(ctx: &RouteCtx) -> Result<(Upload, bool), ApiError>
 
 /// Validates, reduces if needed, strips the metadata (unless `keep_original`), checks the quota, saves to the storage and classifies an image of
 /// contenuto.
-async fn store_content_image(ctx: &RouteCtx, up: &Upload, keep_original: bool) -> Result<Stored, ApiError> {
+async fn store_content_image(st: &AppState, b: &BlogRef, up: &Upload, keep_original: bool) -> Result<Stored, ApiError> {
     let ext = upload::check_image(up, MEDIA_TYPES, MAX_MEDIA_BYTES, "PNG, JPEG, WEBP o GIF", "25 MiB")?;
     // Responsive WebP variants (GIFs stay as they are: they may be animated). Decoding and
     // resizing weigh on the CPU: outside the runtime thread.
@@ -118,24 +118,27 @@ async fn store_content_image(ctx: &RouteCtx, up: &Upload, keep_original: bool) -
         content_type: up.content_type.clone(),
         data: Bytes::from(data),
     });
-    store_image(ctx, cleaned.as_ref().unwrap_or(up), ext, prepared).await
+    store_image(st, b, cleaned.as_ref().unwrap_or(up), ext, prepared).await
 }
 
 /// Second half of the pipeline, shared by uploads and edits: quota, storage and moderation.
 /// `up` is the source file; a `resized` rendition in `prepared` replaces its bytes.
 async fn store_image(
-    ctx: &RouteCtx,
+    st: &AppState,
+    b: &BlogRef,
     up: &Upload,
     ext: &str,
     mut prepared: Option<Prepared>,
 ) -> Result<Stored, ApiError> {
-    let st = &ctx.state;
-    let b = blog(ctx)?;
     let data = prepared.as_mut().and_then(|p| p.resized.take()).map_or_else(|| up.data.clone(), Bytes::from);
     let total = data.len() + prepared.as_ref().map_or(0, |p| p.variants.iter().map(|v| v.data.len()).sum());
     assert_quota(st, b.id, total).await?;
-    let key =
-        upload::media_key(&st.config.site_slug, b.owner_id, b.id, ext, prepared.as_ref().map(|p| (p.width, p.height)));
+    // non-public spaces keep their media under `privdata`, served only by the API (see `private`)
+    let (key, url) = private::placed(
+        st,
+        &b.visibility,
+        &upload::media_key(&st.config.site_slug, b.owner_id, b.id, ext, prepared.as_ref().map(|p| (p.width, p.height))),
+    );
     let bucket = &st.config.storage.bucket_content;
     st.services.storage.put(bucket, &key, data.clone(), &up.content_type).await.map_err(ApiError::internal)?;
     let mut largest = None;
@@ -165,13 +168,7 @@ async fn store_image(
     } else {
         false
     };
-    Ok(Stored {
-        url: st.services.storage.public_url(bucket, &key),
-        key,
-        content_type: up.content_type.clone(),
-        size: total,
-        is_sensitive,
-    })
+    Ok(Stored { url, key, content_type: up.content_type.clone(), size: total, is_sensitive })
 }
 
 async fn insert_media(st: &AppState, blog: Uuid, uploader: Uuid, s: &Stored) -> Result<Uuid, ApiError> {
@@ -190,10 +187,27 @@ async fn insert_media(st: &AppState, blog: Uuid, uploader: Uuid, s: &Stored) -> 
     .await?)
 }
 
+/// An image added to the library of `blog` outside an HTTP upload (content import): same checks,
+/// variants, metadata cleaning, quota and moderation as [`upload_media`]. Returns `(media_id, url)`.
+pub async fn import_image(
+    st: &AppState,
+    blog: &BlogRef,
+    uploader: Uuid,
+    filename: &str,
+    data: Bytes,
+) -> Result<(Uuid, String), ApiError> {
+    let content_type =
+        upload::sniff(&data).ok_or_else(|| ApiError::bad_request(noct_core::tr!("media.undecodable")))?.to_string();
+    let up = Upload { filename: filename.to_string(), content_type, data };
+    let stored = store_content_image(st, blog, &up, false).await?;
+    let media_id = insert_media(st, blog.id, uploader, &stored).await?;
+    Ok((media_id, stored.url))
+}
+
 pub async fn upload_media(ctx: RouteCtx) -> Result<MediaUploaded, ApiError> {
     let st = &ctx.state;
     let (up, keep_original) = read_content_upload(&ctx).await?;
-    let stored = store_content_image(&ctx, &up, keep_original).await?;
+    let stored = store_content_image(st, blog(&ctx)?, &up, keep_original).await?;
     let media_id = insert_media(st, blog(&ctx)?.id, user(&ctx)?, &stored).await?;
     Ok(MediaUploaded { url: stored.url, is_sensitive: stored.is_sensitive, media_id: Some(media_id) })
 }
@@ -283,7 +297,7 @@ pub async fn edit_media(ctx: RouteCtx, _body: MediaEdit) -> Result<MediaUploaded
         content_type: (*content_type).to_string(),
         data,
     };
-    let mut stored = store_image(&ctx, &file, ext, Some(prepared)).await?;
+    let mut stored = store_image(&ctx.state, blog(&ctx)?, &file, ext, Some(prepared)).await?;
     stored.is_sensitive |= source.is_sensitive;
 
     let mut tx = st.db.begin().await?;
@@ -691,7 +705,7 @@ pub async fn upload_cover(ctx: RouteCtx) -> Result<Value, ApiError> {
     let st = &ctx.state;
     let b = owner_only(&ctx)?;
     let (up, keep_original) = read_content_upload(&ctx).await?;
-    let stored = store_content_image(&ctx, &up, keep_original).await?;
+    let stored = store_content_image(st, b, &up, keep_original).await?;
     // Like any other image, the cover also enters the library
     insert_media(st, b.id, user(&ctx)?, &stored).await?;
     sqlx::query(
@@ -859,3 +873,5 @@ pub async fn my_media(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
         })
         .collect())
 }
+
+pub use crate::private::get_private_media;

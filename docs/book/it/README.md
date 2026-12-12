@@ -26,7 +26,7 @@ S3 e che tu sappia leggere un file YAML.
 | 04 | [Blog](user/04-blogs.md) | Creazione e configurazione di uno spazio: regole per il nome, limiti, visibilità, aspetto, impostazioni, collaboratori ed eliminazione. |
 | 05 | [Scrivere post](user/05-writing-posts.md) | L'editor, la formattazione, le immagini, le menzioni, le note, i tag, le categorie, le immagini di copertina, lo stato e la pianificazione. |
 | 06 | [Media e riferimenti](user/06-media-and-references.md) | La libreria dei media, la bibliografia, la raccolta di link e le relative pagine pubbliche. |
-| 07 | [Pagine, pubblicazioni e wiki](user/07-pages-publications-wiki.md) | Pagine statiche, pubblicazioni, spazi wiki ed esportazione Git. |
+| 07 | [Pagine, pubblicazioni e wiki](user/07-pages-publications-wiki.md) | Pagine statiche, pubblicazioni, spazi wiki, wiki integrata ed esportazione Git. |
 | 08 | [Commenti e moderazione](user/08-comments-and-moderation.md) | Commentare, commenti anonimi, moderazione da parte dei proprietari, blocchi e segnalazioni. |
 | 09 | [Newsletter](user/09-newsletter.md) | Newsletter per i proprietari dei blog e per gli iscritti. |
 | 10 | [Lettura e scoperta](user/10-reading-and-discovery.md) | Il feed della home, le tendenze, i tag, la ricerca, gli interessi, i frammenti e la mappa dei link. |

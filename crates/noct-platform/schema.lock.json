@@ -198,7 +198,15 @@
           "name": "audit_retention_days",
           "type": "integer",
           "null": false,
-          "default": "105",
+          "default": "35",
+          "references": null,
+          "renamed_from": null
+        },
+        {
+          "name": "audit_archive_retention_days",
+          "type": "integer",
+          "null": false,
+          "default": "365",
           "references": null,
           "renamed_from": null
         },

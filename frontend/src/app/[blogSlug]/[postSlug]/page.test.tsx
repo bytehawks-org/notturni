@@ -16,7 +16,7 @@ vi.mock("@/lib/site", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/site")>()),
   isSolo: () => h.solo,
 }));
-vi.mock("@/lib/server-api", () => ({
+vi.mock("@/lib/server-api", () => ({ isModuleActive: vi.fn(async () => true), getActiveModules: vi.fn(async () => null),
   getPrimaryBlogSlug: () => Promise.resolve(h.primary),
 }));
 vi.mock("@/components/blog/PublicPostView", () => ({

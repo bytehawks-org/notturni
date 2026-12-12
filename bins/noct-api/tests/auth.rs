@@ -112,7 +112,10 @@ async fn registration_modes_and_solo_deployment() {
 
     // "solo": the first user is Super Admin, then registration closes
     let solo = setup(&["taxonomy"], &[("NOCT_DEPLOYMENT_MODE", "solo")]).await;
+    // before the owner exists the public config says registration is open; afterwards closed
+    assert_eq!(solo.get("/config", None).await.1["registration_mode"], "open");
     let (s, first) = register(&solo, "anna").await;
+    assert_eq!(solo.get("/config", None).await.1["registration_mode"], "closed");
     assert_eq!((s, first["platform_role"].as_str()), (StatusCode::CREATED, Some("super_admin")));
     let (s, j) = register(&solo, "bruno").await;
     assert_eq!(s, StatusCode::CONFLICT);
@@ -183,6 +186,15 @@ async fn login_issues_access_token_and_hardened_cookies() {
     assert!(refresh.contains("Max-Age=2592000"), "{refresh}");
     let csrf = set_cookie_header(&headers, "noct_csrf_token").expect("cookie csrf");
     assert!(!csrf.contains("HttpOnly") && csrf.contains("Path=/;"), "il CSRF deve essere leggibile da JS: {csrf}");
+    // media of non-public spaces: HttpOnly, only on their path, shorter than the session
+    let media = set_cookie_header(&headers, "noct_media_token").expect("cookie dei media privati");
+    assert!(
+        media.contains("HttpOnly")
+            && media.contains("Path=/api/v1/media/private")
+            && media.contains("Max-Age=43200")
+            && media.contains("Secure"),
+        "{media}"
+    );
 
     // the refresh token is stored only as a hash
     let plain = set_cookie_value(&headers, "noct_refresh_token").unwrap();
@@ -374,6 +386,7 @@ async fn logout_revokes_the_session_and_clears_cookies() {
     assert_eq!(s, StatusCode::NO_CONTENT);
     assert!(set_cookie_header(&out, "noct_refresh_token").unwrap().contains("Max-Age=0"));
     assert!(set_cookie_header(&out, "noct_csrf_token").unwrap().contains("Max-Age=0"));
+    assert!(set_cookie_header(&out, "noct_media_token").unwrap().contains("Max-Age=0"));
     let (s, _, _) = env.send(req(Method::POST, "/auth/refresh", None, &headers)).await;
     assert_eq!(s, StatusCode::UNAUTHORIZED, "il refresh token non è più valido");
     env.teardown().await;
@@ -781,6 +794,17 @@ async fn super_admin_is_provisioned_once_at_startup() {
 
     // idempotent: a second start-up neither duplicates nor fails
     env.registry.run_startup(&env.enabled, &env.state).await.unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM users").fetch_one(&env.pool).await.unwrap();
+    assert_eq!(n, 1);
+
+    // API and worker starting together on an empty database: exactly one account, both start-ups succeed
+    sqlx::query("TRUNCATE users CASCADE").execute(&env.pool).await.unwrap();
+    let (a, b) = tokio::join!(
+        env.registry.run_startup(&env.enabled, &env.state),
+        env.registry.run_startup(&env.enabled, &env.state)
+    );
+    a.unwrap();
+    b.unwrap();
     let n: i64 = sqlx::query_scalar("SELECT count(*) FROM users").fetch_one(&env.pool).await.unwrap();
     assert_eq!(n, 1);
     env.teardown().await;

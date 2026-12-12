@@ -1,0 +1,11 @@
+[module]
+name = "custom_fields"
+version = "0.3.28"
+kind = "optional"
+default_enabled = true
+requires = ["users", "blogs", "posts", "audit"]
+description = "Custom fields per Space: the owner defines typed fields (text, number, date, URL, yes/no, choice) and the writers fill them in each post (custom_fields field in post create/update/response)"
+
+[lifecycle]
+extensions = true
+admin_sections = true

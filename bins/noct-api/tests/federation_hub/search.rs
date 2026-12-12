@@ -34,6 +34,18 @@ async fn ok(node: &Node, query: &str) -> Value {
     body
 }
 
+async fn ok_as(node: &Node, query: &str, user: uuid::Uuid) -> Value {
+    let request = Request::builder()
+        .uri(format!("{HUB}?{query}"))
+        .header(header::AUTHORIZATION, format!("Bearer {}", node.env.access_token(user)))
+        .extension(ConnectInfo(SocketAddr::from(([10, 1, 0, 1], 1000))))
+        .body(Body::empty())
+        .unwrap();
+    let (status, _, body) = node.env.send(request).await;
+    assert_eq!(status, StatusCode::OK, "{query}: {body}");
+    body
+}
+
 fn slugs(body: &Value) -> Vec<String> {
     let items = body["items"].as_array().unwrap();
     items.iter().map(|i| i["url"].as_str().unwrap().rsplit('/').next().unwrap().to_string()).collect()
@@ -233,10 +245,16 @@ async fn results_are_cached_and_the_outgoing_budget_is_kept() {
     assert_eq!(slugs(&ok(&hub, "q=SAME").await), ["one"]);
     assert_eq!(fake.hits(), 1);
 
-    for n in 1..25 {
+    // anonymous callers use at most 15 of the 25 searches a minute: the rest stays for signed-in users
+    for n in 1..15 {
         assert_eq!(ok(&hub, &format!("q=n{n}")).await["partial"], json!([]), "{n}");
     }
-    let body = ok(&hub, "q=over").await;
+    assert_eq!(ok(&hub, "q=anon-over").await["partial"], json!([fake.fqdn]));
+    let reader = hub.env.user("lettore", "utente").await;
+    for n in 15..25 {
+        assert_eq!(ok_as(&hub, &format!("q=n{n}"), reader).await["partial"], json!([]), "{n}");
+    }
+    let body = ok_as(&hub, "q=over", reader).await;
     assert_eq!(body["partial"], json!([fake.fqdn]));
     assert_eq!(fake.hits(), 25);
     assert_eq!(slugs(&ok(&hub, "q=same").await), ["one"], "the cache needs no budget");

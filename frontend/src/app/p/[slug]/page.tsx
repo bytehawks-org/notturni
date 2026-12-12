@@ -9,7 +9,7 @@ import { excerpt, renderMarkdown } from "@/lib/markdown";
 import Link from "next/link";
 
 import { LOCALE_NAMES, isLocale } from "@/i18n/config";
-import { getPublicPlatformPageForLocales } from "@/lib/server-api";
+import { getPublicPlatformPageForLocales, isModuleActive } from "@/lib/server-api";
 
 interface PageParams {
   slug: string;
@@ -53,6 +53,8 @@ export default async function PublicPlatformPagePage({
   params: Promise<PageParams>;
   searchParams: Promise<{ locale?: string }>;
 }) {
+  // the `pages` module is off: the page does not exist
+  if (!(await isModuleActive("pages"))) notFound();
   const { slug } = await params;
   const { locale } = await searchParams;
   const found = await resolve(slug, locale);
@@ -65,6 +67,7 @@ export default async function PublicPlatformPagePage({
     expandImageLabel: tPost("expandImage"),
     copyCodeLabel: tPost("copyCode"),
     copiedCodeLabel: tPost("copiedCode"),
+    snippets: page.snippets,
   });
 
   return (

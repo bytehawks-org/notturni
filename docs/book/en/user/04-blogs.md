@@ -29,6 +29,11 @@ posts is in [chapter 5](05-writing-posts.md). Comments and moderation are in
 - [4.12 Features and comments policy](#412-features-and-comments-policy)
 - [4.13 The primary space (solo mode only)](#413-the-primary-space-solo-mode-only)
 - [4.14 Problems with spaces](#414-problems-with-spaces)
+- [4.15 Import contents from another site](#415-import-contents-from-another-site)
+- [4.16 Export contents to another site](#416-export-contents-to-another-site)
+- [4.17 Custom fields](#417-custom-fields)
+- [4.18 Page layouts](#418-page-layouts)
+- [4.19 Personal domain of a space](#419-personal-domain-of-a-space)
 
 ## 4.1 Create a space
 
@@ -153,7 +158,7 @@ The **Visibility** card in the **Settings** tab controls who can read the space.
 | Option | Label | Effect |
 | --- | --- | --- |
 | Public | **Public** | Anyone can read. The space is listed in the directory when indexing is on. |
-| Members only | **Members only** | Only signed-in users of Notturni can read. |
+| Members only | **Members only** | Only signed-in users of Notturni can read. Visitors who are not signed in see the page *"Members-only content"*, with **Sign in** and, when the instance accepts new accounts, **Sign up**. |
 | Private diary | **Private diary** | Only you. There are no followers, no comments and no newsletter. |
 
 Two toggles follow the visibility card:
@@ -199,13 +204,13 @@ The dashboard header shows the number of pending invitations, for example *1 col
 
 | Role | Who | Dashboard tabs visible |
 | --- | --- | --- |
-| **owner** | The creator of the space, or the account that received the ownership. | All tabs, including **Appearance**, **Git**, **Collaborators** and **Settings**. |
+| **owner** | The creator of the space, or the account that received the ownership. | All tabs, including **Appearance**, **Import**, **Export**, **Git**, **Collaborators** and **Settings**. |
 | **co-author** | A collaborator that the owner invited. | **Overview**, **Posts**, **Outline**, **Pages**, **Publications**, **Notes**, **Media** and **Newsletter**. |
 | **mediator** | A collaborator that moderates comments. | **Overview** and **Comments**. |
 | **author** and **reviewer** | Roles that the backend supports. | **Overview**, **Posts** and **Outline** for a reviewer. Not offered in the dashboard. |
 
 - The **Overview** tab is always visible to every member.
-- The tabs **Appearance**, **Git**, **Collaborators** and **Settings** are for the owner only.
+- The tabs **Appearance**, **Import**, **Export**, **Git**, **Collaborators** and **Settings** are for the owner only.
 - A collaborator can sign posts with an alias that the space allows (see [4.5](#45-default-author-name-and-your-alias-on-a-space)).
 - The dashboard header shows your role in the space, for example *you are co-author*.
 
@@ -388,6 +393,129 @@ Comment moderation is in [chapter 8](08-comments-and-moderation.md).
 | *The primary blog cannot be transferred.* | Solo mode: the primary space cannot change owner. |
 | The space shows *pending deletion* | The space is in the grace period. Click **Restore** to keep it. |
 | A collaborator does not see the space | Check that the invitation was accepted (**Accept** on `/dashboard`). A declined or revoked invitation gives no access. |
+
+## 4.15 Import contents from another site
+
+> **Owner only.** The tab exists when the administrator keeps the `import` module on.
+
+You can bring the posts of another site into a space you own. Export the contents from the old site, then open the
+**Import** tab of the space.
+
+| Source | What to export |
+| --- | --- |
+| WordPress | **Tools → Export → All content** (a WXR `.xml` file). |
+| Ghost | **Settings → Labs → Export your content** (a `.json` file). |
+| Drupal, Joomla | A CSV, JSON or XML export of the content table (for example with phpMyAdmin or Views Data Export). The fields are already mapped. |
+| Other sites | A CSV, JSON or XML file. You map its fields to the fields of the post. |
+
+1. Choose the **Format** and the **Export file** (at most 50 MiB and 10,000 items).
+2. Choose the options:
+   - **Status**: keep the status of the source, or import everything as drafts.
+   - **Address already used**: skip the item, or import it with a new address (`-2`, `-3`...).
+   - **Copy the images**: the images of the text and the cover go into the media library of the space.
+   - **Address of the source site**: needed for images with a relative path, and for Ghost.
+3. Select **Preview**. Nothing is saved. You see how many items the file has and the first items converted.
+4. For a CSV, JSON or XML file, associate the fields of the file with the fields of the post. **Title** and **Text** are
+   required. Then select **Update the preview**.
+5. Select **Start the import**. The import continues in the background: you can close the page. The list below shows
+   the progress, the counters and the items that were not imported, with the reason.
+
+Only one import at a time runs in a space. The texts become Markdown. Categories are created when the space has
+categories on. Imported posts do not send the newsletter to the subscribers. An image that cannot be downloaded keeps
+its original address.
+
+## 4.16 Export contents to another site
+
+> **Owner only.** The tab exists when the administrator keeps the `export` module on.
+
+The **Export** tab of a space prepares a ZIP archive with its posts, ready for another platform or for a copy of your
+own. It is different from **Export everything** in the danger zone (see [4.11.3](#4113-export-everything)), which gives
+the whole space in open formats at once.
+
+1. Choose the **Format**: WordPress, Ghost, Drupal, Joomla, or a CSV, JSON or XML file.
+2. For CSV, JSON and XML, choose the **Text format**: Markdown or HTML. The other formats always use HTML.
+3. Choose whether to include drafts and texts under review, and the image files of the media library.
+4. Select **Prepare the archive**. The archive is prepared in the background. When it is ready, select **Download**.
+
+The archive stays downloadable for some days (7 by default), then it is deleted. It contains the file of the format and,
+in the `media/` folder, the images with an `index.csv` file that links each address to its file. In WordPress, use
+**Tools → Import → WordPress**; in Ghost, **Settings → Labs → Import**. You can also import the archive file into
+another space of Notturni (see [4.15](#415-import-contents-from-another-site)).
+
+## 4.17 Custom fields
+
+> **Owner only.** The tab exists when the administrator keeps the `custom_fields` module on.
+
+The **Fields** tab of a space adds fields of your own to its posts, for example a place, a rating or the date of an
+event. A space has at most 30 fields.
+
+1. Type the **Label**. The **Key** is suggested from it: it is the stable name used by the API and in exports, and it
+   cannot change later.
+2. Choose the **Type**: short text, long text, number, date, link, yes/no, or choice. For a choice, type one choice per
+   line.
+3. Optionally add a **Help text**, shown under the field in the editor.
+4. Keep **Show to readers** on for a public field. A private field is visible only to you and to the members of the
+   space.
+
+Use the arrows to change the order, **Edit** to change the label, the choices, the help or the visibility, and **Delete**
+to remove a field with its values in every post. Writers fill the fields in the **Post** tab of the editor; the public
+fields with a value appear under the post. A translation starts with the values of the original post.
+
+## 4.18 Page layouts
+
+> **Owner only.** The tab exists if the administrator keeps the `layouts` module on.
+
+The **Home** tab of a Space builds three pages from blocks, one per tab:
+
+- **Home**: the home page of the space. In a wiki or documentation space it replaces the page index: use the **Index**
+  block to show it.
+- **Category**: the home page filtered by a category (`?category=`). The **Page content** block shows the posts of the
+  category. Without this layout the home layout is used.
+- **Newsletter**: the frame of every email of the space newsletter. It takes only text, posts, image, button and divider,
+  in one column; the **Page content** block places the campaign or the new-post notification. The unsubscribe link is always
+  added at the end.
+
+Without a saved layout every page stays the default one.
+
+1. Choose **Start from the default layout** (the current home page, already split into blocks) or **Start from an empty
+   page**.
+2. At the bottom of each column choose a block type and press **Add**. The main column takes every block; the side column
+   does not take **Columns**. If the side column is empty, the page has one column.
+3. Click a block for its options: for example the Markdown text (with `[[noct:...]]` snippets), the view and the number of
+   **Posts**, the tag or category to show, the address and the alternative text of an **Image**.
+4. Drag the blocks or use the arrows to change the order; use ⧉ to duplicate and ✕ to remove.
+5. Press **Save**. **View the page** opens the home page in a new tab.
+
+The **Page outline** on the right shows where the blocks are; click one to open it. **Restore the default** deletes the
+layout and goes back to the default home page. A **Posts** block with **Follows the page filters** shows the posts of the
+category chosen with the **Categories** block.
+
+**Live preview** shows the page with the unsaved changes under the builder and updates it after every change. For the
+newsletter it shows the email with a sample text, also as plain text. For the **Category** page choose a sample category.
+The preview link works for 10 minutes.
+
+## 4.19 Personal domain of a space
+
+You can serve a public space on a domain of yours, for example `journal.example.com`. Only the owner sets it, and
+only in platform mode.
+
+1. Open the space in the dashboard, tab **Settings**, section **Domain**.
+2. Type the domain and press **Set domain**.
+3. Publish the TXT record shown (`_notturni-challenge.<domain>`) in the domain's DNS.
+4. Point the domain to the platform with the CNAME shown. For an apex domain (no `www.` or other prefix, where DNS
+   allows no CNAME) the card shows the A/AAAA records to create instead; if it shows none, ask the administrator.
+5. Press **Verify DNS**. The TLS certificate can take a few minutes.
+
+With the domain active:
+
+- the domain becomes the main address of the space: `<slug>.<platform>` and `<platform>/<slug>` redirect to the
+  domain;
+- canonical links, feeds, sitemaps and newsletter links use the domain;
+- the dashboard stays on the platform. **Sign in** on your domain passes through the platform sign-in and comes back
+  to the domain already signed in (a one-time code, valid one minute);
+- if the space is not public the domain stays verified but does not serve it.
+
+To go back to the platform addresses press **Remove domain**.
 
 ---
 

@@ -20,7 +20,7 @@ La dashboard dello spazio mostra un insieme di schede diverso per ogni ruolo. Le
 | Revisore | Panoramica, Post, Indice |
 | Moderatore | Panoramica, Commenti |
 
-La scheda **Indice** compare solo negli spazi wiki e documentazione. La sincronizzazione Git è riservata al proprietario: la dashboard
+La scheda **Indice** compare negli spazi wiki e documentazione, e negli spazi blog con la **Wiki integrata** attiva. La sincronizzazione Git è riservata al proprietario: la dashboard
 non la mostra agli altri ruoli, e l'API rifiuta le richieste degli altri ruoli.
 
 ## Pagine statiche
@@ -132,6 +132,12 @@ La scheda **Indice** mostra l'albero delle pagine. Usala per organizzare le pagi
 Le modifiche non si applicano subito. Scegli **Salva indice** per applicarle; **Annulla modifiche** ripristina l'albero salvato.
 La scheda conferma con *"Indice salvato"*. Quando non ci sono pagine, mostra *"Nessuna pagina"* e ti invita a creare la prima.
 
+Una pagina e le sue traduzioni sono **una sola voce** dell'indice. I codici di lingua accanto al titolo (per esempio `IT` `EN`)
+aprono ciascuna traduzione. Quando sposti una pagina, le sue traduzioni si spostano con lei: ogni traduzione va sotto la
+traduzione del nuovo padre nella stessa lingua. Una nuova traduzione prende il posto della sua pagina. Sul sito pubblico l'indice
+mostra ogni pagina nella lingua della pagina che stai leggendo; una pagina senza quella traduzione compare nella lingua principale
+dello spazio.
+
 ### Revisioni e cronologia
 
 Ogni salvataggio di una pagina crea una revisione. Il pannello **Cronologia** di una pagina elenca le revisioni, con quella attuale
@@ -141,7 +147,7 @@ le revisioni precedenti restano nella cronologia.
 Se la cronologia non si carica, il pannello mostra *"Impossibile caricare la cronologia."*. Se non ci sono revisioni, mostra *"Nessuna revisione."*.
 
 La cronologia mostra la nota sulla modifica di ogni revisione. La nota è facoltativa: se la lasci vuota, la revisione non ha nota.
-La cronologia non ha una vista di confronto.
+Seleziona una revisione per vedere le differenze rispetto alla precedente.
 
 ### Link tra le pagine
 
@@ -149,10 +155,76 @@ Le pagine di un wiki possono collegarsi tra loro. Una pagina wiki pubblicata mos
 quando almeno un'altra pagina la collega, così vedi dove un argomento è usato. L'elenco fa parte della pagina pubblica:
 anche i lettori lo vedono.
 
+### Chi vede la cronologia
+
+La cronologia è visibile al proprietario, agli autori, ai coautori e ai revisori. Il revisore può leggere e
+confrontare le revisioni, ma non vede **Ripristina questa versione**: ripristinare è una modifica.
+In un diario privato la vede solo il proprietario.
+
+I lettori vedono la cronologia solo se il proprietario attiva **Impostazioni → Funzioni → Cronologia pubblica delle pagine wiki**
+(spenta per impostazione predefinita). Allora una pagina pubblicata mostra il link **Cronologia**, che apre
+`/{spazio}/cronologia/{pagina}`: l'elenco delle revisioni, con chi ha salvato ciascuna e le differenze. I lettori non possono
+ripristinare nulla. Le bozze e le pagine programmate tengono la cronologia per chi scrive. Attivala solo se i testi precedenti
+possono essere pubblici: una revisione conserva anche quello che hai tolto dopo dalla pagina.
+
+### Versioni della documentazione
+
+In uno spazio wiki o documentazione la scheda **Indice** ha la sezione **Versioni della documentazione**. Una versione (per
+esempio `v1`, *Versione 1*) è una copia in sola lettura delle pagine pubblicate in quel momento, con le traduzioni e il loro posto
+nell'albero. Le pagine correnti continuano a cambiare; la versione no.
+
+- **Crea versione**: scegli uno slug (da 1 a 40 caratteri tra `a-z`, `0-9`, punto, trattino e trattino basso) e un'etichetta.
+  Entrano nella versione solo le pagine pubblicate. Uno spazio può avere fino a 20 versioni.
+- **Rinomina** cambia l'etichetta. **Elimina** ti chiede di scrivere lo slug, poi cancella la versione e le sue pagine.
+
+I lettori aprono le versioni a `/{spazio}/versioni`, oppure con il selettore **Versione** sopra l'indice di ogni pagina. Una
+pagina di una versione mostra un avviso con il link alla versione corrente. I link `[[pagina]]` restano dentro la versione. Le
+pagine delle versioni non sono indicizzate dai motori di ricerca. Le immagini non sono copiate: se cancelli un file dai media, lo
+perdono anche le versioni precedenti.
+
+
 ### Pubblicazione
 
 In uno spazio wiki o documentazione, pubblicare una pagina la rende visibile sul sito pubblico, come per un post.
 Valgono ancora le regole di visibilità dello spazio (vedi [capitolo 4](04-blogs.md)).
+
+## Wiki integrata in uno spazio blog
+
+Uno spazio blog può avere una wiki accanto agli articoli e alle pubblicazioni. Le pagine wiki hanno l'indice ad albero,
+la cronologia delle revisioni e i link `[[pagina]]`, come in uno spazio wiki.
+
+Anche la wiki integrata è **sperimentale**: richiede il valore `wiki` in `NOCT_EXPERIMENTAL_FEATURES`.
+
+### Attiva la wiki
+
+Il proprietario apre **Impostazioni** → funzioni e attiva **Wiki integrata**. Compaiono la scheda **Indice** nella dashboard
+e la voce **Wiki** nel menu pubblico dello spazio.
+
+Per disattivarla, converti in articoli o elimina prima le pagine wiki: se esistono pagine, la piattaforma rifiuta la disattivazione.
+
+### Articolo o pagina wiki
+
+Nell'editor, il campo **Tipo di contenuto** offre due valori:
+
+| Tipo | Dove compare |
+| --- | --- |
+| **Articolo** | Home, feed, archivio e RSS. Può essere un capitolo di una pubblicazione. |
+| **Pagina wiki** | Indice della wiki, con cronologia delle revisioni. Non compare nella home, nel feed e nell'RSS, e non può essere un capitolo. |
+
+Puoi cambiare il tipo di un contenuto già salvato: la conversione vale per il contenuto e per tutte le sue traduzioni.
+Dalla scheda **Indice**, **+ Nuova pagina wiki** apre l'editor con il tipo già impostato.
+
+Gli articoli possono usare i link `[[pagina]]` verso le pagine wiki. La pagina collegata mostra l'articolo in **Pagine che rimandano qui**.
+
+### Indirizzo della wiki
+
+L'indice pubblico è a `https://<host>/<slug-dello-spazio>/wiki` (in modalità solo, `https://<host>/wiki`). Una pagina wiki ha lo
+stesso indirizzo di un post e usa l'impaginazione della wiki (albero e percorso). Lo slug `wiki` è riservato e non puoi usarlo per un post.
+
+### Spazi solo iscritti
+
+In uno spazio **Solo iscritti**, chi non ha effettuato l'accesso vede la pagina *"Contenuto riservato agli iscritti"* al posto
+dell'indice, della home e dei post. La pagina mostra **Accedi** e, se l'istanza accetta nuovi account, **Registrati**.
 
 ## Libreria delle note
 
@@ -241,7 +313,9 @@ Se servono eliminati, rimuovi tu i file dal repository.
 | La scheda Pagine dice che le pagine non sono attive | La funzione **pagine** è disattivata per lo spazio | Proprietario: attivala in **Impostazioni** |
 | La pagina della pubblicazione è vuota | Nessun capitolo è pubblicato, oppure i capitoli sono bozze | Pubblica almeno un capitolo |
 | Le modifiche all'indice si perdono | **Salva indice** non è stato scelto | Scegli **Salva indice** prima di lasciare la scheda |
-| Manca la scheda **Indice** | Lo spazio è un blog, non un wiki o uno spazio documentazione | Gli spazi wiki e documentazione sono sperimentali: vedi la nota sopra |
+| Manca la scheda **Indice** | Lo spazio è un blog senza la **Wiki integrata** | Proprietario: attiva **Wiki integrata** in **Impostazioni** (funzione sperimentale) |
+| La wiki integrata non si disattiva | Lo spazio ha ancora pagine wiki | Converti le pagine in articoli o eliminale, poi riprova |
+| Una pagina wiki non compare nel feed | Le pagine wiki non sono articoli | Cambia il **Tipo di contenuto** in **Articolo** |
 | La sincronizzazione Git mostra *Errore* | Indirizzo errato, token senza permesso di scrittura, oppure impronta host diversa | Controlla l'indirizzo, i permessi del token o l'impronta attesa, poi scegli **Sincronizza ora** |
 | Una nota a piè di pagina mostra un altro testo dopo un'unione | La nota a piè di pagina ora cita la nota mantenuta | Controlla quale nota hai mantenuto nell'unione |
 

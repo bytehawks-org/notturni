@@ -1,13 +1,20 @@
 name: Develop pipeline
 
-# Runs on the merge of a pull request into develop: SAST and DAST in parallel,
-# then SBOM + vulnerability scan, then images, then the Helm chart. Each stage
-# runs only if the previous gates are green. Artifacts are published with the
-# `develop` channel (tags X.Y.Z-develop and sha-<short>).
+# Runs on the merge of a pull request into develop: source SBOM + vulnerability scan, then images, then the
+# Helm chart. Each stage runs only if the previous one is green. Artifacts are published with the `develop`
+# channel (tags X.Y.Z-develop and sha-<short>).
+# The slow checks run once a week on develop (weekly.yml) and on every release (release.yml), not at every
+# merge: SAST (CodeQL), the SBOM of the built images, the full test matrix, the RustSec and npm advisories.
 on:
   push:
     branches:
       - develop
+    # documentation and monitoring add-ons do not change the images or the chart
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "monitoring/**"
+      - "observability/**"
 
 permissions: {}
 
@@ -16,28 +23,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  sast:
-    name: SAST
-    permissions:
-      contents: read
-      security-events: write
-      actions: read
-    uses: ./.github/workflows/codeql.yml
-
-  #dast:
-  #  name: DAST
-  #  permissions:
-  #    contents: read
-  #  uses: ./.github/workflows/dast.yml
-  #  with:
-  #    full_scan: false
-
   sbom:
     name: SBOM
-    needs: [sast]
     permissions:
       contents: read
     uses: ./.github/workflows/sbom.yml
+    with:
+      images: false
 
   images:
     name: Images

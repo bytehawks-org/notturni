@@ -20,11 +20,26 @@ data:
   NOCT_SUBDOMAINS_ENABLED: {{ .Values.subdomains.enabled | quote }}
   NOCT_EXPERIMENTAL_FEATURES: {{ .Values.site.experimentalFeatures | quote }}
   NOCT_TRUSTED_PROXIES: {{ .Values.site.trustedProxies | quote }}
+  {{- with .Values.site.trustedProxyCidrs }}
+  NOCT_TRUSTED_PROXY_CIDRS: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.site.auditRetentionDays }}
+  NOCT_AUDIT_RETENTION_DAYS: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.site.auditArchiveRetentionDays }}
+  NOCT_AUDIT_ARCHIVE_RETENTION_DAYS: {{ . | quote }}
+  {{- end }}
   {{- with .Values.site.turnstileSiteKey }}
   NOCT_TURNSTILE_SITE_KEY: {{ . | quote }}
   {{- end }}
   {{- if $modules }}
   NOCT_MODULES: {{ $modules | quote }}
+  {{- end }}
+  {{- with .Values.modulesEnabled }}
+  NOCT_MODULES_ENABLED: {{ join "," . | quote }}
+  {{- end }}
+  {{- with .Values.modulesDisabled }}
+  NOCT_MODULES_DISABLED: {{ join "," . | quote }}
   {{- end }}
 
   # database (service name or external host); the password comes from the Secret
@@ -45,6 +60,23 @@ data:
   {{- if .Values.subdomains.enabled }}
   NOCT_CORS_ORIGIN_REGEX: {{ printf "%s://([a-z0-9-]+\\.)?%s" (include "notturni.scheme" .) (.Values.ingress.host | replace "." "\\.") | quote }}
   NOCT_SESSION_COOKIE_DOMAIN: {{ printf ".%s" .Values.ingress.host | quote }}
+  {{- end }}
+
+  # Kubernetes reconciler of the Space personal domains (custom_domains module)
+  NOCT_CUSTOM_DOMAINS_K8S_ENABLED: {{ .Values.customDomains.ingress.enabled | quote }}
+  NOCT_CUSTOM_DOMAINS_APEX_IPV4: {{ .Values.customDomains.apexIpv4 | quote }}
+  NOCT_CUSTOM_DOMAINS_APEX_IPV6: {{ .Values.customDomains.apexIpv6 | quote }}
+  {{- if .Values.customDomains.ingress.enabled }}
+  NOCT_CUSTOM_DOMAINS_K8S_NAMESPACE: {{ .Release.Namespace | quote }}
+  NOCT_CUSTOM_DOMAINS_K8S_CLUSTER_ISSUER: {{ .Values.customDomains.ingress.clusterIssuer | quote }}
+  NOCT_CUSTOM_DOMAINS_K8S_INGRESS_CLASS: {{ .Values.ingress.className | quote }}
+  NOCT_CUSTOM_DOMAINS_K8S_SERVICE: {{ include "notturni.cname" (list . "frontend") | quote }}
+  NOCT_CUSTOM_DOMAINS_K8S_SERVICE_PORT: "3000"
+  NOCT_CUSTOM_DOMAINS_K8S_API_SERVICE: {{ include "notturni.cname" (list . "backend") | quote }}
+  NOCT_CUSTOM_DOMAINS_K8S_API_SERVICE_PORT: "8000"
+  {{- if .Values.ingress.traefik.securityHeaders }}
+  NOCT_CUSTOM_DOMAINS_K8S_MIDDLEWARES: {{ printf "%s-%s@kubernetescrd" .Release.Namespace (include "notturni.cname" (list . "security-headers")) | quote }}
+  {{- end }}
   {{- end }}
 
   # bus and cache: variables are absent (not empty) when the component is off

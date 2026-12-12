@@ -272,9 +272,20 @@ pub async fn lock_sources(conn: &mut PgConnection) -> Result<(), ApiError> {
     sqlx::query("SET LOCAL lock_timeout = '5s'").execute(&mut *conn).await?;
     // the names are constants of this file
     for table in tables {
-        sqlx::query(&format!("LOCK TABLE {table} IN SHARE MODE")).execute(&mut *conn).await?;
+        sqlx::query(&format!("LOCK TABLE {table} IN SHARE MODE")).execute(&mut *conn).await.map_err(busy)?;
     }
     Ok(())
+}
+
+/// A lock wait over `lock_timeout` (SQLSTATE `55P03`) means a long write is in progress: the client
+/// can retry, so `503` with `Retry-After` and code `media_busy`, not a server error.
+fn busy(err: sqlx::Error) -> ApiError {
+    if err.as_database_error().and_then(|e| e.code()).as_deref() == Some("55P03") {
+        let mut e = ApiError::new(503, noct_core::tr!("media.busy")).with_code("media_busy");
+        e.retry_after = Some(5);
+        return e;
+    }
+    err.into()
 }
 
 /// Every reference to each needle, across all blogs. The result has one list per needle, in

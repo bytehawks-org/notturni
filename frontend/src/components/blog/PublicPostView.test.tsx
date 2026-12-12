@@ -16,7 +16,7 @@ vi.mock("next-intl/server", () => ({
 vi.mock("@/lib/blog-path", () => ({
   blogLinks: () => Promise.resolve({ basePath: "", fromPermalink: (p: string) => p }),
 }));
-vi.mock("@/lib/server-api", () => ({
+vi.mock("@/lib/server-api", () => ({ isModuleActive: vi.fn(async () => true), getActiveModules: vi.fn(async () => null),
   getPrimaryBlogSlug: () => Promise.resolve("mia-pagina"),
   getPublicPostByPermalink: () => Promise.resolve(null),
   getPublicBlog: () => Promise.resolve(null),

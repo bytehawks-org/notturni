@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next-intl/server", () => ({ getLocale: vi.fn(async () => "it") }));
-vi.mock("@/lib/server-api", () => ({ getPublicBlog: vi.fn(), getSiteSeo: vi.fn(async () => null) }));
+vi.mock("@/lib/server-api", () => ({ isModuleActive: vi.fn(async () => true), getActiveModules: vi.fn(async () => null), getPublicBlog: vi.fn(), getSiteSeo: vi.fn(async () => null) }));
 vi.mock("@/lib/metadata", async () => {
   const actual = await vi.importActual<typeof import("@/lib/metadata")>("@/lib/metadata");
   return { ...actual, withSiteOpenGraph: vi.fn(async (_p: unknown, og: object) => og) };

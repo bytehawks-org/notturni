@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { blogLinks } from "@/lib/blog-path";
-import { blogAddress, isSolo, postHref, siteConfig, spaceHref, subdomainsEnabled } from "@/lib/site";
+import { blogAddress, isSolo, isSpaceDomainHost, onOwnDomain, postHref, siteConfig, spaceAbsoluteUrl, spaceCanonical, spaceHref, subdomainsEnabled } from "@/lib/site";
 import { mockHeaders } from "@/test/next-mocks";
 
 beforeEach(() => {
@@ -174,5 +174,38 @@ describe("postHref", () => {
   it("platform: outputs are unchanged, primary slug ignored", () => {
     expect(postHref("foo", "post-1", null)).toBe("/foo/post-1");
     expect(postHref("foo", "post-1", "foo")).toBe("/foo/post-1");
+  });
+});
+
+describe("Space personal domain", () => {
+  it("drops the slug from paths served on the domain", () => {
+    expect(onOwnDomain("foo", "/foo/bar")).toBe("/bar");
+    expect(onOwnDomain("foo", "/foo")).toBe("/");
+    expect(onOwnDomain("foo", "/foobar/x")).toBe("/foobar/x");
+    expect(onOwnDomain("foo", "/post/x")).toBe("/post/x");
+  });
+
+  it("makes the domain canonical only when the Space has one", () => {
+    const withDomain = { slug: "foo", custom_domain: "foo.example.org" };
+    expect(spaceCanonical(withDomain, "/foo/post-1")).toBe("https://foo.example.org/post-1");
+    expect(spaceCanonical({ slug: "foo", custom_domain: null }, "/foo/post-1")).toBe("/foo/post-1");
+    expect(spaceCanonical(null, "/foo")).toBe("/foo");
+    expect(spaceAbsoluteUrl(withDomain, "/foo/feed.xml")).toBe("https://foo.example.org/feed.xml");
+    expect(spaceAbsoluteUrl({ slug: "foo" }, "/foo/feed.xml")).toBe("https://example.com/foo/feed.xml");
+  });
+});
+
+describe("isSpaceDomainHost", () => {
+  it("is true only for hosts outside the site and its subdomains", () => {
+    expect(isSpaceDomainHost("diario.example.org")).toBe(true);
+    expect(isSpaceDomainHost("example.com")).toBe(false);
+    expect(isSpaceDomainHost("foo.example.com")).toBe(false);
+    expect(isSpaceDomainHost("localhost")).toBe(false);
+    expect(isSpaceDomainHost("192.168.1.10")).toBe(false);
+  });
+
+  it("is always false in solo mode", () => {
+    vi.stubEnv("NOCT_DEPLOYMENT_MODE", "solo");
+    expect(isSpaceDomainHost("diario.example.org")).toBe(false);
   });
 });

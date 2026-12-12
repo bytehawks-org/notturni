@@ -1,13 +1,21 @@
 name: CI
 
-# Qualità del backend Rust sulle feature branch (e, dalla release pipeline, su main): formattazione, lint (clippy con i warning come
-# errori), test completi su servizi veri (Postgres, Redis, NATS JetStream, un S3 finto), coerenza dei
-# manifest dichiarativi con le migrazioni e il lock, licenze e vulnerabilità delle dipendenze.
-# Il workspace vieta `unsafe` (lint `forbid` in Cargo.toml): qui non serve un controllo a parte.
+# Qualità del codice sulle feature branch (e, dalle pipeline release e settimanale, su main/develop): formattazione,
+# clippy con i warning come errori, manifest e migrazioni, test completi su servizi veri (Postgres, Redis,
+# NATS JetStream, un S3 finto), chart Helm, frontend, licenze e vulnerabilità delle dipendenze.
+#
+# Per ridurre minuti e attese ogni push esegue solo i job delle aree toccate (`.github/scripts/ci-changes.sh`):
+#   - rust      → fmt/clippy e test (con manifest, migrazioni e OpenAPI nello stesso job, una sola compilazione)
+#   - frontend  → tsc, lint, test, build
+#   - helm      → lint e template (i test Rust del chart girano nel job test, che ha helm installato)
+#   - deps      → cargo-deny (licenze, fonti, ban, advisory RustSec), binario precompilato: nessuna compilazione
+#   - versions  → matrice completa PostgreSQL 16/17/18, solo se cambia la versione di un componente
+#                 (Rust, Node/Next/React, PostgreSQL, NATS, Redis, Garage, client sqlx/async-nats/S3)
+# Le chiamate da release.yml e weekly.yml (full_matrix) eseguono tutto. Il workspace vieta `unsafe` (lint
+# `forbid` in Cargo.toml): qui non serve un controllo a parte.
 on:
-  # Feature branches only: main and develop run their own gated pipelines
-  # (release.yml, develop.yml). No pull_request trigger: the branch push
-  # already ran this workflow on the same SHA.
+  # Feature branches only: main and develop run their own gated pipelines (release.yml, develop.yml,
+  # weekly.yml). No pull_request trigger: the branch push already ran this workflow on the same SHA.
   push:
     branches-ignore:
       - main
@@ -15,27 +23,32 @@ on:
     paths-ignore:
       - "**/*.md"
       - "docs/**"
+      - "monitoring/**"
+      - "observability/**"
   workflow_dispatch:
     inputs:
       full_matrix:
-        description: "Run the test job on PostgreSQL 16, 17 and 18 (default: 16 only)"
+        description: "Run every job, with the test job on PostgreSQL 16, 17 and 18"
         type: boolean
         default: false
   workflow_call:
     inputs:
       full_matrix:
-        description: "Run the test job on PostgreSQL 16, 17 and 18 (default: 16 only)"
+        description: "Run every job, with the test job on PostgreSQL 16, 17 and 18"
         type: boolean
         default: false
+      ref:
+        description: "Branch or SHA to check out (default: the ref of the caller)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
-# The group name differs from the callers' groups on purpose: a called workflow
-# sharing the caller's group would cancel itself. The full-matrix (release) run is
-# never cancelled.
+# The group name differs from the callers' groups on purpose: a called workflow sharing the caller's group
+# would cancel itself. The full-matrix (release, weekly) run is never cancelled.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ inputs.ref }}
   cancel-in-progress: ${{ !inputs.full_matrix }}
 
 env:
@@ -43,96 +56,80 @@ env:
   RUST_BACKTRACE: "0"
   # la CI non ha bisogno dei simboli di debug: binari di test più piccoli, link più rapido
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_INCREMENTAL: "0"
 
 jobs:
+  changes:
+    name: Aree modificate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.areas.outputs.rust }}
+      frontend: ${{ steps.areas.outputs.frontend }}
+      helm: ${{ steps.areas.outputs.helm }}
+      deps: ${{ steps.areas.outputs.deps }}
+      versions: ${{ steps.areas.outputs.versions }}
+      pg: ${{ steps.areas.outputs.versions == 'true' && '["16","17","18"]' || '["16"]' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+      - name: Aree e versioni dei componenti
+        id: areas
+        env:
+          FULL_MATRIX: ${{ inputs.full_matrix }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # release and weekly runs: everything, full matrix; manual run: everything, matrix only if asked
+          if [ "$FULL_MATRIX" = "true" ]; then
+            .github/scripts/ci-changes.sh --all
+            exit 0
+          fi
+          if [ "$EVENT" != "push" ]; then
+            .github/scripts/ci-changes.sh --all-areas
+            exit 0
+          fi
+          # new branch (or forced history): compare with the point where it left develop
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
+             || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin develop
+            BEFORE=$(git merge-base origin/develop HEAD)
+          fi
+          .github/scripts/ci-changes.sh "$BEFORE" HEAD
+
   fmt-clippy:
     name: Formattazione e clippy
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
       - name: cargo fmt
         run: cargo fmt --all -- --check
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: clippy
       - name: cargo clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
-  manifests:
-    name: Manifest, migrazioni e OpenAPI
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_PASSWORD: ci
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      NOCT_DATABASE_URL: postgres://postgres:ci@localhost:5432/postgres
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Valida i manifest (drift di db.toml incluso)
-        run: cargo run --locked -q -p noct-ctl -- validate
-      - name: Nessuna modifica di schema non migrata
-        run: |
-          out=$(cargo run --locked -q -p noct-ctl -- migrate plan)
-          echo "$out"
-          if echo "$out" | grep -qE '^\s+[+~-] '; then
-            echo "::error::db.toml è cambiato senza una migrazione: esegui 'noct-ctl migrate generate'"
-            exit 1
-          fi
-      - name: Applica le migrazioni a un database vuoto e verificale
-        run: |
-          cargo run --locked -q -p noct-ctl -- migrate apply
-          cargo run --locked -q -p noct-ctl -- migrate verify
-      - name: OpenAPI generabile
-        run: cargo run --locked -q -p noct-ctl -- openapi > /dev/null
-
-  helm:
-    name: Chart Helm (lint, template, test)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      HELM_VERSION: v3.19.0
-      # SHA-256 del tarball ufficiale (https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz.sha256sum)
-      HELM_SHA256: a7f81ce08007091b86d8bd696eb4d86b8d0f2e1b9f6c714be62f82f96a594496
-    steps:
-      - uses: actions/checkout@v5
-      - name: Installa helm (versione fissata, checksum verificato)
-        run: |
-          curl -fsSL -o helm.tgz "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
-          echo "${HELM_SHA256}  helm.tgz" | sha256sum -c -
-          tar -xzf helm.tgz linux-amd64/helm
-          sudo install -m 0755 linux-amd64/helm /usr/local/bin/helm
-          helm version --short
-      - name: helm lint e helm template (solo, platform, full)
-        run: |
-          for f in helm/notturni/ci/*-values.yaml; do
-            echo "::group::$f"
-            helm lint helm/notturni -f "$f"
-            helm template notturni helm/notturni -f "$f" > /dev/null
-            echo "::endgroup::"
-          done
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Test del chart (helm_chart, deploy_configs)
-        run: cargo test --locked -p noct-api --test helm_chart --test deploy_configs
-
   test:
     name: Test (Postgres ${{ matrix.pg }}, Redis, NATS, S3)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        pg: ${{ fromJSON(inputs.full_matrix && '["16","17","18"]' || '["16"]') }}
+        pg: ${{ fromJSON(needs.changes.outputs.pg) }}
     services:
       postgres:
         image: postgres:${{ matrix.pg }}-alpine
@@ -152,10 +149,19 @@ jobs:
       NOCT_TEST_REDIS_URL: redis://localhost:6379/0
       NOCT_TEST_NATS_URL: nats://localhost:4222
       NOCT_TEST_S3_ENDPOINT: http://localhost:5000
+      HELM_VERSION: v3.19.0
+      # SHA-256 del tarball ufficiale (https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz.sha256sum)
+      HELM_SHA256: a7f81ce08007091b86d8bd696eb4d86b8d0f2e1b9f6c714be62f82f96a594496
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test
+          # one cache for the whole matrix: the PostgreSQL 16 run writes it
+          save-if: ${{ matrix.pg == '16' }}
       # i service container non accettano argomenti per il comando: JetStream si avvia a mano
       - name: NATS JetStream
         run: docker run -d --name nats -p 4222:4222 nats:2-alpine -js
@@ -167,11 +173,78 @@ jobs:
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install --no-install-recommends -y postgresql-client-${{ matrix.pg }}
           echo "/usr/lib/postgresql/${{ matrix.pg }}/bin" >> "$GITHUB_PATH"
+      # helm serve ai test del chart (helm_chart): senza binario si saltano
+      - name: Installa helm (versione fissata, checksum verificato)
+        run: |
+          curl -fsSL -o helm.tgz "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          echo "${HELM_SHA256}  helm.tgz" | sha256sum -c -
+          tar -xzf helm.tgz linux-amd64/helm
+          sudo install -m 0755 linux-amd64/helm /usr/local/bin/helm
+      # manifest, migrazioni e OpenAPI: stessi binari dei test, una sola compilazione (solo PostgreSQL 16)
+      - name: Database vuoto per le migrazioni
+        if: matrix.pg == '16'
+        run: PGPASSWORD=ci createdb -h localhost -U postgres manifests
+      - name: Valida i manifest (drift di db.toml incluso)
+        if: matrix.pg == '16'
+        run: cargo run --locked -q -p noct-ctl -- validate
+      - name: Nessuna modifica di schema non migrata
+        if: matrix.pg == '16'
+        env:
+          NOCT_DATABASE_URL: postgres://postgres:ci@localhost:5432/manifests
+        run: |
+          out=$(cargo run --locked -q -p noct-ctl -- migrate plan)
+          echo "$out"
+          if echo "$out" | grep -qE '^\s+[+~-] '; then
+            echo "::error::db.toml è cambiato senza una migrazione: esegui 'noct-ctl migrate generate'"
+            exit 1
+          fi
+      - name: Applica le migrazioni a un database vuoto e verificale
+        if: matrix.pg == '16'
+        env:
+          NOCT_DATABASE_URL: postgres://postgres:ci@localhost:5432/manifests
+        run: |
+          cargo run --locked -q -p noct-ctl -- migrate apply
+          cargo run --locked -q -p noct-ctl -- migrate verify
+      - name: OpenAPI generabile
+        if: matrix.pg == '16'
+        run: cargo run --locked -q -p noct-ctl -- openapi > /dev/null
+      # --no-fail-fast: tutti i binari di test girano anche dopo un fallimento, così una run mostra ogni errore
       - name: cargo test
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
+
+  helm:
+    name: Chart Helm (lint, template)
+    needs: changes
+    if: needs.changes.outputs.helm == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HELM_VERSION: v3.19.0
+      HELM_SHA256: a7f81ce08007091b86d8bd696eb4d86b8d0f2e1b9f6c714be62f82f96a594496
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Installa helm (versione fissata, checksum verificato)
+        run: |
+          curl -fsSL -o helm.tgz "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          echo "${HELM_SHA256}  helm.tgz" | sha256sum -c -
+          tar -xzf helm.tgz linux-amd64/helm
+          sudo install -m 0755 linux-amd64/helm /usr/local/bin/helm
+          helm version --short
+      - name: helm lint e helm template (solo, platform, full)
+        run: |
+          for f in helm/notturni/ci/*-values.yaml; do
+            echo "::group::$f"
+            helm lint helm/notturni -f "$f"
+            helm template notturni helm/notturni -f "$f" > /dev/null
+            echo "::endgroup::"
+          done
 
   frontend:
     name: Frontend (tsc, lint, test, build)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -179,6 +252,8 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -197,20 +272,43 @@ jobs:
         run: npm test
 
   supply-chain:
-    name: Licenze e vulnerabilità (cargo-deny, cargo-audit)
+    name: Licenze e vulnerabilità (cargo-deny)
+    needs: changes
+    if: needs.changes.outputs.deps == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # audit-check publishes its report as a check run
-    permissions:
-      contents: read
-      checks: write
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - name: cargo-deny (licenze, fonti, ban)
+        with:
+          ref: ${{ inputs.ref }}
+      # one prebuilt tool for licenses, sources, bans and RustSec advisories (the ignore list is in deny.toml).
+      # It replaces rustsec/audit-check, which compiled cargo-audit at every run (about 3 minutes).
+      - name: cargo-deny (licenze, fonti, ban, advisory)
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          command: check licenses bans sources
-      - name: cargo-audit (RustSec)
-        uses: rustsec/audit-check@v2
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          command: check licenses bans sources advisories
+      - name: npm audit (dipendenze di produzione, high e critical)
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+
+  # Single required check for branch protection: jobs skipped because their area did not change count as
+  # passed, a failed or cancelled job fails it. Job names and matrix entries can change without touching the
+  # branch protection rules.
+  ci-ok:
+    name: CI completata
+    if: always()
+    needs: [changes, fmt-clippy, test, helm, frontend, supply-chain]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Esito dei job
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in
+              success|skipped) ;;
+              *) echo "::error::a CI job ended with '$r'"; exit 1 ;;
+            esac
+          done

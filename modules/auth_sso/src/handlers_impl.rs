@@ -337,13 +337,13 @@ pub async fn sso_callback(ctx: RouteCtx) -> Result<Response, ApiError> {
     )
     .await
     .map_err(ApiError::internal)?;
-    let (_access, refresh) = session::issue_session(&mut tx, st, &s, user).await?;
+    let session = session::issue_session(&mut tx, st, &s, user).await?;
     tx.commit().await?;
 
     let mut res = redirect(
         &format!("{}/dashboard", frontend(&ctx)),
         vec![state_cookie(&s, "", 0).to_clearing_header().map_err(ApiError::internal)?],
     )?;
-    session::set_session_cookies(&mut res, &s, &refresh)?;
+    session::set_session_cookies(&mut res, &s, &session.refresh, &session.media)?;
     Ok(res)
 }

@@ -26,9 +26,21 @@ async fn desired(conn: &mut PgConnection, st: &AppState) -> Result<BTreeMap<Stri
         .collect())
 }
 
+use noct_core::OFF_IN_SOLO;
+
+/// Modules fixed by the environment (`NOCT_MODULES_ENABLED` / `NOCT_MODULES_DISABLED`, Helm `modules.enabled` /
+/// `modules.disabled`): the start-up reapplies them, so the web UI cannot change them. The start-up already
+/// refused invalid lists: here an error only means an empty map.
+fn locked(st: &AppState) -> BTreeMap<String, bool> {
+    noct_core::locked_modules(&st.catalog, &st.config.modules_enabled, &st.config.modules_disabled).unwrap_or_default()
+}
+
 fn item(st: &AppState, m: &ModuleInfo, want: &BTreeMap<String, bool>, error: Option<&str>) -> Value {
+    let locked = locked(st).contains_key(&m.name);
     let enabled = want.get(&m.name).copied().unwrap_or(false);
-    let active = st.module_enabled(&m.name);
+    let running = st.module_enabled(&m.name);
+    let off_in_solo = st.is_solo() && OFF_IN_SOLO.contains(&m.name.as_str());
+    let active = running && !off_in_solo;
     let required_by: Vec<&str> = st
         .catalog
         .iter()
@@ -38,8 +50,8 @@ fn item(st: &AppState, m: &ModuleInfo, want: &BTreeMap<String, bool>, error: Opt
     json!({
         "name": m.name, "version": m.version, "kind": m.kind, "description": m.description,
         "requires": m.requires, "default_enabled": m.default_enabled, "enabled": enabled, "active": active,
-        "pending": enabled != active, "error": if enabled != active { error } else { None },
-        "required_by": required_by,
+        "pending": enabled != running, "error": if enabled != running { error } else { None },
+        "required_by": required_by, "off_in_solo": off_in_solo, "locked": locked,
     })
 }
 
@@ -67,6 +79,9 @@ async fn set_module(ctx: RouteCtx, enable: bool) -> Result<Value, ApiError> {
         .ok_or_else(|| ApiError::not_found(noct_core::tr!("admin.module_not_found")))?;
     if info.is_core() {
         return Err(ApiError::bad_request(noct_core::tr!("admin.core_module_always_on")));
+    }
+    if locked(st).get(&info.name).is_some_and(|on| *on != enable) {
+        return Err(ApiError::conflict(noct_core::tr!("admin.module_locked", name = info.name.as_str())));
     }
     let mut tx = st.db.begin().await?;
     sqlx::query("INSERT INTO noct_module_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING").execute(&mut *tx).await?;
@@ -99,10 +114,9 @@ async fn set_module(ctx: RouteCtx, enable: bool) -> Result<Value, ApiError> {
                 )));
             }
         }
-        // turning off the module that checks the second factor removes it from every access
-        if !enable && st.login_gates.is_second_factor_module(&info.name) {
-            require_step_up(&ctx).await?;
-        }
+        // every switch changes what the platform does for everyone (turning off the module that checks the
+        // second factor removes it from every access): always a fresh confirmation
+        require_step_up(&ctx).await?;
         let admin = crate::handlers_impl::actor_id(&ctx)?;
         sqlx::query(
             "INSERT INTO noct_modules (name, enabled, updated_by_id) VALUES ($1, $2, $3)

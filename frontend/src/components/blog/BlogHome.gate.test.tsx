@@ -14,9 +14,10 @@ vi.mock("next-intl/server", () => ({ getTranslations: () => Promise.resolve((key
 vi.mock("@/lib/blog-links", () => ({
   currentBlogLinks: () => Promise.resolve({ basePath: "/circolo", homeHref: "/circolo", fromPermalink: (p: string) => p }),
 }));
-vi.mock("@/lib/server-api", () => ({
+vi.mock("@/lib/server-api", () => ({ isModuleActive: vi.fn(async () => true), getActiveModules: vi.fn(async () => null),
   getPrimaryBlogSlug: () => Promise.resolve(null),
   getPublicBlog: () => Promise.reject(new AccessRequiredError("login")),
+  getSpaceLayout: vi.fn(async () => null),
   getPublicBlogPosts: () => Promise.reject(new AccessRequiredError("login")),
   getPublicBlogCategories: () => Promise.resolve([]),
   getPublicBlogConfig: () => Promise.resolve(null),

@@ -62,8 +62,11 @@ pub async fn purge_due(st: &AppState) -> Result<usize, sqlx::Error> {
         .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
         tx.commit().await?;
         let bucket = &st.config.storage.bucket_content;
-        for uploader in uploaders {
-            let prefix = format!("{}/userdata/{uploader}/{id}/", st.config.site_slug);
+        // public and private area (`privdata`: media of non-public spaces)
+        let prefixes = uploaders
+            .iter()
+            .flat_map(|u| ["userdata", "privdata"].map(|area| format!("{}/{area}/{u}/{id}/", st.config.site_slug)));
+        for prefix in prefixes {
             match st.services.storage.list(bucket, &prefix).await {
                 Ok(keys) => {
                     for key in keys {

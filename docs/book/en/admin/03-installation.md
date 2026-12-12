@@ -415,7 +415,7 @@ The complete guide is in [INSTALL.md, section 3](../../../INSTALL.md#3-k3s) and 
    ```
 
 3. Check the images. `k8s/kustomization.yaml` sets the tag of the backend, frontend and moderation images
-   (`0.3.10` in this release). The CI workflow `publish-images` publishes them when a `vX.Y.Z` git tag is
+   (`0.3.28` in this release). The CI workflow `publish-images` publishes them when a `vX.Y.Z` git tag is
    pushed. The GHCR packages must be readable by the cluster: public, or with an image pull secret.
 
    To build the images on the node instead, follow INSTALL.md, section 3.4-B.
@@ -486,8 +486,8 @@ cluster. Change `storageClassName` in `postgres.yaml` and `garage.yaml` when you
 
 The Helm chart in `helm/notturni/` installs the same stack with values. Its default is the solo profile.
 The chart is tested with `helm lint` and `helm template`, and its tests are in
-`bins/noct-api/tests/helm_chart.rs`. It has not yet been installed on a real cluster (see
-[HELM.md](../../../HELM.md)).
+`bins/noct-api/tests/helm_chart.rs`. The solo profile was installed and verified on a real cluster;
+the platform profile was not yet (see [HELM.md](../../../HELM.md)).
 
 ### 3.8.1 Solo quick start
 
@@ -561,7 +561,7 @@ Check the file before you install. It contains example values.
 
 The chart is published to `oci://ghcr.io/bytehawks-org/charts/notturni` (Helm 3.8 or later). A release
 installs with `helm install notturni oci://ghcr.io/bytehawks-org/charts/notturni --version <chart version> -n notturni -f my-solo.yaml`.
-The chart version of this release is `0.3.10`. The `develop` tags are mutable: pin a version for a reproducible install.
+The chart version of this release is `0.3.28`. The `develop` tags are mutable: pin a version for a reproducible install.
 
 ## 3.9 Method F: virtual machine without containers
 

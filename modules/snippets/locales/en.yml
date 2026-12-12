@@ -1,0 +1,13 @@
+snippets:
+  not_authenticated: "Sign-in required."
+  owner_only: "Only the owner of the Space manages the snippets."
+  members_only: "Only the owner and the members of the Space see the snippets."
+  not_found: "Snippet not found."
+  name_invalid: "The name must start with a lowercase letter and contain only lowercase letters, digits, `_` and `-`, max 40 characters."
+  name_reserved: "This name belongs to a base snippet."
+  name_taken: "A snippet with this name already exists."
+  params_invalid: "Invalid parameters: max 10, unique lowercase names, description max 200 characters, default value max 400 characters and without `]`."
+  template_invalid: "The HTML template is required (max 16 KiB)."
+  template_syntax: "Error in the template: %{error}"
+  too_many: "Maximum number of snippets reached (%{max})."
+  draft_invalid: "Invalid snippet draft."

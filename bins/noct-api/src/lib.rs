@@ -131,6 +131,7 @@ async fn desired_modules(
     registry: &Registry,
     pool: &sqlx::PgPool,
     seed: Option<&[String]>,
+    locked: &std::collections::BTreeMap<String, bool>,
 ) -> Result<(Vec<usize>, i64)> {
     for m in registry.catalog().iter().filter(|m| !m.is_core()) {
         let on = seed.map_or(m.default_enabled, |s| s.iter().any(|n| n == &m.name));
@@ -142,6 +143,30 @@ async fn desired_modules(
             .context("stato dei moduli")?;
     }
     sqlx::query("INSERT INTO noct_module_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING").execute(pool).await?;
+    // the modules fixed by the environment (`NOCT_MODULES_ENABLED` / `NOCT_MODULES_DISABLED`) win over the web UI:
+    // reapplied at every start-up, and the version changes so that the other replicas follow
+    let mut changed = Vec::new();
+    for (name, on) in locked {
+        let n = sqlx::query(
+            "UPDATE noct_modules SET enabled = $2, updated_at = now(), updated_by_id = NULL
+             WHERE name = $1 AND enabled <> $2",
+        )
+        .bind(name)
+        .bind(on)
+        .execute(pool)
+        .await
+        .context("stato dei moduli")?
+        .rows_affected();
+        if n > 0 {
+            changed.push(format!("{name}={}", if *on { "on" } else { "off" }));
+        }
+    }
+    if !changed.is_empty() {
+        tracing::info!(modules = ?changed, "moduli allineati alla configurazione dell'ambiente");
+        sqlx::query("UPDATE noct_module_state SET version = version + 1, last_error = NULL WHERE id = 1")
+            .execute(pool)
+            .await?;
+    }
     let version: i64 = sqlx::query_scalar("SELECT version FROM noct_module_state WHERE id = 1").fetch_one(pool).await?;
     let names: Vec<String> = sqlx::query_scalar("SELECT name FROM noct_modules WHERE enabled").fetch_all(pool).await?;
     let known: std::collections::BTreeSet<String> = registry.catalog().into_iter().map(|m| m.name).collect();
@@ -165,6 +190,9 @@ pub async fn bootstrap(env: EnvFn) -> Result<Runtime> {
             .map_err(|e| anyhow::anyhow!("moduli non attivabili:\n{e}"))?;
     }
 
+    let locked = noct_core::locked_modules(&registry.catalog(), &config.modules_enabled, &config.modules_disabled)
+        .map_err(|e| anyhow::anyhow!("moduli non attivabili: {e}"))?;
+
     let pool = PgPoolOptions::new()
         .max_connections(metrics_layer::DB_POOL_MAX)
         .connect(&config.database_url)
@@ -176,7 +204,7 @@ pub async fn bootstrap(env: EnvFn) -> Result<Runtime> {
     if auto_migrate {
         registry.migrate(&pool, &core).await.context("migrazioni del core")?;
     }
-    let (enabled, version) = desired_modules(&registry, &pool, config.modules.as_deref()).await?;
+    let (enabled, version) = desired_modules(&registry, &pool, config.modules.as_deref(), &locked).await?;
     if auto_migrate {
         // the migrations of the active modules run at start-up (advisory lock: safe with several replicas)
         for m in registry.migrate(&pool, &enabled).await.context("migrazioni")? {
@@ -368,6 +396,19 @@ impl LiveRouter {
     }
 }
 
+/// Path (relative to the content bucket) of a public media object.
+static PUBLIC_MEDIA_PATH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r"^/[a-z0-9-]+/userdata/[0-9a-f-]{36}/[0-9a-f-]{36}/media/[0-9A-Za-z.-]+$").expect("regex valida")
+});
+
+async fn public_media_only(req: Request, next: Next) -> Response {
+    if PUBLIC_MEDIA_PATH.is_match(req.uri().path()) {
+        next.run(req).await
+    } else {
+        axum::response::IntoResponse::into_response(StatusCode::NOT_FOUND)
+    }
+}
+
 /// Full router: platform routes (`/health`, `/health/ready`, `/openapi.json`)
 /// plus those of the active modules, all under `/api/v1`; with the local storage also
 /// `/storage/<bucket>` for the public buckets only.
@@ -382,10 +423,18 @@ pub fn app(registry: &Registry, enabled: &[usize], state: AppState) -> Router {
     let mut app = Router::new().nest("/api/v1", platform.merge(registry.router(enabled)));
     let storage = &state.config.storage;
     if storage.backend == StorageBackend::Local {
-        // the audit bucket stays private: it is never served
-        for bucket in [&storage.bucket_avatars, &storage.bucket_content] {
-            app = app.nest_service(&format!("/storage/{bucket}"), ServeDir::new(storage.local_base_path.join(bucket)));
-        }
+        // the audit bucket stays private: it is never served. Of the content bucket only the media of
+        // public spaces (`{site}/userdata/{owner}/{blog}/media/{file}`): not the copies of the posts
+        // nor the `privdata` area of non-public spaces, served by `/api/v1/media/private/...`
+        let avatars = &storage.bucket_avatars;
+        app = app.nest_service(&format!("/storage/{avatars}"), ServeDir::new(storage.local_base_path.join(avatars)));
+        let content = &storage.bucket_content;
+        app = app.nest_service(
+            &format!("/storage/{content}"),
+            Router::new()
+                .fallback_service(ServeDir::new(storage.local_base_path.join(content)))
+                .layer(middleware::from_fn(public_media_only)),
+        );
     }
     let cors = cors_layer(&state.config);
     noct_telemetry::install_recorder();
@@ -394,7 +443,7 @@ pub fn app(registry: &Registry, enabled: &[usize], state: AppState) -> Router {
     let inner = app
         .route_layer(middleware::from_fn(metrics_layer::record_route))
         .layer(middleware::from_fn(response_hardening))
-        .layer(middleware::from_fn(peer_ip))
+        .layer(middleware::from_fn_with_state(Arc::new(state.config.trusted_proxy_cidrs.clone()), peer_ip))
         .layer(cors)
         .layer(middleware::from_fn(metrics_layer::track))
         // outermost: the request language and `Vary: Accept-Language` cover every response
@@ -431,8 +480,8 @@ fn rewrite_spaces_alias(req: &mut Request) {
     }
 }
 
-/// CORS for the frontend in the browser: exact origins plus the optional subdomain regex, with
-/// credentials (the session cookie travels with the requests). Methods and headers are mirrored from the
+/// CORS for the frontend in the browser: exact origins, the optional subdomain regex and the
+/// verified personal domains of the Spaces ([`noct_core::origins`]), with credentials (the session cookie travels with the requests). Methods and headers are mirrored from the
 /// preflight request: with credentials, `*` is not allowed.
 fn cors_layer(cfg: &Config) -> tower_http::cors::CorsLayer {
     use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
@@ -441,7 +490,9 @@ fn cors_layer(cfg: &Config) -> tower_http::cors::CorsLayer {
     CorsLayer::new()
         .allow_origin(AllowOrigin::predicate(move |origin: &HeaderValue, _| {
             let Ok(origin) = origin.to_str() else { return false };
-            exact.iter().any(|o| o == origin) || pattern.as_ref().is_some_and(|p| p.is_match(origin))
+            exact.iter().any(|o| o == origin)
+                || pattern.as_ref().is_some_and(|p| p.is_match(origin))
+                || noct_core::origins::is_extra(origin)
         }))
         .allow_credentials(true)
         .allow_methods(AllowMethods::mirror_request())
@@ -477,13 +528,25 @@ async fn response_hardening(req: Request, next: Next) -> Response {
 
 /// Writes the IP of the TCP peer into an internal header, always discarding the one possibly
 /// sent by the client: it is the basis of the rate limit and of the audit when there is no trusted proxy.
-async fn peer_ip(mut req: Request, next: Next) -> Response {
-    req.headers_mut().remove(noct_core::PEER_IP_HEADER);
-    let peer = req.extensions().get::<ConnectInfo<std::net::SocketAddr>>().map(|c| c.0.ip().to_string());
-    if let Some(ip) = peer.and_then(|ip| HeaderValue::from_str(&ip).ok()) {
-        req.headers_mut().insert(noct_core::PEER_IP_HEADER, ip);
-    }
+/// `X-Forwarded-For` is kept only when the peer is in `NOCT_TRUSTED_PROXY_CIDRS`: a client that reaches
+/// the API port directly cannot forge its address for the rate limits, the audit or the monitor allowlist.
+async fn peer_ip(State(trusted): State<Arc<Vec<noct_core::Cidr>>>, mut req: Request, next: Next) -> Response {
+    strip_untrusted_forwarding(&trusted, &mut req);
     next.run(req).await
+}
+
+fn strip_untrusted_forwarding(trusted: &[noct_core::Cidr], req: &mut Request) {
+    req.headers_mut().remove(noct_core::PEER_IP_HEADER);
+    let peer = req.extensions().get::<ConnectInfo<std::net::SocketAddr>>().map(|c| c.0.ip());
+    // without connection info (in-process calls in tests) there is no peer to judge: headers stay as they are
+    if let Some(peer) = peer {
+        if !noct_core::is_trusted_proxy(trusted, peer) {
+            req.headers_mut().remove("x-forwarded-for");
+        }
+        if let Ok(ip) = HeaderValue::from_str(&peer.to_string()) {
+            req.headers_mut().insert(noct_core::PEER_IP_HEADER, ip);
+        }
+    }
 }
 
 /// Liveness: the process responds and the database is reachable.
@@ -590,4 +653,38 @@ pub async fn shutdown_signal() {
     let term = std::future::pending::<()>();
     tokio::select! { _ = ctrl_c => {}, _ = term => {} }
     tracing::info!("arresto");
+}
+
+#[cfg(test)]
+mod peer_tests {
+    use super::*;
+
+    fn req(peer: &str, xff: &str) -> Request {
+        let mut r = Request::builder()
+            .header("x-forwarded-for", xff)
+            .header(noct_core::PEER_IP_HEADER, "6.6.6.6")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        r.extensions_mut().insert(ConnectInfo::<std::net::SocketAddr>(format!("{peer}:4000").parse().unwrap()));
+        r
+    }
+
+    #[test]
+    fn forwarded_for_is_dropped_unless_the_peer_is_a_trusted_proxy() {
+        let trusted = noct_core::default_trusted_proxy_cidrs();
+        // a client reaching the port directly: its header is ignored, the peer is the address
+        let mut r = req("203.0.113.9", "6.6.6.6");
+        strip_untrusted_forwarding(&trusted, &mut r);
+        assert!(r.headers().get("x-forwarded-for").is_none());
+        assert_eq!(r.headers()[noct_core::PEER_IP_HEADER], "203.0.113.9");
+        assert_eq!(noct_core::client_ip(r.headers(), 1).as_deref(), Some("203.0.113.9"));
+        // the ingress controller in the cluster network: the header is kept
+        let mut r = req("10.42.0.7", "6.6.6.6, 198.51.100.4");
+        strip_untrusted_forwarding(&trusted, &mut r);
+        assert_eq!(noct_core::client_ip(r.headers(), 1).as_deref(), Some("198.51.100.4"));
+        // an empty list trusts no peer
+        let mut r = req("10.42.0.7", "198.51.100.4");
+        strip_untrusted_forwarding(&[], &mut r);
+        assert_eq!(noct_core::client_ip(r.headers(), 1).as_deref(), Some("10.42.0.7"));
+    }
 }

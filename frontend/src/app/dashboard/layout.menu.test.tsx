@@ -5,7 +5,7 @@ import type { NavItem } from "@/components/shell/DashboardShell";
 import { renderWithIntl } from "@/test/render";
 
 const state = vi.hoisted(() => ({ solo: false, role: "user", nav: [] as NavItem[] }));
-vi.mock("@/components/SiteConfigProvider", () => ({
+vi.mock("@/components/SiteConfigProvider", () => ({ useModule: () => true, useModules: () => () => true,
   useSiteFlags: () => ({ isSolo: state.solo, subdomainsEnabled: false }),
 }));
 vi.mock("next/navigation", () => ({

@@ -10,6 +10,7 @@ media:
   in_use_cover: "L'immagine è ancora la cover del blog: rimuovila prima da lì."
   in_use_post: "L'immagine è ancora usata in un post: rimuovila prima dal contenuto."
   in_use_kinds: "L'immagine è ancora usata (%{kinds}): rimuovila prima da lì."
+  busy: "Altre modifiche sono in corso sui contenuti: riprova tra qualche secondo."
   no_cover: "Il blog non ha una cover da annotare."
   cover_format_invalid: "Formato della copertina non valido (panoramic, standard o tall)."
   focus_invalid: "Il punto focale verticale deve essere un intero da 0 a 100."

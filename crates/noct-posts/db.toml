@@ -2,6 +2,13 @@
 name = "post_status"
 values = ["draft", "pending_review", "published"]
 
+# Natura del contenuto: `article` (feed, home dello Spazio, RSS, pubblicazioni) o `wiki` (pagina
+# dell'albero wiki, con revisioni e [[link]]; mai nel feed). Negli Spazi wiki/docs è sempre `wiki`;
+# negli Spazi blog `wiki` richiede `blogs.wiki_enabled`. Uguale per tutte le traduzioni di un gruppo.
+[[enum]]
+name = "post_content_kind"
+values = ["article", "wiki"]
+
 [[table]]
 name = "posts"
 timestamps = true
@@ -15,6 +22,7 @@ columns = [
   # le traduzioni di un contenuto condividono `translation_group_id` (= id del primo post)
   { name = "locale", type = "varchar(2)", default = "'it'" },
   { name = "translation_group_id", type = "uuid" },
+  { name = "content_kind", type = "enum:post_content_kind", default = "'article'" },
   { name = "title", type = "varchar(255)" },
   # sottotitolo facoltativo: stringa vuota o solo spazi vengono salvate come NULL
   { name = "subtitle", type = "varchar(255)", null = true },
@@ -36,6 +44,9 @@ columns = [
   # override per post dei crawler del blog (null = eredita; un blog escluso non si riapre)
   { name = "search_indexing_enabled", type = "boolean", null = true },
   { name = "ai_crawling_enabled", type = "boolean", null = true },
+  # password di lettura del singolo post (hash Argon2id); NULL = nessuna password. Chi può scrivere
+  # nello Spazio legge sempre; gli altri ricevono titolo e metadati, mai testo e sottotitolo
+  { name = "password_hash", type = "text", null = true },
 ]
 uniques = [
   { name = "uq_post_blog_slug_locale", columns = ["blog_id", "slug", "locale"] },
@@ -46,6 +57,8 @@ indexes = [
   { columns = ["translation_group_id"] },
   # feed e tendenze: WHERE status = 'published' AND published_at <= now() ORDER BY published_at DESC
   { columns = ["status", "published_at"] },
+  # elenchi per Spazio filtrati per natura (home e RSS: solo articoli; indice wiki: solo pagine)
+  { columns = ["blog_id", "content_kind"] },
 ]
 
 [[table]]

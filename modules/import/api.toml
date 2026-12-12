@@ -1,0 +1,86 @@
+# Importazione di contenuti in uno Spazio (solo il proprietario). I file si inviano come multipart/form-data:
+# `file` (al più 50 MiB), `format`, e facoltativi `mapping` e `options` (testo JSON).
+
+[type.ImportJobOut]
+id = "uuid"
+# wordpress | ghost | drupal | joomla | csv | json | xml
+format = "string"
+filename = "string"
+# queued | running | done | failed
+status = "string"
+items_total = "int"
+processed = "int"
+created_count = "int"
+skipped_count = "int"
+failed_count = "int"
+media_imported = "int"
+media_failed = "int"
+# [{index, title, error}], al più 200
+errors = "json"
+error = { type = "string", nullable = true }
+mapping = "json"
+options = "json"
+created_at = "timestamp"
+started_at = { type = "timestamp", nullable = true }
+finished_at = { type = "timestamp", nullable = true }
+
+[type.ImportPreviewOut]
+format = "string"
+# elementi importabili trovati nel file
+total = "int"
+# campi trovati nei record (formati generici e preset): base della mappatura
+fields = "string[]"
+# mappatura usata (quella inviata, o quella del preset)
+mapping = "json"
+# primi elementi già convertiti: [{title, slug, status, published_at, tags, category, cover_image, excerpt}]
+items = "json"
+warnings = "string[]"
+
+[[route]]
+id = "preview_import"
+method = "POST"
+path = "/blogs/{slug}/imports/preview"
+auth = "user"
+kind = "custom"
+handler = "preview_import"
+scope = { blog = "slug" }
+upload = 52953088
+response = "ImportPreviewOut"
+rate_limit = { key = "user", max = 30, window = "10m" }
+summary = "Legge un file da importare senza salvare nulla: elementi trovati, campi e primi elementi convertiti (solo proprietario)"
+
+[[route]]
+id = "create_import"
+method = "POST"
+path = "/blogs/{slug}/imports"
+auth = "user"
+kind = "custom"
+handler = "create_import"
+scope = { blog = "slug" }
+upload = 52953088
+response = "ImportJobOut"
+status = 202
+rate_limit = { key = "user", max = 10, window = "1h" }
+summary = "Avvia un'importazione nel worker (un solo import attivo per Spazio; solo proprietario)"
+
+[[route]]
+id = "list_imports"
+method = "GET"
+path = "/blogs/{slug}/imports"
+auth = "user"
+kind = "custom"
+handler = "list_imports"
+scope = { blog = "slug" }
+response = "ImportJobOut[]"
+summary = "Ultime 20 importazioni dello Spazio, dalla più recente (solo proprietario)"
+
+[[route]]
+id = "get_import"
+method = "GET"
+path = "/blogs/{slug}/imports/{import_id}"
+auth = "user"
+kind = "custom"
+handler = "get_import"
+scope = { blog = "slug" }
+response = "ImportJobOut"
+summary = "Stato, conteggi ed errori di un'importazione (solo proprietario)"

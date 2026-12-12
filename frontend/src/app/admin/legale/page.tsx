@@ -28,7 +28,6 @@ const FIELDS: { key: string; always?: boolean; needs?: "backup" | "audit_archive
   { key: "hosting_description", always: true, wide: true },
   { key: "processors", wide: true },
   { key: "backup_retention", needs: "backup" },
-  { key: "audit_archive_retention", needs: "audit_archive" },
   { key: "minimum_age" },
 ];
 
@@ -212,6 +211,8 @@ export default function AdminLegalPage() {
           <dd>{ov.values.session_days}</dd>
           <dt className="text-muted">{t("values.audit_days")}</dt>
           <dd>{ov.values.audit_days}</dd>
+          <dt className="text-muted">{t("values.audit_archive_days")}</dt>
+          <dd>{ov.values.audit_archive_days}</dd>
         </dl>
       </Card>
 

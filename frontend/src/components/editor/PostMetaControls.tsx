@@ -91,3 +91,53 @@ export function PostCrawlingControl({
     </div>
   );
 }
+
+/** Reading password of the post. `value`: `undefined` = unchanged, `null` = removed at the next save, a string =
+ * new password at the next save. The password itself is never read back: only `protectedNow`. */
+export function PostPasswordControl({
+  protectedNow,
+  value,
+  onChange,
+}: {
+  protectedNow: boolean;
+  value: string | null | undefined;
+  onChange: (value: string | null | undefined) => void;
+}) {
+  const t = useTranslations("PostEditorPage");
+  const status =
+    value === null
+      ? t("passwordWillBeRemoved")
+      : typeof value === "string" && value.length > 0
+        ? t("passwordWillBeSet")
+        : protectedNow
+          ? t("passwordActive")
+          : t("passwordNone");
+  return (
+    <div>
+      <RailLabel>{t("password")}</RailLabel>
+      <p className="mb-1.5 text-[13px] text-muted">{status}</p>
+      <input
+        type="password"
+        autoComplete="new-password"
+        minLength={4}
+        maxLength={200}
+        value={typeof value === "string" ? value : ""}
+        onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value)}
+        placeholder={protectedNow ? t("passwordNewPlaceholder") : t("passwordPlaceholder")}
+        aria-label={t("password")}
+        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+      />
+      {protectedNow && value !== null && (
+        <button type="button" onClick={() => onChange(null)} className="mt-1.5 text-[13px] text-danger hover:underline">
+          {t("passwordRemove")}
+        </button>
+      )}
+      {value === null && (
+        <button type="button" onClick={() => onChange(undefined)} className="mt-1.5 text-[13px] text-muted hover:underline">
+          {t("passwordKeep")}
+        </button>
+      )}
+      <p className="mt-1.5 text-[12px] text-muted">{t("passwordHint")}</p>
+    </div>
+  );
+}

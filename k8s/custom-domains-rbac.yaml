@@ -1,0 +1,34 @@
+# Domini personali degli Spazi (modulo custom_domains): il job `custom_domains.tls` del worker crea
+# un Ingress per ogni dominio verificato, con l'annotazione cert-manager che emette il certificato
+# (HTTP-01, ClusterIssuer di cert-manager-issuer.yaml), e cancella quelli dei domini rimossi.
+# Attivo solo con NOCT_CUSTOM_DOMAINS_K8S_ENABLED="true" (configmap.yaml). Permessi limitati agli
+# `ingresses` del namespace `notturni`: niente Secret, niente risorse di altri namespace.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: custom-domains
+  namespace: notturni
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: custom-domains
+  namespace: notturni
+rules:
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["list", "get", "create", "update", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: custom-domains
+  namespace: notturni
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: custom-domains
+subjects:
+  - kind: ServiceAccount
+    name: custom-domains
+    namespace: notturni

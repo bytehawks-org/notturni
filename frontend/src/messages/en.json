@@ -48,6 +48,7 @@
     "auditRegister": "Audit register",
     "gdprRequests": "GDPR requests",
     "platformSettings": "Platform settings",
+    "modules": "Modules",
     "administration": "ADMINISTRATION",
     "myDashboard": "My dashboard",
     "register": "Audit register",
@@ -77,10 +78,14 @@
     "sectionSystem": "System",
     "moreMenu": "More",
     "closeMenu": "Close menu",
-    "readerArea": "My profile"
+    "readerArea": "My profile",
+    "snippets": "Snippets",
+    "layout": "Home page",
+    "domains": "Domains"
   },
   "BlogNav": {
     "posts": "Posts",
+    "wiki": "Wiki",
     "publications": "Publications",
     "bibliography": "Bibliography",
     "media": "Media",
@@ -307,11 +312,16 @@
     "collaborators": "Collaborators",
     "followers": "Followers",
     "appearance": "Appearance",
+    "fields": "Fields",
+    "snippets": "Snippets",
     "settings": "Settings",
     "media": "Media",
     "newsletter": "Newsletter",
     "outline": "Outline",
-    "git": "Git"
+    "import": "Import",
+    "export": "Export",
+    "git": "Git",
+    "layout": "Home"
   },
   "Overview": {
     "attention": {
@@ -394,9 +404,6 @@
     "primary": "{lang} · primary",
     "addLanguage": "+ Add from your profile languages",
     "languagesNote": "Readers see posts in their language first; untranslated posts fall back to the primary.",
-    "customDomain": "Custom domain",
-    "verifyDns": "Verify DNS",
-    "domainNote": "CNAME → {host}. Certificate issued automatically. Disabled until subdomain routing lands.",
     "dangerZone": "Danger zone",
     "danger": {
       "delete": "Delete this space",
@@ -440,6 +447,8 @@
       "privateSub": "Only you. No followers, no comments, no newsletter."
     },
     "features": {
+      "wiki": "Integrated wiki",
+      "wikiSub": "Wiki pages next to the articles, with a tree index, revision history and [[page]] links, published at /wiki. Pages are not shown on the home, in the feed or in RSS. To turn it off, first convert or delete the wiki pages.",
       "mentions": "@mentions",
       "mentionsSub": "Autocomplete and profile links in posts",
       "fragments": "Fragments",
@@ -454,6 +463,8 @@
       "pagesSub": "About, contacts… under /pagina/{slug}",
       "publicMap": "Public map",
       "publicMapSub": "Readers see the connection map under /mappa",
+      "publicHistory": "Public history of the wiki pages",
+      "publicHistorySub": "Whoever can read a published page also sees its revisions, with editors and differences (/cronologia/…)",
       "publications": "Publications",
       "publicationsSub": "Group posts into chapters under /pub/{name}",
       "brainMap": "Brain map",
@@ -807,7 +818,10 @@
     "verificationIdentifierPlaceholder": "email or username…",
     "verificationDomainPlaceholder": "domain.com…",
     "auditRetention": "Audit log retention (days)",
-    "auditRetentionNote": "Older events are deleted from the database (archived to storage first, if enabled). Minimum 7 days.",
+    "auditRetentionNote": "Older events (they hold IP addresses) are deleted from the database, archived to storage first when archiving is on. 7 to 3650 days, default 35.",
+    "auditArchiveRetention": "Audit archive retention (days)",
+    "auditArchiveRetentionNote": "Weekly archives on storage are deleted past this limit. 30 to 3650 days, never fewer than the database; default 365.",
+    "retentionFromEnv": "Set by {name}: cannot be changed here.",
     "footer": "Footer",
     "footerNote": "Shown at the bottom of every public page, on the platform and on every space. Free Markdown: images and links are supported.",
     "footerColumn1": "Column 1",
@@ -929,7 +943,11 @@
     "readerConfirming": "Confirming…",
     "readerBack": "Use a different email",
     "readerSignupOff": "Reader sign-up is not enabled on this site.",
-    "readerCaptchaMissing": "Complete the anti-abuse check."
+    "readerCaptchaMissing": "Complete the anti-abuse check.",
+    "loginForDomain": "Sign in to continue on {domain}.",
+    "domainSigningIn": "Signing in…",
+    "domainSignInFailed": "Sign-in on the domain failed.",
+    "domainSignInRetry": "Sign in again"
   },
   "FragmentsPage": {
     "title": "Fragments",
@@ -1274,7 +1292,17 @@
     "restoreConfirm": "Restore revision #{revision}? Unsaved changes in the editor will be lost.",
     "restoreSummary": "Restored revision #{revision}",
     "subtitleLabel": "Subtitle (optional)",
-    "subtitlePlaceholder": "Subtitle (optional)"
+    "subtitlePlaceholder": "Subtitle (optional)",
+    "password": "Reading password",
+    "passwordNone": "None: anyone can read the post.",
+    "passwordActive": "Active: readers must enter it.",
+    "passwordWillBeSet": "It will be set on save.",
+    "passwordWillBeRemoved": "It will be removed on save.",
+    "passwordPlaceholder": "Set a password (min 4)",
+    "passwordNewPlaceholder": "New password (leave empty to keep it)",
+    "passwordRemove": "Remove password",
+    "passwordKeep": "Undo removal",
+    "passwordHint": "Title and cover stay visible; text and subtitle only after unlocking. The owner and the members of the space always read it."
   },
   "NewPostPage": {
     "titlePlaceholder": "Title",
@@ -2315,6 +2343,7 @@
     "emptyBody": "Footnotes from your posts will show up here."
   },
   "OutlineTab": {
+    "newPage": "+ New wiki page",
     "emptyTitle": "No pages",
     "emptyBody": "Create the first page: it will show up here and you can arrange pages in a tree.",
     "hint": "Reorder pages and nest them as subpages. Changes apply once saved.",
@@ -2325,7 +2354,17 @@
     "save": "Save outline",
     "saving": "Saving…",
     "discard": "Discard changes",
-    "saved": "Outline saved"
+    "saved": "Outline saved",
+    "openTranslation": "Open the {locale} translation"
+  },
+  "ContentKindSelect": {
+    "label": "Content type",
+    "article": "Article",
+    "wiki": "Wiki page",
+    "hint": {
+      "article": "Shown on the home, in the feed and in RSS; it can be part of a publication.",
+      "wiki": "Listed in the wiki index, with revision history; not shown in the feed."
+    }
   },
   "PageParentSelect": {
     "label": "Parent page",
@@ -2343,7 +2382,9 @@
     "previous": "Previous",
     "next": "Next",
     "onThisPage": "On this page",
-    "noPages": "No published pages."
+    "noPages": "No published pages.",
+    "wikiIntro": "The wiki pages of {blog}, organized by topic.",
+    "history": "History"
   },
   "GitSyncTab": {
     "intro": "Exports the published texts of this space as Markdown files to a dedicated branch of a Git repository (GitHub, GitLab, Forgejo…), so you have a copy elsewhere. Export only: manual changes in the repository never come back here and get overwritten.",
@@ -2572,7 +2613,8 @@
     "values": {
       "instance_fqdn": "Domain",
       "session_days": "Session length (days)",
-      "audit_days": "Audit log retention (days)"
+      "audit_days": "Audit log retention (days)",
+      "audit_archive_days": "Audit archive retention (days)"
     },
     "docs": {
       "privacy": "Privacy policy",
@@ -3156,12 +3198,541 @@
   },
   "AccessGate": {
     "loading": "Loading…",
-    "title": "Members only",
-    "loginNotice": "This content is available to signed-in members. Sign in to read it.",
+    "title": "Members-only content",
+    "loginNotice": "This content is not available to visitors without an account. Sign in to read it.",
     "signIn": "Sign in",
     "loadError": "This content could not be loaded. Try again later.",
     "postsHeading": "Posts",
     "noPosts": "No posts yet.",
-    "author": "By {name}"
+    "author": "By {name}",
+    "signUp": "Sign up",
+    "signUpNotice": "No account yet? Sign up: once signed in you can read the content reserved for members.",
+    "noPages": "No wiki pages."
+  },
+  "VersionsPanel": {
+    "title": "Documentation versions",
+    "hint": "A version is a read-only copy of the pages published right now, readable at /versioni/… next to the current pages. The current pages keep changing; the version does not.",
+    "empty": "No versions: readers see only the current pages.",
+    "slug": "Slug",
+    "label": "Label",
+    "labelPlaceholder": "Version 1",
+    "create": "Create version",
+    "created": "Version created",
+    "rename": "Rename",
+    "renamed": "Label updated",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "deleted": "Version deleted",
+    "deleteTitle": "Delete the version?",
+    "deleteBody": "Its pages are deleted and the links to this version stop working. Type the slug to confirm.",
+    "pages": "{count, plural, one {# page} other {# pages}}",
+    "slugInvalid": "1 to 40 characters among a-z, 0-9, dot, hyphen and underscore; starts with a letter or a digit."
+  },
+  "PublicHistory": {
+    "eyebrow": "History",
+    "backToPage": "Back to the page",
+    "hint": "Each revision shows who saved it and the differences from the previous one. Revisions older than the last 200 are not kept.",
+    "notFound": "Page not found, or its history is not public."
+  },
+  "DocVersions": {
+    "title": "Versions",
+    "intro": "The documentation versions of {space}: read-only copies of the pages as they were at release time.",
+    "version": "Version",
+    "latest": "Current",
+    "goToLatest": "Go to the current version",
+    "banner": "You are reading version {version}, read-only.",
+    "readOnly": "Read-only copy of the pages as they were when this version was released.",
+    "pages": "{count, plural, one {# page} other {# pages}}"
+  },
+  "ImportTab": {
+    "intro": "Bring the contents of another site into the Space from its export file. The preview reads the file without saving anything; the import runs in the background and you can close the page.",
+    "unavailable": "Import is not active on this platform (import module off).",
+    "newTitle": "New import",
+    "format": "Format",
+    "file": "Export file",
+    "formats": {
+      "wordpress": "WordPress (WXR)",
+      "ghost": "Ghost (JSON)",
+      "drupal": "Drupal (CSV/JSON/XML)",
+      "joomla": "Joomla (CSV/JSON/XML)",
+      "csv": "CSV",
+      "json": "JSON",
+      "xml": "XML"
+    },
+    "formatHelp": {
+      "wordpress": "Tools → Export → All content. Posts, categories, tags and featured image.",
+      "ghost": "Settings → Labs → Export your content. Give the address of the site for the images.",
+      "drupal": "Views Data Export or a phpMyAdmin export of the node table. The fields are already mapped; you can correct them after the preview.",
+      "joomla": "phpMyAdmin export of the articles table (#__content). The fields are already mapped; you can correct them after the preview.",
+      "csv": "First row with the field names; comma, semicolon or tab separator.",
+      "json": "An array of objects (also nested in an object). Nested fields use a dot, e.g. author.name.",
+      "xml": "Repeated elements, one per item. Attributes are written as @name."
+    },
+    "statusLabel": "Status",
+    "statusKeep": "As in the source",
+    "statusDraft": "All as drafts",
+    "conflictLabel": "Address already used",
+    "conflictSkip": "Skip",
+    "conflictRename": "Rename",
+    "importMedia": "Copy the images into the library of the Space",
+    "includePages": "Also include the pages",
+    "baseUrl": "Address of the source site",
+    "baseUrlHelp": "Needed for images with a relative path and for Ghost (__GHOST_URL__).",
+    "contentFormat": "Text format",
+    "contentFormats": {
+      "html": "HTML",
+      "markdown": "Markdown",
+      "text": "Plain text"
+    },
+    "records": "Items to import",
+    "recordsHelpJson": "Path of the array, e.g. data.posts. Empty = the first array found.",
+    "recordsHelpXml": "Name of the repeated element, e.g. item. Empty = found automatically.",
+    "mappingTitle": "Field mapping",
+    "mappingHelp": "For each field of the post choose the field of the file. Title and text are required; the text can join more fields.",
+    "targets": {
+      "title": "Title",
+      "content": "Text",
+      "slug": "Address (slug)",
+      "excerpt": "Subtitle",
+      "status": "Status",
+      "published_at": "Publication date",
+      "tags": "Tags",
+      "category": "Category",
+      "cover_image": "Cover image",
+      "locale": "Language"
+    },
+    "unmapped": "— none —",
+    "addSource": "+ field",
+    "preview": "Preview",
+    "previewAgain": "Update the preview",
+    "start": "Start the import",
+    "oneAtATime": "An import is running: you can start another one when it ends.",
+    "queued": "Import started.",
+    "previewTitle": "Preview: {total, plural, one {# item} other {# items}} in the file",
+    "untitled": "(untitled)",
+    "itemStatus": {
+      "published": "Published",
+      "draft": "Draft",
+      "trashed": "Trashed"
+    },
+    "historyTitle": "Imports",
+    "noJobs": "No imports.",
+    "jobStatus": {
+      "queued": "Queued",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed"
+    },
+    "counts": "{processed}/{total} read · {created} created · {skipped} skipped · {failed} with errors",
+    "mediaCounts": "images: {imported} copied, {failed} failed",
+    "itemErrors": "{count, plural, one {# item not imported} other {# items not imported}}"
+  },
+  "ExportTab": {
+    "intro": "Download the contents of the Space as a ZIP archive, in the format of another platform or as a generic file. The archive is prepared in the background and can be downloaded for a few days.",
+    "unavailable": "Export is not active on this platform (export module off).",
+    "newTitle": "New export",
+    "format": "Format",
+    "formatHelp": {
+      "wordpress": "WXR file for Tools → Import → WordPress: posts, wiki pages, categories, tags and covers.",
+      "ghost": "JSON file for Settings → Labs → Import. Ghost has no categories: the category becomes the first tag.",
+      "drupal": "JSON with the fields of a node (title, body, path, field_tags…), for Feeds or Migrate.",
+      "joomla": "JSON with the fields of the articles table (title, alias, introtext, state…).",
+      "csv": "One row per post with title, slug, content, excerpt, status, published_at, tags, category, cover_image, locale.",
+      "json": "An array of posts with the same fields as the CSV.",
+      "xml": "One «post» element per post, with the same fields as the CSV."
+    },
+    "contentFormat": "Text format",
+    "includeDrafts": "Include drafts and texts under review",
+    "includeMedia": "Include the image files of the library",
+    "start": "Prepare the archive",
+    "queued": "Export started.",
+    "oneAtATime": "An export is running: you can start another one when it ends.",
+    "historyTitle": "Exports",
+    "noJobs": "No exports.",
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "done": "Ready",
+      "failed": "Failed",
+      "expired": "Expired"
+    },
+    "counts": "{items, plural, one {# post} other {# posts}} · {media, plural, one {# image} other {# images}} · {size}",
+    "mediaSkipped": "{count, plural, one {# image left as a link} other {# images left as links}}",
+    "expires": "downloadable until {date}",
+    "download": "Download",
+    "downloadFailed": "Download failed. Try again."
+  },
+  "CustomFieldsPanel": {
+    "title": "Custom fields",
+    "empty": "—",
+    "yes": "Yes",
+    "no": "No",
+    "private": "Private"
+  },
+  "CustomFieldsTab": {
+    "intro": "Extra fields of the posts of this Space (e.g. place, rating, event date). Writers fill them in the editor; the public ones appear below the post.",
+    "unavailable": "Custom fields are not enabled on this platform.",
+    "listTitle": "Fields of the Space",
+    "empty": "No custom fields.",
+    "newTitle": "New field",
+    "editTitle": "Edit “{label}”",
+    "label": "Label",
+    "key": "Key",
+    "keyHelp": "Stable name used by the API and in exports: lowercase letters, digits and _, starting with a letter. It cannot change after creation.",
+    "type": "Type",
+    "types": {
+      "text": "Short text",
+      "textarea": "Long text",
+      "number": "Number",
+      "date": "Date",
+      "url": "Link",
+      "boolean": "Yes/No",
+      "select": "Choice"
+    },
+    "options": "Choices",
+    "optionsHelp": "One per line, 1 to 50.",
+    "optionsEditHelp": "One per line, 1 to 50. Posts with a removed choice are left without a value.",
+    "help": "Help text",
+    "publicToggle": "Show to readers",
+    "public": "public",
+    "private": "private",
+    "add": "Add field",
+    "save": "Save",
+    "edit": "Edit",
+    "delete": "Delete",
+    "moveUp": "Move “{label}” up",
+    "moveDown": "Move “{label}” down",
+    "confirmDelete": "Delete the field “{label}” and its values in every post?",
+    "created": "Field added.",
+    "saved": "Field saved.",
+    "full": "You reached the maximum of {max} fields."
+  },
+  "PostCustomFields": {
+    "title": "Details",
+    "yes": "Yes",
+    "no": "No"
+  },
+  "AdminModules": {
+    "title": "Modules",
+    "intro": "Optional modules of the platform. A switch applies at once for everyone (routes, consumers and database schema); the data of a module that is off stays intact. A fresh identity check is needed.",
+    "lastError": "The last change was not applied: {error}",
+    "pending": "Change in progress: the replicas apply it within seconds.",
+    "optionalTitle": "Optional modules",
+    "coreTitle": "Core modules",
+    "coreIntro": "Always on, they cannot be switched off.",
+    "requires": "Requires: {modules}",
+    "defaultOn": "on by default",
+    "defaultOff": "off by default",
+    "locked": "Fixed by the server configuration (NOCT_MODULES_ENABLED / NOCT_MODULES_DISABLED or Helm values): cannot be changed here.",
+    "offInSolo": "off in solo mode",
+    "blockedRequires": "To switch it on, first switch on: {modules}.",
+    "blockedRequiredBy": "To switch it off, first switch off: {modules}.",
+    "stateActive": "On",
+    "stateInactive": "Off",
+    "statePending": "Applying",
+    "enabled": "Module {name} switched on.",
+    "disabled": "Module {name} switched off."
+  },
+  "PasswordGate": {
+    "notice": "This content is password protected. Enter the password to read it.",
+    "label": "Password",
+    "submit": "Unlock",
+    "opening": "Opening…",
+    "wrong": "Wrong password.",
+    "tooMany": "Too many attempts: try again in a minute.",
+    "error": "The content could not be opened. Try again.",
+    "badge": "Password protected"
+  },
+  "Snippets": {
+    "adminTitle": "Platform snippets",
+    "intro": "Snippets are reusable blocks: write a tag in the text of a post, a page or a newsletter and the site replaces it with the content of the snippet (HTML on the site and in e-mails, plain text in the text-only version).",
+    "syntax": "[[noct:name]] · [[noct:name:value]] · [[noct:name:key=value,key2=\"value, with comma\"]]",
+    "group": {
+      "base": "Base snippets",
+      "platform": "Platform snippets",
+      "space": "Space snippets"
+    },
+    "empty": "No snippets.",
+    "required": "required",
+    "defaultValue": "default: {value}",
+    "copy": "Copy the tag",
+    "copied": "Copied: {tag}",
+    "edit": "Edit",
+    "delete": "Delete",
+    "add": "Create snippet",
+    "save": "Save",
+    "newTitle": "New snippet",
+    "editTitle": "Edit {name}",
+    "name": "Name",
+    "nameHelp": "Lowercase letters, digits, _ and -; starts with a letter. It does not change after the creation and cannot be the name of a base snippet.",
+    "nameInvalid": "Invalid name.",
+    "description": "Description",
+    "params": "Parameters",
+    "paramsHelp": "Up to 10. The first parameter gets the value of the short form [[noct:name:value]].",
+    "paramName": "name",
+    "paramDefault": "default",
+    "paramDescription": "description",
+    "removeParam": "Remove the parameter {name}",
+    "addParam": "Add parameter",
+    "templateHtml": "HTML template",
+    "templateHelp": "Jinja syntax (minijinja). Values: params.name, space.name, space.url, post.title, post.url. The result is cleaned: no scripts, styles or forms.",
+    "templateText": "Text template (optional)",
+    "templateTextHelp": "For the text-only version of newsletters. Empty = text taken from the HTML.",
+    "sample": "Test tag",
+    "preview": "Preview",
+    "previewHtml": "HTML preview of the snippet",
+    "errors": {
+      "unknown": "Unknown snippet.",
+      "args_invalid": "Invalid tag values or missing required parameter.",
+      "render_failed": "Error in the template or computation limit exceeded.",
+      "too_large": "The result exceeds 64 KiB.",
+      "too_many": "Too many tags in the same document (max 20)."
+    },
+    "saved": "Snippet saved.",
+    "created": "Snippet created.",
+    "confirmDelete": "Delete the snippet {name}? The tags that use it will stay as text.",
+    "unavailable": "The snippets module is not active on this platform.",
+    "guide": "Functions to read the public data of the Space: posts(limit=5, tag, category, lang) with title, url, date, excerpt; media(limit=6) with url, alt, post_title, post_url; links(limit=5) with url, text, post_title, post_url; field(key) with label and value of the public custom field of the post. Only published, not hidden posts without a password are read; at most 20 reads per document.",
+    "panelTitle": "Snippets",
+    "panelHelp": "Click a tag to copy it, then paste it in the text. It is not expanded inside code."
+  },
+  "Layouts": {
+    "title": "Page layout",
+    "adminTitle": "Platform page layouts",
+    "defaultInUse": "This page uses the default layout.",
+    "customInUse": "This page uses this layout",
+    "startFromDefault": "Start from the default layout",
+    "startEmpty": "Start from an empty page",
+    "viewPage": "View the page ↗",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Layout saved.",
+    "saveError": "The layout could not be saved.",
+    "loadError": "The layout could not be loaded.",
+    "reset": "Restore the default",
+    "resetDone": "The page uses the default layout again.",
+    "confirmReset": "Go back to the default layout? The saved layout is deleted.",
+    "blocksCount": "{count, plural, one {# block} other {# blocks}}",
+    "help": "Drag the blocks or use the arrows to order them; click a block for its options. With no blocks in the side column, the main column uses the full width.",
+    "regions": {
+      "main": "Main column",
+      "aside": "Side column"
+    },
+    "asideEmpty": "No blocks: the page has one column.",
+    "column": "Column",
+    "columnN": "Column {n}",
+    "blockType": "Block type",
+    "add": "Add",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "duplicate": "Duplicate",
+    "remove": "Remove",
+    "wireframe": "Page outline",
+    "wikiNotice": "This Space is shown as a wiki or documentation: without a saved layout its home page is the page index. Use the Index block to place it in a layout.",
+    "markdownHelp": "Markdown. You can use snippets: [[noct:name]].",
+    "fields": {
+      "title": "Title (optional)",
+      "markdown": "Text",
+      "view": "View",
+      "limit": "How many items",
+      "tag": "Only with the tag",
+      "category": "Only in the category (slug)",
+      "locale": "Only in the language (it, en, …)",
+      "filterable": "Follows the page filters (?tag=, ?category=)",
+      "url": "Address (https://… or /path)",
+      "alt": "Alternative text",
+      "caption": "Caption",
+      "link": "Link (optional)",
+      "label": "Button text",
+      "style": "Style",
+      "cover": "Show the cover",
+      "columns": "Number of columns"
+    },
+    "views": {
+      "list": "List",
+      "masonry": "Masonry",
+      "featured": "Featured",
+      "index": "Index",
+      "stream": "Stream (full articles)"
+    },
+    "styles": {
+      "primary": "Primary",
+      "secondary": "Secondary"
+    },
+    "limits": {
+      "unknown": "Unknown block type.",
+      "total": "The maximum number of blocks (40) is reached.",
+      "region": "This column already has the maximum number of blocks.",
+      "column": "A column has at most 10 blocks.",
+      "place": "This block goes only in the main column.",
+      "single": "This block can appear only once."
+    },
+    "errors": {
+      "emptyMain": "The main column needs at least one block.",
+      "textRequired": "A text block is empty.",
+      "textTooLong": "A text block has more than 20,000 characters.",
+      "urlInvalid": "An address is not valid: use https://…, mailto: or a path that starts with /.",
+      "buttonInvalid": "A button has no text or an address that is not valid.",
+      "contentRequired": "This page needs the Page content block."
+    },
+    "types": {
+      "content": {
+        "name": "Page content",
+        "help": "The page's own content: the directory, the posts of the tag or category, the body of the email. Required once in every page but the home page."
+      },
+      "index": {
+        "name": "Index",
+        "help": "The index of the sections and pages of a wiki or documentation Space."
+      },
+      "identity": {
+        "name": "Space header",
+        "help": "Cover, icon, title, subtitle and description of the Space."
+      },
+      "manifesto": {
+        "name": "Manifesto",
+        "help": "The introduction text of the platform. As the first block it uses the full width."
+      },
+      "text": {
+        "name": "Text",
+        "help": "Free Markdown text, with snippets."
+      },
+      "posts": {
+        "name": "Posts",
+        "help": "The latest posts, filtered by tag, category or language, in one of the views."
+      },
+      "feed": {
+        "name": "Feed",
+        "help": "The full feed: Latest/Following tabs, language filter and page filters."
+      },
+      "trending": {
+        "name": "Trending tags",
+        "help": "The tags used most in the last 7 days."
+      },
+      "categories": {
+        "name": "Categories",
+        "help": "The category filters of the Space."
+      },
+      "image": {
+        "name": "Image",
+        "help": "An image with optional alternative text, caption and link."
+      },
+      "button": {
+        "name": "Button",
+        "help": "A highlighted link."
+      },
+      "columns": {
+        "name": "Columns",
+        "help": "2 or 3 columns side by side, each with its own blocks (on mobile they go one below the other)."
+      },
+      "newsletter": {
+        "name": "Newsletter signup",
+        "help": "The newsletter signup form."
+      },
+      "blogs": {
+        "name": "List of Spaces",
+        "help": "The most active Spaces."
+      },
+      "start": {
+        "name": "Start your blog",
+        "help": "The box that invites people to sign up."
+      },
+      "archive": {
+        "name": "Archive",
+        "help": "The posts by year and month."
+      },
+      "about": {
+        "name": "About",
+        "help": "Number of posts, language, bibliography and RSS feed."
+      },
+      "publications": {
+        "name": "Publications",
+        "help": "The link to the publications, when the Space has some."
+      },
+      "divider": {
+        "name": "Divider",
+        "help": "A separator line."
+      }
+    },
+    "unavailable": "Layouts are not available: the `layouts` module is off.",
+    "pagesLabel": "Pages",
+    "pages": {
+      "home": {
+        "name": "Home",
+        "help": "The home page."
+      },
+      "blogs": {
+        "name": "Spaces",
+        "help": "The directory of Spaces (/blogs). The Page content block places the directory with its search and filters."
+      },
+      "users": {
+        "name": "Users",
+        "help": "The user directory (/users). The Page content block places the directory with its search and filters."
+      },
+      "tag": {
+        "name": "Tag",
+        "help": "The page of a tag (/tag/…). The Page content block places the posts with the tag."
+      },
+      "category": {
+        "name": "Category",
+        "help": "The home page filtered by a category (?category=). The Page content block places the filtered posts; without this layout the home layout is used."
+      },
+      "newsletter": {
+        "name": "Newsletter",
+        "help": "The frame of every newsletter email: one column of email blocks. The Page content block places the campaign or the new post; the footer with the unsubscribe link is always added."
+      }
+    },
+    "previewOpen": "Live preview",
+    "previewClose": "Close the preview",
+    "preview": "Preview",
+    "previewUpdating": "Updating…",
+    "previewNewTab": "Open in a new tab ↗",
+    "previewNote": "The preview shows the unsaved draft and updates after every change. Its link works for {minutes} minutes.",
+    "previewError": "The preview could not be updated.",
+    "previewText": "Show the text version",
+    "previewSampleTag": "Sample tag",
+    "previewSampleCategory": "Sample category (slug)"
+  },
+  "SpaceDomain": {
+    "label": "Domain",
+    "save": "Set domain",
+    "verify": "Verify DNS",
+    "remove": "Remove domain",
+    "copy": "Copy",
+    "intro": "Serve the Space on a domain of yours (e.g. journal.example.com). Once verified it becomes the main address of the Space.",
+    "txtHelp": "1. Publish this TXT record in the domain's DNS, then press “Verify DNS”.",
+    "cnameHelp": "2. Point the domain to the platform with a CNAME.",
+    "redirectNote": "With the domain active, the Space's platform addresses redirect (308) to your domain. The dashboard stays on the platform; signing in from your domain goes through the platform and comes back to the domain with the session.",
+    "verified": "Domain verified: the TLS certificate can take a few minutes.",
+    "notPublic": "The domain is verified but the Space is not public: it will serve the Space only once the Space is public.",
+    "unavailable": "Personal domains are not enabled on this instance.",
+    "ownerOnly": "Only the Space owner can set its domain.",
+    "activeReadOnly": "The Space is served on {domain}.",
+    "removeTitle": "Remove the domain?",
+    "removeBody": "The Space goes back to the platform addresses. Type the domain to confirm.",
+    "status": {
+      "pending": "pending verification",
+      "verified": "verified",
+      "failed": "verification failed",
+      "active": "active"
+    },
+    "apexHelp": "2. The domain is an apex domain: DNS allows no CNAME there, create these A/AAAA records.",
+    "apexNoAddresses": "The domain is an apex domain: create A/AAAA records to the platform addresses (ask the administrator), or an ALIAS/ANAME record to {target} if your DNS provider supports it."
+  },
+  "AdminDomains": {
+    "title": "Space domains",
+    "intro": "Personal domains of every Space, with state and owner. Removing a domain sends the Space back to the platform addresses.",
+    "search": "Search by domain or Space",
+    "empty": "No domains.",
+    "unavailable": "Personal domains are not enabled on this instance.",
+    "domain": "Domain",
+    "space": "Space",
+    "owner": "Owner",
+    "status": "State",
+    "created": "Created",
+    "remove": "Remove",
+    "removeTitle": "Remove the domain?",
+    "removeBody": "The Space goes back to the platform addresses and the owner has to verify the domain again. Type the domain to confirm.",
+    "removed": "Domain removed."
   }
 }

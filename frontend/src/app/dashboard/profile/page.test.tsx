@@ -5,7 +5,7 @@ import ProfilePage from "@/app/dashboard/profile/page";
 import { renderWithIntl } from "@/test/render";
 
 const flags = vi.hoisted(() => ({ isSolo: true, subdomainsEnabled: false }));
-vi.mock("@/components/SiteConfigProvider", () => ({ useSiteFlags: () => flags }));
+vi.mock("@/components/SiteConfigProvider", () => ({ useModule: () => true, useModules: () => () => true, useSiteFlags: () => flags }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }));
 // Covered by TenantSmtp.test.tsx.
 vi.mock("@/components/newsletter/TenantSmtp", () => ({ PersonalSmtpCard: () => null }));

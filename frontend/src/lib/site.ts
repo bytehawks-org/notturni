@@ -70,8 +70,22 @@ export const siteUrl = () => siteConfig().siteUrl;
 /** Host only (no scheme/port), to show `{slug}.{host}` in the directories. */
 export const siteHost = () => new URL(siteConfig().siteUrl).hostname;
 
-/** Base URL of the API calls from the browser. */
-export const apiUrl = () => siteConfig().apiUrl;
+/** `true` for a host that is neither the site host nor one of its subdomains: in platform mode, the personal
+ * domain of a Space. */
+export function isSpaceDomainHost(hostname: string): boolean {
+  const host = siteHost();
+  const h = hostname.toLowerCase();
+  // local addresses (development, a port-forward) are never a Space domain
+  const local = h === "localhost" || /^[\d.]+$/.test(h) || h.includes(":") || h.startsWith("[");
+  return siteConfig().deploymentMode === "platform" && !local && h !== host && !h.endsWith(`.${host}`);
+}
+
+/** Base URL of the API calls from the browser. On the personal domain of a Space the API is on the same
+ * origin (the Ingress of the domain routes `/api` to the backend): its session cookies are host-only there. */
+export const apiUrl = () => {
+  if (typeof window !== "undefined" && isSpaceDomainHost(window.location.hostname)) return window.location.origin;
+  return siteConfig().apiUrl;
+};
 
 /** Platform name from the env. The layout replaces it with the one from `/admin/seo` if set. */
 export const siteName = () => siteConfig().siteName;
@@ -97,3 +111,26 @@ export const postHref = (blogSlug: string, postSlug: string, primarySlug: string
 
 /** Public address shown for a blog: `{slug}.{host}` with subdomains enabled, otherwise `{siteUrl}/{slug}`. */
 export const blogAddress = (slug: string) => (subdomainsEnabled() ? `${slug}.${siteHost()}` : `${siteUrl()}/${slug}`);
+
+/** `path` (a `/{slug}/...` permalink or space path) as served on the Space's own host: without the slug prefix
+ * (`/` for the home). Same rule as `on_own_domain` in crates/noct-core/src/permalink.rs. */
+export function onOwnDomain(slug: string, path: string): string {
+  const prefix = `/${slug}`;
+  if (path === prefix) return "/";
+  if (path.startsWith(`${prefix}/`) || path.startsWith(`${prefix}?`)) return path.slice(prefix.length);
+  return path;
+}
+
+type SpaceLike = { slug: string; custom_domain?: string | null } | null | undefined;
+
+/** Canonical href of a Space page. A Space with an active personal domain (`custom_domain`) is served there:
+ * `https://{domain}{path without the slug}`; otherwise `path` unchanged (relative, resolved by `metadataBase`). */
+export function spaceCanonical(blog: SpaceLike, path: string): string {
+  return blog?.custom_domain ? `https://${blog.custom_domain}${onOwnDomain(blog.slug, path)}` : path;
+}
+
+/** Absolute URL of a Space page (feeds, sitemaps): the personal domain when active, otherwise the site URL. */
+export function spaceAbsoluteUrl(blog: SpaceLike, path: string): string {
+  const canonical = spaceCanonical(blog, path);
+  return canonical.startsWith("https://") ? canonical : `${siteUrl()}${path}`;
+}

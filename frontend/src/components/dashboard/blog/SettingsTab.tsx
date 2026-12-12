@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SegmentedControl, Toggle } from "@/components/ui/Controls";
 import { FieldGroup, FieldHelp, Input, Label, TextArea } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
-import { useSiteFlags } from "@/components/SiteConfigProvider";
+import { useModule, useSiteFlags } from "@/components/SiteConfigProvider";
 import { CoverImageUpload } from "@/components/editor/CoverImageUpload";
 import { FaviconUpload } from "@/components/dashboard/blog/FaviconUpload";
 import { FederationSharing } from "@/components/dashboard/blog/FederationSharing";
@@ -31,7 +31,8 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatDate } from "@/lib/format";
 import { COMMON_LANGUAGES, languageName } from "@/lib/languages";
-import { blogAddress, isPrimaryBlog, siteHost, siteUrl, subdomainsEnabled } from "@/lib/site";
+import { isPrimaryBlog, siteHost, siteUrl, subdomainsEnabled } from "@/lib/site";
+import { SpaceDomainCard } from "@/components/dashboard/blog/SpaceDomainCard";
 import { useExperimentalFeatures } from "@/lib/experimental";
 import { effectiveDisplayMode } from "@/lib/space-mode";
 import type {
@@ -53,11 +54,13 @@ const DISPLAY_MODES: SpaceDisplayMode[] = ["wiki", "docs"];
 const COMMENT_MODES: CommentsMode[] = ["members", "everyone", "closed"];
 
 /** Settings tab (mockup 5c). It covers identity, visibility, languages, features,
- * domain (disabled until subdomain routing is available) and the danger zone. The danger zone
+ * personal domain (`SpaceDomainCard`, owner only) and the danger zone. The danger zone
  * has transfer to a co-author, pause, ZIP export, deletion with a 30-day grace period, and restore. */
 export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit: boolean; onUpdated: (blog: Blog) => void }) {
   const { user, authFetch } = useAuth();
   const { isSolo } = useSiteFlags();
+  // personal domain: platform only (the API refuses it in solo), with the custom_domains module
+  const domainsOn = useModule("custom_domains") && !isSolo;
   const primarySlug = usePrimaryBlogSlug();
   const t = useTranslations("Settings");
   const tc = useTranslations("Common");
@@ -74,8 +77,12 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
   const [displayMode, setDisplayMode] = useState<SpaceDisplayMode>(effectiveDisplayMode(blog));
   const [commentsMode, setCommentsMode] = useState<CommentsMode>(blog.comments_mode);
   const [mentionsEnabled, setMentionsEnabled] = useState(blog.mentions_enabled);
+  // blog only: integrated wiki (experimental, like wiki and docs Spaces)
+  const [wikiEnabled, setWikiEnabled] = useState(blog.wiki_enabled);
+  const canToggleWiki = blog.kind === "blog" && (blog.wiki_enabled || experimental.includes("wiki"));
   const [staticPagesEnabled, setStaticPagesEnabled] = useState(blog.static_pages_enabled);
   const [publicMapEnabled, setPublicMapEnabled] = useState(blog.public_map_enabled);
+  const [publicHistoryEnabled, setPublicHistoryEnabled] = useState(blog.public_history_enabled ?? false);
   const [publicBibliographyEnabled, setPublicBibliographyEnabled] = useState(blog.public_bibliography_enabled);
   const [publicMediaEnabled, setPublicMediaEnabled] = useState(blog.public_media_enabled);
   const [publicLinksEnabled, setPublicLinksEnabled] = useState(blog.public_links_enabled);
@@ -191,10 +198,13 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
           description,
           visibility,
           ...(blog.kind !== "blog" ? { display_mode: displayMode } : {}),
+          // sent only when changed: switching off is refused (409) while the blog has wiki pages
+          ...(blog.kind === "blog" && wikiEnabled !== blog.wiki_enabled ? { wiki_enabled: wikiEnabled } : {}),
           comments_mode: commentsMode,
           mentions_enabled: mentionsEnabled,
           static_pages_enabled: staticPagesEnabled,
           public_map_enabled: publicMapEnabled,
+          ...(blog.wiki_enabled ? { public_history_enabled: publicHistoryEnabled } : {}),
           public_bibliography_enabled: publicBibliographyEnabled,
           public_media_enabled: publicMediaEnabled,
           public_links_enabled: publicLinksEnabled,
@@ -244,7 +254,7 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
   return (
     <div className="grid gap-8 lg:grid-cols-[170px_minmax(0,1fr)]">
       <nav className="hidden flex-col gap-0.5 text-sm text-muted lg:sticky lg:top-6 lg:flex lg:h-fit">
-        {SECTIONS.filter((id) => (id !== "display" || blog.kind !== "blog") && !(id === "domain" && isSolo)).map((id) => (
+        {SECTIONS.filter((id) => (id !== "display" || blog.kind !== "blog") && !(id === "domain" && !domainsOn)).map((id) => (
           <a key={id} href={`#settings-${id}`} className={`rounded-md px-2.5 py-1.5 no-underline hover:text-foreground ${id === "danger" ? "text-danger" : ""}`}>
             {t(`sections.${id}`)}
           </a>
@@ -547,12 +557,24 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
         <section id="settings-features" className="flex scroll-mt-6 flex-col gap-4">
           <CardTitle>{t("sections.features")}</CardTitle>
           <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface px-4 py-3">
+            {canToggleWiki && (
+              <>
+                <Toggle checked={wikiEnabled} onChange={(v) => canEdit && setWikiEnabled(v)} label={t("features.wiki")} />
+                <span className="-mt-2 text-[13px] text-muted">{t("features.wikiSub")}</span>
+              </>
+            )}
             <Toggle checked={mentionsEnabled} onChange={(v) => canEdit && setMentionsEnabled(v)} label={t("features.mentions")} />
             <span className="-mt-2 text-[13px] text-muted">{t("features.mentionsSub")}</span>
             <Toggle checked={staticPagesEnabled} onChange={(v) => canEdit && setStaticPagesEnabled(v)} label={t("features.pages")} />
             <span className="-mt-2 text-[13px] text-muted">{t("features.pagesSub")}</span>
             <Toggle checked={publicMapEnabled} onChange={(v) => canEdit && setPublicMapEnabled(v)} label={t("features.publicMap")} />
             <span className="-mt-2 text-[13px] text-muted">{t("features.publicMapSub")}</span>
+            {blog.wiki_enabled && (
+              <>
+                <Toggle checked={publicHistoryEnabled} onChange={(v) => canEdit && setPublicHistoryEnabled(v)} label={t("features.publicHistory")} />
+                <span className="-mt-2 text-[13px] text-muted">{t("features.publicHistorySub")}</span>
+              </>
+            )}
             <Toggle checked={publicBibliographyEnabled} onChange={(v) => canEdit && setPublicBibliographyEnabled(v)} label={t("features.bibliography")} />
             <span className="-mt-2 text-[13px] text-muted">{t("features.bibliographySub")}</span>
             <Toggle checked={publicMediaEnabled} onChange={(v) => canEdit && setPublicMediaEnabled(v)} label={t("features.media")} />
@@ -579,15 +601,11 @@ export function SettingsTab({ blog, canEdit, onUpdated }: { blog: Blog; canEdit:
           </div>
         </section>
 
-        {/* Custom domain is platform-only: the box is hidden in solo (API unchanged). */}
-        {!isSolo && (
-          <section id="settings-domain" className="flex scroll-mt-6 flex-col gap-3 opacity-70">
+        {/* Personal domain: platform only, hidden in solo (the API refuses it there). */}
+        {domainsOn && (
+          <section id="settings-domain" className="flex scroll-mt-6 flex-col gap-3">
             <CardTitle>{t("sections.domain")}</CardTitle>
-            <FieldGroup className="mb-0 max-w-md">
-              <Label htmlFor="blog-domain">{t("customDomain")}</Label>
-              <Input id="blog-domain" disabled value={blog.custom_domain ?? ""} placeholder={`${blog.slug}.example.eu`} />
-            </FieldGroup>
-            <span className="text-[13px] text-muted">{t("domainNote", { host: isPrimaryBlog(blog.slug, primarySlug) ? (subdomainsEnabled() ? siteHost() : siteUrl()) : blogAddress(blog.slug) })}</span>
+            <SpaceDomainCard blog={blog} isOwner={!!user && user.id === blog.owner_id} />
           </section>
         )}
 

@@ -37,7 +37,7 @@ impl EntityExtension for PostPublication {
                     )
                     .bind(ctx.entity_id)
                     .bind(source)
-                    .execute(conn)
+                    .execute(&mut *conn)
                     .await?;
                 }
             }
@@ -45,7 +45,7 @@ impl EntityExtension for PostPublication {
             Some(Value::Null) => {
                 sqlx::query("DELETE FROM post_publications WHERE post_id = $1")
                     .bind(ctx.entity_id)
-                    .execute(conn)
+                    .execute(&mut *conn)
                     .await?;
             }
             Some(Value::String(raw)) => {
@@ -70,10 +70,26 @@ impl EntityExtension for PostPublication {
                 )
                 .bind(ctx.entity_id)
                 .bind(id)
-                .execute(conn)
+                .execute(&mut *conn)
                 .await?;
             }
             Some(_) => return Err(ApiError::bad_request(noct_core::tr!("publications.id_invalid"))),
+        }
+        // Publications are series of articles: a wiki page cannot be a chapter. In a blog the check
+        // runs on every save, so it also catches a chapter converted to a page (with its translations);
+        // in wiki and docs Spaces only a new link is refused, so older chapters stay editable.
+        let (wiki_chapter, in_blog): (bool, bool) = sqlx::query_as(
+            "SELECT EXISTS (SELECT 1 FROM posts p JOIN post_publications pp ON pp.post_id = p.id
+                    WHERE p.content_kind = 'wiki'
+                      AND p.translation_group_id = (SELECT translation_group_id FROM posts WHERE id = $1)),
+                    (SELECT kind = 'blog' FROM blogs WHERE id = $2)",
+        )
+        .bind(ctx.entity_id)
+        .bind(ctx.blog.id)
+        .fetch_one(conn)
+        .await?;
+        if wiki_chapter && (in_blog || input.get("publication_id").is_some_and(|v| !v.is_null())) {
+            return Err(ApiError::bad_request(noct_core::tr!("publications.wiki_page_not_allowed")));
         }
         Ok(())
     }

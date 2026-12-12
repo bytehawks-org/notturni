@@ -1,8 +1,8 @@
 # Deploying with the Helm chart
 
-This guide describes how to install, configure, operate and troubleshoot Notturni with the Helm chart in [`helm/notturni/`](../helm/notturni/README.md). It is written against the chart as it is in the repository (chart `0.3.10`, `appVersion` `0.3.10`); every key, default and object name below comes from `values.yaml` and `templates/`.
+This guide describes how to install, configure, operate and troubleshoot Notturni with the Helm chart in [`helm/notturni/`](../helm/notturni/README.md). It is written against the chart as it is in the repository (chart `0.3.28`, `appVersion` `0.3.28`); every key, default and object name below comes from `values.yaml` and `templates/`.
 
-**Status.** The chart passes `helm lint` and `helm template` for the three value sets in `helm/notturni/ci/` and the tests in `bins/noct-api/tests/helm_chart.rs`, with Helm 3.19.0 in CI. It has **not yet been installed on a real cluster**: the smoke test (task T019) is pending. Statements about runtime behavior that rely on a live cluster are marked "not yet verified on a cluster".
+**Status.** The chart passes `helm lint` and `helm template` for the three value sets in `helm/notturni/ci/` and the tests in `bins/noct-api/tests/helm_chart.rs`, with Helm 3.19.0 in CI. The **solo profile** was installed and verified by the owner on a real cluster (reported on 2026-12-10). The **platform profile** has not yet been installed on a real cluster: its smoke test is pending. Statements about runtime behavior that rely on a live cluster are marked "not yet verified on a cluster"; they still apply to the platform profile.
 
 ## Contents
 
@@ -101,7 +101,7 @@ kubectl -n notturni rollout status deploy/notturni-backend
 The workflow `publish-chart.yml` publishes the chart to `oci://ghcr.io/bytehawks-org/charts/notturni` (Helm 3.8 or later). It runs from the develop pipeline (merge into `develop`) and the release pipeline (merge into `main`); see the CI section of the README. A `develop` run publishes chart version and appVersion `X.Y.Z-develop` (a tag overwritten by each run). A `main` run publishes `X.Y.Z` for both. Both values come from `[workspace.package] version` in `Cargo.toml`, and the publish fails if `Chart.yaml` differs. With no `image.*.tag` in your values, the chart uses the appVersion as image tag, so the matching `X.Y.Z-develop` or `X.Y.Z` images.
 
 ```bash
-helm install notturni oci://ghcr.io/bytehawks-org/charts/notturni --version 0.3.10-develop \
+helm install notturni oci://ghcr.io/bytehawks-org/charts/notturni --version 0.3.28-develop \
   -n notturni -f my-solo.yaml --set image.pullPolicy=Always
 ```
 
@@ -136,6 +136,8 @@ The command prints the new user's id. With an empty stdin it generates a passwor
 
 ## 4. Values reference
 
+A map of every value to its environment variable, grouped by scope, is in [PARAMETERS.md](PARAMETERS.md).
+
 The schema in `values.schema.json` rejects wrong types, an invalid `mode` or `storage.type`, and an empty or malformed `ingress.host`. It also rejects unknown keys under `admin` and `secrets`, but not elsewhere: a misspelled key under another section is ignored silently, so check the rendered output.
 
 ### Mode, site identity and admin
@@ -158,7 +160,7 @@ The schema in `values.schema.json` rejects wrong types, an invalid `mode` or `st
 |---|---|---|
 | `image.pullPolicy` | `IfNotPresent` | Applied to every container. |
 | `image.imagePullSecrets` | `[]` | List of `{name: ...}` for a private registry. |
-| `image.backend`, `image.frontend`, `image.moderation` | `ghcr.io/bytehawks-org/notturni-{backend,frontend,moderation}`, tag empty | Empty `tag` means the chart `appVersion` (`0.3.10`). The worker and the `garage-bootstrap` init container use the backend image. |
+| `image.backend`, `image.frontend`, `image.moderation` | `ghcr.io/bytehawks-org/notturni-{backend,frontend,moderation}`, tag empty | Empty `tag` means the chart `appVersion` (`0.3.28`). The worker and the `garage-bootstrap` init container use the backend image. |
 | `image.postgres` | `docker.io/library/postgres:16-alpine` | |
 | `image.redis` | `docker.io/library/redis:7-alpine` | |
 | `image.nats` | `docker.io/library/nats:2-alpine` | |
@@ -224,7 +226,9 @@ SMTP credentials are the Secret keys `NOCT_SMTP_USER` and `NOCT_SMTP_PASSWORD`; 
 
 | Key | Default | Meaning |
 |---|---|---|
-| `modules` | 21 modules, without `image_moderation` | `NOCT_MODULES` at the first start only; see [section 7](#7-modules-and-the-database-wins-caveat). The default list is `link_preview`, `gdpr`, `auth_mfa`, `auth_sso`, `pages`, `backup`, `comments`, `discovery`, `fragments`, `git_sync`, `graph`, `interests`, `legal`, `newsletter`, `notes`, `publications`, `reports`, `taxonomy`, `wiki`, `branding`, `custom_domains`. An empty list omits `NOCT_MODULES` (backend default set). Items must match `^[a-z][a-z0-9_]*$`. |
+| `modules` | 26 modules, without `image_moderation` | `NOCT_MODULES` at the first start only; see [section 7](#7-modules-and-the-database-wins-caveat). The default list is `link_preview`, `gdpr`, `auth_mfa`, `auth_sso`, `pages`, `backup`, `comments`, `discovery`, `fragments`, `git_sync`, `graph`, `import`, `export`, `interests`, `legal`, `newsletter`, `notes`, `publications`, `reports`, `taxonomy`, `wiki`, `branding`, `custom_domains`, `custom_fields`, `snippets`, `layouts`. An empty list omits `NOCT_MODULES` (backend default set). Items must match `^[a-z][a-z0-9_]*$`. |
+| `modulesEnabled` | `[]` | `NOCT_MODULES_ENABLED`: optional modules always on. Reapplied at **every** start over the web UI state and locked in `/admin/moduli`; the modules they require are switched on too. See [section 7](#7-modules-and-the-database-wins-caveat). |
+| `modulesDisabled` | `[]` | `NOCT_MODULES_DISABLED`: optional modules always off, with the same rules; the modules that require them are switched off too. A conflict between the two lists stops the backend start. |
 
 ### Persistence and database
 
@@ -359,6 +363,8 @@ Changing `storage.type` on a live release does not copy existing files from the 
 ## 7. Modules and the database-wins caveat
 
 `NOCT_MODULES` (from the `modules` list) applies only at the first start of an empty database. After that, the module state table in the database wins, and you change modules with `POST /api/v1/admin/modules/{name}/enable` or `.../disable` (Super Admin). Editing `modules` and running `helm upgrade` on an installed release changes the ConfigMap but not the active set. The same holds for a solo install pointed at a database that previously ran as `platform`: `image_moderation` stays active until you turn it off with `POST /api/v1/admin/modules/image_moderation/disable` ([CONFIGURATION.md](CONFIGURATION.md#existing-database-moved-to-solo)).
+
+To fix modules regardless of the database state, use `modulesEnabled` / `modulesDisabled`: they are reapplied at every start (`helm upgrade` plus a backend restart) and lock the modules in the web UI. The dependency rules and the list of modules are in [MODULES.md](MODULES.md).
 
 `image_moderation` is handled by the chart: the template drops it from your list and appends it back only when `moderation.enabled=true` and the list is not empty. With an empty `modules` list the variable is omitted, and the backend default set applies, which includes `image_moderation`. `ci/platform-values.yaml` uses that on purpose.
 

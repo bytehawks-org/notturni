@@ -35,6 +35,8 @@ import type {
   BibliographyEntry,
   BlockedAuthor,
   Blog,
+  AdminBlogDomain,
+  BlogDomain,
   BlogAdminAction,
   BlogComment,
   BlogConfig,
@@ -47,6 +49,25 @@ import type {
   BlogVisibility,
   Backlink,
   GitSyncStatus,
+  ExportInput,
+  CustomField,
+  CustomFieldInput,
+  CustomFieldValues,
+  SnippetCatalog,
+  LayoutPreview,
+  LayoutResponse,
+  PageLayout,
+  SnippetDef,
+  SnippetInput,
+  SnippetPreviewInput,
+  SnippetResult,
+  ExportJob,
+  ModuleInfo,
+  ImportFormat,
+  ImportJob,
+  ImportMapping,
+  ImportOptions,
+  ImportPreview,
   GraphData,
   LegalDoc,
   SeoAdmin,
@@ -56,12 +77,14 @@ import type {
   PublicBlog,
   PublicUser,
   KnownHost,
+  DocVersion,
   OutlineNode,
   RevisionDetail,
   RevisionDiff,
   RevisionSummary,
   SpaceDisplayMode,
   SpaceKind,
+  PostContentKind,
   Category,
   Comment,
   CommentStatus,
@@ -268,6 +291,23 @@ export interface UploadOptions {
 }
 
 /** Multipart body of an identity image: private metadata is removed unless `keepMetadata`. */
+/** File to import with its format; `mapping` only for the generic formats and the presets. */
+export interface ImportInput {
+  file: File;
+  format: ImportFormat;
+  mapping?: ImportMapping | null;
+  options?: ImportOptions;
+}
+
+function buildImportForm({ file, format, mapping, options }: ImportInput): FormData {
+  const formData = new FormData();
+  formData.append("format", format);
+  if (mapping) formData.append("mapping", JSON.stringify(mapping));
+  if (options) formData.append("options", JSON.stringify(options));
+  formData.append("file", file);
+  return formData;
+}
+
 function buildIdentityForm(file: File, keepMetadata: boolean): FormData {
   const formData = new FormData();
   formData.append("file", file);
@@ -311,6 +351,20 @@ export const api = {
      * automatically by the browser. */
     refresh: () => request<SessionResponse>("/api/v1/auth/refresh", { method: "POST", withCredentials: true }),
     logout: () => request<void>("/api/v1/auth/logout", { method: "POST", withCredentials: true }),
+    /** One-time code (60 s) to carry the current session to the active personal domain of a Space. */
+    domainHandoff: (token: string, domain: string) =>
+      request<{ code: string; expires_in: number }>("/api/v1/auth/domain-handoff", {
+        method: "POST",
+        token,
+        body: { domain },
+      }),
+    /** On the domain itself: exchanges the code for a session with host-only cookies. */
+    redeemDomainHandoff: (code: string) =>
+      request<SessionResponse>("/api/v1/auth/domain-handoff/redeem", {
+        method: "POST",
+        body: { code },
+        withCredentials: true,
+      }),
     me: (token: string) => request<CurrentUser>("/api/v1/auth/me", { token }),
     totpSetup: (token: string) =>
       request<{ secret: string; provisioning_uri: string; qr_code_data_uri: string }>(
@@ -372,6 +426,21 @@ export const api = {
   },
 
   blogs: {
+    /** Personal domain of a Space (`custom_domains` module, owner only; 404 when not set or module off). */
+    domain: {
+      get: (token: string, slug: string) => request<BlogDomain>(`/api/v1/blogs/${slug}/domain`, { token }),
+      set: (token: string, slug: string, domain: string) =>
+        request<BlogDomain>(`/api/v1/blogs/${slug}/domain`, { method: "PUT", token, body: { domain } }),
+      verify: (token: string, slug: string) =>
+        request<BlogDomain>(`/api/v1/blogs/${slug}/domain/verify`, { method: "POST", token }),
+      remove: (token: string, slug: string) =>
+        request<void>(`/api/v1/blogs/${slug}/domain`, { method: "DELETE", token }),
+      /** Platform staff: the domains of every Space (`q` filters by domain, slug or title). */
+      adminList: (token: string, q = "") =>
+        request<AdminBlogDomain[]>(`/api/v1/admin/blog-domains${q ? `?q=${encodeURIComponent(q)}` : ""}`, { token }),
+      adminRemove: (token: string, id: string) =>
+        request<void>(`/api/v1/admin/blog-domains/${id}`, { method: "DELETE", token }),
+    },
     listMine: (token: string) => request<Blog[]>("/api/v1/blogs/mine", { token }),
     /** Other people's blogs on which the user has a membership. */
     memberOf: (token: string) => request<MembershipBlog[]>("/api/v1/blogs/member-of", { token }),
@@ -405,6 +474,8 @@ export const api = {
         visibility?: BlogVisibility;
         /** wiki/docs: `wiki` or `docs`. A blog always uses `feed`. */
         display_mode?: SpaceDisplayMode;
+        /** Blog only: integrated wiki. `false` gives 409 while the Space has wiki pages. */
+        wiki_enabled?: boolean;
         comments_mode?: CommentsMode;
         mentions_enabled?: boolean;
         static_pages_enabled?: boolean;
@@ -704,6 +775,83 @@ export const api = {
         body: { texts },
       }),
   },
+  imports: {
+    preview: (token: string, slug: string, input: ImportInput) =>
+      request<ImportPreview>(`/api/v1/blogs/${slug}/imports/preview`, { method: "POST", token, formData: buildImportForm(input) }),
+    create: (token: string, slug: string, input: ImportInput) =>
+      request<ImportJob>(`/api/v1/blogs/${slug}/imports`, { method: "POST", token, formData: buildImportForm(input) }),
+    list: (token: string, slug: string) => request<ImportJob[]>(`/api/v1/blogs/${slug}/imports`, { token }),
+    get: (token: string, slug: string, id: string) => request<ImportJob>(`/api/v1/blogs/${slug}/imports/${id}`, { token }),
+  },
+  snippets: {
+    /** Base, platform and Space snippets usable in the Space (owner and members). */
+    list: (token: string, slug: string) => request<SnippetCatalog>(`/api/v1/blogs/${slug}/snippets`, { token }),
+    create: (token: string, slug: string, input: SnippetInput) =>
+      request<SnippetDef>(`/api/v1/blogs/${slug}/snippets`, { method: "POST", token, body: input }),
+    /** `name` does not change after the creation. */
+    update: (token: string, slug: string, id: string, input: Partial<Omit<SnippetInput, "name">>) =>
+      request<SnippetDef>(`/api/v1/blogs/${slug}/snippets/${id}`, { method: "PATCH", token, body: input }),
+    remove: (token: string, slug: string, id: string) =>
+      request<void>(`/api/v1/blogs/${slug}/snippets/${id}`, { method: "DELETE", token }),
+    /** Expands the tags of `content` with the data of the Space, with an optional unsaved draft. */
+    preview: (token: string, slug: string, input: SnippetPreviewInput) =>
+      request<{ snippets: SnippetResult[] }>(`/api/v1/blogs/${slug}/snippets/preview`, { method: "POST", token, body: input }),
+    platform: {
+      list: (token: string) => request<SnippetCatalog>(`/api/v1/admin/snippets`, { token }),
+      create: (token: string, input: SnippetInput) =>
+        request<SnippetDef>(`/api/v1/admin/snippets`, { method: "POST", token, body: input }),
+      update: (token: string, id: string, input: Partial<Omit<SnippetInput, "name">>) =>
+        request<SnippetDef>(`/api/v1/admin/snippets/${id}`, { method: "PATCH", token, body: input }),
+      remove: (token: string, id: string) => request<void>(`/api/v1/admin/snippets/${id}`, { method: "DELETE", token }),
+      /** `space`: slug of the Space whose data the preview reads (optional). */
+      preview: (token: string, input: SnippetPreviewInput & { space?: string }) =>
+        request<{ snippets: SnippetResult[] }>(`/api/v1/admin/snippets/preview`, { method: "POST", token, body: input }),
+    },
+  },
+  layouts: {
+    /** Layout of a Space page (`layout` null = default page). */
+    get: (token: string, slug: string, page = "home") =>
+      request<LayoutResponse>(`/api/v1/blogs/${slug}/layouts/${page}`, { token }),
+    /** Saves the layout (owner only); the answer has the normalized layout. */
+    save: (token: string, slug: string, layout: PageLayout, page = "home") =>
+      request<LayoutResponse>(`/api/v1/blogs/${slug}/layouts/${page}`, { method: "PUT", token, body: { layout } }),
+    /** Back to the default page (owner only). */
+    reset: (token: string, slug: string, page = "home") =>
+      request<void>(`/api/v1/blogs/${slug}/layouts/${page}`, { method: "DELETE", token }),
+    /** Stores a draft for the live preview (owner only). */
+    preview: (token: string, slug: string, layout: PageLayout, page = "home") =>
+      request<LayoutPreview>(`/api/v1/blogs/${slug}/layouts/${page}/preview`, { method: "POST", token, body: { layout } }),
+    platform: {
+      get: (token: string, page = "home") => request<LayoutResponse>(`/api/v1/layouts/${page}`, { token }),
+      save: (token: string, layout: PageLayout, page = "home") =>
+        request<LayoutResponse>(`/api/v1/admin/layouts/${page}`, { method: "PUT", token, body: { layout } }),
+      reset: (token: string, page = "home") => request<void>(`/api/v1/admin/layouts/${page}`, { method: "DELETE", token }),
+      preview: (token: string, layout: PageLayout, page = "home") =>
+        request<LayoutPreview>(`/api/v1/admin/layouts/${page}/preview`, { method: "POST", token, body: { layout } }),
+    },
+  },
+  customFields: {
+    /** Definitions of the Space (owner and members). */
+    list: (token: string, slug: string) => request<CustomField[]>(`/api/v1/blogs/${slug}/custom-fields`, { token }),
+    create: (token: string, slug: string, input: CustomFieldInput) =>
+      request<CustomField>(`/api/v1/blogs/${slug}/custom-fields`, { method: "POST", token, body: input }),
+    /** `key` and `field_type` do not change after the creation. */
+    update: (token: string, slug: string, id: string, input: Partial<Omit<CustomFieldInput, "key" | "field_type">>) =>
+      request<CustomField>(`/api/v1/blogs/${slug}/custom-fields/${id}`, { method: "PATCH", token, body: input }),
+    remove: (token: string, slug: string, id: string) =>
+      request<void>(`/api/v1/blogs/${slug}/custom-fields/${id}`, { method: "DELETE", token }),
+    /** All the fields and values of a post, also the ones not public (owner and members). */
+    values: (token: string, postId: string) =>
+      request<{ fields: CustomField[]; values: CustomFieldValues }>(`/api/v1/posts/${postId}/custom-fields`, { token }),
+  },
+  exports: {
+    create: (token: string, slug: string, input: ExportInput) =>
+      request<ExportJob>(`/api/v1/blogs/${slug}/exports`, { method: "POST", token, body: input }),
+    list: (token: string, slug: string) => request<ExportJob[]>(`/api/v1/blogs/${slug}/exports`, { token }),
+    get: (token: string, slug: string, id: string) => request<ExportJob>(`/api/v1/blogs/${slug}/exports/${id}`, { token }),
+    /** Archive URL (owner only): downloaded with fetch + blob, the request needs the token. */
+    downloadUrl: (slug: string, id: string) => `${apiUrl()}/api/v1/blogs/${slug}/exports/${id}/download`,
+  },
   gitSync: {
     get: (token: string, slug: string) => request<GitSyncStatus>(`/api/v1/blogs/${slug}/git-sync`, { token }),
     /** `secret` (https only). Absent = unchanged (required at the first configuration). With `ssh`, the platform
@@ -739,14 +887,24 @@ export const api = {
   wiki: {
     outline: (token: string | null, blogSlug: string, locale?: string) =>
       request<OutlineNode[]>(`/api/v1/blogs/${blogSlug}/outline${locale ? `?locale=${locale}` : ""}`, { token }),
-    /** Replaces the index: `items` in the wanted order, with all the posts of the Space. */
+    /** Replaces the index: `items` in the wanted order, one per translation group (any translation stands for
+     * its group; the place applies to all the translations). */
     saveOutline: (token: string, blogSlug: string, items: { id: string; parent_id: string | null }[]) =>
       request<OutlineNode[]>(`/api/v1/blogs/${blogSlug}/outline`, { method: "PUT", token, body: { items } }),
-    revisions: (token: string, postId: string) => request<RevisionSummary[]>(`/api/v1/posts/${postId}/revisions`, { token }),
-    revision: (token: string, postId: string, revision: number) =>
+    /** `token` may be null when the Space has the public history (`public_history_enabled`). */
+    revisions: (token: string | null, postId: string) => request<RevisionSummary[]>(`/api/v1/posts/${postId}/revisions`, { token }),
+    revision: (token: string | null, postId: string, revision: number) =>
       request<RevisionDetail>(`/api/v1/posts/${postId}/revisions/${revision}`, { token }),
-    diff: (token: string, postId: string, revision: number) =>
+    diff: (token: string | null, postId: string, revision: number) =>
       request<RevisionDiff>(`/api/v1/posts/${postId}/revisions/${revision}/diff`, { token }),
+    versions: (token: string | null, blogSlug: string) => request<DocVersion[]>(`/api/v1/blogs/${blogSlug}/versions`, { token }),
+    /** Snapshot of the published pages of the Space under `slug` (`v1`, `2.0`). */
+    createVersion: (token: string, blogSlug: string, payload: { slug: string; label: string }) =>
+      request<DocVersion>(`/api/v1/blogs/${blogSlug}/versions`, { method: "POST", token, body: payload }),
+    renameVersion: (token: string, blogSlug: string, version: string, label: string) =>
+      request<DocVersion>(`/api/v1/blogs/${blogSlug}/versions/${encodeURIComponent(version)}`, { method: "PATCH", token, body: { label } }),
+    deleteVersion: (token: string, blogSlug: string, version: string) =>
+      request<void>(`/api/v1/blogs/${blogSlug}/versions/${encodeURIComponent(version)}`, { method: "DELETE", token }),
     backlinks: (token: string | null, postId: string) => request<Backlink[]>(`/api/v1/posts/${postId}/backlinks`, { token }),
   },
   posts: {
@@ -774,9 +932,15 @@ export const api = {
         tags?: string[];
         category_id?: string | null;
         publication_id?: string | null;
+        /** Module `custom_fields`: key → value; null or "" clears the value. */
+        custom_fields?: CustomFieldValues | null;
         notes?: PostNote[];
         /** Wiki/docs spaces: parent page (absent or null = root). */
         parent_id?: string | null;
+        /** Absent: `article` in a blog, `wiki` in wiki/docs. `wiki` in a blog needs its integrated wiki. */
+        content_kind?: PostContentKind;
+        /** Reading password (4-200 characters); absent = none. */
+        password?: string;
       }
     ) => request<Post>(`/api/v1/blogs/${blogSlug}/posts`, { method: "POST", token, body: payload }),
     update: (
@@ -799,6 +963,8 @@ export const api = {
         tags?: string[];
         /** Absent: does not touch the category; null: removes it; id: sets it. */
         category_id?: string | null;
+        /** Module `custom_fields`: absent key = unchanged, null or "" = cleared; null = all cleared. */
+        custom_fields?: CustomFieldValues | null;
         /** B9: same schema as category_id, for publication. */
         publication_id?: string | null;
         /** Absent: does not touch the notes; a list (even []): replaces them. */
@@ -814,8 +980,18 @@ export const api = {
         parent_id?: string | null;
         /** Wiki/docs spaces: note that accompanies the revision created by this save. */
         revision_summary?: string;
+        /** Blog with its integrated wiki: article ↔ wiki page, for all the translations of the post. */
+        content_kind?: PostContentKind;
+        /** Reading password: absent = unchanged; null or "" = removed; a string = new password. */
+        password?: string | null;
       }
     ) => request<Post>(`/api/v1/posts/${postId}`, { method: "PATCH", token, body: payload }),
+    /** Checks the reading password of a protected post: a short-lived token for `x-noct-post-unlock`. */
+    unlock: (postId: string, password: string) =>
+      request<{ token: string; expires_at: string; header: string }>(`/api/v1/posts/${postId}/unlock`, {
+        method: "POST",
+        body: { password },
+      }),
     /** Publishes now, or schedules if `publishedAt` (ISO) is in the future. */
     publish: (token: string, postId: string, publishedAt?: string) =>
       request<Post>(`/api/v1/posts/${postId}/publish`, {
@@ -1152,6 +1328,14 @@ export const api = {
     overview: (token: string) => request<AdminOverview>("/api/v1/admin/overview", { token }),
     /** B6: platform settings (super admin only) and the GDPR queue. */
     getConfig: (token: string) => request<PlatformConfig>("/api/v1/admin/config", { token }),
+    /** Compiled modules with wanted and running state (super admin only). A switch needs a fresh step-up. */
+    modules: {
+      list: (token: string) => request<ModuleInfo[]>("/api/v1/admin/modules", { token }),
+      enable: (token: string, name: string) =>
+        request<ModuleInfo>(`/api/v1/admin/modules/${name}/enable`, { method: "POST", token, stepUp: true }),
+      disable: (token: string, name: string) =>
+        request<ModuleInfo>(`/api/v1/admin/modules/${name}/disable`, { method: "POST", token, stepUp: true }),
+    },
     updateConfig: (token: string, payload: Partial<Omit<PlatformConfig, "sso_configured" | "reserved_builtin" | "updated_at" | "infrastructure">>) =>
       request<PlatformConfig>("/api/v1/admin/config", { method: "PATCH", token, body: payload, stepUp: true }),
     /** Proves the identity again. 200 with a token, or 202 when an MFA code is needed. */
@@ -1182,8 +1366,8 @@ export const api = {
     /** Turnstile, SSO and backup destination saved from the web (super admin only). */
     getTurnstileSettings: (token: string) => request<AdminTurnstileSettings>("/api/v1/admin/settings/turnstile", { token }),
     saveTurnstileSettings: (token: string, payload: TurnstileSettingsPayload) =>
-      request<AdminTurnstileSettings>("/api/v1/admin/settings/turnstile", { method: "PUT", token, body: payload }),
-    deleteTurnstileSettings: (token: string) => request<void>("/api/v1/admin/settings/turnstile", { method: "DELETE", token }),
+      request<AdminTurnstileSettings>("/api/v1/admin/settings/turnstile", { method: "PUT", token, body: payload, stepUp: true }),
+    deleteTurnstileSettings: (token: string) => request<void>("/api/v1/admin/settings/turnstile", { method: "DELETE", token, stepUp: true }),
     getSsoSettings: (token: string) => request<AdminSsoSettings>("/api/v1/admin/settings/sso", { token }),
     saveSsoSettings: (token: string, provider: SsoProviderName, payload: SsoProviderPayload) =>
       request<AdminSsoSettings>(`/api/v1/admin/settings/sso/${provider}`, { method: "PUT", token, body: payload, stepUp: true }),
@@ -1217,7 +1401,7 @@ export const api = {
      * flow — the admin does not set a password, it only starts the sending. Always
      * 202, no body. */
     resetUserPassword: (token: string, userId: string) =>
-      request<void>(`/api/v1/admin/users/${userId}/reset-password`, { method: "POST", token }),
+      request<void>(`/api/v1/admin/users/${userId}/reset-password`, { method: "POST", token, stepUp: true }),
     listBlogs: (token: string, q?: string) =>
       request<AdminBlog[]>(withQuery("/api/v1/admin/blogs", { q }), { token }),
     /** B5: `state` filters by state, `reported` = only with open reports. */

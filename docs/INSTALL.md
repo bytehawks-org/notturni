@@ -236,7 +236,7 @@ kubectl -n cert-manager rollout status deploy/cert-manager-webhook
 
 ### 3.4 Images
 
-The manifests point to `ghcr.io/bytehawks-org/notturni-{backend,frontend,moderation}` with the tag `0.3.10`
+The manifests point to `ghcr.io/bytehawks-org/notturni-{backend,frontend,moderation}` with the tag `0.3.28`
 (`images:` in `k8s/kustomization.yaml`), published by the release pipeline (`release.yml`) when a pull request from `develop` is merged into `main` and every check is green: tags `X.Y.Z`, `X.Y`, `latest` and `sha-<commit>`. The develop pipeline (`develop.yml`) publishes `X.Y.Z-develop` and `sha-<commit>` after each merge into `develop`. See [CI and security](../README.md#ci-and-security) in the README. The earlier images (tags `sha-…` from before the Rust rewrite) are the Python ones and must not be used.
 
 **A. GitHub CI** (recommended): the frontend image does not depend on the domain (URL and name are set at runtime
@@ -589,6 +589,10 @@ another provider) and `NOCT_S3_ENDPOINT_URL`, `NOCT_S3_REGION`, `NOCT_S3_ACCESS_
 use [`garage/garage.toml`](../garage/garage.toml) as a template, then `noct-ctl garage-bootstrap`
 (with `NOCT_GARAGE_ADMIN_URL=http://127.0.0.1:3903`) creates the layout, key and buckets. Public reads require the
 proxy that exposes only the public prefixes (see [`s3-public/default.conf.template`](../s3-public/default.conf.template)).
+On AWS S3 or R2 without that proxy, the public-read policy of the content bucket must cover only
+`{site}/userdata/*` (for example `arn:aws:s3:::<bucket>/*/userdata/*/*/media/*`), never the whole bucket: the media of
+`members` and `private` Spaces live under `{site}/privdata/` and must reach the browser only through
+`/api/v1/media/private/...`, which checks the Space visibility.
 
 ### 4.11 Firewall and hardening
 

@@ -1,0 +1,132 @@
+# Visual builder: impaginazione a blocchi delle pagine di uno Spazio (proprietario) e della
+# piattaforma (amministratori), vedi `model::SPACE_PAGES` e `PLATFORM_PAGES`. Senza impaginazione salvata
+# `layout` è `null` e il frontend mostra la home predefinita.
+
+[type.Layout]
+page = "string"
+# {main: [blocco], aside: [blocco]} oppure null (impaginazione predefinita)
+layout = "json?"
+# [{tag, name, html, text, error}] per i tag [[noct:...]] di tutti i blocchi `text`, solo con il modulo `snippets` attivo
+snippets = "json"
+updated_at = "timestamp?"
+
+[type.LayoutSave]
+# {main: [blocco], aside: [blocco]}; vedi docs/API.md per i tipi di blocco
+layout = "json"
+
+[[route]]
+id = "get_space_layout"
+method = "GET"
+path = "/blogs/{slug}/layouts/{page}"
+auth = "public"
+kind = "custom"
+handler = "get_space_layout"
+scope = { blog = "slug" }
+response = "Layout"
+summary = "Impaginazione a blocchi di una pagina dello Spazio (null = predefinita)"
+
+[[route]]
+id = "save_space_layout"
+method = "PUT"
+path = "/blogs/{slug}/layouts/{page}"
+auth = "user"
+kind = "custom"
+handler = "save_space_layout"
+scope = { blog = "slug" }
+request = "LayoutSave"
+response = "Layout"
+summary = "Salva l'impaginazione di una pagina dello Spazio (solo proprietario)"
+
+[[route]]
+id = "reset_space_layout"
+method = "DELETE"
+path = "/blogs/{slug}/layouts/{page}"
+auth = "user"
+kind = "custom"
+handler = "reset_space_layout"
+scope = { blog = "slug" }
+status = 204
+summary = "Torna all'impaginazione predefinita di una pagina dello Spazio (solo proprietario)"
+
+[[route]]
+id = "get_platform_layout"
+method = "GET"
+path = "/layouts/{page}"
+auth = "public"
+kind = "custom"
+handler = "get_platform_layout"
+response = "Layout"
+summary = "Impaginazione a blocchi di una pagina della piattaforma (null = predefinita)"
+
+[[route]]
+id = "save_platform_layout"
+method = "PUT"
+path = "/admin/layouts/{page}"
+auth = "platform_role:super_admin,amministratore"
+kind = "custom"
+handler = "save_platform_layout"
+request = "LayoutSave"
+response = "Layout"
+summary = "Salva l'impaginazione di una pagina della piattaforma"
+
+[[route]]
+id = "reset_platform_layout"
+method = "DELETE"
+path = "/admin/layouts/{page}"
+auth = "platform_role:super_admin,amministratore"
+kind = "custom"
+handler = "reset_platform_layout"
+status = 204
+summary = "Torna all'impaginazione predefinita di una pagina della piattaforma"
+
+# Anteprima live del builder: la bozza resta in cache 10 minuti sotto un token non indovinabile.
+# Le pagine web la mostrano con `?layout_preview={token}`; per `newsletter` la risposta contiene
+# già l'email (HTML e testo) con un corpo di esempio.
+[type.LayoutPreview]
+token = "string"
+expires_in = "int"
+# solo per la pagina `newsletter`: frammento HTML email-safe e parte testuale
+html = "string?"
+text = "string?"
+
+[type.LayoutDraft]
+page = "string"
+# slug dello Spazio della bozza (null = piattaforma): il frontend la usa solo sulla pagina giusta
+blog = "string?"
+layout = "json"
+snippets = "json"
+
+[[route]]
+id = "preview_space_layout"
+method = "POST"
+path = "/blogs/{slug}/layouts/{page}/preview"
+auth = "user"
+kind = "custom"
+handler = "preview_space_layout"
+scope = { blog = "slug" }
+request = "LayoutSave"
+response = "LayoutPreview"
+rate_limit = { key = "user", max = 120, window = "10m" }
+summary = "Anteprima di una bozza d'impaginazione dello Spazio (solo proprietario)"
+
+[[route]]
+id = "preview_platform_layout"
+method = "POST"
+path = "/admin/layouts/{page}/preview"
+auth = "platform_role:super_admin,amministratore"
+kind = "custom"
+handler = "preview_platform_layout"
+request = "LayoutSave"
+response = "LayoutPreview"
+rate_limit = { key = "user", max = 120, window = "10m" }
+summary = "Anteprima di una bozza d'impaginazione della piattaforma"
+
+[[route]]
+id = "get_layout_preview"
+method = "GET"
+path = "/layouts/previews/{token}"
+auth = "public"
+kind = "custom"
+handler = "get_layout_preview"
+response = "LayoutDraft"
+summary = "Bozza d'impaginazione in anteprima (404 se scaduta)"

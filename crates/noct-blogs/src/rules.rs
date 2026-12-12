@@ -41,11 +41,13 @@ pub fn validate_slug(slug: &str, extra_reserved: &[String]) -> Result<(), String
 /// site. In solo mode a slug cannot match one of these. The test
 /// `route_collisions_cover_every_static_frontend_route` checks that the list does not fall behind.
 pub const SOLO_ROUTE_COLLISIONS: &[&str] = &[
+    "accesso-dominio",
     "admin",
     "api",
     "archivio",
     "bibliografia",
     "blogs",
+    "cronologia",
     "dashboard",
     "forgot-password",
     "link",
@@ -63,6 +65,8 @@ pub const SOLO_ROUTE_COLLISIONS: &[&str] = &[
     "tag",
     "u",
     "users",
+    "versioni",
+    "wiki",
     "_next",
     "storage",
 ];
@@ -264,9 +268,6 @@ pub fn validate_config(config: &Map<String, Value>) -> Result<(), String> {
     Ok(())
 }
 
-/// Display mode of a Space: the requested one if allowed for the type, otherwise
-/// (request missing) the type default. A blog uses only `feed`; wiki and docs choose between `wiki`
-/// and `docs`.
 /// Experimental feature required by a Space type or by a display mode
 /// (`blog`/`feed` do not require any).
 pub fn experimental_feature_for(name: &str) -> Option<&'static str> {
@@ -277,6 +278,15 @@ pub fn experimental_feature_for(name: &str) -> Option<&'static str> {
     }
 }
 
+/// The integrated wiki (`wiki_enabled`) is a switch of `blog` Spaces only: wiki and docs Spaces
+/// are made of wiki pages, always.
+pub fn validate_wiki_toggle(kind: &str) -> Result<(), String> {
+    if kind == "blog" { Ok(()) } else { Err(noct_core::tr!("blogs.wiki_toggle_blog_only")) }
+}
+
+/// Display mode of a Space: the requested one if allowed for the type, otherwise
+/// (request missing) the type default. A blog uses only `feed`; wiki and docs choose between `wiki`
+/// and `docs`.
 pub fn resolve_display_mode(kind: &str, requested: Option<&str>) -> Result<&'static str, String> {
     let default = match kind {
         "wiki" => "wiki",
@@ -328,7 +338,7 @@ mod tests {
         }
         assert!(validate_slug_solo("_next").is_err());
         // root pages of the primary blog: they cannot become the slug of a space
-        for root in ["media", "link", "archivio", "bibliografia", "pub", "pagina"] {
+        for root in ["media", "link", "archivio", "bibliografia", "pub", "pagina", "wiki"] {
             assert!(validate_slug_solo(root).unwrap_err().contains("collides with a site page"), "{root}");
         }
         for bad in ["Blog-Mio", "-ab", "ab-", "ab--cd", "ab_cd", ""] {
@@ -440,5 +450,12 @@ mod tests {
         assert_eq!(resolve_display_mode("wiki", Some("docs")), Ok("docs"));
         assert!(resolve_display_mode("blog", Some("docs")).is_err());
         assert!(resolve_display_mode("docs", Some("feed")).is_err());
+    }
+
+    #[test]
+    fn only_blog_spaces_switch_the_integrated_wiki() {
+        assert!(validate_wiki_toggle("blog").is_ok());
+        assert!(validate_wiki_toggle("wiki").is_err());
+        assert!(validate_wiki_toggle("docs").is_err());
     }
 }

@@ -17,7 +17,7 @@ vi.mock("next-intl/server", () => ({
 vi.mock("@/lib/blog-path", () => ({
   blogLinks: () => Promise.resolve({ basePath: "/circolo", fromPermalink: (p: string) => p }),
 }));
-vi.mock("@/lib/server-api", () => ({
+vi.mock("@/lib/server-api", () => ({ isModuleActive: vi.fn(async () => true), getActiveModules: vi.fn(async () => null),
   getPrimaryBlogSlug: () => Promise.resolve(null),
   getPublicPostByPermalink: () => Promise.reject(new AccessRequiredError("login")),
   getPublicBlog: () => Promise.reject(new AccessRequiredError("login")),

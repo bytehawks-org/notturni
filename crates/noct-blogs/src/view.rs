@@ -8,9 +8,10 @@ use uuid::Uuid;
 
 /// Columns of `BlogOut`. `favicon_url` still holds the object key: the URL is
 /// resolved in [`render`].
-pub const BLOG_COLUMNS: &str = "b.id, b.slug, b.title, b.subtitle, b.description, b.kind::text AS kind, b.display_mode::text AS display_mode, b.visibility::text AS visibility, \
+pub const BLOG_COLUMNS: &str = "b.id, b.slug, b.title, b.subtitle, b.description, b.kind::text AS kind, b.display_mode::text AS display_mode, \
+    (b.kind <> 'blog' OR b.wiki_enabled) AS wiki_enabled, b.visibility::text AS visibility, \
     b.default_locale, b.extra_locales, b.mentions_enabled, b.search_indexing_enabled, b.ai_crawling_enabled, \
-    b.is_paused, b.is_suspended, b.public_map_enabled, \
+    b.is_paused, b.is_suspended, b.public_map_enabled, b.public_history_enabled, \
     b.public_bibliography_enabled, b.public_media_enabled, b.public_links_enabled, \
     COALESCE(b.id = (SELECT primary_blog_id FROM platform_config WHERE id = 1), false) AS is_primary, b.deleted_at, b.default_author_display_name, b.cover_image_url, \
     b.cover_image_is_sensitive, b.cover_image_categories, b.cover_image_alt_text, \
@@ -32,7 +33,7 @@ pub async fn fetch(st: &AppState, ids: &[Uuid]) -> Result<Vec<BlogOut>, ApiError
 /// of the active modules added with one query per module.
 pub async fn render(st: &AppState, rows: Vec<BlogOut>, viewer: Option<Uuid>) -> Result<Vec<Value>, ApiError> {
     let ids: Vec<Uuid> = rows.iter().map(|b| b.id).collect();
-    let mut extra = st.extensions.enrich(&st.db, Entity::Blog, &ids).await?;
+    let mut extra = st.extensions.enrich(st, Entity::Blog, &ids).await?;
     let mut out = Vec::with_capacity(rows.len());
     for mut b in rows {
         if viewer.is_none() || viewer != b.owner_id {

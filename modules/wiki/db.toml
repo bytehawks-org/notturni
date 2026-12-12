@@ -40,3 +40,42 @@ columns = [
   { name = "label", type = "text", null = true },
 ]
 indexes = [{ columns = ["target_slug"] }]
+
+# Versione della documentazione (es. `v1`, `2.0`): istantanea in sola lettura delle pagine pubblicate
+# dello Spazio al momento della creazione. La versione "corrente" sono i post: le versioni sono
+# parallele e si consultano a `/{spazio}/v/{versione}`.
+[[table]]
+name = "doc_versions"
+timestamps = true
+columns = [
+  { name = "id", type = "uuid", pk = true, default = "gen_random_uuid()" },
+  { name = "blog_id", type = "uuid", ref = "blogs.id", on_delete = "cascade" },
+  { name = "slug", type = "varchar(40)" },
+  { name = "label", type = "varchar(80)" },
+  { name = "created_by", type = "uuid", null = true, ref = "users.id", on_delete = "set_null" },
+]
+uniques = [{ name = "uq_doc_version_blog_slug", columns = ["blog_id", "slug"] }]
+indexes = [{ columns = ["created_by"] }]
+
+# Una pagina (una lingua) di una versione. Il posto nell'indice è per gruppo di traduzione, come per
+# i post: `parent_group_id` è il gruppo del padre.
+[[table]]
+name = "doc_version_pages"
+timestamps = true
+columns = [
+  { name = "id", type = "uuid", pk = true, default = "gen_random_uuid()" },
+  { name = "version_id", type = "uuid", ref = "doc_versions.id", on_delete = "cascade" },
+  { name = "post_id", type = "uuid", null = true, ref = "posts.id", on_delete = "set_null" },
+  { name = "group_id", type = "uuid" },
+  { name = "slug", type = "varchar(255)" },
+  { name = "locale", type = "varchar(2)" },
+  { name = "title", type = "varchar(255)" },
+  { name = "content", type = "text" },
+  { name = "parent_group_id", type = "uuid", null = true },
+  { name = "position", type = "integer", default = "0" },
+]
+uniques = [
+  { name = "uq_doc_version_page_slug", columns = ["version_id", "slug", "locale"] },
+  { name = "uq_doc_version_page_group", columns = ["version_id", "group_id", "locale"] },
+]
+indexes = [{ columns = ["post_id"] }]

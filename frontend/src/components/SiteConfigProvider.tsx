@@ -4,8 +4,9 @@ import { createContext, useContext } from "react";
 
 import { setClientConfig, DEFAULT_SITE_NAME, type SiteConfig } from "@/lib/site";
 
-/** Configuration resolved on the server, plus the primary blog slug (solo mode only; `null` elsewhere). */
-export type SiteConfigValue = SiteConfig & { primarySlug: string | null };
+/** Configuration resolved on the server, plus the primary blog slug (solo mode only; `null` elsewhere) and the
+ * active optional modules (`null` if unknown: nothing is hidden). */
+export type SiteConfigValue = SiteConfig & { primarySlug: string | null; modules: string[] | null };
 
 const SiteConfigContext = createContext<SiteConfigValue | null>(null);
 
@@ -17,14 +18,16 @@ const SiteConfigContext = createContext<SiteConfigValue | null>(null);
 export function SiteConfigProvider({
   config,
   primarySlug = null,
+  modules = null,
   children,
 }: {
   config: SiteConfig;
   primarySlug?: string | null;
+  modules?: string[] | null;
   children: React.ReactNode;
 }) {
   setClientConfig(config);
-  const value: SiteConfigValue = { ...config, primarySlug };
+  const value: SiteConfigValue = { ...config, primarySlug, modules };
   return <SiteConfigContext.Provider value={value}>{children}</SiteConfigContext.Provider>;
 }
 
@@ -43,4 +46,17 @@ export function useSiteName(): string {
 export function useSiteFlags(): { isSolo: boolean; subdomainsEnabled: boolean } {
   const config = useContext(SiteConfigContext);
   return { isSolo: config?.deploymentMode === "solo", subdomainsEnabled: config?.subdomainsEnabled ?? true };
+}
+
+/** Whether an optional module is active (`modules` of `GET /config`, read on the server in the layout). Without a
+ * provider or with an unknown list: `true`, nothing is hidden. */
+export function useModule(name: string): boolean {
+  const modules = useContext(SiteConfigContext)?.modules ?? null;
+  return modules === null || modules.includes(name);
+}
+
+/** Like `useModule`, for many modules at once: `active("wiki")`. */
+export function useModules(): (name: string) => boolean {
+  const modules = useContext(SiteConfigContext)?.modules ?? null;
+  return (name: string) => modules === null || modules.includes(name);
 }

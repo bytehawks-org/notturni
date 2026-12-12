@@ -11,8 +11,9 @@ import { PublicEmptyState } from "@/components/blog/PublicIndexParts";
 import { PublicMapGraph } from "@/components/graph/PublicMapGraph";
 import { BlogHeader } from "@/components/shell/BlogHeader";
 import { currentBlogLinks } from "@/lib/blog-links";
-import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicBlogGraph, getPublicPublications } from "@/lib/server-api";
-import { spaceHref } from "@/lib/site";
+import { getPrimaryBlogSlug, getPublicBlog, getPublicBlogConfig, getPublicBlogGraph, getPublicPublications, isModuleActive } from "@/lib/server-api";
+import { spaceHref, spaceCanonical } from "@/lib/site";
+import { hasIntegratedWiki } from "@/lib/space-mode";
 
 interface PageParams {
   blogSlug: string;
@@ -26,15 +27,17 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
   const href = spaceHref(blogSlug, "/mappa", primary);
   return {
     title,
-    alternates: { canonical: href },
+    alternates: { canonical: spaceCanonical(blog, href) },
     robots: blog.search_indexing_enabled ? undefined : { index: false, follow: false },
-    openGraph: await withSiteOpenGraph(parent, { title, type: "website", url: href }),
+    openGraph: await withSiteOpenGraph(parent, { title, type: "website", url: spaceCanonical(blog, href) }),
   };
 }
 
 /** /{blog}/mappa: the link map of the Space. It is public only if the owner enabled it.
  * When the map is disabled, the backend responds 404 and the page does not exist (`notFound`). */
 export default async function BlogMapPage({ params }: { params: Promise<PageParams> }) {
+  // the `graph` module is off: the page does not exist
+  if (!(await isModuleActive("graph"))) notFound();
   const { blogSlug } = await params;
   const [blog, graph, config, t, links] = await Promise.all([
     getPublicBlog(blogSlug),
@@ -48,7 +51,7 @@ export default async function BlogMapPage({ params }: { params: Promise<PagePara
   if (blogIsOffline(blog)) {
     return (
       <BlogPageShell config={config}>
-        <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasPublications={hasPublications} hasMap current="map" />
+        <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasPublications={hasPublications} hasWiki={hasIntegratedWiki(blog)} hasMap current="map" />
         <BlogStateNotice blog={blog} />
       </BlogPageShell>
     );
@@ -57,7 +60,7 @@ export default async function BlogMapPage({ params }: { params: Promise<PagePara
 
   return (
     <BlogPageShell config={config}>
-      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasPublications={hasPublications} hasMap current="map" actions={<BlogHeaderActions slug={blogSlug} />} />
+      <BlogHeader blogSlug={blogSlug} basePath={links.basePath} homeHref={links.homeHref} name={blog.title} hasPublications={hasPublications} hasWiki={hasIntegratedWiki(blog)} hasMap current="map" actions={<BlogHeaderActions slug={blogSlug} />} />
       <main className="mx-auto w-full max-w-[1184px] flex-1 px-5 py-10 lg:px-12 lg:py-14">
         <PublicIndexHeader title={t("title")} description={t("subtitle", { nodes: graph.nodes.length, edges: graph.edges.length })} />
         {graph.nodes.length === 0 ? (

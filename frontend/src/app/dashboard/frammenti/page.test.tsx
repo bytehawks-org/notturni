@@ -6,7 +6,7 @@ import FragmentsPage from "@/app/dashboard/frammenti/page";
 import { renderWithIntl } from "@/test/render";
 
 const flags = vi.hoisted(() => ({ isSolo: false, subdomainsEnabled: true }));
-vi.mock("@/components/SiteConfigProvider", () => ({ useSiteFlags: () => flags }));
+vi.mock("@/components/SiteConfigProvider", () => ({ useModule: () => true, useModules: () => () => true, useSiteFlags: () => flags }));
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({
     user: { id: "u1", username: "foo" },

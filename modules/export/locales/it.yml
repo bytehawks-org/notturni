@@ -1,0 +1,8 @@
+export:
+  not_authenticated: "Accesso richiesto."
+  owner_only: "Solo il proprietario dello Spazio può esportarne i contenuti."
+  not_found: "Esportazione non trovata."
+  format_invalid: "Formato non supportato: usa wordpress, ghost, drupal, joomla, csv, json o xml."
+  content_format_invalid: "`content_format` non valido: usa markdown o html."
+  already_running: "Un'esportazione di questo Spazio è già in corso."
+  not_ready: "L'archivio non è disponibile: l'esportazione non è completata o è scaduta."

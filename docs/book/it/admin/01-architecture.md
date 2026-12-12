@@ -5,7 +5,7 @@ queste parti, e dove si trovano ogni impostazione e ogni stato. Leggilo prima di
 un'istanza. I capitoli successivi usano questi termini: [Modalità di deployment](02-deployment-modes.md),
 [Installazione](03-installation.md) e [Configurazione](04-configuration.md).
 
-Il capitolo descrive il codice così com'è nel repository (versione `0.3.10`). Dove una funzione è parziale o
+Il capitolo descrive il codice così com'è nel repository (versione `0.3.28`). Dove una funzione è parziale o
 sperimentale, il testo lo indica.
 
 ## Indice
@@ -122,6 +122,10 @@ Imposta `NOCT_TRUSTED_PROXIES` al numero di proxy davanti all'API. Impostalo a `
 direttamente. Se l'API è raggiungibile senza un proxy e il valore è maggiore di `0`, un client può inviare un proprio
 `X-Forwarded-For` e scegliere l'indirizzo che usano i rate limit. Il valore di riferimento è `1` per un reverse proxy.
 In questo caso, lega la porta dell'API a `127.0.0.1`.
+
+L'API accetta `X-Forwarded-For` solo da un peer TCP dentro `NOCT_TRUSTED_PROXY_CIDRS` (predefinito: loopback e reti
+private, che comprendono la rete dei pod di K3s). Da ogni altro peer rimuove l'header e usa l'indirizzo del peer.
+Imposta la variabile alla rete del tuo proxy per una regola più stretta.
 
 ## 1.4 Archivi dei dati
 

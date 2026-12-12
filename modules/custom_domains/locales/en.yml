@@ -6,3 +6,6 @@ custom_domains:
   txt_record_mismatch: "The TXT record was not found or does not match. Try again after updating the DNS."
   domain_format_invalid: "Invalid domain format."
   domain_is_platform: "You cannot use a (sub)domain of the platform itself."
+  space_owner_only: "Only the Space owner can manage its domain."
+  space_domain_solo: "In solo mode the site domain is the instance one: a Space domain is not needed."
+  space_domain_taken: "Domain already used by another Space."

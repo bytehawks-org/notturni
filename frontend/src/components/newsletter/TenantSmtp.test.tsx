@@ -8,7 +8,7 @@ import { renderWithIntl } from "@/test/render";
 
 const state = vi.hoisted(() => ({ role: "super_admin", isSolo: false }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => vi.fn() }));
-vi.mock("@/components/SiteConfigProvider", () => ({ useSiteFlags: () => ({ isSolo: state.isSolo }) }));
+vi.mock("@/components/SiteConfigProvider", () => ({ useModule: () => true, useModules: () => () => true, useSiteFlags: () => ({ isSolo: state.isSolo }) }));
 vi.mock("@/components/dashboard/blog/NewsletterCampaignModal", () => ({ NewsletterCampaignModal: () => null }));
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({

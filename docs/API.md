@@ -325,9 +325,13 @@ stored TOTP secret. `400` for a wrong or expired code. With
 immediately, no code), except for a `super_admin`, who always needs the code. TOTP secrets are encrypted at rest
 (`NOCT_SECRETS_KEY`, optional `NOCT_SECRETS_SALT`).
 
-For a `super_admin` with MFA active, the MFA setup and confirm routes (`/auth/mfa/totp/setup`, `/totp/confirm`,
-`/email/setup`, `/email/confirm`) need a [step-up](#step-up-authentication) token (`X-Noct-Step-Up`). The first
-enrolment and the other roles need none. A `super_admin` without MFA can still enrol a factor with the session alone.
+For a `super_admin`, the MFA setup and confirm routes (`/auth/mfa/totp/setup`, `/totp/confirm`,
+`/email/setup`, `/email/confirm`) need a [step-up](#step-up-authentication) token (`X-Noct-Step-Up`): with MFA
+active it checks password and factor, for the first enrolment the password alone. A `super_admin` without a
+password (SSO only) enrols the first factor with the session. The other roles need no token.
+An unreadable TOTP secret (changed `NOCT_SECRETS_KEY`) answers `503` `mfa_totp_unreadable`. Without a working
+mailer, the routes that would send an email code answer `503` `mfa_email_unavailable` instead of `202`.
+The confirm and disable calls count their failures apart from the login (10 per account in 5 minutes each).
 `POST /auth/mfa/disable` for a `super_admin` with a stored method needs the code; if the stored method is missing,
 it answers `403` `step_up_factor_unavailable`.
 
@@ -457,6 +461,12 @@ type applies. It can be changed with `PATCH /blogs/{slug}`. A value not allowed 
 the public home of a `blog` Space (see the configuration section below). For the tree, the revisions and the internal links of wiki/docs Spaces, see
 the section "Wiki and documentation spaces".
 
+`wiki_enabled` (bool, `blog` only) turns on the **integrated wiki** of a blog: wiki pages next to its articles
+(see "Integrated wiki of a blog" in the section "Wiki and documentation spaces"). Accepted on `POST` and `PATCH`.
+On a `wiki` or `docs` Space any value → `400`. `true` needs the experimental feature `wiki` (otherwise `400`).
+`false` → `409` while the blog still has wiki pages (convert them to articles or delete them first). In `BlogOut`,
+`wiki_enabled` tells whether the Space has wiki pages: always `true` for `wiki` and `docs`, for a blog the switch.
+
 → `201`. Applies the domain rules (see
 [ROADMAP.md](../ROADMAP.md#1-product-and-domain-rules)): slug of at least 4
 alphanumeric characters or hyphens, at most 63 characters, not in the blacklist (names reserved by the platform
@@ -474,7 +484,9 @@ falls back to the profile preference of the author (`username` by default).
 - `private`: diary. Readable only by the owner and collaborators,
   **writable only by the owner** regardless of memberships.
 
-`400` if a rule is not respected, `409` if the slug is already in use. In `solo` the slug rules are
+`400` if a rule is not respected, `409` if the slug is already in use. A refused slug carries
+`"code": "slug_invalid"` and a taken one `"code": "slug_taken"` (also on `POST /admin/blogs`), so
+the client can show them under the slug field. In `solo` the slug rules are
 different (see "Solo mode" above): only the format and the collisions with site routes are checked.
 
 `BlogOut` (response of all blog endpoints) also includes
@@ -554,6 +566,8 @@ must not allow tracing back to it (see "User profile and follow" below).
 (`""` clears, absent leaves unchanged; `400` if over 64 / 256 characters),
 `public_map_enabled` (boolean, default `false`): publishes the Space's link map at
 `GET /blogs/{slug}/graph` and on the page `/{blog}/mappa` (see "Map of links"),
+`public_history_enabled` (boolean, default `false`): the revision history of the published wiki pages is
+readable by their readers, also on the page `/{blog}/cronologia/{page}` (see "Revisions" in the wiki section),
 `public_bibliography_enabled`, `public_media_enabled` and `public_links_enabled` (boolean,
 default `true`): show or hide the public `/bibliografia`, `/media` and `/link` pages. With `false`,
 the matching public endpoint (`bibliography`, `media-bibliography`, `links-bibliography`, see
@@ -820,8 +834,22 @@ grouped by identical text (comparison ignoring case and spacing) and sorted by t
 published posts are listed). The personal view (`GET /api/v1/users/me/bibliography`) returns
 the same field, which is `null` for unpublished posts.
 
-The public pages `/bibliografia`, `/link` and `/media`, and the matching dashboard lists, search,
-filter and paginate in the browser. These endpoints take no query parameters and return the full list.
+These endpoints take no query parameters and return the full list (the dashboard lists use them). The
+public pages `/bibliografia`, `/link` and `/media` read instead one page at a time, searched and filtered
+on the server:
+
+| Endpoint | Default `page_size` | Search (`q`) on | Extra parameters | Extra fields |
+|---|---|---|---|---|
+| `GET /blogs/{slug}/bibliography/page` | 20 | text, title, author, source, titles of the citing posts | `kind`, `sort=cited` (most cited first) | `kinds` (types present in the whole bibliography), `kind_counts`, `all_total`, `post_count` (distinct citing posts) |
+| `GET /blogs/{slug}/media-bibliography/page` | 24 | title, alt, caption, tags and inherited tags, titles of the citing posts | | |
+| `GET /blogs/{slug}/links-bibliography/page` | 20 | URL, link text, titles of the citing posts | | `hosts` (distinct hosts, without `www.`); items grouped by host, largest group first |
+
+Common parameters: `q` (at most 100 characters; accents and case are ignored), `year`, `month` (on the
+`used_at` of the citations), `page` (from 1, clamped to the last page), `page_size` (1-100). Answer:
+`{items, total, page, page_count, page_size, offset, years}`; `items` has the shape of the matching full
+list, `years` (newest first) the years with citations. Authorization and section toggles are those of
+the full lists (`404` when the section is off). The database still reads the whole list: what is paged
+is the answer and the rendering, not the query.
 
 **`GET /api/v1/blogs/{slug}/media-bibliography`**: same authorization and
 same principle as the bibliography above (also `404` when `public_media_enabled` is `false`),
@@ -870,7 +898,8 @@ of the post that cites it.
 ]
 ```
 
-The data of both endpoints come from the same source of truth as the
+Posts with a reading password ([Password-protected posts](#password-protected-posts)) are left out of
+both lists and of their `/page` variants. The data of both endpoints come from the same source of truth as the
 Markdown content of the post (tables `post_media`/`post_links`, rewritten
 in full on every save, like `post_tags`/`post_notes`. Not a
 list supplied separately by the client).
@@ -896,6 +925,234 @@ validation and uniqueness rules as creation.
 **`DELETE /api/v1/blogs/{slug}/categories/{category_id}`**: same
 authorization. The posts with this category are not deleted. They remain
 with no category.
+
+### Custom fields (`custom_fields` module)
+
+Typed fields defined by the **owner** of a Space and filled in each post by the
+writers. At most 30 per Space.
+
+**`GET /api/v1/blogs/{slug}/custom-fields`**: owner and members (any role), else
+`403`. List of `{id, key, label, field_type, options, help, public, position,
+created_at, updated_at}`, by `position`.
+
+**`POST /api/v1/blogs/{slug}/custom-fields`**: owner only. `{"key": "luogo",
+"label": "Luogo", "field_type": "text", "options"?, "help"?, "public"?,
+"position"?}` → `201`. `key`: `^[a-z][a-z0-9_]*$`, max 40, unique in the Space
+(`409`), fixed after creation. `field_type`: `text` (max 500 characters, one
+line), `textarea` (max 10000), `number`, `date` (`YYYY-MM-DD`), `url`
+(`http`/`https`, max 2000), `boolean`, `select` (`options`: 1–50 distinct
+choices, max 80 characters each). `public` (default `true`): shown to readers.
+`position` defaults to the end of the list. `400` beyond 30 fields.
+
+**`PATCH /api/v1/blogs/{slug}/custom-fields/{field_id}`**: owner only.
+`label`, `options` (select only: the posts with a value no longer among the
+choices lose it), `help`, `public`, `position`. **`DELETE`**: owner only, `204`;
+the values of the field in every post are deleted. Audit:
+`custom_field.created`, `custom_field.updated`, `custom_field.deleted`.
+
+**Values in a post.** `POST /blogs/{slug}/posts`, `PATCH /posts/{post_id}` and
+`POST /posts/{post_id}/translations` accept `custom_fields`: an object key →
+value. A missing key leaves the value as it is; `null` or `""` clears it;
+`"custom_fields": null` clears all the values of the post. An unknown key or a
+value not valid for the type → `400`, nothing saved. `number` accepts a number
+or a numeric string; `boolean` only `true`/`false`. A translation starts with
+the values of the original, then applies its own.
+
+**In the response.** Every post response has `custom_fields`: the **public**
+fields with a value, in display order, as `[{key, label, field_type, value}]`
+(`value` typed: string, number or boolean). The response is the same for every
+viewer, so private fields never appear there:
+**`GET /api/v1/posts/{post_id}/custom-fields`** (owner and members) →
+`{fields: [...definitions], values: {key: value}}` returns them all.
+
+### Snippets (`snippets` module)
+
+Reusable blocks written as a **tag** in the Markdown of a post, a Space page, a
+platform page or a newsletter campaign, and expanded by the **backend** into
+sanitized HTML and plain text.
+
+**Syntax.** `[[noct:name]]`, `[[noct:name:value]]` (one value for the first
+parameter) or `[[noct:name:key1=value1,key2=value2]]` (named values). A value
+with `,` or `=` goes between double quotes; `]` and line breaks are not allowed.
+Names: `^[a-z][a-z0-9_-]{0,39}$`. Tags inside code (blocks and inline) are text.
+The form with Markdown escapes that the WYSIWYG editor may save
+(`\[\[noct:latest\_posts\]\]`) is accepted too; the **canonical** form of a tag
+is the one without escapes. The `[[page]]` wiki links ignore the `noct:` prefix.
+
+**Resolution of a name**, in order: **base** snippet (compiled in, names
+reserved), snippet of the **Space** of the document, snippet of the
+**platform**. Base snippets: `field` (value of a public custom field of the
+post: `[[noct:field:isbn]]`, `label=yes` adds the label), `latest_posts`
+(`limit` 1–20, `tag`, `category` slug, `lang`, `excerpt=yes`), `latest_media`
+(`limit` 1–24, sensitive images excluded), `latest_links` (`limit` 1–20,
+external links, one per URL), `button` (`url`, `label`; table layout fit for
+e-mail), `divider` (`title`).
+
+**In the response.** Every post response has `snippets` (absent with the
+module off): one entry per **distinct** tag, in order of appearance,
+`[{tag, name, html, text, error}]`. `tag` is the canonical form; `error` is
+`null` or `unknown`, `args_invalid` (invalid values, unknown or missing
+required parameter), `render_failed` (template error, fuel or timeout),
+`too_large` (over 64 KiB), `too_many` (beyond 20 distinct tags in one
+document). The frontend replaces each tag with its `html` (a tag alone in its
+paragraph takes the place of the paragraph); a tag with an error stays as
+text. A single blog or platform page (`GET /blogs/{slug}/pages/{key}`,
+`GET /pages/{key}`) has the same field. A password-protected post shown locked
+has no `snippets`. Newsletter campaigns: see
+[Newsletter](#newsletter-roadmapmd-3).
+
+**Data and sandbox.** Templates use minijinja (Jinja syntax) without loader:
+`include`, `import` and `extends` are rejected when saving; each render has a
+fuel limit, the whole document a 5 s timeout. Context: `params` (values of the
+tag, defaults applied), `space` (`name`, `slug`, `url`), `post` (`title`,
+`slug`, `url`, `lang`; `none` outside a post). Data functions read **only
+public data of the Space of the document** (published, not hidden posts
+without a password), at most 20 calls per document: `posts(limit=5, tag,
+category, lang)` → `[{title, url, lang, published_at, date, excerpt}]`,
+`media(limit=6)` → `[{url, alt, post_title, post_url}]`, `links(limit=5)` →
+`[{url, text, post_title, post_url}]`, `field(key)` → `{label, value}` or
+`none` (public custom fields only). The HTML is autoescaped and then sanitized:
+layout tags and `class` stay; scripts, `style`, forms, frames, event handlers
+and URLs other than `http`/`https`/`mailto` are removed. URLs are absolute
+(`https://{NOCT_INSTANCE_FQDN}/...`). An empty text template means text taken
+from the HTML. Results are cached in memory for 60 s per (document, tag);
+saving or deleting a snippet empties the cache of the process (other replicas
+within 60 s).
+
+**`GET /api/v1/blogs/{slug}/snippets`**: owner and members, else `403` →
+`{base, platform, space}`, each a list of `{id, scope, name, description,
+params: [{name, description, default, required}], template_html,
+template_text, created_at, updated_at}` (`id` nil and timestamps `null` for
+base snippets).
+
+**`POST /api/v1/blogs/{slug}/snippets`**: owner only. `{"name", "description"?,
+"params"?, "template_html", "template_text"?}` → `201`. `409` if the name is a
+base name or exists in the Space; `400` for invalid parameters (max 10, unique
+lowercase names, description max 200, default max 400 without `]`) or a
+template that does not compile (the message says why). Max 16 KiB per
+template, 50 snippets per Space. **`PATCH .../snippets/{snippet_id}`**:
+`description`, `params`, `template_html`, `template_text` (the name is fixed).
+**`DELETE`**: `204`; the tags that used it stay as text. Audit:
+`snippet.created`, `snippet.updated`, `snippet.deleted`.
+
+**`POST /api/v1/blogs/{slug}/snippets/preview`**: owner and members, 60/min per
+user. `{"content": "...[[noct:...]]...", "draft"?: {name, params?,
+template_html, template_text?}}` → `{snippets: [...]}` as in the post response,
+with the data of the Space. `draft` replaces the saved snippet with the same
+name (never a base one: `409`) and is not cached.
+
+**Platform snippets**: `GET|POST /api/v1/admin/snippets`,
+`PATCH|DELETE /api/v1/admin/snippets/{snippet_id}` (super admin and
+administrators; max 100), same payloads; the catalog has `space: null`.
+`POST /api/v1/admin/snippets/preview` also accepts `space` (slug) to read the
+data of a Space; without it the data functions return empty lists.
+
+The Space snippets are part of the full export of the Space (`snippets.json`).
+
+### Layouts (`layouts` module)
+
+Visual builder for the pages of a Space and of the platform, and for the frame of the newsletter
+emails. A layout is a list of blocks in two regions: `main` (main column) and `aside` (side column;
+empty = one full-width column). Without a saved layout, the page uses its default layout. In `solo`
+mode with a primary blog, `/` is that blog's home, so the platform home layout is not shown. Wiki and
+docs Spaces show their index as home; a saved home layout replaces it, and the `index` block places
+the index.
+
+| Verb | Path | Access |
+| --- | --- | --- |
+| `GET` | `/api/v1/blogs/{slug}/layouts/{page}` | public (404 if the Space is not visible) |
+| `PUT` | `/api/v1/blogs/{slug}/layouts/{page}` | Space owner |
+| `DELETE` | `/api/v1/blogs/{slug}/layouts/{page}` | Space owner |
+| `GET` | `/api/v1/layouts/{page}` | public |
+| `PUT` | `/api/v1/admin/layouts/{page}` | `super_admin`, `amministratore` |
+| `DELETE` | `/api/v1/admin/layouts/{page}` | `super_admin`, `amministratore` |
+| `POST` | `/api/v1/blogs/{slug}/layouts/{page}/preview` | Space owner (120 per 10 minutes) |
+| `POST` | `/api/v1/admin/layouts/{page}/preview` | `super_admin`, `amministratore` (120 per 10 minutes) |
+| `GET` | `/api/v1/layouts/previews/{token}` | public (the token is the capability) |
+
+`{page}` is one of the pages of the owner; any other value returns `404`:
+
+| Page | Owner | What it is |
+| --- | --- | --- |
+| `home` | both | The home page |
+| `category` | both | The home filtered by `?category=`; without this layout the `home` layout is used |
+| `blogs` | platform | The directory of Spaces (`/blogs`) |
+| `users` | platform | The user directory (`/users`) |
+| `tag` | platform | The page of a tag (`/tag/{tag}`) |
+| `newsletter` | both | The frame of every email of the Space newsletter (or of the platform digest) |
+
+Every page but `home` holds exactly one `content` block, at the top level of `main`: the page's own
+content (the directory with its search and filters, the posts of the tag or category, the body of the
+campaign or the announcement of a new post).
+
+**Response** (`GET` and `PUT`):
+
+```json
+{
+  "page": "home",
+  "layout": {"main": [{"id": "intro", "type": "text", "markdown": "Ciao [[noct:divider]]"}], "aside": []},
+  "snippets": [{"tag": "[[noct:divider]]", "name": "divider", "html": "<div class=\"noct-snippet noct-divider\"><hr></div>", "text": "----", "error": null}],
+  "updated_at": "2026-12-11T10:00:00Z"
+}
+```
+
+`layout` is `null` when the page uses the default home. `snippets` has the expansion of the
+`[[noct:...]]` tags of all `text` blocks (one call, so the limit of 20 tags is for the whole layout);
+it is `[]` when the `snippets` module is off.
+
+**Request** (`PUT`): `{"layout": {"main": [...], "aside": [...]}}`. The backend validates the layout and
+stores it normalized: unknown keys are an error, missing options get their default values. A wrong
+layout returns `400` with the path of the block (for example `main[2].limit: an integer between 1 and 50`).
+
+Every block has `id` (`^[a-z0-9_-]{1,40}$`, unique in the layout) and `type`:
+
+| Type | Owner | Options |
+| --- | --- | --- |
+| `text` | both | `title?` (120), `markdown` (required, 20,000) |
+| `posts` | both | `title?`, `view` (Space: `list`, `masonry`, `featured`, `index`, `stream`; platform: the first four; default `list`), `limit` (1-50, default 10), `tag?`, `category?` (slug), `locale?` (platform only), `filterable` (default `false`: when `true`, the `?tag=`/`?category=` of the page replace the fixed filters) |
+| `image` | both | `url` (required), `alt?`, `caption?`, `link?` |
+| `button` | both | `label` (required, 80), `url` (required), `style` (`primary`, `secondary`) |
+| `newsletter`, `divider` | both | none |
+| `content` | both | none; pages other than `home` only, exactly once, top level of `main` |
+| `columns` | both | `columns`: 2 or 3 lists of at most 10 blocks; only at the top level of `main`, not nested |
+| `identity` | Space | `cover` (default `true`): cover, icon, title, subtitle and description |
+| `categories`, `archive`, `about`, `publications` | Space | none |
+| `index` | Space | `title?`: the index of the sections and pages (wiki and docs Spaces) |
+| `manifesto`, `start` | platform | none (`manifesto` as the first block of `main` is the full-width band) |
+| `trending` | platform | `limit` (1-20, default 8) |
+| `blogs` | platform | `limit` (1-24, default 6) |
+| `feed` | platform | `limit` (1-50, default 20); at most one, top level of `main`: the full feed with tabs and language filter |
+
+Addresses (`url`, `link`) are `http(s)://`, `mailto:` or a path that starts with one `/`.
+
+Limits: 30 blocks in `main`, 15 in `aside`, 40 in all (children of `columns` included), 60,000
+characters of text in all. Saving and resetting are audited (`layout.updated` with the number of
+top-level blocks, `layout.reset`) and invalidate the frontend cache of the page (tag `blog:{slug}` or
+`feed`). The Space layouts are in the full export of the Space (`layouts.json`).
+
+**Newsletter frame** (`newsletter` page): only `content`, `text`, `image`, `button`, `divider` and
+`posts`, and no `aside`. When the Space (or, for the digest, the platform) has this layout, every
+campaign and every new-post notification is sent inside it: the backend renders email-safe HTML
+(one column, inline styles, tables for buttons and post lists) and a plaintext twin of every block.
+`text` blocks expand their snippets in both parts; `posts` lists the latest published articles of the
+Space (of the public Spaces for the platform) with the fixed `tag`, `category` and `locale` filters
+of the block, without password-protected posts. Paths (`/...`) become absolute URLs, on the Space
+domain when they are paths of a Space with an active personal domain. The footer with the
+unsubscribe link is always added after the frame.
+
+**Live preview**: `POST .../layouts/{page}/preview` with `{"layout": ...}` validates the draft like
+a save (same `400`), stores it for 10 minutes under a random 64-hex token and saves nothing:
+
+```json
+{"token": "3f0c…", "expires_in": 600, "html": null, "text": null}
+```
+
+For the `newsletter` page `html` and `text` are the email around a sample body. The web pages show
+the draft with `?layout_preview={token}` (for example `/{slug}?layout_preview=…`): the frontend reads
+`GET /layouts/previews/{token}` (`{page, blog, layout, snippets}`, `blog` = Space slug or `null`) and
+uses the draft only on the page and Space it was made for. An expired or unknown token returns `404`
+and the page shows the saved layout. A page with a valid-looking token may be framed by the platform
+origin (`frame-ancestors`), for the preview panel of the builder; every other page stays unframable.
 
 ### Static pages of the blog
 
@@ -1023,8 +1280,8 @@ Anonymous requests keep `404` in every other case:
 
 Rules for clients:
 
-- `requires` is an enum. Only `login` is defined today. A future value (for example a password) would reuse
-  this response shape. Password protection is **not implemented**.
+- `requires` is an enum. Only `login` is defined today. Password-protected posts do not use it: they
+  answer `200` with `locked: true` (see [Password-protected posts](#password-protected-posts)).
 - The response has no `WWW-Authenticate` header. The `401` is not a Bearer challenge.
 - The `401` reveals that a `members` blog and its published posts exist. This was accepted in E18.
 
@@ -1039,9 +1296,21 @@ reader gets the post body from the browser:
   not accept the token as a session. It then reads the post from the API.
 - Response `200`: `{id, title, author_display_name, published_at, html}`. The `html` is sanitized with the same
   renderer as the public post page. The v1 gated layout shows only the title, author, date and body.
-- Errors: `401 {"code": "unauthenticated"}` (no valid Bearer, or no session), `404 {"code": "not_found"}`,
-  `400 {"code": "bad_request"}`, `502 {"code": "unavailable"}`.
-- Headers: `Cache-Control: private, no-store` and `Vary: Authorization`.
+- **Password-protected posts**: the route also accepts, in place of or with the Bearer token, the unlock token
+  in `x-noct-post-unlock` (shape `<uuid>.<expiry>.<64 hex>`, anything else is ignored). With only that token
+  there is no session check, and only a post with `password_protected: true` is rendered. A post that stays
+  locked answers `403 {"code": "locked"}`. Members of the Space open it with the Bearer token alone.
+- Errors: `401 {"code": "unauthenticated"}` (no valid Bearer nor unlock token, or no session), `404 {"code": "not_found"}`,
+  `400 {"code": "bad_request"}`, `502 {"code": "unavailable"}`, `429 {"code": "rate_limited"}` with `Retry-After`
+  (more than 60 calls a minute from one address; the address is the last `X-Forwarded-For` value. The counter
+  lives in each frontend replica).
+- Headers: `Cache-Control: private, no-store` and `Vary: Authorization, x-noct-post-unlock`.
+
+The gate replaces the `404` with a page that says the content is reserved for members. For an anonymous
+visitor it shows **Sign in** (`/login?next=…`) and, when the instance accepts new accounts, a **Sign up**
+link to `/register` (`GET /api/v1/config`: `registration_mode: "open"` in `platform`,
+`reader_signup_enabled: true` in `solo`). The `/{blog}/wiki` index of a `members` blog with the
+integrated wiki uses the same gate: a signed-in reader gets the page tree from `GET /blogs/{slug}/outline`.
 - No per-IP rate limit is applied in the route. Rate limiting is left to the ingress.
 
 The login page accepts `?next=<path>`. It redirects there after sign-in only when the path is on the same site
@@ -1061,7 +1330,7 @@ creates it in an idempotent way:
 - at startup, for the oldest active Super Admin, which also covers `NOCT_SUPER_ADMIN_*` and
   installations that have no blog yet.
 
-Title: `NOCT_SITE_NAME` if set and not blank, otherwise the owner's username. Slug: the title
+Title: the site name saved in `/admin/seo` (module `branding`) if not blank, then `NOCT_SITE_NAME` if set and not blank, otherwise the owner's username. Slug: the title
 slugified (lowercase ASCII letters, digits and hyphens, at most 55 characters before the
 suffix), then `-2`, `-3`, ... on a collision with an existing slug or a site route (see the
 slug rules below). The creation writes the audit event `blog.primary_created` (actor
@@ -1089,7 +1358,7 @@ Posts of every other blog keep `/<blog-slug>/<post-slug>`. The `permalink` field
 | `/<primary-slug>` | `308` to `/` (the query string is kept; the page does this, not `proxy.ts`) |
 | `/<primary-slug>/<post-slug>` | `308` to `/post/<post-slug>` |
 | `/<primary-slug>/<sub-page>` and `/<primary-slug>/feed.xml`, `/<primary-slug>/atom.xml` | `308` to the same path without `/<primary-slug>` (for example `/<primary-slug>/pagina/x` to `/pagina/x`). The query string is kept. |
-| `/pagina/<slug>`, `/pub/<name>` | Primary blog page or publication, served at the root (the URL does not change) |
+| `/pagina/<slug>`, `/pub/<name>`, `/cronologia/<page>`, `/versioni`, `/versioni/<version>/…` | Primary blog page, publication, public history of a wiki page or documentation version, served at the root (the URL does not change) |
 | `/bibliografia`, `/media`, `/link`, `/archivio`, `/search`, `/mappa` | Primary blog page, served at the root (the URL does not change). `/mappa` answers `404` while `public_map_enabled` is off |
 | `/feed.xml`, `/atom.xml` | Feed of the primary blog |
 
@@ -1130,10 +1399,10 @@ through the `308` redirect. See the postponed requests in [ROADMAP.md](../ROADMA
 
 **Slug rules for `POST /api/v1/blogs` in `solo`.** The slug must match the usual format
 (lowercase letters, digits and hyphens, at most 63 characters) and must not equal a
-site route: `admin`, `api`, `archivio`, `bibliografia`, `blogs`, `dashboard`, `forgot-password`, `link`, `login`,
-`media`, `newsletter`, `p`, `pagina`, `post`, `pub`, `register`, `search`, `sitemaps`, `tag`, `u`, `users`,
-`_next`, `storage`. The primary blog's sub-page names (`archivio`, `bibliografia`, `link`, `media`, `pagina`, `pub`,
-`search`) are in this list, so a Space cannot take them.
+site route: `admin`, `api`, `archivio`, `bibliografia`, `blogs`, `cronologia`, `dashboard`, `forgot-password`, `link`, `login`,
+`mappa`, `media`, `newsletter`, `p`, `pagina`, `post`, `pub`, `register`, `search`, `sitemaps`, `tag`, `u`, `users`,
+`versioni`, `wiki`, `_next`, `storage`. The primary blog's sub-page names (`archivio`, `bibliografia`, `cronologia`, `link`, `mappa`, `media`, `pagina`, `pub`,
+`search`, `versioni`, `wiki`) are in this list, so a Space cannot take them.
 There is no minimum length and no list of reserved names. A failed check returns `400`.
 In `platform`, the rules are the ones described in the Blog section (minimum of 4 characters,
 platform blacklist).
@@ -1422,6 +1691,37 @@ inherit) and `effective_search_indexing_enabled` and
 `effective_ai_crawling_enabled`. The effective fields are always set. They
 already account for the cascading block.
 
+### Password-protected posts
+
+A post can have a **reading password** (WordPress style), set by whoever can write it:
+`password` in `POST /blogs/{slug}/posts` (4-200 characters) and in `PATCH /posts/{post_id}`
+(tri-state: absent = unchanged; `null` or `""` = removed; a string = new password). The password is
+stored as an Argon2id hash and never returned; `PostOut` says `password_protected`. A translation
+created from a protected post gets the same password.
+
+**Who reads it.** The owner and the members of the Space (any role) always get the whole post. For
+the others the post is **locked** in every read that returns `PostOut` (single post by id or by
+permalink, lists of the Space, global feed, search, profile): `locked: true`, `content: ""`,
+`subtitle: null`, `tags` = the manual tags only (no hashtags of the text), no fields of the optional
+modules (they may come from the text), `image_metadata` only for the cover. Title, cover, author and
+dates stay visible. A locked post is still `200`, not `401`.
+
+**`POST /api/v1/posts/{post_id}/unlock`** (public, `{"password": "..."}`, 10 calls a minute per IP) →
+`{token, expires_at, header}`. The token is valid 12 hours and goes back in the
+`x-noct-post-unlock` header of `GET /posts/{post_id}` and `GET /blogs/{slug}/posts/{post_slug}`, which
+then return the post unlocked. It is a signature (no table) that also covers the current hash: a new
+or removed password invalidates every token issued. `403` with code `password_wrong` for a wrong
+password, `422` with code `not_protected` for a post without one; visibility rules are those of the
+post (`404`, or `401 access_required` on a `members` blog).
+
+**What else changes.** The search (`/blogs/{slug}/search`, `/search/posts`) looks only in the title of
+a protected post. Protected posts are left out of the media and link bibliographies, of the
+federation, of the public history of wiki pages (left to their editors), of documentation version
+snapshots and of fragments; the newsletter notification carries no excerpt. The owner's export keeps
+them whole. The frontend shows a password form in place of the body (route `/api/gated-post` with the
+token, see [Gated post](#gated-post-in-the-frontend-get-apigated-post)) and keeps the token for the
+browser tab only.
+
 ### Content warning
 
 In addition to the automatic flag (see "Automatic image moderation" below),
@@ -1537,10 +1837,28 @@ attiva": "The experimental feature … is not enabled"). `GET /config` exposes `
 offers only the active types. Turning them off later does not delete or hide
 the spaces already created.
 
-These rules apply to Spaces with `kind` = `wiki` or `docs` (see `POST /blogs`).
-For `blog` Spaces the module does nothing. A non-null `parent_id` or a
-`position` on posts is rejected (`400`). No revision and no internal link is
-recorded.
+These rules apply to **wiki pages**: posts with `content_kind` = `wiki`. Every post of a
+`wiki` or `docs` Space is a wiki page; a `blog` holds articles (`content_kind` = `article`) and,
+with its integrated wiki on, also wiki pages. On an article a non-null `parent_id` or a
+`position` is rejected (`400`) and no revision is recorded. The `[[links]]` of an article are
+recorded only in a blog with the integrated wiki, so the article appears among the backlinks of
+the pages it cites.
+
+**Nature of a post (`content_kind`, core field of `posts`).** `article` | `wiki`, in `PostOut` and
+accepted by `POST /blogs/{slug}/posts` and `PATCH /posts/{id}`:
+
+- Creation: absent = `article` in a blog, `wiki` in wiki/docs. `article` in wiki/docs → `400`;
+  `wiki` in a blog without the integrated wiki → `400`. A translation inherits the value of the original.
+- `PATCH`: only in a blog with the integrated wiki (otherwise `400`). The change applies to the
+  **whole translation group**. A page that becomes an article leaves the index and its subpages move
+  up to the root; an article that becomes a page joins the index as the last root.
+- A wiki page is never a chapter of a publication: `publication_id` on a page → `400`; in a blog,
+  converting a chapter to a page → `400` (remove it from the publication first).
+- Wiki pages are not feed articles: `GET /feed/posts` with `kind=blog` (the default) lists only
+  `article` posts. `GET /blogs/{slug}/posts` accepts `?content_kind=article|wiki` (other value → `422`);
+  the frontend shows only articles on the home, archive and RSS of a blog, and the pages at `/{slug}/wiki`.
+- The post slug `wiki` is reserved (it is the public index route `/{slug}/wiki`), and in `solo`
+  `wiki` is also a reserved Space slug (root page `/wiki` of the primary blog).
 
 **Post fields** (extension of `POST /blogs/{slug}/posts`, `PATCH /posts/{id}`, and
 of the responses):
@@ -1554,22 +1872,37 @@ of the responses):
 A cycle, a parent from another Space, or more than 8 levels of subpages returns
 `400`. When a post is deleted, its children become roots.
 
+**Translations share one node.** The place in the tree belongs to the translation group
+(`translation_group_id`): moving a page (with `parent_id`/`position` or with the `PUT` below) moves all its
+translations, each under the translation of the parent in its own language (or under the parent itself when
+that language is missing). A new translation takes the place of its group.
+
 **`GET /api/v1/blogs/{slug}/outline`**: public (`?locale=` optional). A flat list
-in reading order (depth-first): `{id, slug, title, locale, status, parent_id,
-position, depth, is_visible}`. Equal stored positions are ordered by creation time and then
-post ID. Pages without outline metadata appear last among the roots and return position `0`.
-Users who can write see all posts. Others see only published posts. A page whose parent is not visible moves up to the root. Each
-translation is a node of its own.
+in reading order (depth-first), **one node per translation group**: `{id, group_id, slug, title, locale,
+status, parent_id, position, depth, is_visible, translations}`. The node shows the translation in `?locale=`
+when it exists, otherwise the one in the main language of the Space (`default_locale`), otherwise the original;
+`id`, `slug`, `title` and `locale` are those of the translation shown, and `parent_id` is the id of the node
+shown for the parent. `translations` lists `{id, slug, title, locale, status, is_visible}` of the whole group.
+Equal stored positions are ordered by creation time. Pages without outline metadata appear last among the
+roots and return position `0`. Only wiki pages (`content_kind` = `wiki`). Users who can write see all of them.
+Others see only published ones (also in `translations`). A node whose parent is not visible moves up to the root.
 
 **`PUT /api/v1/blogs/{slug}/outline`**: requires a session with write access. Body:
 `{"items": [{"id": "...", "parent_id": null}, ...]}`. The order of the list sets
-the position among siblings. The list must contain **all** posts of the Space,
-each exactly once. Otherwise it returns `409` (the index has changed; reload).
-Cycles or excessive depth return `400`. On a `blog` Space it returns `400`. It
+the position among siblings. The list must contain **every translation group** of the Space exactly once
+(articles are not in the index); any translation of a group stands for the group, and `parent_id` can be any
+translation of the parent. A group listed twice, a missing group or an unknown id returns `409` (the index
+has changed; reload).
+Cycles or excessive depth return `400`. On a `blog` Space without the integrated wiki it returns `400`. It
 returns the updated index and records `wiki.outline_updated` in the audit log.
 
-**Revisions**: only for users who can write in the Space (otherwise `401` or
-`403`). Every save that changes the title or the content (including creation)
+**Revisions**: readable by the owner and by members with the role `autore`, `co_autore`
+or `revisore` (otherwise `401`, or `403` with `code: wiki.history_forbidden`; a `private` Space:
+owner only). When the owner turns on `public_history_enabled` (`PATCH /blogs/{slug}`, default `false`), the
+history of a **published** page is also readable by whoever can read the page: anyone in a `public` Space,
+any signed-in user in a `members` Space, without a token where the Space allows it. Drafts and scheduled
+pages keep the history for the writers. The public page is `/{space}/cronologia/{page}` (not indexed). A restore needs write access: it is a `PATCH`, so a `revisore` can read and compare
+revisions but not restore them. Every save that changes the title or the content (including creation)
 stores a snapshot. If the text is identical to the last revision, no new revision
 is created. At most 200 revisions are kept per post. A restore is a normal
 `PATCH` with the title and content of the chosen revision.
@@ -1593,6 +1926,30 @@ without any further step. The frontend renders them as links.
 - `GET /api/v1/posts/{id}/backlinks`: public. Returns `{id, slug, title, locale}`
   of the pages that link to this one (`404` if the post is not visible). Readers
   see only published pages.
+
+**Versions of the documentation** (wiki and docs Spaces only; `400` on a `blog`). A version is a read-only
+snapshot of the wiki pages that readers can see when it is created, with their translations and their place in
+the tree. The current version is the posts themselves: they keep changing, the version does not. Readers find
+the versions at `/{space}/versioni/{version}` (not indexed). At most 20 versions per Space.
+
+- `GET /api/v1/blogs/{slug}/versions`: public (visibility of the Space). Newest first:
+  `{slug, label, pages, created_at, updated_at}`.
+- `POST /api/v1/blogs/{slug}/versions`: write access. Body `{slug, label}`: `slug` 1-40 characters among
+  `a-z 0-9 . _ -`, starting with a letter or a digit (`v1`, `2.0`); `label` 1-80 characters. `201` with the
+  version; `409` (`code: version_exists`) if the slug exists, `409` past 20 versions. Audit `wiki.version_created`.
+- `PATCH /api/v1/blogs/{slug}/versions/{version}`: write access. Body `{label}`.
+- `DELETE /api/v1/blogs/{slug}/versions/{version}`: write access. `204`; the pages of the version are deleted.
+  Audit `wiki.version_deleted`.
+- `GET /api/v1/blogs/{slug}/versions/{version}/outline?locale=`: public. Same shape as the current index;
+  `id` is the id of the page of the version, `status` is always `published`.
+- `GET /api/v1/blogs/{slug}/versions/{version}/pages/{page}?locale=`: public, by slug. Without `locale` (or
+  without that translation): the main language of the Space, otherwise the first one. Returns `{id, version,
+  version_label, slug, locale, title, content, translations: [{id, slug, title, locale}], updated_at}`.
+- `PATCH /api/v1/blogs/{slug}/versions/{version}/pages/{page}`: write access, `page` = id of the page of the
+  version. Body `{title?, content?}`: fixes a typo in the version without touching the current pages. Audit
+  `wiki.version_page_updated`.
+
+Images and media cited by a version are not copied: if a file is deleted, the version loses it too.
 
 ## Git sync (`git_sync` module)
 
@@ -1645,7 +2002,8 @@ repository flows back to the platform.
   is running, `400` if disabled). The result appears in `GET`. Also, an hourly run
   queues all active configurations.
 
-**What is written.** For a blog: `{language}/{slug}.md`. For wiki and docs: the
+**What is written.** For a blog: `{language}/{slug}.md`; the pages of its integrated wiki mirror
+their tree under `wiki/{language}/…`. For wiki and docs: the
 page tree, with an `index.md` for pages that have subpages (for example
 `{language}/intro/index.md` and `{language}/intro/install.md`). Each file has a
 YAML front matter (title, slug, language, status, dates, author with the public
@@ -1686,6 +2044,123 @@ user-supplied SSH keys (the platform generates them), and SSH CAs
 (`@cert-authority`). Deleting a content item or the account (GDPR Art. 17) does
 not delete it from the remote repository. The user owns that repository, and the
 UI states this.
+
+## Import of contents (`import` module)
+
+Brings the contents of another site into an **existing** Space from its export
+file. Only the **owner** of the Space can use it (otherwise `401` or `403`). The
+file is read once when it is sent (a file that cannot be imported is refused at
+once); the import itself runs in the worker (job `import.run`) and can be followed
+with `GET`. The file is kept in the private bucket only until the job ends.
+
+Both `POST` routes take `multipart/form-data` (file up to 50 MiB, at most 10,000
+items):
+
+| Field | Required | Content |
+|---|---|---|
+| `file` | yes | The export file |
+| `format` | yes | `wordpress` (WXR), `ghost` (JSON export), `drupal`, `joomla`, `csv`, `json`, `xml` |
+| `mapping` | generic formats | JSON text: target field → source field or list of fields. Targets: `title`, `content` (both required), `slug`, `excerpt`, `status`, `published_at`, `tags`, `category`, `cover_image`, `locale`. For several sources the first non-empty one is used; for `content` they are joined. Drupal and Joomla have a preset, which a sent mapping replaces. Nested JSON fields use a dot (`author.name`), XML attributes `@name` |
+| `options` | no | JSON text, all keys optional: `status` (`keep` \| `draft`, default `keep`), `on_conflict` (`skip` \| `rename`, default `skip`: a slug already used in the same language), `import_media` (default `true`), `include_pages` (WordPress, default `false`), `base_url` (for relative image paths and Ghost `__GHOST_URL__`), `content_format` (generic formats: `html` \| `markdown` \| `text`, default `html`), `records` (JSON path of the array, or XML element name). An unknown key is `400` |
+
+- **`POST /api/v1/blogs/{slug}/imports/preview`** → `{format, total, fields,
+  mapping, items, warnings}`. Nothing is saved and no image is downloaded.
+  `items` are the first 5 items converted (`title`, `slug`, `status`,
+  `published_at`, `tags`, `category`, `cover_image`, `locale`, `excerpt` = first
+  300 characters of the Markdown; or `{title, error}` for an item that cannot be
+  imported). A generic file sent **without** a mapping returns only `total` and
+  `fields` (the base of the mapping), with `mapping: null` and `items: []`,
+  unless its fields already carry the target names (at least `title` and
+  `content`, as in an export of Notturni): then they are mapped one to one.
+- **`POST /api/v1/blogs/{slug}/imports`**: `202` → the import (below). `409` with
+  code `import_running` if an import of the Space is still `queued` or `running`.
+- **`GET /api/v1/blogs/{slug}/imports`**: the last 20 imports, newest first.
+- **`GET /api/v1/blogs/{slug}/imports/{import_id}`** → `{id, format, filename,
+  status, items_total, processed, created_count, skipped_count, failed_count,
+  media_imported, media_failed, errors, error, mapping, options, created_at,
+  started_at, finished_at}`. `status`: `queued`, `running`, `done`, `failed`
+  (`error` says why, e.g. the file is no longer available). `errors` lists the
+  items not imported (`{index, title, error}`, at most 200).
+
+**Conversion.** HTML becomes Markdown (scripts, frames and forms dropped;
+WordPress block comments removed, gallery/audio/video shortcodes dropped). Trashed
+items, auto-drafts and revisions are skipped. Published items keep their original
+date; scheduled ones are imported as published with their date. Categories are
+created in the Space when the `taxonomy` module is on (the first one per item);
+tags beyond the per-post limit are dropped. The language falls back to the
+default language of the Space.
+
+**Custom fields.** With the `custom_fields` module on, the values are read from
+the public post meta of WordPress (keys that do not start with `_`), from the
+`cf_<key>` and `field_<key>` fields of the generic, Drupal and Joomla files (fields
+already used by the mapping excepted) and from the JSON object `fields` of Joomla.
+Only the keys of the fields already defined in the target Space are applied, with
+the validation of the field type (booleans also as `1`/`0`, `yes`/`no`, `on`/`off`);
+unknown keys and invalid values are dropped. Ghost has no custom fields.
+
+**Media.** With `import_media`, the images of the text and the cover are
+downloaded (`http`/`https`, at most 3 redirects, 25 MiB and 30 s each) into the
+media library of the Space and their URLs are rewritten; an image already copied
+is reused. A failed image keeps its original URL and counts in `media_failed`.
+Private and loopback hosts are refused unless `NOCT_IMPORT_ALLOW_PRIVATE=true`; at
+most `NOCT_IMPORT_MAX_MEDIA` images per import (default 500).
+
+**Guarantees.** Each item is saved in its own transaction together with the job
+counters, so a worker restart resumes from the next item without duplicates.
+Imported posts do **not** trigger the newsletter (`posts.post.published` carries
+`imported: true`). Audit: `import.started`, `import.completed`. The GDPR export
+of the user lists their imports; the erasure deletes them.
+
+## Export of contents (`export` module)
+
+Downloads the posts and images of a Space as a ZIP archive, in the format of
+another platform or as a generic file. Only the **owner** of the Space can use it
+(otherwise `401` or `403`). The archive is prepared in the worker (job
+`export.run`), stored in the private bucket and downloadable until it expires
+(`NOCT_EXPORT_RETENTION_DAYS`, default 7; an hourly job deletes it, the row stays
+with status `expired`). This is different from the synchronous
+`GET /blogs/{slug}/export` (open formats, without the image files), which stays
+as it is.
+
+- **`POST /api/v1/blogs/{slug}/exports`** → `{format, content_format?,
+  include_drafts?, include_media?}`: `202` with the export (below). `format`:
+  `wordpress`, `ghost`, `drupal`, `joomla`, `csv`, `json`, `xml` (otherwise
+  `400`). `content_format` (`markdown`, default, or `html`) applies only to `csv`,
+  `json` and `xml`; the other formats carry HTML. `include_drafts` (default
+  `true`): drafts and texts under review are exported as drafts.
+  `include_media` (default `true`): the image files of the media library go in
+  the archive, within `NOCT_EXPORT_MAX_MEDIA_BYTES` (default 256 MiB); the others
+  stay as URLs. `409` with code `export_running` while an export of the Space is
+  `queued` or `running`.
+- **`GET /api/v1/blogs/{slug}/exports`**: the last 20 exports, newest first.
+- **`GET /api/v1/blogs/{slug}/exports/{export_id}`** → `{id, format, status,
+  options, items_count, media_count, media_skipped, file_size, downloadable,
+  error, created_at, started_at, finished_at, expires_at}`. `status`: `queued`,
+  `running`, `done`, `failed` (`error` says why), `expired`.
+- **`GET /api/v1/blogs/{slug}/exports/{export_id}/download`**: the archive
+  (`application/zip`, `Content-Disposition: attachment`,
+  `Cache-Control: private, no-store`). `409` with code `export_not_ready` if the
+  export is not done or has expired.
+
+**Archive content.**
+
+| File | Content |
+|---|---|
+| `wordpress.xml` | WXR 1.2: attachments (library images and covers, with `wp:attachment_url`), categories, tags, posts (`post_type` `post`; wiki pages as `page`), `_thumbnail_id` for the cover, `_notturni_locale` with the language of each post, one `wp:postmeta` per custom field value (key of the field as `meta_key`) |
+| `ghost.json` | Ghost import file (`db[0].data`): `posts` with `html`, `feature_image`, `custom_excerpt`, `type` and `status`; `tags` (the category first, Ghost has none) and `posts_tags` |
+| `drupal.json` | Array of nodes: `nid`, `type`, `title`, `body`, `path`, `status`, `created`, `changed`, `field_tags`, `field_category`, `field_image`, `langcode`, then `field_<key>` for each custom field of the Space |
+| `joomla.json` | Array of articles: `id`, `title`, `alias`, `introtext`, `fulltext`, `state`, `created`, `publish_up`, `modified`, `metakey`, `metadesc`, `images`, `language`, and `fields` (JSON object key → value) when the Space has custom fields |
+| `posts.csv` / `posts.json` / `posts.xml` | One record per post: `title`, `slug`, `content`, `excerpt`, `status`, `published_at`, `tags`, `category`, `cover_image`, `locale`, `kind`, then `cf_<key>` for each custom field of the Space (empty when the post has no value) |
+| `media/index.csv` | Every image of the library: `url`, `file` (path in the archive, empty if left out), `title`, `alt_text`, `content_type` |
+| `media/…` | The image files (stored, not compressed again) |
+
+Custom fields ([`custom_fields` module](#custom-fields-custom_fields-module)) are exported with all their
+values, public or not, in the order of the fields; Ghost has no custom fields, so its file has none.
+Image URLs of the platform are written as absolute URLs (base
+`NOCT_API_PUBLIC_URL`). Each translation is a record of its own. Each format can
+be imported again with the `import` module; a generic file with these field
+names needs no mapping. Audit: `export.started`, `export.completed`. The GDPR
+export lists the user's exports; the erasure deletes them with their archives.
 
 ## Portal identity and SEO (`branding` module)
 
@@ -1964,6 +2439,28 @@ problem in this auxiliary service must never make an otherwise successful upload
 fail. The same principle already applies to the post backup to S3. This is not
 meant as a legal safety barrier. It is only an automatic aid for the author.
 
+## Media of non-public Spaces
+
+In a Space with visibility `members` or `private`, uploads (`POST .../media`, covers, edits) are stored
+under `{site}/privdata/{owner}/{space}/media/` and the returned `url` is
+`{NOCT_API_PUBLIC_URL}/api/v1/media/private/{object key}` (relative when the base is empty). The URL is
+stable and ends with the object key; WebP variants follow the same naming as public media
+(`…-{W}x{H}-{w}.webp`).
+
+**`GET /api/v1/media/private/{site}/privdata/{owner}/{space}/media/{file}`** (`auth = public`,
+raw response): the image bytes, with the `Content-Type` of the file, `Cache-Control: private, max-age=300`
+and `Vary: Authorization, Cookie`. The reader is the Bearer user or, for `<img>` requests, the user of
+the HttpOnly cookie `noct_media_token` (set by login, refresh, MFA and SSO login; path
+`/api/v1/media/private`; 12 hours; cleared at logout; refused for an inactive account or after a
+credential change). Access follows the Space visibility (`members`: any signed-in user; `private`:
+owner and members). Errors: `401` without a valid identity, `404` for a name outside the pattern, a
+file that does not exist or a Space the reader cannot see.
+
+When a Space changes between `public` and a non-public visibility, `PATCH /api/v1/blogs/{slug}` enqueues
+the job `media.relocate`: the media move to the other area and their URLs are rewritten in the texts of
+the Space (posts, revisions, covers, pages, comments, sandbox, newsletter). Until the job runs, the
+media stay in the old area. An hourly run of the same job moves whatever is still misplaced.
+
 ## Blog media library
 
 `POST /api/v1/blogs/{slug}/media` (upload, see above) now records every image in
@@ -2028,8 +2525,8 @@ Deletes the unused images and reports the others, without failing the whole requ
 single delete. Audit event `media.deleted` for the images removed.
 
 **Locking.** The delete takes share locks on every searched table, with a 5 second
-`lock_timeout`. Writes to those tables wait for it. A timeout returns a server error
-(not `409`). The reference check reads URLs as substrings, so an external URL that
+`lock_timeout`. Writes to those tables wait for it. A timeout returns `503` with code
+`media_busy` and `Retry-After: 5`; nothing is deleted. The reference check reads URLs as substrings, so an external URL that
 contains an image URL blocks its deletion, and percent-encoded URLs are not found.
 
 **`POST /api/v1/blogs/{slug}/media/{media_id}/edit`**: requires write access to the blog
@@ -2094,7 +2591,7 @@ Who can comment is governed by `comments_mode` (`everyone` | `members` | `closed
   ```
   `parent_id` is optional (a reply to a top-level comment of the same post). `author_display_name` in the response follows the profile preference `post_author_name_style` (username / first and last name / global alias / verified domain — not the blog alias, which applies only to posts: a comment always carries the person's name, not the blog's). It is **recalculated on each read**, not only on creation: a change of username or preference is reflected at once, including on past comments. `author_avatar_url` (always the author's real avatar, never an alias) follows the same logic: `null` for anonymous comments.
 - **without a session, `comments_mode="members"`:** `401`.
-- **without a session, `comments_mode="everyone"`:** requires `author_display_name`/`author_email` (otherwise `400`) and a valid `captcha_token` from the Cloudflare Turnstile widget, verified server-side — `400` if missing or invalid (fail closed: an unreachable Turnstile service blocks the comment). The comment is still created with status `pending`. The email is not stored in clear: the server keeps only its keyed hash (`comments.author_email_hash`), and `author_email` is left empty. Existing emails are converted by the job `comments.backfill_email_hash` (hourly).
+- **without a session, `comments_mode="everyone"`:** requires `author_display_name`/`author_email` (otherwise `400`) and a valid `captcha_token` from the Cloudflare Turnstile widget, verified server-side — `400` if missing or invalid (fail closed: an unreachable Turnstile service blocks the comment). The comment is still created with status `pending`. The email is not stored in clear: the server keeps only its keyed hash (`comments.author_email_hash`). Since 0.3.16 the clear-text column no longer exists (migration `0004_drop_author_email` of `comments`; it stops if a clear email is still stored: start a release from 0.3.2 to 0.3.15 first, so its hourly job converts them).
   On a platform where anonymous comments are turned off (`anonymous_comments_allowed` false, see Platform settings), every
   anonymous comment gets `403` ("I commenti anonimi sono disattivati su questa piattaforma."), also on a post or space already set to `everyone`.
   ```json
@@ -2233,8 +2730,9 @@ In `solo` mode no interests are offered: `GET /api/v1/interests` returns `[]`, t
 filter `?interest=` is ignored, and public profiles return `"interests": []`. `PATCH /api/v1/users/me`
 with a non-empty `interests` list answers `400` (the list is empty for the platform), while an
 empty array is accepted. Values already stored in `users.interests` stay in the database and in
-the GDPR export; the interests module and the admin editor of `platform_config.interests` are not
-changed by `solo`.
+the GDPR export. In the administration, `GET /admin/config` omits `interests`, `PATCH /admin/config`
+accepts only an empty list (`400` otherwise; the stored catalog is kept), and `GET /admin/modules`
+reports the module with `active: false` and `off_in_solo: true`.
 
 The only source of truth is `platform_config.interests`. It is seeded from `NOCT_DEFAULT_INTERESTS` (JSON, same schema) or from a curated built-in list at first installation, and then a Super Admin can change it at any time (`PATCH /api/v1/admin/config`, field `interests` — see the Platform administration section). The frontend resolves the translation in the current language itself (fallback `en`, then the first available, then `key`).
 
@@ -2307,7 +2805,7 @@ There is no `email` field in `ProfileUpdateRequest`/`PATCH /users/me`. The email
 
 ### Custom domain verified via DNS (Bluesky style)
 
-One domain per user (`custom_domains`, unique `user_id`), verified by proving possession: the user publishes a TXT record in their own DNS. There is no HTTP dependency and no SSRF surface, only DNS lookups (`hickory-resolver`). A successful verification assigns the `bronze` badge (it never downgrades a higher tier already assigned by other logic in the future) and copies the domain to `users.verified_domain` (a denormalized column, cleared when the domain is removed). The platform username always remains the fallback identifier, citable and resolvable. The domain is an addition, not hard-wired into routing or permalinks (the per-blog subdomain remains `⚪` in ROADMAP.md §3). However, it **can be resolved** in place of the username in `GET /api/v1/users/{username}` and in the related public endpoints (see above), and it can be selected as `post_author_name_style` to sign posts and comments (`verified_domain`, falling back to the username if the domain is not verified).
+One domain per user (`custom_domains`, unique `user_id`), verified by proving possession: the user publishes a TXT record in their own DNS. There is no HTTP dependency and no SSRF surface, only DNS lookups (`hickory-resolver`). A successful verification assigns the `bronze` badge (it never downgrades a higher tier already assigned by other logic in the future) and copies the domain to `users.verified_domain` (a denormalized column, cleared when the domain is removed). The platform username always remains the fallback identifier, citable and resolvable. The domain is an addition, not hard-wired into routing or permalinks (a domain that serves a Space is a separate feature, see "Personal domain of a Space" below). However, it **can be resolved** in place of the username in `GET /api/v1/users/{username}` and in the related public endpoints (see above), and it can be selected as `post_author_name_style` to sign posts and comments (`verified_domain`, falling back to the username if the domain is not verified).
 
 **`POST /api/v1/users/me/domain`** — requires a session. `{"domain": "iltuodominio.it"}` → `200`. Creates or replaces the domain, in `pending` status:
 
@@ -2362,6 +2860,47 @@ Reserved for the owner: this is the only endpoint where the real identity and th
 ```json
 {"follow_lists_private": true}
 ```
+
+### Personal domain of a Space (`custom_domains` module)
+
+One domain per Space (`blog_domains`, unique `blog_id` and `domain`), verified with the same TXT record as the user domain (`_notturni-challenge.<domain>` = `notturni-verify=<token>`). Owner only, platform mode only (`400` in `solo`, where the site domain is the instance one). A domain is **active** when it is verified and the Space is public, not suspended and not deleted: only then it serves the Space, and the Space field `custom_domain` (on `GET /blogs/{slug}` and every Space response) carries it; otherwise `null`.
+
+**`PUT /api/v1/blogs/{slug}/domain`** — `{"domain": "diario.example.com"}` → `200`:
+
+```json
+{
+  "domain": "diario.example.com", "status": "pending",
+  "txt_record_name": "_notturni-challenge.diario.example.com",
+  "txt_record_value": "notturni-verify=<token>",
+  "cname_target": "diario.notturni.eu", "active": false, "verified_at": null,
+  "apex": false, "a_records": [], "aaaa_records": []
+}
+```
+
+`apex` is `true` for a registrable domain (`example.com`, `example.co.uk`): DNS allows no CNAME there, so the owner creates A/AAAA records to `a_records`/`aaaa_records`, the ingress addresses of `NOCT_CUSTOM_DOMAINS_APEX_IPV4`/`_IPV6` (empty when not configured: then an ALIAS/ANAME record to `cname_target`, where the DNS provider has one).
+
+`cname_target` is the Space subdomain (`{slug}.<host>`), or the site host with `NOCT_SUBDOMAINS_ENABLED=false`. The same domain again returns the current state with the same token. `400` for an invalid hostname or a (sub)domain of the platform; `403` for members who are not the owner; `409` if another Space already verified the domain. A pending claim of another Space on the same domain is taken over. Audit `blog.domain_set`.
+
+**`POST /api/v1/blogs/{slug}/domain/verify`** — `200` with `status: "verified"` when the TXT record matches (audit `blog.domain_verified`), otherwise `400` and `status: "failed"`. Rate limit 5 per 10 minutes per user. **`GET /api/v1/blogs/{slug}/domain`** reads the state (`404` if none); **`DELETE`** removes it (`204`, audit `blog.domain_removed`).
+
+**`GET /api/v1/domains`** — public: `[{"domain": "diario.example.com", "slug": "diario"}]`, the active domains only (`[]` in solo). The frontend proxy reads it (cached 30 s per process):
+
+- a request on the domain is served as the Space (`/x` → `/{slug}/x`); `/{slug}/x` on the domain answers `308` to `/x`; platform pages (`/dashboard`, `/u/...`, ...) answer `308` to the platform host. `/login` answers `307` to `<platform>/login?domain=<domain>&next=<path>`: see *Sign-in on the domain* below;
+- `{slug}.<host>/x` and `<host>/{slug}/x` answer `308` to `https://<domain>/x` (platform-only paths excepted);
+- canonical links, Open Graph URLs, the Space feeds, sitemap and `robots.txt`, the portal sitemap and feeds, and the newsletter links use the domain. Feed item `guid`s stay the portal addresses, so readers do not see old items as new.
+
+The API accepts `https://<domain>` as a CORS origin for active domains (allowlist refreshed on change and every 30 s on each replica). ActivityPub/federation identifiers stay on the platform host.
+
+**Sign-in on the domain.** The platform session cookies do not travel to another site, so the session is carried with a one-time code:
+
+1. on the platform, signed in (or right after the sign-in), the login page calls **`POST /api/v1/auth/domain-handoff`** `{"domain": "diario.example.com"}` → `200 {"code": "...", "expires_in": 60}`. `400` if the domain is not active. Rate limit 30 per 10 minutes per user;
+2. the browser goes to `https://<domain>/accesso-dominio?code=...&next=/x`, which calls **`POST /api/v1/auth/domain-handoff/redeem`** `{"code": "..."}` on the domain itself → the same answer as `/auth/login`, with the session cookies **host-only** on the domain (no `Domain` attribute). The code is single use, valid 60 s, only on the domain it was made for and only from that origin (`Origin: https://<domain>`): otherwise `400`. Audit `auth.domain_handoff`.
+
+On a Space domain `/auth/refresh` and `/auth/logout` also set or clear host-only cookies, and the frontend calls the API on the same origin. That needs the route `/api` → backend on the domain: the Ingress made by the reconciler has it (`/api/v1/monitor` stays on the frontend, as on the platform); with Podman or another reverse proxy route `/api` of each domain to the backend by hand.
+
+**Platform staff.** **`GET /api/v1/admin/blog-domains`** (super admin, administrator) lists the domains of every Space: `[{id, domain, status, active, blog_slug, blog_title, owner_username, verified_at, created_at}]`, newest first, at most 500, `?q=` filters by domain, slug or title. **`DELETE /api/v1/admin/blog-domains/{id}`** removes one (`204`, `404` if unknown, audit `blog.domain_removed_by_admin`); a removed active domain stops serving the Space at once.
+
+**TLS and routing.** On Kubernetes, with `NOCT_CUSTOM_DOMAINS_K8S_ENABLED=true` the job `custom_domains.tls` (every minute, worker) creates one Ingress per active domain (label `app.kubernetes.io/managed-by=notturni-custom-domains`, frontend Service for `/` and `/api/v1/monitor`, backend Service for `/api`, annotation `cert-manager.io/cluster-issuer`) and deletes the ones of domains no longer active; cert-manager issues the certificate with HTTP-01 into `<ingress-name>-tls`. It needs the Role of `k8s/custom-domains-rbac.yaml` (Helm: `customDomains.ingress.enabled`). Settings: `NOCT_CUSTOM_DOMAINS_K8S_*` in [CONFIGURATION.md](CONFIGURATION.md). Elsewhere (Podman, bare metal) the route and the certificate of each domain are configured by hand on the reverse proxy.
 
 ### GDPR (ROADMAP.md §1)
 
@@ -2581,7 +3120,9 @@ Every change is written to the audit log (`platform.config_updated`, with
 `changes: {field: {from, to}}`). If a `footer_*` field changes, the frontend
 cache is invalidated on the shared tag `platform-footer` (all public pages, not only those of one blog).
 `GET /api/v1/config` (public) exposes the effective `default_locale`, `registration_mode`
-and `sso_providers`.
+and `sso_providers`, plus `modules`: the optional modules active in the replica that answers (in `solo`
+without the ones the mode turns off, such as `interests`). The frontend hides the menus, tabs and public
+pages of the modules that are not listed.
 
 **`GET /api/v1/footer`** — public, no auth. Platform footer,
 raw Markdown not yet rendered (the frontend renders it at read time, same principle as posts):
@@ -2604,15 +3145,25 @@ goes to the audit log (`module.enabled`/`module.disabled`).
 
 **`GET /api/v1/admin/modules`** — all modules compiled into the binary: `{name, version, kind:
 core|optional, description, requires[], default_enabled, enabled, active, pending, error,
-required_by[]}`. `enabled` is the desired state, `active` the one running in the replica that
-answers, `pending = enabled != active`; `error` explains why a change was not applied
-(e.g. failed migration; retried every 30 seconds).
+required_by[], off_in_solo, locked}`. `enabled` is the desired state, `active` the one running in the replica that
+answers, `pending = enabled != active`. `off_in_solo` is `true` in `solo` for the modules that the
+mode turns off whatever their state (today `interests`): they are never `active` there, and
+`pending` ignores them; `error` explains why a change was not applied
+(e.g. failed migration; retried every 30 seconds). `locked` is `true` for the modules fixed by the
+environment (`NOCT_MODULES_ENABLED` / `NOCT_MODULES_DISABLED`, Helm `modulesEnabled` / `modulesDisabled`) and for the
+modules that their dependencies force on or off: the start-up reapplies them, see
+[CONFIGURATION](CONFIGURATION.md#modules-fixed-by-the-operator).
 
 **`POST /api/v1/admin/modules/{name}/enable`** / **`.../disable`** — returns the module as above.
 `404` for an unknown module, `400` for a core module (always active), for an activation whose
 dependency is missing, and for a deactivation of a module required by another active module.
-Idempotent. `NOCT_MODULES` is only used to seed the first installation. Disabling `auth_mfa` needs
+`409` for a `locked` module asked to change state. Idempotent. `NOCT_MODULES` is only used to seed the first installation. Disabling `auth_mfa` needs
 [step-up](#step-up-authentication).
+
+The web interface is `/admin/moduli` (super admin, section System): optional modules with a toggle (a toggle
+whose dependency is off, that other active modules require, or that the server configuration fixes, is
+disabled with the reason), the core
+modules read-only, and the state refreshed every 3 seconds while a change is being applied.
 
 ### Step-up authentication
 
@@ -2641,15 +3192,17 @@ Protected routes:
 - `PUT` and `DELETE` of `/admin/settings/smtp`, `/storage`, `/backup-s3` and `/sso/{provider}`;
 - `POST .../smtp/test`, `.../storage/test` and `.../backup-s3/test` when the body carries settings (with `{}`
   no token is needed);
-- `PATCH /admin/users/{user_id}` when it grants or removes `super_admin`, promotes a user to
-  `amministratore`, or activates or deactivates a Super Admin;
+- `PATCH /admin/users/{user_id}` when it grants or removes `super_admin` or `amministratore`, or activates or
+  deactivates a Super Admin or an Administrator;
+- `POST /admin/users/{user_id}/reset-password` (after the `404`/`400`/`403` checks);
+- `PUT` and `DELETE` of `/admin/settings/turnstile`;
 - `POST /admin/blogs/{blog_id}/action` with `deactivate_owner` when the owner is a Super Admin;
 - `PATCH /admin/config`;
-- `POST /auth/mfa/totp/setup`, `/totp/confirm`, `/email/setup` and `/email/confirm`, for a `super_admin` whose
-  MFA is already active. The first enrolment and the other roles need no token;
-- `POST /admin/modules/{name}/disable` for the module that verifies the second factor (`auth_mfa`).
+- `POST /auth/mfa/totp/setup`, `/totp/confirm`, `/email/setup` and `/email/confirm`, for a `super_admin`
+  (password-only token for the first enrolment; none for an account without a password). Other roles need no token;
+- `POST /admin/modules/{name}/enable` and `/disable`, for every module.
 
-`GET`, Turnstile and tenant SMTP routes are not protected.
+`GET` and tenant SMTP routes are not protected.
 
 For a `super_admin`, `POST /auth/mfa/disable` always requires the MFA code:
 `NOCT_MFA_DISABLE_REQUIRES_CODE=false` is ignored. If the account is marked as using MFA but has no stored
@@ -2662,16 +3215,12 @@ Passwords, codes and tokens are never recorded.
 Known limits:
 
 - The token is a bearer token: anyone holding it can use it for 5 minutes. Logout does not revoke it.
-- A `super_admin` without MFA can enrol a factor with the session alone, which then blocks the owner's step-up.
-  An active factor can be replaced only with a step-up, so the first enrolment stays open by design.
-- Refused MFA confirm calls still count against the per-account MFA attempt limit: a stolen session can exhaust it
-  for 5 minutes.
+- A `super_admin` with no password (SSO only) enrols the first factor with the session alone: there is no
+  password to confirm.
 - Email factor: if the step-up token expires between `email/setup` and `email/confirm`, the new step-up sends a code
   that invalidates the setup code. Run the setup again.
-- Email codes use the global SMTP. With an unreadable saved SMTP row, `step-up` answers `202` `code_required` but no
-  mail leaves: an email-MFA admin recovers with `noct-ctl settings reset smtp`.
-- Not protected: module enable and disable (except `auth_mfa`), demotion and deactivation of an `amministratore`,
-  admin password reset, and Turnstile settings (decided).
+- Email codes use the global SMTP. With an unreadable saved SMTP row and no environment SMTP, `step-up` answers
+  `503` `mfa_email_unavailable`: an email-MFA admin recovers with `noct-ctl settings reset smtp`.
 - The per-IP limit (20 per 5 minutes) was not verified on a live stack.
 - The browser dialog was not verified on a running stack.
 
@@ -3006,10 +3555,21 @@ ApiToken; `core_token`/`user_token` are always direct access via an
 opaque token; `system` is an internal process with no HTTP request (bootstrap,
 scheduled jobs). The channel is derived from `actor_type`.
 
-Events older than `NOCT_AUDIT_RETENTION_DAYS` (default 105) are downloaded
+Events older than the database retention (`audit_retention_days` in
+`/admin/config`, or `NOCT_AUDIT_RETENTION_DAYS`; default 35 days) are written
 to storage as gzipped NDJSON, one file per ISO week, and then removed from the
 database (job `audit.maintenance`); deletion never touches events
-not yet archived.
+not yet archived. The weekly archives are deleted from storage once their week
+ended more than `audit_archive_retention_days` ago (or
+`NOCT_AUDIT_ARCHIVE_RETENTION_DAYS`; default 365 days, never fewer than the
+database retention); their row in `audit_archive_runs` stays with `purged_at`.
+
+`GET /api/v1/admin/config` returns the effective `audit_retention_days` and
+`audit_archive_retention_days`, plus `audit_retention_from_env` and
+`audit_archive_retention_from_env`. A value set by the environment cannot be
+changed by `PATCH /api/v1/admin/config`: a different value answers `409` with
+`code: retention_set_by_env` (the same value is accepted). Ranges: database 7-3650
+days, archives 30-3650 days and not fewer than the database (`400` otherwise).
 
 **`GET /api/v1/admin/audit-log`** — rows, newest first. Optional query params:
 `action`, `actor_id`, `target_id`, `blog_id` (exact match),
@@ -3025,7 +3585,7 @@ archived are on storage, and can be re-imported with
 `members`/`private` visibility are excluded — see `visibility` in the Blogs section), newest first. It is meant for the platform home page
 (product rule: the home page collects articles in the user's language, dev.to style; see `docs/ABSTRACT.md`).
 
-Optional query params: `kind` (`blog`|`wiki`|`docs`; **by default only `blog` Spaces**, wiki and documentation pages are not feed articles; unknown value → `422`), `locale` (filters one language, otherwise all
+Optional query params: `kind` (`blog`|`wiki`|`docs`; **by default only `blog` Spaces**, wiki and documentation pages are not feed articles, and neither are the pages of a blog's integrated wiki; unknown value → `422`), `locale` (filters one language, otherwise all
 together), `tag` (filters by normalized tag, e.g. `poesia`, not `#Poesia` —
 see the "Tags" section above), `category` (filters by category slug — see the
 "Categories" section above; since categories are per blog, different blogs with
@@ -3146,7 +3706,9 @@ same logic as `can_write_posts`):
   turns the automatic notification on every published post off or on for
   this blog (on by default, `Blog.newsletter_auto_notify_enabled`),
   with one automatic send per post even if it is republished
-  (unique constraint on `post_id`). The other three customize the campaign email:
+  (unique constraint on `post_id`). The notification goes to the subscribers
+  confirmed before the post's `published_at`, not to those who confirm while it
+  is processed. The other three customize the campaign email:
   display name in the `From` header (the address is always `NOCT_SMTP_FROM_EMAIL`, never an arbitrary domain) and a banner shown at the top
   of the HTML body (`newsletter_banner_url` must start with `http://`
   or `https://`, as the links in the notes/bibliography do). **PATCH is tri-state**:
@@ -3160,6 +3722,13 @@ same logic as `can_write_posts`):
   `http`/`https`/`mailto` in `href`/`src`, the same care as for notes/
   bibliography). It is the only point in the backend that renders Markdown server-side: posts do it only on the frontend. The other platform emails
   (OTP, password reset) remain plain text only.
+- **Snippets** (`snippets` module on): the `[[noct:...]]` tags of `body_markdown`
+  are expanded at send time, with the data of the blog (none for the digest):
+  the HTML of the snippet in the HTML part (a tag alone in its paragraph
+  replaces the paragraph; the classes of the base snippets get inline styles,
+  because mail clients ignore the site CSS), its text in the text part. A tag
+  that fails disappears; with the module off the tags are removed. The excerpt
+  of a post notification never contains tags.
 
 **Platform digest** (Super Admin/Administrator,
 `require_platform_admin`), same shapes as above with `blog_id=None`:
@@ -3374,7 +3943,7 @@ Switching sharing off stops new results at once, but it does **not** purge cache
 
 The hub asks up to `NOCT_FEDERATION_MAX_FANOUT` linked peers (default and maximum 25) for each search. Fixed limits: 16 concurrent
 peers per search, 64 per process, connect timeout 1 s, 2 s per peer, 2.5 s in total, 128 KiB per answer. A peer that fails 3
-times in 5 minutes is skipped for 5 minutes. The hub sends at most 25 searches per minute to each peer. A `link_inactive` answer
+times in 5 minutes is skipped for 5 minutes. The hub sends at most 25 searches per minute to each peer; anonymous callers may use at most 15 of them, so signed-in users keep room. A `link_inactive` answer
 does not open the breaker; the hub reports the peer in `partial` and checks the link state in the background. The link is revoked
 only on a status answer, never on a search answer.
 
@@ -3450,7 +4019,7 @@ compose healthcheck).
 `{"deployment_mode": "solo"|"platform", "subdomains_enabled": true|false, "turnstile_site_key": "..."|null, "primary_blog_slug": "..."|null}`
 (`primary_blog_slug` is described in "Solo mode" above)
 (`NOCT_DEPLOYMENT_MODE`/`NOCT_SUBDOMAINS_ENABLED`/`NOCT_TURNSTILE_SITE_KEY`; `subdomains_enabled` defaults to `true` when unset and only informs the frontend, the backend rules do not change), plus `default_locale`,
-`registration_mode`, `reader_signup_enabled` (effective: `solo`, switched on, SMTP and captcha secret set; always `false` in
+`registration_mode` (in `solo`, `closed` once the owner exists), `reader_signup_enabled` (effective: `solo`, switched on, SMTP and captcha secret set; always `false` in
 `platform`) and `sso_providers` (the enabled and configured providers; `[]` without the
 `auth_sso` module). `deployment_mode` is
 used by `frontend/src/app/admin/layout.tsx` to hide the Users entry in

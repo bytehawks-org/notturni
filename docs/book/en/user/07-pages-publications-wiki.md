@@ -22,7 +22,7 @@ dashboard code (`frontend/src/app/dashboard/blogs/[slug]/page.tsx`):
 | Reviewer | Overview, Posts, Outline |
 | Moderator | Overview, Comments |
 
-The **Outline** tab appears only in wiki and docs spaces. Git sync is owner only: the dashboard
+The **Outline** tab appears in wiki and docs spaces, and in blog spaces with the **Integrated wiki** on. Git sync is owner only: the dashboard
 does not show it to other roles, and the API rejects requests from them.
 
 ## Static pages
@@ -146,6 +146,12 @@ Changes are not applied at once. Choose **Save outline** to apply them; **Discar
 restores the saved tree. The tab confirms with *"Outline saved"*. When there are no pages, it
 shows *"No pages"* and asks you to create the first page.
 
+A page and its translations are **one entry** of the outline. The language codes next to the title (for
+example `IT` `EN`) open each translation. When you move a page, its translations move with it: each
+translation goes under the translation of the new parent in the same language. A new translation takes the
+place of its page. On the public site the index shows each page in the language of the page you are reading;
+a page without that translation appears in the main language of the space.
+
 ### Revisions and history
 
 Each save of a page creates a revision. The **History** panel of a page lists the revisions
@@ -156,7 +162,7 @@ If the history cannot be loaded, the panel shows *"Could not load the history."*
 no revisions, it shows *"No revisions."*
 
 The history shows the edit note of each revision. The edit note is optional: when you leave it
-empty, the revision has no note. The history has no compare view.
+empty, the revision has no note. Select a revision to see the differences from the previous one.
 
 ### Links between pages
 
@@ -164,10 +170,79 @@ Pages in a wiki can link to each other. A published wiki page shows the list **P
 when at least one other page links to it, so you can see where a topic is used. The list is part
 of the public page; readers see it too.
 
+### Who sees the history
+
+The owner, authors, co-authors and reviewers can see the history. A reviewer can read and
+compare revisions, but does not see **Restore this version**: a restore is an edit. In a private
+diary only the owner sees it.
+
+Readers see the history only if the owner turns on **Settings → Features → Public history of the wiki
+pages** (off by default). Then a published page shows the **History** link, which opens
+`/{space}/cronologia/{page}`: the list of revisions, with who saved each one and the differences. Readers
+cannot restore anything. Drafts and scheduled pages keep their history for the writers. Turn it on only if
+the older texts can be public: a revision keeps also what you later removed from the page.
+
+### Versions of the documentation
+
+In a wiki or docs space, the **Outline** tab has a **Documentation versions** section. A version (for example
+`v1`, *Version 1*) is a read-only copy of the pages published at that moment, with their translations and
+their place in the tree. The current pages keep changing; the version does not.
+
+- **Create version**: choose a slug (1-40 characters among `a-z`, `0-9`, dot, hyphen and underscore) and a label.
+  Only published pages enter the version. A space can have up to 20 versions.
+- **Rename** changes the label. **Delete** asks you to type the slug, then removes the version and its pages.
+
+Readers open the versions at `/{space}/versioni`, or with the **Version** selector above the index of every
+page. A page of a version shows a notice with a link to the current version. Links `[[page]]` stay inside the
+version. Pages of a version are not indexed by search engines. Images are not copied: if you delete a file
+from the media, old versions lose it too.
+
+
 ### Publishing
 
 In a wiki or docs space, publishing a page makes it visible on the public site, as for a post.
 The visibility rules of the space (see [chapter 4](04-blogs.md)) still apply.
+
+## Integrated wiki in a blog space
+
+A blog space can have a wiki next to its articles and publications. Wiki pages have the tree
+outline, the revision history and `[[page]]` links, as in a wiki space.
+
+The integrated wiki is also **experimental**: it needs the value `wiki` in `NOCT_EXPERIMENTAL_FEATURES`.
+
+### Turn on the wiki
+
+The owner opens **Settings** → features and turns on **Integrated wiki**. The **Outline** tab
+appears in the dashboard, and the **Wiki** entry appears in the public menu of the space.
+
+To turn it off, first convert the wiki pages to articles or delete them: while pages exist, the
+platform rejects the change.
+
+### Article or wiki page
+
+In the editor, the **Content type** field has two values:
+
+| Type | Where it is shown |
+| --- | --- |
+| **Article** | Home, feed, archive and RSS. It can be a chapter of a publication. |
+| **Wiki page** | The wiki index, with revision history. Not on the home, in the feed or in RSS, and it cannot be a chapter. |
+
+You can change the type of saved content: the conversion applies to the content and to all its
+translations. In the **Outline** tab, **+ New wiki page** opens the editor with the type already set.
+
+Articles can use `[[page]]` links to wiki pages. The linked page lists the article under **Pages linking here**.
+
+### Address of the wiki
+
+The public index is at `https://<host>/<space-slug>/wiki` (in solo mode, `https://<host>/wiki`).
+A wiki page has the same address as a post and uses the wiki layout (tree and breadcrumbs). The
+slug `wiki` is reserved: you cannot use it for a post.
+
+### Members-only spaces
+
+In a **Members only** space, visitors who are not signed in see the page *"Members-only content"*
+instead of the index, the home and the posts. The page shows **Sign in** and, when the instance
+accepts new accounts, **Sign up**.
 
 ## Notes library
 
@@ -264,7 +339,9 @@ yourself if you need them gone.
 | The Pages tab says pages are not active | The **pages** feature is off for the space | Owner: enable it in **Settings** |
 | Publication page is empty | No chapter is published, or chapters are drafts | Publish at least one chapter |
 | Outline changes are lost | **Save outline** was not chosen | Choose **Save outline** before leaving the tab |
-| No **Outline** tab | The space is a blog, not a wiki or docs space | Wiki and docs spaces are experimental: see the note above |
+| No **Outline** tab | The space is a blog without the **Integrated wiki** | Owner: turn on **Integrated wiki** in **Settings** (experimental feature) |
+| The integrated wiki does not turn off | The space still has wiki pages | Convert the pages to articles or delete them, then retry |
+| A wiki page is not in the feed | Wiki pages are not articles | Change the **Content type** to **Article** |
 | Git sync shows *Error* | Wrong address, token without write access, or a host key mismatch | Check the address, the token scope or the expected fingerprint, then choose **Sync now** |
 | A footnote shows another text after a merge | The footnote now cites the kept note | Check which note you kept in the merge |
 

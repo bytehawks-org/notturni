@@ -10,7 +10,7 @@ vi.mock("@/lib/markdown", () => ({
   renderPost: vi.fn(async () => ({ html: "", headings: [] })),
 }));
 vi.mock("@/components/blog/JsonLd", () => ({ JsonLd: vi.fn(() => null) }));
-vi.mock("@/lib/server-api", () => ({
+vi.mock("@/lib/server-api", () => ({ isModuleActive: vi.fn(async () => true), getActiveModules: vi.fn(async () => null),
   getPrimaryBlogSlug: vi.fn(async () => null),
   getPublicPostByPermalink: vi.fn(),
   getPublicBlog: vi.fn(),
@@ -20,6 +20,7 @@ vi.mock("@/lib/server-api", () => ({
   getPublicPublications: vi.fn(async () => []),
   getPublicBacklinks: vi.fn(async () => []),
   getPublicOutline: vi.fn(async () => []),
+  getPublicVersions: vi.fn(async () => []),
 }));
 
 import { PublicPostView } from "@/components/blog/PublicPostView";

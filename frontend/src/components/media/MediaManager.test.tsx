@@ -6,7 +6,7 @@ import { type ManagerMedia } from "@/components/media/media-view";
 import { type ManagerBlog, MediaManager, type MediaManagerProps } from "@/components/media/MediaManager";
 import { renderWithIntl } from "@/test/render";
 
-vi.mock("@/components/SiteConfigProvider", () => ({ useSiteFlags: () => ({ isSolo: false, subdomainsEnabled: true }) }));
+vi.mock("@/components/SiteConfigProvider", () => ({ useModule: () => true, useModules: () => () => true, useSiteFlags: () => ({ isSolo: false, subdomainsEnabled: true }) }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => vi.fn() }));
 
 const media = (id: string, over: Partial<ManagerMedia> = {}): ManagerMedia => ({

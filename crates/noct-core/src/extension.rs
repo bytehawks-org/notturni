@@ -80,6 +80,12 @@ pub trait EntityExtension: Send + Sync {
     /// Extra output fields for `ids`; each id must have an entry (with the module
     /// defaults if it has no data of its own).
     async fn enrich(&self, db: &PgPool, ids: &[Uuid]) -> Result<HashMap<Uuid, JsonMap>, ApiError>;
+
+    /// Like [`EntityExtension::enrich`], for an extension that needs the application state
+    /// (configuration, permalinks). The default calls `enrich` with the pool of the state.
+    async fn enrich_state(&self, st: &AppState, ids: &[Uuid]) -> Result<HashMap<Uuid, JsonMap>, ApiError> {
+        self.enrich(&st.db, ids).await
+    }
 }
 
 /// Extensions of the active modules.
@@ -135,13 +141,18 @@ impl Extensions {
     }
 
     /// Extra fields for each id, merging the contributions of all extensions.
-    pub async fn enrich(&self, db: &PgPool, entity: Entity, ids: &[Uuid]) -> Result<HashMap<Uuid, JsonMap>, ApiError> {
+    pub async fn enrich(
+        &self,
+        st: &AppState,
+        entity: Entity,
+        ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, JsonMap>, ApiError> {
         let mut out: HashMap<Uuid, JsonMap> = HashMap::new();
         if ids.is_empty() {
             return Ok(out);
         }
         for ext in self.of(entity) {
-            for (id, fields) in ext.enrich(db, ids).await? {
+            for (id, fields) in ext.enrich_state(st, ids).await? {
                 out.entry(id).or_default().extend(fields);
             }
         }

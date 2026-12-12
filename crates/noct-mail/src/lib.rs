@@ -170,6 +170,11 @@ pub trait Mailer: Send + Sync {
     async fn health(&self) -> Result<(), MailError> {
         Ok(())
     }
+    /// False only for the mailer that rejects every send: callers that promise an email (one-time codes)
+    /// check it before they answer "code sent".
+    fn is_configured(&self) -> bool {
+        true
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -298,6 +303,9 @@ impl Mailer for NotConfiguredMailer {
     async fn send(&self, _email: &Email) -> Result<(), MailError> {
         Err(MailError::NotConfigured)
     }
+    fn is_configured(&self) -> bool {
+        false
+    }
 }
 
 /// Collects the messages in memory (tests and development).
@@ -328,6 +336,12 @@ mod tests {
         io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
         net::TcpListener,
     };
+
+    #[test]
+    fn only_the_rejecting_mailer_says_it_is_not_configured() {
+        assert!(!NotConfiguredMailer.is_configured());
+        assert!(MemoryMailer::default().is_configured());
+    }
 
     fn config(port: u16, security: SmtpSecurity) -> SmtpConfig {
         SmtpConfig {

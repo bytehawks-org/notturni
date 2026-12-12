@@ -4,12 +4,13 @@ vi.mock("server-only", () => ({}));
 vi.mock("next-intl/server", () => ({
   getTranslations: async () => (key: string) => key,
 }));
-vi.mock("@/lib/server-api", () => ({
+vi.mock("@/lib/server-api", () => ({ isModuleActive: vi.fn(async () => true), getActiveModules: vi.fn(async () => null),
   getPrimaryBlogSlug: vi.fn(async () => null),
   getPublicFeed: vi.fn(async () => []),
   getTrendingTags: vi.fn(async () => []),
   getPublicBlogs: vi.fn(async () => []),
   getFeedLocales: vi.fn(async () => []),
+  getPageLayout: vi.fn(async () => null),
   getPublicBlog: vi.fn(async () => null),
 }));
 vi.mock("@/components/blog/BlogHome", () => ({

@@ -285,14 +285,26 @@ pub async fn enforce(
 }
 
 pub async fn load_blog(st: &AppState, slug: &str) -> Result<Option<BlogRef>, ApiError> {
-    let row = sqlx::query(
-        "SELECT id, slug, owner_id, visibility::text AS visibility, is_suspended, is_paused, deleted_at
-         FROM blogs WHERE slug = $1",
-    )
-    .bind(slug)
-    .fetch_optional(&st.db)
-    .await?;
-    Ok(row.map(|r| BlogRef {
+    let row = sqlx::query(&format!("SELECT {BLOG_REF_COLS} FROM blogs WHERE slug = $1"))
+        .bind(slug)
+        .fetch_optional(&st.db)
+        .await?;
+    Ok(row.map(|r| blog_ref(&r)))
+}
+
+/// Like [`load_blog`], by id.
+pub async fn load_blog_by_id(st: &AppState, id: Uuid) -> Result<Option<BlogRef>, ApiError> {
+    let row = sqlx::query(&format!("SELECT {BLOG_REF_COLS} FROM blogs WHERE id = $1"))
+        .bind(id)
+        .fetch_optional(&st.db)
+        .await?;
+    Ok(row.map(|r| blog_ref(&r)))
+}
+
+const BLOG_REF_COLS: &str = "id, slug, owner_id, visibility::text AS visibility, is_suspended, is_paused, deleted_at";
+
+fn blog_ref(r: &sqlx::postgres::PgRow) -> BlogRef {
+    BlogRef {
         id: r.get("id"),
         slug: r.get("slug"),
         owner_id: r.get("owner_id"),
@@ -300,7 +312,7 @@ pub async fn load_blog(st: &AppState, slug: &str) -> Result<Option<BlogRef>, Api
         is_suspended: r.get("is_suspended"),
         is_paused: r.get("is_paused"),
         deleted_at: r.get("deleted_at"),
-    }))
+    }
 }
 
 /// Role of `user` in the blog (`None` if not a member; the owner has no membership).

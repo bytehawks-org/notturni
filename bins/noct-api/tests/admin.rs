@@ -405,6 +405,10 @@ async fn config_core_fields_are_validated_and_audited_with_old_values() {
         (json!({"max_blogs_per_user": 101}), "blog"),
         (json!({"audit_retention_days": 3}), "audit"),
         (json!({"audit_retention_days": 4000}), "audit"),
+        (json!({"audit_archive_retention_days": 20}), "archivi"),
+        (json!({"audit_archive_retention_days": 4000}), "archivi"),
+        (json!({"audit_retention_days": 100, "audit_archive_retention_days": 90}), "archivi più brevi"),
+        (json!({"audit_retention_days": 400}), "database oltre gli archivi"),
         (json!({"reserved_blog_names": ["Va Bene Si"]}), "nomi"),
         (json!({"max_blog_storage_mb": -1}), "spazio"),
         (json!({"footer_column1_markdown": "x".repeat(5001)}), "footer"),
@@ -430,6 +434,14 @@ async fn config_core_fields_are_validated_and_audited_with_old_values() {
         .await;
     assert_eq!(s, StatusCode::OK, "{j}");
     assert_eq!(j["registration_mode"], "invite");
+    assert_eq!(
+        (
+            j["audit_retention_days"].clone(),
+            j["audit_archive_retention_days"].clone(),
+            j["audit_retention_from_env"].clone()
+        ),
+        (json!(30), json!(365), json!(false))
+    );
     assert_eq!(j["reserved_blog_names"], json!(["alfa", "zeta"]));
     assert_eq!(j["footer_column1_markdown"], "**ciao**");
     assert_eq!(j["max_blog_storage_mb"], 500);
@@ -741,5 +753,34 @@ async fn overview_monitoring_enabled_when_token_is_set() {
     assert_eq!(s, StatusCode::OK, "{o}");
     assert_eq!(o["monitoring"]["enabled"], true);
     assert!(!o.to_string().contains("test-monitoring-token"), "{o}");
+    env.teardown().await;
+}
+
+#[tokio::test]
+async fn audit_retention_set_by_the_environment_is_read_only_in_the_panel() {
+    let env = setup(&[], &[("NOCT_AUDIT_ARCHIVE_RETENTION_DAYS", "90")]).await;
+    let root = env.user("root", "super_admin").await;
+    let (s, j) = env.get("/admin/config", Some(root)).await;
+    assert_eq!(s, StatusCode::OK, "{j}");
+    assert_eq!(
+        (j["audit_retention_days"].clone(), j["audit_archive_retention_days"].clone()),
+        (json!(35), json!(90)),
+        "default 35 giorni nel database, archivi dall'ambiente"
+    );
+    assert_eq!(
+        (j["audit_retention_from_env"].clone(), j["audit_archive_retention_from_env"].clone()),
+        (json!(false), json!(true))
+    );
+    // a different value is refused; the same value (the UI sends the whole draft) is accepted
+    let (s, j) = env.patch("/admin/config", Some(root), json!({"audit_archive_retention_days": 120})).await;
+    assert_eq!((s, j["code"].as_str()), (StatusCode::CONFLICT, Some("retention_set_by_env")), "{j}");
+    let (s, j) = env
+        .patch("/admin/config", Some(root), json!({"audit_retention_days": 60, "audit_archive_retention_days": 90}))
+        .await;
+    assert_eq!(s, StatusCode::OK, "{j}");
+    assert_eq!((j["audit_retention_days"].clone(), j["audit_archive_retention_days"].clone()), (json!(60), json!(90)));
+    // the database retention cannot go past the archive fixed by the environment
+    let (s, _) = env.patch("/admin/config", Some(root), json!({"audit_retention_days": 100})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
     env.teardown().await;
 }

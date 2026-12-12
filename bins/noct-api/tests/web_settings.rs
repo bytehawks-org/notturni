@@ -556,16 +556,17 @@ async fn the_supervisor_swaps_the_router_and_serves_the_local_storage_again() {
     store(&env, &settings, &secrets).await;
     let rt = noct_api::bootstrap(process_env(&env)).await.unwrap();
     let (db, changed) = (rt.state.db.clone(), rt.state.modules_changed.clone());
-    let content = env.storage_dir.join("notturni-content");
-    std::fs::create_dir_all(&content).unwrap();
-    std::fs::write(content.join("probe.txt"), "ok").unwrap();
+    // the avatars bucket is served whole; the content bucket only serves the media of public spaces
+    let avatars = env.storage_dir.join("avatars");
+    std::fs::create_dir_all(&avatars).unwrap();
+    std::fs::write(avatars.join("probe.txt"), "ok").unwrap();
     let live = noct_api::LiveRouter::new(noct_api::app(&rt.registry, &rt.enabled, rt.state.clone()));
     let service = live.service();
     let (stop, stopped) = tokio::sync::watch::channel(false);
     // `supervise` runs in the same task, as in the binary
     let supervisor = noct_api::supervise(rt, Some(live), true, stopped);
     let get = || async {
-        let req = axum::http::Request::get("/storage/notturni-content/probe.txt").body(axum::body::Body::empty());
+        let req = axum::http::Request::get("/storage/avatars/probe.txt").body(axum::body::Body::empty());
         tower::ServiceExt::oneshot(service.clone(), req.unwrap()).await.unwrap().status()
     };
     let scenario = async {
@@ -598,9 +599,10 @@ async fn a_job_published_after_a_settings_reload_is_processed() {
     let rt = noct_api::bootstrap(process_env(&env)).await.unwrap();
     assert_eq!(rt.state.services.bus.backend(), "memory");
     let (db, changed, bus) = (rt.state.db.clone(), rt.state.modules_changed.clone(), rt.state.services.bus.clone());
-    let content = env.storage_dir.join("notturni-content");
-    std::fs::create_dir_all(&content).unwrap();
-    std::fs::write(content.join("probe.txt"), "ok").unwrap();
+    // the avatars bucket is served whole; the content bucket only serves the media of public spaces
+    let avatars = env.storage_dir.join("avatars");
+    std::fs::create_dir_all(&avatars).unwrap();
+    std::fs::write(avatars.join("probe.txt"), "ok").unwrap();
     let live = noct_api::LiveRouter::new(noct_api::app(&rt.registry, &rt.enabled, rt.state.clone()));
     let service = live.service();
     let (stop, stopped) = tokio::sync::watch::channel(false);
@@ -612,7 +614,7 @@ async fn a_job_published_after_a_settings_reload_is_processed() {
         // the local storage answers only after the router swap, which precedes the consumer restart
         let mut swapped = false;
         for _ in 0..200 {
-            let req = axum::http::Request::get("/storage/notturni-content/probe.txt").body(axum::body::Body::empty());
+            let req = axum::http::Request::get("/storage/avatars/probe.txt").body(axum::body::Body::empty());
             let res = tower::ServiceExt::oneshot(service.clone(), req.unwrap()).await.unwrap();
             swapped = res.status() == axum::http::StatusCode::OK;
             if swapped {

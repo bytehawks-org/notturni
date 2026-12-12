@@ -120,7 +120,7 @@ Alcuni dei soggetti indicati possono trattare dati fuori dallo SEE. In tal caso 
 
 - **Account e contenuti**: finché l'account è attivo. Quando lo cancelli l'account viene anonimizzato (vedi «I tuoi diritti»).
 - **Sessioni di accesso**: scadono dopo {{session_days}} giorni di validità.
-- **Registro delle attività**: {{audit_days}} giorni nel database.{{#if audit_archive}} Prima della cancellazione gli eventi vengono copiati in un archivio protetto, conservato {{audit_archive_retention}}.{{/if}}
+- **Registro delle attività**: {{audit_days}} giorni nel database.{{#if audit_archive}} Prima della cancellazione gli eventi vengono copiati in un archivio protetto, conservato {{audit_archive_days}} giorni dalla fine della settimana a cui si riferisce e poi cancellato automaticamente.{{/if}}
 - **Iscrizioni alla newsletter**: finché resti iscritto; puoi cancellare i tuoi dati in qualsiasi momento dal link in ogni email.
 - **Blog eliminati**: restano recuperabili per {{grace_days}} giorni, poi vengono eliminati definitivamente.
 {{#if federation_hub}}

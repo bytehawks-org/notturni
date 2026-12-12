@@ -25,6 +25,7 @@ async-trait.workspace = true
 hickory-resolver.workspace = true
 tracing.workspace = true
 tokio.workspace = true
+reqwest.workspace = true
 
 [build-dependencies]
 noct-codegen.workspace = true

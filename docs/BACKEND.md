@@ -17,7 +17,7 @@ crates/          core: noct-core (registry, runtime, hook), manifest/codegen/mig
                  blogs, posts, media, audit, events, platform, admin; infrastructure: bus, cache, storage, telemetry (logs, metrics, traces, monitor access),
                  mail, http, markdown, security; noct-bundle (the list of compiled modules)
 modules/         optional modules: taxonomy, publications, pages, link_preview, notes, fragments, comments,
-                 discovery, wiki, git_sync, interests, auth_mfa, auth_sso, reports, newsletter, custom_domains, gdpr,
+                 discovery, wiki, git_sync, import, export, interests, auth_mfa, auth_sso, reports, newsletter, custom_domains, custom_fields, snippets, layouts, gdpr,
                  image_moderation, backup, branding, directory, federation, graph, legal (+ sandbox, for reference)
 ```
 
@@ -152,7 +152,6 @@ Known limits:
 | Scheduled newsletter campaigns | job `newsletter.campaigns.dispatch`, every minute |
 | Audit maintenance | job `audit.maintenance`, daily: archives the completed ISO weeks to storage, then deletes records older than `audit_retention_days`, never beyond the last archived week. `noct-ctl audit maintain`, `noct-ctl audit restore 2026w36` |
 | Blog deletion | job `blogs.purge_deleted`, daily: blogs deleted more than 30 days ago are removed together with their files |
-| Anonymous comment emails | job `comments.backfill_email_hash`, every hour (`modules/comments`): replaces the stored `comments.author_email` with the keyed hash `author_email_hash` in batches of 500 rows (`FOR UPDATE SKIP LOCKED`, safe with several replicas), and converts the matching legacy SHA-256 block hashes in the same transaction. Idempotent; the log has counts only. The key is derived from `NOCT_SECRETS_KEY` (or `NOCT_JWT_SECRET`), see [CONFIGURATION](CONFIGURATION.md) |
 | Backup | `backup` module: copy of the Markdown of every published post; daily `pg_dump` and mirroring of the buckets to an **external** S3 storage (`NOCT_BACKUP_S3_*`) |
 | Garage | `noct-ctl garage-bootstrap` (layout, key, buckets; idempotent) |
 | Web settings | Stored in `instance_settings` (`crates/noct-platform/src/settings.rs`); API and worker poll the version every 5 s (`MODULES_POLL`, `bins/noct-api/src/lib.rs`) and rebuild storage and mailer. `noct-ctl settings show` and `settings reset <section>`. Precedence and limits: [CONFIGURATION.md](CONFIGURATION.md#web-settings-precedence-secrets-and-operations) |

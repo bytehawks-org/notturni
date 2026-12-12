@@ -9,6 +9,8 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { CategorySelect } from "@/components/editor/CategorySelect";
 import { CoverImageUpload } from "@/components/editor/CoverImageUpload";
+import { CustomFieldsPanel } from "@/components/editor/CustomFieldsPanel";
+import { SnippetsPanel } from "@/components/editor/SnippetsPanel";
 import { EditorRail } from "@/components/editor/EditorRail";
 import {
   NewPostStatusControl,
@@ -24,7 +26,9 @@ import { ApiClientError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type { SensitivityCategory } from "@/lib/content-media";
 import { slugify } from "@/lib/slug";
-import type { CommentsMode, PostNote } from "@/lib/types";
+import type { CommentsMode, CustomFieldValues, PostContentKind, PostNote } from "@/lib/types";
+import { ContentKindSelect } from "@/components/editor/ContentKindSelect";
+import { hasIntegratedWiki } from "@/lib/space-mode";
 
 const FORM_ID = "new-post-form";
 
@@ -50,9 +54,17 @@ export default function NewPostPage() {
   const [coverImageAltText, setCoverImageAltText] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [categoryId, setCategoryId] = useState<string | null>(null);
+  // null until the panel has loaded the fields of the Space: then the key is left out of the request
+  const [customFields, setCustomFields] = useState<CustomFieldValues | null>(null);
   const [publicationId, setPublicationId] = useState<string | null>(null);
   const [notes, setNotes] = useState<PostNote[]>([]);
   const [isWikiSpace, setIsWikiSpace] = useState(false);
+  // blog with its integrated wiki: the author chooses article or wiki page (`?content_kind=wiki` from the index)
+  const [hasWiki, setHasWiki] = useState(false);
+  const [contentKind, setContentKind] = useState<PostContentKind>(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("content_kind") === "wiki" ? "wiki" : "article"
+  );
+  const isPage = isWikiSpace || (hasWiki && contentKind === "wiki");
   const [parentId, setParentId] = useState<string | null>(null);
   const [status, setStatus] = useState<NewPostStatus>("draft");
   const [commentsMode, setCommentsMode] = useState<CommentsMode | null>(null);
@@ -64,7 +76,10 @@ export default function NewPostPage() {
   useEffect(() => {
     api.blogs
       .get(params.slug, accessToken)
-      .then((b) => setIsWikiSpace(b.kind !== "blog"))
+      .then((b) => {
+        setIsWikiSpace(b.kind !== "blog");
+        setHasWiki(hasIntegratedWiki(b));
+      })
       .catch(() => undefined);
   }, [params.slug, accessToken]);
 
@@ -91,9 +106,12 @@ export default function NewPostPage() {
           cover_image_alt_text: coverImageAltText,
           tags,
           category_id: categoryId,
-          publication_id: publicationId,
+          ...(customFields ? { custom_fields: customFields } : {}),
+          // a wiki page is never a chapter of a publication
+          publication_id: isPage ? null : publicationId,
           notes,
-          ...(isWikiSpace ? { parent_id: parentId } : {}),
+          ...(hasWiki ? { content_kind: contentKind } : {}),
+          ...(isPage ? { parent_id: parentId } : {}),
         })
       );
       // The metadata below (comments, crawler) is not part of
@@ -209,8 +227,11 @@ export default function NewPostPage() {
                 <>
                   <NewPostStatusControl value={status} onChange={setStatus} />
                   <CategorySelect blogSlug={params.slug} value={categoryId} onChange={setCategoryId} />
-                  <PublicationSelect blogSlug={params.slug} value={publicationId} onChange={setPublicationId} />
-                  {isWikiSpace && <PageParentSelect blogSlug={params.slug} value={parentId} onChange={setParentId} />}
+                  <CustomFieldsPanel blogSlug={params.slug} value={customFields} onChange={setCustomFields} />
+                  <SnippetsPanel blogSlug={params.slug} />
+                  {hasWiki && <ContentKindSelect value={contentKind} onChange={setContentKind} />}
+                  {!isPage && <PublicationSelect blogSlug={params.slug} value={publicationId} onChange={setPublicationId} />}
+                  {isPage && <PageParentSelect blogSlug={params.slug} value={parentId} onChange={setParentId} />}
                   <div>
                     <span className="mb-1.5 block text-xs font-semibold uppercase tracking-[.04em] text-muted">
                       {t("tags")}

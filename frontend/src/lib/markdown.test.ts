@@ -125,3 +125,32 @@ describe("idPrefix", () => {
     expect(new Set(all).size).toBe(all.length);
   });
 });
+
+describe("snippets", () => {
+  const ok = (tag: string, html: string) => ({ tag, name: "x", html, text: "", error: null });
+
+  it("puts the HTML of a tag alone in its paragraph in place of the paragraph", async () => {
+    const d = await parse("Intro\n\n\\[\\[noct:latest\\_posts\\]\\]\n\nFine", {
+      snippets: [ok("[[noct:latest_posts]]", '<ul class="noct-latest-posts"><li><a href="https://example.com/p">P</a></li></ul>')],
+    });
+    const block = d.querySelector(".noct-snippet-block")!;
+    expect(block.parentElement!.tagName).toBe("BODY");
+    expect(block.querySelector("ul.noct-latest-posts a")!.getAttribute("href")).toBe("https://example.com/p");
+  });
+
+  it("keeps inline tags inline, sanitizes again and leaves failed or code tags as text", async () => {
+    const d = await parse("Ciao [[noct:firma]] e [[noct:nessuno]] e `[[noct:firma]]`", {
+      snippets: [ok("[[noct:firma]]", '<em onclick="x()">Anna</em><script>alert(1)</script>')],
+    });
+    const span = d.querySelector("p > .noct-snippet-inline")!;
+    expect(span.innerHTML).toBe("<em>Anna</em>");
+    expect(d.body.textContent).toContain("[[noct:nessuno]]");
+    expect(d.querySelector("code")!.textContent).toBe("[[noct:firma]]");
+  });
+
+  it("without results the tags stay as text and are never wiki links", async () => {
+    const d = await parse("[[noct:latest_posts]] [[pagina]]", { wikiLinks: { hrefFor: (s: string) => `/w/${s}` } });
+    expect(d.querySelectorAll("a.wikilink")).toHaveLength(1);
+    expect(d.body.textContent).toContain("[[noct:latest_posts]]");
+  });
+});

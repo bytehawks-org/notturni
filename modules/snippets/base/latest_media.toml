@@ -1,0 +1,22 @@
+# The last images published in the posts of the Space (sensitive images excluded).
+# [[noct:latest_media]] or [[noct:latest_media:6]]
+name = "latest_media"
+description = { it = "Le ultime immagini pubblicate nei post dello Spazio (escluse quelle sensibili).", en = "The latest images published in the posts of the Space (sensitive ones excluded)." }
+params = [
+  { name = "limit", default = "6", description = { it = "Quante immagini (1-24).", en = "How many images (1-24)." } },
+]
+html = """
+{%- set items = media(limit=params.limit) -%}
+{%- if items -%}
+<div class="noct-snippet noct-latest-media">
+{%- for m in items %}
+<a href="{{ m.post_url }}" title="{{ m.post_title }}"><img class="noct-media-img" src="{{ m.url }}" alt="{{ m.alt }}" loading="lazy" width="160"></a>
+{%- endfor %}
+</div>
+{%- endif -%}
+"""
+text = """
+{%- for m in media(limit=params.limit) -%}
+- {{ m.alt or m.post_title }}: {{ m.post_url }}
+{% endfor -%}
+"""

@@ -28,6 +28,10 @@ pub fn all() -> Vec<ModuleDef> {
     modules.push(noct_wiki::module());
     #[cfg(feature = "git-sync")]
     modules.push(noct_git_sync::module());
+    #[cfg(feature = "import")]
+    modules.push(noct_import::module());
+    #[cfg(feature = "export")]
+    modules.push(noct_export::module());
     #[cfg(feature = "graph")]
     modules.push(noct_graph::module());
     #[cfg(feature = "legal")]
@@ -56,6 +60,12 @@ pub fn all() -> Vec<ModuleDef> {
     modules.push(noct_newsletter::module());
     #[cfg(feature = "custom-domains")]
     modules.push(noct_custom_domains::module());
+    #[cfg(feature = "custom-fields")]
+    modules.push(noct_custom_fields::module());
+    #[cfg(feature = "snippets")]
+    modules.push(noct_snippets::module());
+    #[cfg(feature = "layouts")]
+    modules.push(noct_layouts::module());
     #[cfg(feature = "gdpr")]
     modules.push(noct_gdpr::module());
     #[cfg(feature = "image-moderation")]

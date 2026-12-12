@@ -35,6 +35,8 @@ permalink = "string"
 mentions_enabled = "bool"
 # single page only: {url: {title, caption, alt_text}} for the library images shown by the page
 image_metadata = { type = "json", optional = true }
+# single page, `snippets` module on: [{tag, name, html, text, error}] for the [[noct:...]] tags of the content
+snippets = { type = "json", optional = true }
 
 [type.PageTranslationSummary]
 id = "uuid"

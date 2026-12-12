@@ -4,6 +4,7 @@
 use crate::handlers_impl::{actor_id, audit};
 use noct_core::Timestamp;
 use noct_core::{ApiError, JsonMap, RouteCtx, StorageBackend, body_map, require_step_up, revalidate};
+use noct_platform::{AuditRetention, retention};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection};
@@ -11,8 +12,6 @@ use std::sync::LazyLock;
 
 pub(crate) const LOCALES: &[&str] = &["it", "en"];
 const REGISTRATION_MODES: &[&str] = &["open", "invite", "closed"];
-const MIN_RETENTION_DAYS: i32 = 7;
-const MAX_RETENTION_DAYS: i32 = 3650;
 const MAX_FOOTER_CHARS: usize = 5000;
 const MAX_STORAGE_MB: i64 = 1_048_576;
 const FOOTERS: [&str; 4] =
@@ -31,6 +30,7 @@ struct Row {
     moderation_threshold: f64,
     max_blogs_per_user: i32,
     audit_retention_days: i32,
+    audit_archive_retention_days: i32,
     footer_column1_markdown: Option<String>,
     footer_column2_markdown: Option<String>,
     footer_column3_markdown: Option<String>,
@@ -40,12 +40,16 @@ struct Row {
 }
 
 const SELECT: &str = "SELECT default_locale, registration_mode, mfa_required_for_admins, reserved_blog_names, moderation_threshold,
-        max_blogs_per_user, audit_retention_days, footer_column1_markdown, footer_column2_markdown, footer_column3_markdown,
+        max_blogs_per_user, audit_retention_days, audit_archive_retention_days, footer_column1_markdown, footer_column2_markdown, footer_column3_markdown,
         footer_bottom_bar_markdown, max_blog_storage_mb, reader_signup_enabled, updated_at FROM platform_config WHERE id = 1";
 
 async fn load(conn: &mut PgConnection, lock: bool) -> Result<Row, ApiError> {
     sqlx::query("INSERT INTO platform_config (id) VALUES (1) ON CONFLICT (id) DO NOTHING").execute(&mut *conn).await?;
     Ok(sqlx::query_as(&format!("{SELECT}{}", if lock { " FOR UPDATE" } else { "" })).fetch_one(conn).await?)
+}
+
+fn retention_of(st: &noct_core::AppState, r: &Row) -> AuditRetention {
+    retention::effective(st, r.audit_retention_days, r.audit_archive_retention_days)
 }
 
 async fn render(ctx: &RouteCtx, r: &Row) -> Result<Value, ApiError> {
@@ -55,11 +59,16 @@ async fn render(ctx: &RouteCtx, r: &Row) -> Result<Value, ApiError> {
     reserved.sort_unstable();
     // solo mode: the extra list does not exist; a value saved there stays in the DB but is not shown
     let reserved_blog_names: &[String] = if st.is_solo() { &[] } else { &r.reserved_blog_names };
+    let retention = retention_of(st, r);
     let mut out = json!({
         "default_locale": r.default_locale, "registration_mode": r.registration_mode,
         "mfa_required_for_admins": r.mfa_required_for_admins, "reserved_blog_names": reserved_blog_names,
         "reserved_builtin": reserved, "moderation_threshold": r.moderation_threshold,
-        "max_blogs_per_user": r.max_blogs_per_user, "audit_retention_days": r.audit_retention_days,
+        "max_blogs_per_user": r.max_blogs_per_user,
+        // effective values: an environment variable wins and makes the field read-only
+        "audit_retention_days": retention.hot_days, "audit_retention_from_env": retention.hot_from_env,
+        "audit_archive_retention_days": retention.archive_days,
+        "audit_archive_retention_from_env": retention.archive_from_env,
         "footer_column1_markdown": r.footer_column1_markdown, "footer_column2_markdown": r.footer_column2_markdown,
         "footer_column3_markdown": r.footer_column3_markdown, "footer_bottom_bar_markdown": r.footer_bottom_bar_markdown,
         "max_blog_storage_mb": r.max_blog_storage_mb, "updated_at": r.updated_at,
@@ -225,15 +234,37 @@ pub async fn update_config(ctx: RouteCtx, _body: crate::AdminConfigUpdate) -> Re
         }
         ch.set("max_blogs_per_user", &mut row.max_blogs_per_user, v as i32);
     }
-    if let Some(v) = int(&raw, "audit_retention_days")? {
-        if !(i64::from(MIN_RETENTION_DAYS)..=i64::from(MAX_RETENTION_DAYS)).contains(&v) {
-            return Err(ApiError::bad_request(noct_core::tr!(
-                "admin.audit_retention_range",
-                min = MIN_RETENTION_DAYS,
-                max = MAX_RETENTION_DAYS
-            )));
+    // retention of the audit (IP addresses): a value set in the environment cannot change here
+    let effective = retention_of(&ctx.state, &row);
+    let hot = int(&raw, "audit_retention_days")?;
+    let archive = int(&raw, "audit_archive_retention_days")?;
+    for (value, from_env, current) in [
+        (hot, effective.hot_from_env, effective.hot_days),
+        (archive, effective.archive_from_env, effective.archive_days),
+    ] {
+        if from_env && value.is_some_and(|v| v != i64::from(current)) {
+            return Err(
+                ApiError::conflict(noct_core::tr!("admin.retention_set_by_env")).with_code("retention_set_by_env")
+            );
         }
-        ch.set("audit_retention_days", &mut row.audit_retention_days, v as i32);
+    }
+    if hot.is_some() || archive.is_some() {
+        let new_hot = hot.unwrap_or(i64::from(effective.hot_days));
+        let new_archive = archive.unwrap_or(i64::from(effective.archive_days));
+        retention::validate(new_hot, new_archive).map_err(|_| {
+            ApiError::bad_request(noct_core::tr!(
+                "admin.audit_retention_range",
+                min = retention::HOT_MIN_DAYS,
+                max = retention::HOT_MAX_DAYS,
+                archive_min = retention::ARCHIVE_MIN_DAYS
+            ))
+        })?;
+        if !effective.hot_from_env {
+            ch.set("audit_retention_days", &mut row.audit_retention_days, new_hot as i32);
+        }
+        if !effective.archive_from_env {
+            ch.set("audit_archive_retention_days", &mut row.audit_archive_retention_days, new_archive as i32);
+        }
     }
     for field in FOOTERS {
         if let Some(v) = text(&raw, field)? {
@@ -274,7 +305,7 @@ pub async fn update_config(ctx: RouteCtx, _body: crate::AdminConfigUpdate) -> Re
                     reserved_blog_names = $4, moderation_threshold = $5, max_blogs_per_user = $6, audit_retention_days = $7,
                     footer_column1_markdown = $8, footer_column2_markdown = $9, footer_column3_markdown = $10,
                     footer_bottom_bar_markdown = $11, max_blog_storage_mb = $12, updated_at = now(), updated_by_id = $13,
-                    reader_signup_enabled = $14
+                    reader_signup_enabled = $14, audit_archive_retention_days = $15
              WHERE id = 1",
         )
         .bind(&row.default_locale)
@@ -291,6 +322,7 @@ pub async fn update_config(ctx: RouteCtx, _body: crate::AdminConfigUpdate) -> Re
         .bind(row.max_blog_storage_mb)
         .bind(admin)
         .bind(row.reader_signup_enabled)
+        .bind(row.audit_archive_retention_days)
         .execute(&mut *tx)
         .await?;
         audit(&mut tx, &ctx, "platform.config_updated", None, json!({"target": "platform", "changes": ch.0})).await?;

@@ -129,7 +129,8 @@ export default function DashboardHomePage() {
       setVisibility("public");
       setDefaultAuthorNameInput(null);
     } catch (err) {
-      if (isSolo && err instanceof ApiClientError && err.status === 400) {
+      // Slug refused or already taken: shown under the field, by the API error code.
+      if (err instanceof ApiClientError && (err.code === "slug_invalid" || err.code === "slug_taken")) {
         setSlugError(errorMessage(err));
       } else {
         setCreateError(errorMessage(err));

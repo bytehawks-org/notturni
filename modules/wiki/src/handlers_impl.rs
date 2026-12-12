@@ -1,11 +1,12 @@
 //! Custom handlers of the module: Space index (tree), revision history with
 //! diffs, backlinks of the internal links.
 
-use crate::{OutlineUpdate, extensions::parent_map, rules};
+use crate::{OutlineUpdate, rules, tree};
 use noct_audit::{Entry, user_actor};
 use noct_core::Timestamp;
 use noct_core::{
-    Actor, ApiError, AppState, BlogRef, RouteCtx, can_view_blog, can_write_blog, load_blog, parse_uuid, revalidate,
+    Actor, ApiError, AppState, BlogRef, RouteCtx, can_view_blog, can_write_blog, load_blog, membership_role,
+    parse_uuid, revalidate,
 };
 use noct_posts::VISIBLE_SQL;
 use serde_json::{Value, json};
@@ -54,20 +55,52 @@ async fn target(ctx: &RouteCtx) -> Result<Target, ApiError> {
     Ok(Target { id, slug, blog, publicly_visible })
 }
 
-/// Like [`target`], but only for users who can write in the Space.
-async fn writable_target(ctx: &RouteCtx) -> Result<Target, ApiError> {
-    let actor = actor(ctx)?;
+/// Like [`target`], but only for who can read the revision history: the owner and the members with the
+/// author, co-author or reviewer role (a reviewer reads the history to judge a change, but cannot restore it:
+/// a restore is a normal `PATCH`, which needs write access). When the owner turned on the public history
+/// (`blogs.public_history_enabled`), also every reader of the published page, signed in or not (in a
+/// members-only Space, the members). A private Space is a diary: owner only.
+async fn history_target(ctx: &RouteCtx) -> Result<Target, ApiError> {
     let t = target(ctx).await?;
-    if !can_write_blog(&ctx.state, Some(actor.user_id), &t.blog).await? {
-        return Err(ApiError::forbidden(noct_core::tr!("wiki.write_forbidden")));
+    let st = &ctx.state;
+    if t.blog.is_suspended || t.blog.deleted_at.is_some() {
+        return Err(ApiError::forbidden(noct_core::tr!("wiki.history_forbidden")));
     }
-    Ok(t)
+    let user = ctx.actor.as_ref().map(|a| a.user_id);
+    if user == Some(t.blog.owner_id) {
+        return Ok(t);
+    }
+    if t.blog.visibility == "private" {
+        return Err(ApiError::forbidden(noct_core::tr!("wiki.history_forbidden")));
+    }
+    let public_history: bool = sqlx::query_scalar("SELECT public_history_enabled FROM blogs WHERE id = $1")
+        .bind(t.blog.id)
+        .fetch_one(&st.db)
+        .await?;
+    let protected: bool = sqlx::query_scalar("SELECT password_hash IS NOT NULL FROM posts WHERE id = $1")
+        .bind(t.id)
+        .fetch_one(&st.db)
+        .await?;
+    // `target` already checked that the caller can see the Space; the history of a page with a reading
+    // password stays to its editors
+    if public_history && t.publicly_visible && !protected {
+        return Ok(t);
+    }
+    let Some(user) = user else {
+        return Err(ApiError::unauthorized(noct_core::tr!("wiki.not_authenticated")));
+    };
+    if matches!(membership_role(st, user, t.blog.id).await?.as_deref(), Some("autore" | "co_autore" | "revisore")) {
+        return Ok(t);
+    }
+    Err(ApiError::forbidden(noct_core::tr!("wiki.history_forbidden")))
 }
 
-async fn is_space_kind(st: &AppState, blog: Uuid) -> Result<bool, ApiError> {
-    let kind: String =
-        sqlx::query_scalar("SELECT kind::text FROM blogs WHERE id = $1").bind(blog).fetch_one(&st.db).await?;
-    Ok(kind != "blog")
+/// The Space has wiki pages: wiki and docs always, a blog when its integrated wiki is on.
+async fn has_wiki(st: &AppState, blog: Uuid) -> Result<bool, ApiError> {
+    Ok(sqlx::query_scalar("SELECT kind <> 'blog' OR wiki_enabled FROM blogs WHERE id = $1")
+        .bind(blog)
+        .fetch_one(&st.db)
+        .await?)
 }
 
 // ---- indice ---------------------------------------------------------------------------------------------------------
@@ -75,6 +108,7 @@ async fn is_space_kind(st: &AppState, blog: Uuid) -> Result<bool, ApiError> {
 #[derive(sqlx::FromRow)]
 struct Row {
     id: Uuid,
+    group_id: Uuid,
     slug: String,
     title: String,
     locale: String,
@@ -84,49 +118,50 @@ struct Row {
     visible: bool,
 }
 
-/// The Space index in reading order (depth-first). Users who cannot write see only the posts
-/// that are published; a page whose parent is not visible moves up to the root.
+/// The Space index in reading order (depth-first), wiki pages only (the articles of a blog with an
+/// integrated wiki are not in the tree). One node per translation group: the node shows the translation
+/// in `locale` when it exists, otherwise the one in the default language of the Space, otherwise the
+/// original; `translations` lists all of them. Users who cannot write see only the published pages; a
+/// node whose parent is not visible moves up to the root.
 async fn outline(st: &AppState, blog: Uuid, locale: Option<&str>, writer: bool) -> Result<Vec<Value>, ApiError> {
+    let default_locale: String =
+        sqlx::query_scalar("SELECT default_locale FROM blogs WHERE id = $1").bind(blog).fetch_one(&st.db).await?;
     let rows: Vec<Row> = sqlx::query_as(&format!(
-        "SELECT p.id, p.slug, p.title, p.locale, p.status::text AS status, o.parent_id, o.position, ({VISIBLE_SQL}) AS visible
+        "SELECT p.id, p.translation_group_id AS group_id, p.slug, p.title, p.locale, p.status::text AS status,
+                o.parent_id, o.position, ({VISIBLE_SQL}) AS visible
          FROM posts p LEFT JOIN post_outline o ON o.post_id = p.id
-         WHERE p.blog_id = $1 AND ($2::text IS NULL OR p.locale = $2) AND ($3 OR ({VISIBLE_SQL}))
-         ORDER BY o.position NULLS LAST, p.created_at, p.id"
+         WHERE p.blog_id = $1 AND p.content_kind = 'wiki'
+         ORDER BY p.created_at, p.id"
     ))
     .bind(blog)
-    .bind(locale)
-    .bind(writer)
     .fetch_all(&st.db)
     .await?;
-    let present: HashSet<Uuid> = rows.iter().map(|r| r.id).collect();
-    let mut children: HashMap<Option<Uuid>, Vec<usize>> = HashMap::new();
-    for (i, r) in rows.iter().enumerate() {
-        children.entry(r.parent_id.filter(|p| present.contains(p))).or_default().push(i);
-    }
-    let mut out = Vec::with_capacity(rows.len());
-    let mut seen: HashSet<usize> = HashSet::new();
-    // Iterative visit: the stack holds (index, depth) and the children are pushed in reverse
-    let mut stack: Vec<(usize, usize)> = children.get(&None).into_iter().flatten().rev().map(|i| (*i, 0)).collect();
-    loop {
-        while let Some((i, depth)) = stack.pop() {
-            if !seen.insert(i) {
-                continue;
-            }
-            let r = &rows[i];
-            out.push(json!({
-                "id": r.id, "slug": r.slug, "title": r.title, "locale": r.locale, "status": r.status,
-                "parent_id": r.parent_id.filter(|p| present.contains(p)), "position": r.position.unwrap_or(0), "depth": depth,
-                "is_visible": r.visible,
-            }));
-            stack.extend(children.get(&Some(r.id)).into_iter().flatten().rev().map(|c| (*c, depth + 1)));
-        }
-        // Anything not reached (should not exist after validation) still goes back to the root
-        match (0..rows.len()).find(|i| !seen.contains(i)) {
-            Some(i) => stack.push((i, 0)),
-            None => break,
-        }
-    }
-    Ok(out)
+    // the tree is computed on all the pages, so a hidden translation does not break the place of its group
+    let pages: Vec<tree::Page> = rows
+        .iter()
+        .map(|r| tree::Page {
+            id: r.id,
+            group_id: r.group_id,
+            locale: r.locale.clone(),
+            parent_id: r.parent_id,
+            position: r.position,
+        })
+        .collect();
+    let places = tree::group_places(&pages);
+    let shown: Vec<tree::NodeRow> = rows
+        .into_iter()
+        .filter(|r| writer || r.visible)
+        .map(|r| tree::NodeRow {
+            id: r.id,
+            group_id: r.group_id,
+            slug: r.slug,
+            title: r.title,
+            locale: r.locale,
+            status: r.status,
+            visible: r.visible,
+        })
+        .collect();
+    Ok(tree::nodes(&shown, &places, locale, &default_locale))
 }
 
 pub async fn get_outline(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
@@ -157,7 +192,7 @@ pub async fn put_outline(ctx: RouteCtx, body: OutlineUpdate) -> Result<Vec<Value
     let actor = actor(&ctx)?;
     let st = &ctx.state;
     let blog = scoped_blog(&ctx)?;
-    if !is_space_kind(st, blog.id).await? {
+    if !has_wiki(st, blog.id).await? {
         return Err(ApiError::bad_request(noct_core::tr!("wiki.index_wiki_only")));
     }
     let items = parse_items(&body.items)?;
@@ -165,34 +200,34 @@ pub async fn put_outline(ctx: RouteCtx, body: OutlineUpdate) -> Result<Vec<Value
     let mut tx = st.db.begin().await?;
     // Serializes the reorganizations of the same Space
     sqlx::query("SELECT id FROM blogs WHERE id = $1 FOR UPDATE").bind(blog.id).execute(&mut *tx).await?;
-    let existing: HashSet<Uuid> = parent_map(&mut tx, blog.id).await?.into_keys().collect();
-    let listed: HashSet<Uuid> = items.iter().map(|i| i.0).collect();
-    if listed.len() != items.len() || listed != existing {
+    let pages = tree::pages(&mut tx, blog.id).await?;
+    let groups = tree::group_of(&pages);
+    // one item per translation group: any translation stands for its group
+    let mut listed: Vec<(Uuid, Option<Uuid>, Option<Uuid>)> = Vec::with_capacity(items.len());
+    for (id, parent) in &items {
+        let group = *groups.get(id).ok_or_else(|| ApiError::conflict(noct_core::tr!("wiki.index_changed")))?;
+        let parent_group = match parent {
+            Some(p) => {
+                Some(*groups.get(p).ok_or_else(|| ApiError::bad_request(noct_core::tr!("wiki.parent_other_space")))?)
+            }
+            None => None,
+        };
+        listed.push((group, parent_group, *parent));
+    }
+    let listed_groups: HashSet<Uuid> = listed.iter().map(|i| i.0).collect();
+    if listed_groups.len() != listed.len() || listed_groups != tree::group_ids(&pages) {
         return Err(ApiError::conflict(noct_core::tr!("wiki.index_changed")));
     }
-    let parents: HashMap<Uuid, Option<Uuid>> = items.iter().copied().collect();
-    let ids: Vec<Uuid> = items.iter().map(|i| i.0).collect();
+    let parents: HashMap<Uuid, Option<Uuid>> = listed.iter().map(|i| (i.0, i.1)).collect();
+    let ids: Vec<Uuid> = listed.iter().map(|i| i.0).collect();
     rules::check_parents(&parents, &ids).map_err(ApiError::bad_request)?;
 
     let mut next: HashMap<Option<Uuid>, i32> = HashMap::new();
-    let positions: Vec<i32> = items
-        .iter()
-        .map(|(_, parent)| {
-            let n = next.entry(*parent).or_insert(0);
-            *n += 1;
-            *n - 1
-        })
-        .collect();
-    let parent_ids: Vec<Option<Uuid>> = items.iter().map(|i| i.1).collect();
-    sqlx::query(
-        "INSERT INTO post_outline (post_id, parent_id, position) SELECT * FROM UNNEST($1::uuid[], $2::uuid[], $3::int[])
-         ON CONFLICT (post_id) DO UPDATE SET parent_id = EXCLUDED.parent_id, position = EXCLUDED.position, updated_at = now()",
-    )
-    .bind(&ids)
-    .bind(&parent_ids)
-    .bind(&positions)
-    .execute(&mut *tx)
-    .await?;
+    for (group, parent_group, parent) in &listed {
+        let n = next.entry(*parent_group).or_insert(0);
+        tree::place_group(&mut tx, &pages, *group, *parent, *n).await?;
+        *n += 1;
+    }
     let who = user_actor(&mut tx, actor.user_id).await.map_err(ApiError::internal)?;
     noct_audit::record(
         &mut tx,
@@ -230,7 +265,7 @@ struct RevisionRow {
 }
 
 pub async fn list_revisions(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
-    let t = writable_target(&ctx).await?;
+    let t = history_target(&ctx).await?;
     let rows: Vec<RevisionRow> = sqlx::query_as(&format!(
         "SELECT r.revision, r.title, {EDITOR_SQL} AS editor, r.summary, length(r.content) AS size, r.created_at
          FROM post_revisions r JOIN posts p ON p.id = r.post_id {REVISION_JOINS}
@@ -274,7 +309,7 @@ struct FullRevision {
 }
 
 pub async fn get_revision(ctx: RouteCtx) -> Result<Value, ApiError> {
-    let t = writable_target(&ctx).await?;
+    let t = history_target(&ctx).await?;
     let revision = revision_param(&ctx)?;
     let row: Option<FullRevision> = sqlx::query_as(&format!(
         "SELECT r.title, r.content, {EDITOR_SQL} AS editor, r.summary, r.created_at
@@ -293,7 +328,7 @@ pub async fn get_revision(ctx: RouteCtx) -> Result<Value, ApiError> {
 }
 
 pub async fn diff_revision(ctx: RouteCtx) -> Result<Value, ApiError> {
-    let t = writable_target(&ctx).await?;
+    let t = history_target(&ctx).await?;
     let to = revision_param(&ctx)?;
     let from = match ctx.query.get("against") {
         Some(a) => a

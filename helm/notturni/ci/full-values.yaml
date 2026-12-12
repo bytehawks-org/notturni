@@ -16,7 +16,7 @@ image:
   imagePullSecrets:
     - name: regcred
   backend:
-    tag: 0.3.10
+    tag: 0.3.28
 ingress:
   host: blog.example.com
   className: traefik
@@ -34,6 +34,10 @@ ingress:
     securityHeaders: true
 subdomains:
   enabled: true
+customDomains:
+  ingress:
+    enabled: true
+    clusterIssuer: letsencrypt-staging
 storage:
   type: s3
   s3:

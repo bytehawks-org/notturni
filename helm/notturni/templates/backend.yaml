@@ -25,6 +25,10 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
+      {{- if and .Values.customDomains.ingress.enabled (not .Values.nats.enabled) }}
+      # runs the job `custom_domains.tls`: manages the Ingress resources of the Space domains
+      serviceAccountName: {{ include "notturni.cname" (list . "custom-domains") }}
+      {{- end }}
       securityContext:
         runAsNonRoot: true
         seccompProfile: {type: RuntimeDefault}

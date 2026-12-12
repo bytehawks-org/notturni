@@ -8,6 +8,7 @@ and shows how to set them safely.
 The complete reference table, with every variable, its scope and its exact default, is in
 [docs/CONFIGURATION.md](../../../CONFIGURATION.md). This chapter does not repeat all of it. Use the
 reference when you need a variable that is not listed here. The sample file is [.env.example](../../../../.env.example).
+The map of each variable to its Helm value, grouped by scope, is in [docs/PARAMETERS.md](../../../PARAMETERS.md).
 
 ## Contents
 
@@ -319,6 +320,8 @@ the server, preferably in the EU. The backup contains personal data. See [Backup
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `NOCT_AUDIT_ARCHIVE_ENABLED` | `true` | Archives the completed ISO weeks of the audit log to storage before the retention deletes them. The retention in days is set in `/admin/impostazioni`. |
+| `NOCT_AUDIT_RETENTION_DAYS` | — | Days in the database (7-3650). When set it wins over the panel value (default 35), which becomes read-only. |
+| `NOCT_AUDIT_ARCHIVE_RETENTION_DAYS` | — | Days of the weekly archives on storage (30-3650, never fewer than the database). When set it wins over the panel value (default 365). |
 
 The audit maintenance job runs daily. It archives the completed weeks, then deletes the records older than
 the retention, never past the last archived week. Restore an archived week with `noct-ctl audit restore 2026w36`.
@@ -504,7 +507,7 @@ the logs short.
 | `NOCT_OTEL_SERVICE_NAME` | `noct-api` or `noct-worker` | The `service.name` of the traces. |
 | `NOCT_OTEL_SAMPLE_RATIO` | `0.1` | The fraction of root traces sampled, from `0.0` to `1.0`. An invalid value stops the startup. |
 | `NOCT_WORKER_METRICS_ADDR` | unset (listener off) | The address of the worker listener: `GET /health` (no authentication) and `GET /metrics` (bearer token). Example: `0.0.0.0:9464`. Never publish it through an ingress. |
-| `NOCT_GRAFANA_ADMIN_PASSWORD` | `admin` (compose only) | The password of the Grafana `admin` user, in the `observability` profile. Set it. Generate: `openssl rand -hex 16`. |
+| `NOCT_GRAFANA_ADMIN_PASSWORD` | none, required (compose only) | The password of the Grafana `admin` user, in the `observability` profile. Unset or `admin`: Grafana exits at start. Generate: `openssl rand -hex 16`. |
 
 The monitor endpoints check the token first, then the allowlist. The client address comes from the TCP peer,
 or from `X-Forwarded-For` when `NOCT_TRUSTED_PROXIES` is set. The endpoints and the metrics are in

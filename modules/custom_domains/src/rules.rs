@@ -22,6 +22,36 @@ pub fn validate_domain(raw: &str, instance_fqdn: &str) -> Result<String, String>
     Ok(domain)
 }
 
+/// Second-level public suffixes that are common enough to matter (`example.co.uk` is an apex
+/// domain). Not the whole Public Suffix List: a miss only shows the CNAME advice for an apex.
+const MULTI_LABEL_SUFFIXES: &[&str] = &[
+    "co.uk", "org.uk", "me.uk", "ac.uk", "gov.uk", "ltd.uk", "plc.uk", "com.au", "net.au", "org.au", "co.nz", "org.nz",
+    "co.jp", "or.jp", "ne.jp", "com.br", "net.br", "org.br", "com.mx", "co.za", "com.ar", "co.in", "com.tr", "com.cn",
+    "com.tw", "com.hk", "com.sg", "co.kr", "co.il", "com.pl", "co.at", "or.at",
+];
+
+/// `true` for an apex (registrable) domain such as `example.com` or `example.co.uk`: DNS does not
+/// allow a CNAME there, so the domain needs A/AAAA records.
+pub fn is_apex(domain: &str) -> bool {
+    let labels: Vec<&str> = domain.split('.').collect();
+    match labels.len() {
+        2 => true,
+        3 => MULTI_LABEL_SUFFIXES.contains(&format!("{}.{}", labels[1], labels[2]).as_str()),
+        _ => false,
+    }
+}
+
+/// The addresses of a comma or space separated list, keeping only valid IPv4 (`v6 = false`) or
+/// IPv6 addresses.
+pub fn addresses(raw: &str, v6: bool) -> Vec<String> {
+    raw.split([',', ' ', '\n'])
+        .map(str::trim)
+        .filter_map(|a| a.parse::<std::net::IpAddr>().ok())
+        .filter(|ip| ip.is_ipv6() == v6)
+        .map(|ip| ip.to_string())
+        .collect()
+}
+
 pub fn txt_record_name(domain: &str) -> String {
     format!("{CHALLENGE_PREFIX}.{domain}")
 }
@@ -33,6 +63,21 @@ pub fn txt_record_value(token: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn apex_domains_are_recognized() {
+        assert!(is_apex("example.com"));
+        assert!(is_apex("example.co.uk"));
+        assert!(!is_apex("blog.example.com"));
+        assert!(!is_apex("blog.example.co.uk"));
+    }
+
+    #[test]
+    fn address_lists_keep_only_the_right_family() {
+        assert_eq!(addresses(" 192.168.1.10, 2001:db8::1 192.168.1.11,x ", false), ["192.168.1.10", "192.168.1.11"]);
+        assert_eq!(addresses("192.168.1.10, 2001:db8::1", true), ["2001:db8::1"]);
+        assert!(addresses("", false).is_empty());
+    }
 
     #[test]
     fn domains_are_normalized_and_the_instance_is_reserved() {

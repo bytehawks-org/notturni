@@ -95,13 +95,21 @@ pub async fn update_user(ctx: RouteCtx, body: crate::AdminUserUpdate) -> Result<
     }
     let role_changes = new_role.is_some_and(|r| r != role);
     let active_changes = body.is_active.is_some_and(|a| a != active);
-    // assigning, removing or (de)activating a Super Admin, and promoting to Administrator, requires step-up
-    let sensitive = (role_changes
-        && (role == "super_admin" || matches!(new_role, Some("super_admin" | "amministratore"))))
-        || (active_changes && role == "super_admin");
+    // assigning, removing or (de)activating a Super Admin or an Administrator requires step-up
+    let privileged = |r: &str| matches!(r, "super_admin" | "amministratore");
+    let sensitive = (role_changes && (privileged(&role) || new_role.is_some_and(privileged)))
+        || (active_changes && privileged(&role));
+    // checks that need no confirmation come first: a refusal never asks for the step-up
+    if id == admin && body.is_active == Some(false) && active_changes {
+        return Err(ApiError::bad_request(noct_core::tr!("admin.cannot_deactivate_self")));
+    }
     if sensitive {
         if !is_super_admin(&ctx) {
-            return Err(ApiError::forbidden(noct_core::tr!("admin.only_super_admin_manages_roles")));
+            return Err(if role_changes {
+                ApiError::forbidden(noct_core::tr!("admin.only_super_admin_manages_roles"))
+            } else {
+                ApiError::forbidden(noct_core::tr!("admin.only_super_admin_deactivates_admin"))
+            });
         }
         require_step_up(&ctx).await?;
     }
@@ -195,6 +203,8 @@ pub async fn reset_user_password(ctx: RouteCtx) -> Result<(), ApiError> {
     if ADMIN_ROLES.contains(&role.as_str()) && !is_super_admin(&ctx) && id != actor_id(&ctx)? {
         return Err(ApiError::forbidden(noct_core::tr!("admin.only_super_admin_resets_admin_password")));
     }
+    // a reset hands the account to whoever reads its mailbox: a fresh confirmation of the admin first
+    require_step_up(&ctx).await?;
     audit(&mut tx, &ctx, "user.password_reset_triggered", Some(Target { kind: "user", id, blog: None }), json!({}))
         .await?;
     noct_auth::enqueue_password_reset(&mut tx, id).await?;

@@ -19,7 +19,12 @@ pub fn all() -> Vec<Arc<dyn LoginGate>> {
 
 /// Creates an email code for `user` and enqueues the job that sends it (same transaction:
 /// if the bus is down, the message stays in the outbox). Only the last requested code is valid.
-pub async fn issue_email_code(conn: &mut PgConnection, user: Uuid) -> Result<Uuid, ApiError> {
+/// Without a working mailer it answers `503` (`mfa_email_unavailable`) instead of promising a code that never
+/// arrives (for example when the web SMTP row is unreadable and no environment SMTP applies).
+pub async fn issue_email_code(st: &AppState, conn: &mut PgConnection, user: Uuid) -> Result<Uuid, ApiError> {
+    if !st.services.mailer.is_configured() {
+        return Err(ApiError::new(503, noct_core::tr!("auth_mfa.email_unavailable")).with_code("mfa_email_unavailable"));
+    }
     sqlx::query("UPDATE mfa_email_codes SET consumed_at = now() WHERE user_id = $1 AND consumed_at IS NULL")
         .bind(user)
         .execute(&mut *conn)
@@ -66,7 +71,7 @@ impl LoginGate for MfaGate {
         let mut tx = st.db.begin().await?;
         let Some(code) = code.map(str::trim).filter(|c| !c.is_empty()) else {
             if method == "email" {
-                issue_email_code(&mut tx, user_id).await?;
+                issue_email_code(st, &mut tx, user_id).await?;
                 tx.commit().await?;
             }
             return Ok(SecondFactor::CodeRequired { method });
@@ -88,7 +93,7 @@ impl LoginGate for MfaGate {
 
         if method == "email" {
             let mut tx = st.db.begin().await?;
-            issue_email_code(&mut tx, user_id).await?;
+            issue_email_code(st, &mut tx, user_id).await?;
             tx.commit().await?;
         }
         // The pending SSO link travels in the challenge and completes only after verification

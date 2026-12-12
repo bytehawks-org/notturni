@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "modules/*", "bins/*"]
 
 [workspace.package]
-version = "0.3.10"
+version = "0.3.28"
 edition = "2024"
 rust-version = "1.99"
 license = "AGPL-3.0-only"
@@ -45,6 +45,8 @@ noct-publications = { path = "modules/publications" }
 noct-pages = { path = "modules/pages" }
 noct-wiki = { path = "modules/wiki" }
 noct-git-sync = { path = "modules/git_sync" }
+noct-import = { path = "modules/import" }
+noct-export = { path = "modules/export" }
 noct-graph = { path = "modules/graph" }
 noct-legal = { path = "modules/legal" }
 noct-branding = { path = "modules/branding" }
@@ -57,6 +59,9 @@ noct-interests = { path = "modules/interests" }
 noct-reports = { path = "modules/reports" }
 noct-newsletter = { path = "modules/newsletter" }
 noct-custom-domains = { path = "modules/custom_domains" }
+noct-custom-fields = { path = "modules/custom_fields" }
+noct-snippets = { path = "modules/snippets" }
+noct-layouts = { path = "modules/layouts" }
 noct-gdpr = { path = "modules/gdpr" }
 noct-backup = { path = "modules/backup" }
 noct-image-moderation = { path = "modules/image_moderation" }
@@ -109,15 +114,16 @@ bytes = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 webp = { version = "0.3", default-features = false }
 futures = "0.3"
-tokio-util = "0.7"
 rust-i18n = "4.2.4"
 aws-config = { version = "1", default-features = false, features = ["rt-tokio", "default-https-client", "behavior-version-latest"] }
 aws-sdk-s3 = { version = "1", default-features = false, features = ["rt-tokio", "default-https-client", "behavior-version-latest"] }
 redis = { version = "1", default-features = false, features = ["tokio-comp", "connection-manager", "script"] }
 async-nats = "0.50"
-lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "ring"] }
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "ring"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 ammonia = "4"
+# sandboxed templates of the snippets: no loader, no include/import, fuel limit
+minijinja = { version = "3.1", default-features = false, features = ["builtins", "fuel", "serde", "std_collections"] }
 tower-http = { version = "0.7", features = ["fs", "cors"] }
 argon2 = "0.6"
 ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast", "zeroize"] }
@@ -130,6 +136,10 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 hickory-resolver = "0.26"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "multipart", "json"] }
 multer = "3"
+# import di contenuti: WXR/XML, CSV, HTML -> Markdown
+quick-xml = "0.42"
+csv = "1"
+htmd = "0.7"
 metrics = "0.25"
 metrics-exporter-prometheus = { version = "0.19", default-features = false }
 opentelemetry = "0.33"

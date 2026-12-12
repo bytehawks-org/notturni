@@ -1,0 +1,72 @@
+# OpenTelemetry Collector (contrib) for an external monitoring stack: metrics, traces and logs of Notturni.
+# Compared with observability/otel-collector.yaml (compose proof of concept), it forwards traces to Jaeger (OTLP)
+# and logs to Loki (native OTLP endpoint), and adds memory_limiter. See docs/MONITORING_STACK.md.
+#
+# Environment (all NOCT_* to keep one prefix in Podman and Kubernetes):
+#   NOCT_MONITORING_TOKEN            Bearer token of the Notturni monitor endpoints (required)
+#   NOCT_COLLECTOR_API_TARGET        host:port of the API             (default backend:8000)
+#   NOCT_COLLECTOR_WORKER_TARGET     host:port of the worker listener (default worker:9464; down in solo)
+#   NOCT_COLLECTOR_TRACES_ENDPOINT   OTLP gRPC endpoint of Jaeger     (default jaeger:4317)
+#   NOCT_COLLECTOR_LOGS_ENDPOINT     OTLP HTTP endpoint of Loki       (default http://loki:3100/otlp)
+# Validate with: otelcol-contrib validate --config monitoring/otel-collector/collector-full.yaml
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: noct-api
+          scrape_interval: 15s
+          metrics_path: /api/v1/monitor/metrics
+          authorization:
+            type: Bearer
+            credentials: ${env:NOCT_MONITORING_TOKEN}
+          static_configs:
+            - targets: ["${env:NOCT_COLLECTOR_API_TARGET:-backend:8000}"]
+        - job_name: noct-worker
+          scrape_interval: 15s
+          metrics_path: /metrics
+          authorization:
+            type: Bearer
+            credentials: ${env:NOCT_MONITORING_TOKEN}
+          static_configs:
+            - targets: ["${env:NOCT_COLLECTOR_WORKER_TARGET:-worker:9464}"]
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 20
+  batch: {}
+
+exporters:
+  # Prometheus (or VictoriaMetrics) scrapes this endpoint; job/instance come from the scrape jobs above
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    resource_to_telemetry_conversion:
+      enabled: true
+  otlp/traces:
+    endpoint: ${env:NOCT_COLLECTOR_TRACES_ENDPOINT:-jaeger:4317}
+    tls:
+      insecure: true   # internal network only; use TLS when the backend is on another host
+  otlphttp/logs:
+    endpoint: ${env:NOCT_COLLECTOR_LOGS_ENDPOINT:-http://loki:3100/otlp}
+
+service:
+  pipelines:
+    metrics:
+      receivers: [prometheus]
+      processors: [memory_limiter, batch]
+      exporters: [prometheus]
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp/traces]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/logs]

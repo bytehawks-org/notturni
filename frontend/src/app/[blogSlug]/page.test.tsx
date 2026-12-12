@@ -13,7 +13,7 @@ vi.mock("@/components/blog/BlogHome", () => ({
   },
   blogHomeMetadata: vi.fn(async () => ({})),
 }));
-vi.mock("@/lib/server-api", () => ({
+vi.mock("@/lib/server-api", () => ({ isModuleActive: vi.fn(async () => true), getActiveModules: vi.fn(async () => null),
   getPrimaryBlogSlug: vi.fn(async () => null),
 }));
 

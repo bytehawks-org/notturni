@@ -12,6 +12,7 @@ mod handlers_impl;
 mod out;
 pub use noct_core::permalink;
 pub mod personal_data;
+pub mod protection;
 pub mod rules;
 mod seo;
 
@@ -22,5 +23,5 @@ pub mod handlers {
     pub use crate::seo::{crawl_directives, sitemap_entries, sitemap_page, space_sitemap};
 }
 
-pub use out::{PostRow, VISIBLE_SQL, render};
+pub use out::{PostRow, UNPROTECTED_SQL, VISIBLE_SQL, render, render_open};
 pub use seo::{LISTABLE_BLOG, POST_INDEXABLE, portal_noindex};

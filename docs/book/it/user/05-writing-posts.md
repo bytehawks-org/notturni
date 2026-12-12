@@ -82,7 +82,7 @@ Lo slug è l'ultima parte dell'indirizzo del post. L'indirizzo è `/<slug dello 
 | Caratteri ammessi | Lettere, cifre e i caratteri `.`, `_`, `~` e `-`. Il primo carattere deve essere una lettera o una cifra. |
 | Lunghezza massima | 255 caratteri. |
 | Unicità | Lo slug deve essere unico nello spazio per ogni lingua. Due post dello stesso spazio possono avere lo stesso slug solo se le lingue sono diverse. |
-| Slug riservati | `archivio`, `bibliografia`, `link`, `mappa`, `media`, `pagina`, `pub`, `search`, `feed.xml` e `atom.xml`. Sono percorsi del sito pubblico. Un post con uno di questi slug è rifiutato con il messaggio *'<slug>' è riservato dal frontend (bibliografia/mappa/media/link/pagina) e non può essere usato come slug di un post.* |
+| Slug riservati | `archivio`, `bibliografia`, `cronologia`, `link`, `mappa`, `media`, `pagina`, `pub`, `search`, `versioni`, `wiki`, `feed.xml` e `atom.xml`. Sono percorsi del sito pubblico. Un post con uno di questi slug è rifiutato con il messaggio *'<slug>' è riservato dal frontend (bibliografia/mappa/media/link/pagina) e non può essere usato come slug di un post.* |
 
 > **Nota:** Lo slug di un post pubblicato fa parte del suo indirizzo pubblico. Cambiare lo slug cambia il link.
 > L'editor mostra lo slug nella colonna sotto **Slug**, ma il campo è modificabile solo quando crei il post.
@@ -192,6 +192,27 @@ L'editor salva il corpo come Markdown. La piattaforma non salva l'HTML prodotto 
 - Tutto ciò che scrivi è salvato come testo Markdown. Il lettore vede il risultato renderizzato.
 - L'HTML grezzo non viene conservato. L'editor è configurato senza supporto HTML.
 - Un link digitato come indirizzo completo (per esempio `https://example.com`) diventa automaticamente un link.
+
+### 5.3.4 Snippet e short-tag
+
+> **Nota:** Richiede il modulo `snippets`.
+
+Uno snippet è un blocco di contenuto riusabile. Nel testo scrivi uno short-tag; il lettore vede il contenuto espanso.
+
+| Forma | Esempio |
+| --- | --- |
+| Senza parametri | `[[noct:divider]]` |
+| Un parametro (posizionale) | `[[noct:latest_posts:5]]` |
+| Parametri con nome | `[[noct:button:url=https://example.com,label=Leggi]]` |
+
+- Il pannello **Snippet** nella colonna di destra dell'editor elenca gli snippet disponibili con i parametri e un esempio da copiare.
+- Gli snippet di base sono `field`, `latest_posts`, `latest_media`, `latest_links`, `button` e `divider`. Il proprietario dello spazio
+  crea altri snippet nella scheda **Snippet** dello spazio; gli amministratori creano snippet per tutta la piattaforma.
+- Un tag da solo in un paragrafo diventa un blocco; un tag dentro una frase resta nella riga.
+- Al massimo 20 tag per post. Un tag dentro il codice (`` `...` `` o un blocco di codice) non viene espanso.
+- Se un tag non è valido (nome sconosciuto, parametri errati) il lettore vede il tag come testo.
+- Negli estratti e nelle notifiche dei nuovi post i tag vengono tolti. Nelle newsletter vengono espansi.
+- I collegamenti wiki `[[pagina]]` non includono i tag `[[noct:...]]`.
 
 ## 5.4 Link e anteprime dei link
 
@@ -557,6 +578,21 @@ La moderazione dei commenti è nel [capitolo 8](08-comments-and-moderation.md).
 > può consentirli. Un post può bloccare un crawler che lo spazio consente.
 
 > **Nota:** L'impostazione dei crawler IA chiede ai crawler di saltare il post con regole in stile `robots.txt`. Non è un blocco tecnico.
+
+### 5.14.1 Password di lettura
+
+Nella colonna laterale dell'editor, **Password di lettura** protegge un singolo post:
+
+1. Scrivi una password (da 4 a 200 caratteri) e salva.
+2. Per toglierla, seleziona **Rimuovi password** e salva.
+
+Chi non è proprietario o membro dello spazio vede titolo, copertina, autore e data, poi un
+modulo che chiede la password. Dopo lo sblocco il testo resta leggibile nella stessa scheda del
+browser per 12 ore al massimo. Se cambi o togli la password, gli sblocchi già fatti non valgono più.
+
+Un post protetto non mostra estratti negli elenchi e nei feed, la ricerca trova solo il suo
+titolo, e le sue immagini e i suoi link non entrano nelle pagine Media e Link. La notifica della
+newsletter non contiene estratti. Una traduzione creata da un post protetto ha la stessa password.
 
 ## 5.15 Stato: bozza, in revisione, pubblicato, pianificato
 

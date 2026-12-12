@@ -46,3 +46,5 @@ blogs:
   owner_collaborators_only: "Solo il proprietario può gestire i collaboratori."
   owner_edit_only: "Solo il proprietario può modificare il blog."
   owner_config_only: "Solo il proprietario può modificare la configurazione."
+  wiki_pages_exist: "Lo spazio contiene pagine wiki: convertile in articoli o eliminale prima di disattivare la wiki integrata."
+  wiki_toggle_blog_only: "La wiki integrata si attiva solo negli spazi blog: wiki e docs sono già fatti di pagine wiki."

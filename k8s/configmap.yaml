@@ -143,6 +143,20 @@ data:
   # dominio (solo IP nodo) non c'è alcun sottodominio da coprire, resta vuoto.
   NOCT_CORS_ORIGIN_REGEX: "https://([a-z0-9-]+\\.)?notturni\\.eu"
 
+  # Domini personali degli Spazi (modulo custom_domains). Le origini https dei domini verificati
+  # sono ammesse dal CORS dell'API senza elencarle qui. Con "true" il job del worker crea un Ingress
+  # + certificato cert-manager (HTTP-01) per ogni dominio verificato (custom-domains-rbac.yaml).
+  # Richiede che ogni dominio punti all'ingress (CNAME a {slug}.notturni.eu o A/AAAA del nodo).
+  NOCT_CUSTOM_DOMAINS_K8S_ENABLED: "false"
+  NOCT_CUSTOM_DOMAINS_K8S_CLUSTER_ISSUER: "letsencrypt-prod"
+  NOCT_CUSTOM_DOMAINS_K8S_MIDDLEWARES: "notturni-security-headers@kubernetescrd"
+  # `/api` dei domini va al backend (accesso sul dominio dello Spazio)
+  NOCT_CUSTOM_DOMAINS_K8S_API_SERVICE: "backend"
+  NOCT_CUSTOM_DOMAINS_K8S_API_SERVICE_PORT: "8000"
+  # Indirizzi pubblici dell'ingress mostrati per i domini apex (record A/AAAA), separati da virgola
+  NOCT_CUSTOM_DOMAINS_APEX_IPV4: ""
+  NOCT_CUSTOM_DOMAINS_APEX_IPV6: ""
+
   # Cookie di sessione (refresh token httpOnly, docs/API.md).
   # NOCT_SESSION_COOKIE_SECURE="true" perché ingress.yaml/ingressroute.yaml
   # servono ora https (TLS via cert-manager, certificate.yaml) — un cookie

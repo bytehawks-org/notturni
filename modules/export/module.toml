@@ -1,0 +1,29 @@
+[module]
+name = "export"
+version = "0.3.28"
+kind = "optional"
+default_enabled = true
+requires = ["users", "blogs", "posts", "media", "audit", "events"]
+description = "Export of the posts and images of a Space as a ZIP archive, in the formats of WordPress (WXR), Ghost (JSON), Drupal and Joomla, or as XML, JSON and CSV files"
+
+[config]
+# Most bytes of images put in one archive; the others stay as URLs in the exported file
+max_media_bytes = { type = "int", env = "NOCT_EXPORT_MAX_MEDIA_BYTES", default = 268435456 }
+# Days an archive stays downloadable; then the hourly purge deletes it
+retention_days = { type = "int", env = "NOCT_EXPORT_RETENTION_DAYS", default = 7 }
+
+# One export (payload: job_id). It starts again from the beginning if it is delivered again.
+[jobs.run]
+subject = "export.run"
+max_deliver = 2
+backoff = ["1m"]
+
+# Every hour it deletes the archives past their expiry
+[jobs.purge]
+subject = "export.purge"
+schedule = "1h"
+max_deliver = 2
+backoff = ["5m"]
+
+[lifecycle]
+personal_data = true

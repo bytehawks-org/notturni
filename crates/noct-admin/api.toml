@@ -123,7 +123,12 @@ reserved_blog_names = "string[]"
 reserved_builtin = "string[]"
 moderation_threshold = "float"
 max_blogs_per_user = "int"
+# conservazione effettiva dell'audit (giorni nel database / degli archivi su storage);
+# `*_from_env` = impostata da NOCT_AUDIT_*_RETENTION_DAYS, non modificabile dal pannello
 audit_retention_days = "int"
+audit_retention_from_env = "bool"
+audit_archive_retention_days = "int"
+audit_archive_retention_from_env = "bool"
 footer_column1_markdown = { type = "string", nullable = true }
 footer_column2_markdown = { type = "string", nullable = true }
 footer_column3_markdown = { type = "string", nullable = true }
@@ -143,6 +148,8 @@ reserved_blog_names = "string[]?"
 moderation_threshold = "float?"
 max_blogs_per_user = "int?"
 audit_retention_days = "int?"
+# 30-3650, mai meno di audit_retention_days; 409 retention_set_by_env se fissata dall'ambiente
+audit_archive_retention_days = "int?"
 footer_column1_markdown = "string?"
 footer_column2_markdown = "string?"
 footer_column3_markdown = "string?"
@@ -308,6 +315,9 @@ pending = "bool"
 error = { type = "string", nullable = true }
 # moduli attivi che dipendono da questo
 required_by = "string[]"
+# true in solo per i moduli che la modalità spegne comunque (es. interests)
+off_in_solo = "bool"
+locked = "bool"
 
 [[route]]
 id = "list_modules"

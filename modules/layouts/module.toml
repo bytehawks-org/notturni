@@ -1,0 +1,10 @@
+[module]
+name = "layouts"
+version = "0.3.28"
+kind = "optional"
+default_enabled = true
+requires = ["users", "blogs", "audit"]
+description = "Visual builder: block layouts for the pages of a Space (owner) and of the platform (administrators), the newsletter frame and a live preview; without a saved layout the default page is shown"
+
+[lifecycle]
+admin_sections = true

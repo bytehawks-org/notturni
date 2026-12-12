@@ -6,3 +6,6 @@ custom_domains:
   txt_record_mismatch: "Record TXT non trovato o non corrispondente. Riprova dopo aver aggiornato il DNS."
   domain_format_invalid: "Formato dominio non valido."
   domain_is_platform: "Non puoi usare un (sotto)dominio della piattaforma stessa."
+  space_owner_only: "Solo il proprietario dello Spazio può gestirne il dominio."
+  space_domain_solo: "In modalità solo il dominio del sito è quello dell'istanza: non serve un dominio per lo Spazio."
+  space_domain_taken: "Dominio già in uso da un altro Spazio."

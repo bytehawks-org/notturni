@@ -6,12 +6,12 @@ vi.mock("next-intl/server", () => ({
   getTranslations: () => Promise.resolve((key: string) => key),
   getLocale: () => Promise.resolve("it"),
 }));
-vi.mock("@/lib/server-api", () => ({
+vi.mock("@/lib/server-api", () => ({ isModuleActive: vi.fn(async () => true), getActiveModules: vi.fn(async () => null),
   getPrimaryBlogSlug: vi.fn(async () => null),
   getPublicBlog: vi.fn(async () => ({ title: "Diario", search_indexing_enabled: true })),
   getPublicBlogConfig: vi.fn(async () => ({})),
   getPublicPublications: vi.fn(async () => []),
-  getBlogMediaBibliography: vi.fn(async () => []),
+  getBlogMediaBibliographyPage: vi.fn(async (_slug: string, q: object) => (await import("@/test/archive-server")).mediaPage([], q)),
   getSiteSeo: vi.fn(async () => null),
 }));
 

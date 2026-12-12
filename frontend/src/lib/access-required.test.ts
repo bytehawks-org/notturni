@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AccessRequiredError, safeNextPath, throwIfAccessRequired } from "@/lib/access-required";
+import { AccessRequiredError, canSignUp, safeNextPath, throwIfAccessRequired } from "@/lib/access-required";
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -40,4 +40,13 @@ describe("safeNextPath", () => {
       expect(safeNextPath(value)).toBeNull();
     },
   );
+});
+
+describe("canSignUp", () => {
+  it("follows the registration mode in platform and reader sign-up in solo", () => {
+    expect(canSignUp({ deployment_mode: "platform", registration_mode: "open" })).toBe(true);
+    expect(canSignUp({ deployment_mode: "platform", registration_mode: "invite" })).toBe(false);
+    expect(canSignUp({ deployment_mode: "solo", registration_mode: "open" })).toBe(false);
+    expect(canSignUp({ deployment_mode: "solo", registration_mode: "closed", reader_signup_enabled: true })).toBe(true);
+  });
 });

@@ -2,7 +2,7 @@
 
 Installs Notturni on Kubernetes. The default profile is the lean **solo** stack: PostgreSQL, the backend (1 replica, uploaded files on a PVC, in-process bus and inline worker), the frontend and a Traefik Ingress. Redis, NATS with a separate worker, Garage, image moderation, an SMTP relay and per-blog subdomains are switched on with values (the **platform** profile).
 
-The chart lives next to the Kustomize manifests in [`k8s/`](../../k8s/README.md), which stay the reference for the full platform deployment. Pick one of the two for an installation; do not apply both to the same namespace. Chart `version` is `0.3.10`, `appVersion` is `0.3.10`, `kubeVersion` is `>=1.27.0-0`. The chart was checked with Helm 3.19.0 (`helm lint`, `helm template`, the `helm_chart.rs` tests and the CI job `helm`); it has **not** been installed on a real cluster yet. The manual checklist is at the end of this file.
+The chart lives next to the Kustomize manifests in [`k8s/`](../../k8s/README.md), which stay the reference for the full platform deployment. Pick one of the two for an installation; do not apply both to the same namespace. Chart `version` is `0.3.28`, `appVersion` is `0.3.28`, `kubeVersion` is `>=1.27.0-0`. The chart was checked with Helm 3.19.0 (`helm lint`, `helm template`, the `helm_chart.rs` tests and the CI job `helm`); it has **not** been installed on a real cluster yet. The manual checklist is at the end of this file.
 
 The full deployment guide (values reference, secrets, backup and restore, operations, troubleshooting) is [docs/HELM.md](../../docs/HELM.md). For what each profile means and the operating caveats (MemoryBus, moderation, collaborators, password recovery), see [docs/CONFIGURATION.md](../../docs/CONFIGURATION.md#deployment-profiles-solo-and-platform).
 
@@ -78,7 +78,7 @@ helm upgrade notturni helm/notturni -n notturni -f my-solo.yaml
 
 Switching a component on is a values change plus `helm upgrade`, for example `--set redis.enabled=true` adds the Redis Deployment and the `NOCT_REDIS_*` variables. Database migrations run at backend start (`NOCT_AUTO_MIGRATE`, advisory lock). The chart-created Secret keeps its generated keys across upgrades through `lookup`.
 
-Changing `mode`, `storage.type` or `modules` on an installed release does not rewrite the state already in the database: the module table in the database wins over `NOCT_MODULES` after the first start ([details](../../docs/CONFIGURATION.md#existing-database-moved-to-solo)). Moving from local storage to S3 does not copy the existing files.
+Changing `mode`, `storage.type` or `modules` on an installed release does not rewrite the state already in the database: the module table in the database wins over `NOCT_MODULES` after the first start ([details](../../docs/CONFIGURATION.md#existing-database-moved-to-solo)). To force a module on or off on an installed release, use `modulesEnabled` / `modulesDisabled` ([details](../../docs/CONFIGURATION.md#modules-fixed-by-the-operator)). Moving from local storage to S3 does not copy the existing files.
 
 ## Uninstall and data
 
@@ -107,7 +107,8 @@ Defaults are in [`values.yaml`](values.yaml); the schema in [`values.schema.json
 |---|---|---|
 | `mode` | `solo` | `solo` or `platform` (`NOCT_DEPLOYMENT_MODE`) |
 | `site.name`, `site.slug` | `Notturni`, `notturni` | `NOCT_SITE_NAME`, `NOCT_SITE_SLUG` |
-| `site.experimentalFeatures`, `site.turnstileSiteKey`, `site.trustedProxies` | empty, empty, `1` | `NOCT_EXPERIMENTAL_FEATURES`, `NOCT_TURNSTILE_SITE_KEY`, `NOCT_TRUSTED_PROXIES` |
+| `site.experimentalFeatures`, `site.turnstileSiteKey`, `site.trustedProxies`, `site.trustedProxyCidrs` | empty, empty, `1`, empty (backend default) | `NOCT_EXPERIMENTAL_FEATURES`, `NOCT_TURNSTILE_SITE_KEY`, `NOCT_TRUSTED_PROXIES`, `NOCT_TRUSTED_PROXY_CIDRS` |
+| `site.auditRetentionDays`, `site.auditArchiveRetentionDays` | `0`, `0` (panel values: 35 and 365 days) | `NOCT_AUDIT_RETENTION_DAYS`, `NOCT_AUDIT_ARCHIVE_RETENTION_DAYS` (read-only in the panel when set) |
 | `admin.username`, `admin.email` | `superadmin`, empty | First Super Admin; empty email skips it |
 | `ingress.enabled`, `ingress.className`, `ingress.host` | `true`, `traefik`, empty | `host` is required; it becomes `NOCT_INSTANCE_FQDN` |
 | `ingress.tls.enabled`, `.secretName` | `true`, `<release>-tls` | TLS and its Secret |
@@ -115,6 +116,8 @@ Defaults are in [`values.yaml`](values.yaml); the schema in [`values.schema.json
 | `ingress.traefik.securityHeaders` | `true` | HSTS, nosniff, frame options Middleware |
 | `ingress.aliases` | `[]` | Alias hosts with a permanent (301) redirect to `ingress.host`; Traefik only; added to the cert-manager certificate. See [docs/HELM.md](../../docs/HELM.md#ingress-and-tls) |
 | `subdomains.enabled` | `false` | Per-blog subdomains; needs `mode=platform` and a wildcard certificate |
+| `customDomains.ingress.enabled`, `.clusterIssuer` | `false`, `letsencrypt-prod` | One Ingress + cert-manager certificate (HTTP-01) per verified Space domain, made by the job `custom_domains.tls`; adds a ServiceAccount and a Role on `ingresses`; needs `mode=platform`. The Ingress routes `/api` of the domain to the backend (sign-in on the domain) |
+| `customDomains.apexIpv4`, `.apexIpv6` | `""` | Public addresses of the ingress (comma separated), shown to the owner of an apex domain as the A/AAAA records to create |
 | `storage.type` | `local` | `local` (PVC served at `/storage`) or `s3` |
 | `storage.local.publicUrl`, `.basePath` | empty, `/data/storage` | Empty URL = `<scheme>://<ingress.host>/storage` |
 | `storage.s3.endpointUrl`, `.region`, `.publicUrl`, `.buckets.*` | empty | External S3 or R2; `endpointUrl` and `publicUrl` required without Garage |
@@ -135,6 +138,8 @@ Defaults are in [`values.yaml`](values.yaml); the schema in [`values.schema.json
 | `federation.directory.maxPerDomain` | `0` | `NOCT_DIRECTORY_MAX_PER_DOMAIN`; `0` = module default (5); authority only |
 | `smtp.relay.enabled`, `.host` | `false` | Postfix relay (`NOCT_SMTP_HOST` points at it, port 587, no TLS inside the cluster) |
 | `modules` | solo list without `image_moderation` | `NOCT_MODULES` at first start; empty list omits the variable |
+| `modulesEnabled` | `[]` | `NOCT_MODULES_ENABLED`: optional modules always on, reapplied at every start and locked in the web UI |
+| `modulesDisabled` | `[]` | `NOCT_MODULES_DISABLED`: optional modules always off, reapplied at every start and locked in the web UI |
 | `persistence.keepOnUninstall` | `true` | Keep PVCs on uninstall |
 | `persistence.postgres.*`, `persistence.storage.*` | 5Gi, 10Gi | `size`, `storageClass`, `existingClaim`, `accessMode` |
 | `persistence.nats.*`, `persistence.garage.*` | 2Gi; 1Gi meta, 10Gi data | Platform options |
@@ -149,7 +154,7 @@ Defaults are in [`values.yaml`](values.yaml); the schema in [`values.schema.json
 `helm template` and `helm install` fail with a clear message when:
 
 - `mode` is not `solo` or `platform`, `storage.type` is not `local` or `s3`, or `ingress.host` is empty;
-- `subdomains.enabled=true` with `mode=solo`;
+- `subdomains.enabled=true` or `customDomains.ingress.enabled=true` with `mode=solo`;
 - `storage.type=local` with `backend.replicaCount` above 1 (the volume is ReadWriteOnce), or `nats.enabled=false` with more than one backend replica (in-process bus and inline worker);
 - `storage.type=s3` without `storage.s3.endpointUrl` or Garage, or with an external S3 and no `storage.s3.publicUrl`; Garage with `storage.type=local`;
 - `ingress.tls.certManager.enabled` without `ingress.tls.enabled`, or `createIssuer` without an email.

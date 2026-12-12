@@ -110,6 +110,7 @@ pub async fn create_blog_for_user(ctx: RouteCtx, body: crate::AdminBlogCreate) -
         description: None,
         kind: body.kind,
         display_mode: None,
+        wiki_enabled: None,
         visibility: body.visibility,
         default_author_display_name: None,
     };

@@ -56,6 +56,18 @@ new_password = { type = "string", max = 1024 }
 [type.StatusOut]
 status = "string"
 
+# Accesso sul dominio personale di uno Spazio
+[type.DomainHandoffRequest]
+domain = { type = "string", max = 253 }
+
+[type.DomainHandoffOut]
+code = "string"
+# secondi di validità del codice (monouso)
+expires_in = "int"
+
+[type.DomainHandoffRedeem]
+code = { type = "string", max = 128 }
+
 [type.TokenCreateRequest]
 name = { type = "string", max = 255, non_blank = true, message = "auth.token_name_invalid" }
 
@@ -133,6 +145,31 @@ raw = true
 handler = "logout"
 status = 204
 summary = "Revoca la sessione corrente; richiede X-CSRF-Token"
+
+[[route]]
+id = "create_domain_handoff"
+method = "POST"
+path = "/auth/domain-handoff"
+auth = "user"
+kind = "custom"
+handler = "create_domain_handoff"
+request = "DomainHandoffRequest"
+response = "DomainHandoffOut"
+rate_limit = { key = "user", max = 30, window = "10m" }
+summary = "Codice monouso (60 s) per entrare con la sessione corrente sul dominio personale attivo di uno Spazio"
+
+[[route]]
+id = "redeem_domain_handoff"
+method = "POST"
+path = "/auth/domain-handoff/redeem"
+auth = "public"
+kind = "custom"
+raw = true
+handler = "redeem_domain_handoff"
+request = "DomainHandoffRedeem"
+response = "SessionResponse"
+rate_limit = { key = "ip", max = 30, window = "10m" }
+summary = "Sul dominio dello Spazio (stessa origine): scambia il codice con una sessione, cookie host-only del dominio"
 
 [[route]]
 id = "me"

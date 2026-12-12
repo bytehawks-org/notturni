@@ -282,7 +282,7 @@ podman compose exec backend noct-ctl audit maintain
 Ripristina una settimana archiviata con `audit restore <week>`. La procedura completa è in
 [11.10](11-backup-and-restore.md#1110-ripristinare-larchivio-di-audit).
 
-La conservazione si imposta in **Impostazioni piattaforma** (default 105 giorni, minimo 7 giorni). Una conservazione inferiore
+La conservazione si imposta in **Impostazioni piattaforma** (default 35 giorni, minimo 7 giorni; gli archivi scadono dopo 365 giorni per default). Una conservazione inferiore
 a 7 giorni fa saltare la cancellazione al job, che scrive un avviso nel log.
 
 ## 13.10 Impostazioni web da riga di comando

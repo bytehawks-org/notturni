@@ -98,6 +98,9 @@ fn protected(other: Uuid) -> Vec<(Method, String, Value)> {
         (Method::POST, s("backup-s3/test"), backup),
         (Method::PUT, s("sso/google"), sso),
         (Method::DELETE, s("sso/google"), json!({})),
+        (Method::PUT, s("turnstile"), json!({"site_key": "site-key", "secret_key": "synthetic-s"})),
+        (Method::DELETE, s("turnstile"), json!({})),
+        (Method::POST, format!("/admin/users/{other}/reset-password"), json!({})),
         (Method::PATCH, format!("/admin/users/{other}"), json!({"platform_role": "super_admin", "note": "prova"})),
     ]
 }
@@ -167,7 +170,7 @@ async fn every_protected_route_needs_a_valid_token_of_the_caller() {
 }
 
 #[tokio::test]
-async fn reads_saved_tests_turnstile_and_ordinary_user_changes_need_no_token() {
+async fn reads_saved_tests_and_ordinary_user_changes_need_no_token() {
     let env = setup(&[], &[]).await;
     let root = env.user("root", "super_admin").await;
     let anna = env.user("anna", "utente").await;
@@ -180,8 +183,6 @@ async fn reads_saved_tests_turnstile_and_ordinary_user_changes_need_no_token() {
         let (_, j) = call(&env, Method::POST, &format!("/admin/settings/{path}"), root, None, json!({})).await;
         assert!(j["code"].is_null(), "{path}: {j}");
     }
-    let (_, j) = call(&env, Method::DELETE, "/admin/settings/turnstile", root, None, json!({})).await;
-    assert!(j["code"].is_null(), "{j}");
     let url = format!("/admin/users/{anna}");
     for body in [json!({"platform_role": "moderatore", "note": "prova"}), json!({"is_active": false, "note": "prova"})]
     {
@@ -397,15 +398,28 @@ async fn cors_allows_the_step_up_header() {
 
 // ---- change of a Super Admin's second factor ----------------------------------------------------------------
 
-/// Enables TOTP without a step-up header (first setup); returns the secret.
-async fn enrol_totp(env: &Env, who: Uuid) -> String {
-    let (s, j) = call(env, Method::POST, "/auth/mfa/totp/setup", who, None, json!({})).await;
+/// Enables TOTP; returns the secret. `step_up` goes with both calls.
+async fn enrol_totp_with(env: &Env, who: Uuid, step_up: Option<&str>) -> String {
+    let (s, j) = call(env, Method::POST, "/auth/mfa/totp/setup", who, step_up, json!({})).await;
     assert_eq!(s, StatusCode::OK, "{j}");
     let secret = j["secret"].as_str().unwrap().to_string();
     let body = json!({"code": code(&secret, 0)});
-    let (s, j) = call(env, Method::POST, "/auth/mfa/totp/confirm", who, None, body).await;
+    let (s, j) = call(env, Method::POST, "/auth/mfa/totp/confirm", who, step_up, body).await;
     assert_eq!(s, StatusCode::NO_CONTENT, "{j}");
     secret
+}
+
+/// First setup without a step-up header: other roles, and a Super Admin without a password (SSO only).
+async fn enrol_totp(env: &Env, who: Uuid) -> String {
+    enrol_totp_with(env, who, None).await
+}
+
+/// First setup of a Super Admin with a password: a password-only step-up is required, so a stolen session
+/// cannot enrol its own factor.
+async fn enrol_totp_super_admin(env: &Env, who: Uuid) -> String {
+    assert_required("first setup", call(env, Method::POST, "/auth/mfa/totp/setup", who, None, json!({})).await);
+    let token = token_for(env, who).await;
+    enrol_totp_with(env, who, Some(&token)).await
 }
 
 /// Saved secret, pending secret, method and number of email codes: what the MFA routes change.
@@ -434,8 +448,8 @@ fn mfa_changes() -> [(&'static str, Value); 4] {
 async fn a_super_admin_with_mfa_needs_the_token_to_change_the_factor() {
     let mut env = setup(&["auth_mfa"], &[]).await;
     let root = user_with_password(&env, "root", "super_admin").await;
-    // first setup: no token
-    let secret = enrol_totp(&env, root).await;
+    // first setup: password-only token
+    let secret = enrol_totp_super_admin(&env, root).await;
     let before = mfa_state(&env, root).await;
     for (path, body) in mfa_changes() {
         fresh_limits(&mut env);

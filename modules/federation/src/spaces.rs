@@ -9,7 +9,7 @@ use crate::{FederationSpaceSharing, FederationSpaceSharingIn, store::By};
 use noct_audit::{Entry, user_actor};
 use noct_blogs::rules::experimental_feature_for;
 use noct_core::{ApiError, AppState, BlogRef, RouteCtx, can_view_blog, load_blog};
-use noct_posts::{LISTABLE_BLOG, POST_INDEXABLE, VISIBLE_SQL, portal_noindex};
+use noct_posts::{LISTABLE_BLOG, POST_INDEXABLE, UNPROTECTED_SQL, VISIBLE_SQL, portal_noindex};
 use serde_json::json;
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
@@ -50,10 +50,10 @@ pub async fn shared_spaces_condition(st: &AppState) -> Result<String, ApiError> 
 
 /// SQL condition on the posts that a remote instance may receive (aliases `p` and `b`, joined on
 /// `b.id = p.blog_id`): public posts of effectively shared spaces that do not opt out of search
-/// indexing. Wrapped in parentheses, so it can be combined with any other filter.
+/// indexing, without a reading password. Wrapped in parentheses, so it can be combined with any other filter.
 pub async fn shared_posts_condition(st: &AppState) -> Result<String, ApiError> {
     let spaces = shared_spaces_condition(st).await?;
-    Ok(format!("({spaces} AND {VISIBLE_SQL} AND {POST_INDEXABLE})"))
+    Ok(format!("({spaces} AND {VISIBLE_SQL} AND {POST_INDEXABLE} AND {UNPROTECTED_SQL})"))
 }
 
 /// An effectively shared space.

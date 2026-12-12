@@ -203,7 +203,7 @@ Regole per la notifica:
 - Il sistema crea al massimo una notifica per ogni post. Un post pubblicato di nuovo non crea una seconda notifica.
 - L'oggetto è **Nuovo post su** seguito dal nome dello spazio, due punti e il titolo del post. L'oggetto è troncato a 255 caratteri.
 - Se il post ha un orario di pubblicazione nel futuro, la notifica è **pianificata** per quell'orario. Se l'orario è passato o vuoto, la notifica viene inviata subito.
-- La notifica viene inviata agli iscritti confermati dello spazio al momento dell'invio.
+- La notifica viene inviata agli iscritti dello spazio che hanno confermato prima della pubblicazione del post. Chi si iscrive dopo non riceve un post precedente come novità.
 - Il corpo dell'email è costruito dal post. Contiene il titolo del post, un estratto, il link al post e il banner dello spazio, se impostato. Il post non ha un campo di riepilogo separato: l'estratto è il Markdown grezzo del post, troncato a 400 caratteri al confine di una parola, con `…` alla fine.
 
 Per disattivare le notifiche automatiche, spegni l'interruttore. L'interruttore vale solo per i post pubblicati dopo la modifica. Una notifica già esistente non viene rimossa.

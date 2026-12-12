@@ -501,11 +501,15 @@ results, role changes, module changes, token creation and revocation, settings c
   events record field names, never values.
 - The Super Admin and the Administrator read the events in **Audit log** (`/admin/registro`). See
   [6.9](06-admin-dashboard.md#69-audit-register-adminregistro).
-- Events older than the retention window leave the database. The default retention is **105 days**, the minimum is
-  **7 days**. You set it in **Platform settings** (`/admin/impostazioni`) under **Audit log retention (days)**.
+- Events older than the retention window leave the database. The default retention is **35 days**, the minimum is
+  **7 days**. You set it in **Platform settings** (`/admin/impostazioni`) under **Audit log retention (days)**, or with
+  `NOCT_AUDIT_RETENTION_DAYS` (the panel then shows it read-only).
 - Archiving is on by default (`NOCT_AUDIT_ARCHIVE_ENABLED=true`). The worker archives each completed ISO week to
   storage before it deletes the events. An archived week can be restored with `noct-ctl audit restore <week>`, for
   example `2026w36`. Maintenance commands are in [13. Maintenance and upgrades](13-maintenance-and-upgrades.md).
+- The archives hold IP addresses too, so they expire: by default **365 days** after the end of their week
+  (**Audit archive retention (days)**, or `NOCT_AUDIT_ARCHIVE_RETENTION_DAYS`; 30 to 3650 days, never fewer than the
+  database retention). The daily job deletes the expired files; a deleted week cannot be restored.
 
 Keep the archive. An audit trail that is deleted with the database offers no evidence after an incident. For GDPR and
 NIS2 aspects, see [14. GDPR and compliance](14-gdpr-and-compliance.md).

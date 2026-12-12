@@ -13,7 +13,7 @@ vi.mock("@/components/shell/DashboardShell", () => ({ DashboardShell: () => null
 vi.mock("@/components/shell/UiLanguagePicker", () => ({ UiLanguagePicker: () => null }));
 vi.mock("@/components/ThemeToggle", () => ({ ThemeToggle: () => null }));
 vi.mock("@/lib/primary-blog-client", () => ({ usePrimaryBlogSlug: () => null }));
-vi.mock("@/components/SiteConfigProvider", () => ({ useSiteFlags: () => ({ isSolo: false }) }));
+vi.mock("@/components/SiteConfigProvider", () => ({ useModule: () => true, useModules: () => () => true, useSiteFlags: () => ({ isSolo: false }) }));
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({ user: { platform_role: "super_admin", username: "foo" }, loading: false, logout: vi.fn() }),
 }));

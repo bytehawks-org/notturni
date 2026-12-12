@@ -74,7 +74,7 @@ async fn ensure_primary_blog(st: &AppState) -> Result<(), String> {
 /// invalid, this is where it is detected.
 fn probe_cookies(s: &AuthSettings) -> Result<(), String> {
     let mut res = axum::response::Response::new(axum::body::Body::empty());
-    crate::util::set_session_cookies(&mut res, s, "noct_sess_probe")
+    crate::util::set_session_cookies(&mut res, s, "noct_sess_probe", "noct_media_probe")
         .map_err(|e| format!("configurazione dei cookie di sessione: {}", e.detail))
 }
 
@@ -98,7 +98,14 @@ async fn bootstrap_super_admin(st: &AppState, username: &str, email: &str, passw
     }
     let hash = hash_password(password.to_string()).await.map_err(|e| e.detail)?;
     let mut tx = st.db.begin().await.map_err(|e| e.to_string())?;
-    let id: uuid::Uuid = sqlx::query_scalar(
+    // API and worker run this hook at the same time on a fresh start: the registration lock serializes them,
+    // and the loser finds the account and stops quietly (no ERROR in the log)
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(noct_blogs::primary::REGISTRATION_LOCK)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+    let id: Option<uuid::Uuid> = sqlx::query_scalar(
         "INSERT INTO users (username, email, hashed_password, platform_role) VALUES ($1, $2, $3, 'super_admin') ON CONFLICT DO NOTHING RETURNING id",
     )
     .bind(username)
@@ -106,8 +113,11 @@ async fn bootstrap_super_admin(st: &AppState, username: &str, email: &str, passw
     .bind(&hash)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(|e| e.to_string())?
-    .ok_or("creato nel frattempo da un altro processo")?;
+    .map_err(|e| e.to_string())?;
+    let Some(id) = id else {
+        tracing::debug!(%username, "Super Admin già creato da un altro processo");
+        return Ok(());
+    };
     noct_audit::record(
         &mut tx,
         Entry {

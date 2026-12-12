@@ -6,9 +6,12 @@ amministratore può spegnere un modulo. L'istanza smette allora di servire le su
 e i suoi dati restano nel database.
 
 Questo capitolo elenca i moduli e spiega come funziona l'interruttore. Per ogni modulo opzionale fornisce lo scopo, lo stato
-predefinito, le dipendenze, le impostazioni, le route principali e l'effetto dello spegnimento. Non esiste una pagina di
-amministrazione per attivare o disattivare i moduli: l'interruttore è una chiamata API (vedi 8.3). La pagina
-`/admin/impostazioni` mostra i moduli attivi come informazione in sola lettura.
+predefinito, le dipendenze, le impostazioni, le route principali e l'effetto dello spegnimento. Il Super Admin attiva e
+disattiva i moduli dalla pagina `/admin/moduli` o con l'API di amministrazione (vedi 8.3).
+
+La matrice dei moduli (core e opzionali, dipendenze, letture tra moduli, schermate nascoste) è in
+[docs/MODULES.md](../../../MODULES.md) (in inglese). La priorità proposta di ogni modulo per il primo rilascio è in
+[docs/RELEASE_PLAN.md](../../../RELEASE_PLAN.md).
 
 ## Indice
 
@@ -20,13 +23,14 @@ amministrazione per attivare o disattivare i moduli: l'interruttore è una chiam
 - [8.6 Riferimento dei moduli](#86-riferimento-dei-moduli)
   - [8.6.1 `auth_mfa`](#861-auth_mfa) · [8.6.2 `auth_sso`](#862-auth_sso) · [8.6.3 `backup`](#863-backup)
   - [8.6.4 `branding`](#864-branding) · [8.6.5 `comments`](#865-comments) · [8.6.6 `custom_domains`](#866-custom_domains)
-  - [8.6.7 `directory`](#867-directory) · [8.6.8 `discovery`](#868-discovery) · [8.6.9 `federation`](#869-federation)
-  - [8.6.10 `fragments`](#8610-fragments) · [8.6.11 `gdpr`](#8611-gdpr) · [8.6.12 `git_sync`](#8612-git_sync)
-  - [8.6.13 `graph`](#8613-graph) · [8.6.14 `image_moderation`](#8614-image_moderation) · [8.6.15 `interests`](#8615-interests)
-  - [8.6.16 `legal`](#8616-legal) · [8.6.17 `link_preview`](#8617-link_preview) · [8.6.18 `newsletter`](#8618-newsletter)
-  - [8.6.19 `notes`](#8619-notes) · [8.6.20 `pages`](#8620-pages) · [8.6.21 `publications`](#8621-publications)
-  - [8.6.22 `reports`](#8622-reports) · [8.6.23 `sandbox`](#8623-sandbox) · [8.6.24 `taxonomy`](#8624-taxonomy)
-  - [8.6.25 `wiki`](#8625-wiki)
+  - [8.6.7 `custom_fields`](#867-custom_fields)
+  - [8.6.8 `directory`](#868-directory) · [8.6.9 `discovery`](#869-discovery) · [8.6.10 `export`](#8610-export) · [8.6.11 `federation`](#8611-federation)
+  - [8.6.12 `fragments`](#8612-fragments) · [8.6.13 `gdpr`](#8613-gdpr) · [8.6.14 `git_sync`](#8614-git_sync)
+  - [8.6.15 `graph`](#8615-graph) · [8.6.16 `image_moderation`](#8616-image_moderation) · [8.6.17 `import`](#8617-import) · [8.6.18 `interests`](#8618-interests)
+  - [8.6.19 `layouts`](#8619-layouts) · [8.6.20 `legal`](#8620-legal) · [8.6.21 `link_preview`](#8621-link_preview) · [8.6.22 `newsletter`](#8622-newsletter)
+  - [8.6.23 `notes`](#8623-notes) · [8.6.24 `pages`](#8624-pages) · [8.6.25 `publications`](#8625-publications)
+  - [8.6.26 `reports`](#8626-reports) · [8.6.27 `sandbox`](#8627-sandbox) · [8.6.28 `snippets`](#8628-snippets)
+  - [8.6.29 `taxonomy`](#8629-taxonomy) · [8.6.30 `wiki`](#8630-wiki)
 - [8.7 Attività comuni](#87-attività-comuni)
 
 ## 8.1 Moduli core e opzionali
@@ -47,17 +51,29 @@ con il messaggio `Un modulo core è sempre attivo e non si può disattivare.`
 | `profiles` | Profili pubblici |
 | `users` | Account e ruoli |
 
-I **moduli opzionali** si trovano sotto `modules/`. Sono 25, tutti alla versione 0.3.10. Ognuno ha un file
+I **moduli opzionali** si trovano sotto `modules/`. Sono 30 (29 moduli di prodotto e il banco di prova `sandbox`), tutti alla versione 0.3.28. Ognuno ha un file
 `module.toml`. Il file dichiara il nome del modulo, `kind = "optional"`, `default_enabled`, la lista `requires`,
 le chiavi di configurazione (con le loro variabili d'ambiente), i job, gli eventi e gli hook di ciclo di vita. Il modulo
 `modules/sandbox` è un banco di prova e non è una funzione del prodotto.
 
-Tre moduli opzionali sono spenti di default: `directory`, `federation` e `sandbox`. Gli altri 22 moduli opzionali sono
+Tre moduli opzionali sono spenti di default: `directory`, `federation` e `sandbox`. Gli altri 27 moduli opzionali sono
 accesi di default.
 
 ## 8.2 Come si decide l'insieme attivo
 
-Tre fonti determinano l'insieme attivo. Dopo il primo avvio, la tabella del database ha la precedenza più alta.
+Quattro fonti determinano l'insieme attivo. Le liste fissate dall'operatore (punto 0) hanno sempre la precedenza.
+Per gli altri moduli, dopo il primo avvio, vale la tabella del database.
+
+0. **`NOCT_MODULES_ENABLED` / `NOCT_MODULES_DISABLED` a ogni avvio** (Helm: `modulesEnabled` / `modulesDisabled`).
+   Sono due liste di moduli opzionali, separati da virgola. A ogni avvio il backend scrive questi moduli in
+   `noct_modules`, sopra il valore salvato dal web, e le altre repliche si allineano entro pochi secondi. Le dipendenze
+   seguono le liste. Un modulo richiesto da un modulo della prima lista si attiva. Un modulo che richiede un modulo della
+   seconda lista si spegne. Questi moduli risultano `locked: true` in `GET /api/v1/admin/modules`. In `/admin/moduli` il
+   loro interruttore è disattivato, e `enable`/`disable` risponde `409`. Questi casi bloccano l'avvio con un messaggio chiaro:
+   un nome presente in entrambe le liste, un nome sconosciuto, un modulo core in `NOCT_MODULES_DISABLED`, oppure due liste
+   che le dipendenze rendono incompatibili. Togli un nome dalla lista per restituire il modulo alla gestione web: il modulo
+   mantiene l'ultimo stato. Dettagli e tabella delle dipendenze:
+   [CONFIGURATION](../../../CONFIGURATION.md#modules-fixed-by-the-operator).
 
 1. **Stato desiderato nel database.** La tabella `noct_modules` contiene il flag `enabled` di ogni modulo opzionale.
    L'API di amministrazione scrive in questa tabella. Ogni repliche (API e worker) la legge e applica la modifica.
@@ -96,6 +112,10 @@ Entrambe le route richiedono un token di un utente con il ruolo di piattaforma `
 | `GET` | `/api/v1/admin/modules` | Elenca tutti i moduli (core e opzionali) con il loro stato |
 | `POST` | `/api/v1/admin/modules/{name}/enable` | Imposta `enabled` a `true` |
 | `POST` | `/api/v1/admin/modules/{name}/disable` | Imposta `enabled` a `false` |
+
+Dall'interfaccia web: **Amministrazione → Moduli** (`/admin/moduli`, solo `super_admin`). Ogni modulo opzionale ha un
+interruttore. Un interruttore bloccato mostra il motivo (manca un modulo richiesto, oppure un modulo attivo lo richiede).
+I moduli core sono solo in lettura. Mentre una modifica è in applicazione, la pagina si aggiorna ogni 3 secondi.
 
 Ogni voce dell'elenco ha questi campi: `name`, `version`, `kind`, `description`, `requires`,
 `default_enabled`, `enabled`, `active`, `pending`, `error` e `required_by`. `required_by` elenca i moduli attivi che richiedono questo modulo.
@@ -165,16 +185,20 @@ Le dipendenze di tutti i moduli opzionali, dai rispettivi file `module.toml`:
 | `backup` | `users`, `blogs`, `posts`, `events` |
 | `branding` | `users`, `audit`, `platform`, `media` |
 | `comments` | `users`, `blogs`, `posts`, `audit` |
-| `custom_domains` | `users`, `profiles`, `audit` |
+| `custom_domains` | `users`, `profiles`, `blogs`, `audit` |
+| `custom_fields` | `users`, `blogs`, `posts`, `audit` |
 | `directory` | `federation` (che richiede `users`, `blogs`, `posts`, `audit`, `platform`, `events`) |
 | `discovery` | `users`, `blogs`, `posts` |
+| `export` | `users`, `blogs`, `posts`, `media`, `audit`, `events` |
 | `federation` | `users`, `blogs`, `posts`, `audit`, `platform`, `events` |
 | `fragments` | `users`, `blogs`, `posts` |
 | `gdpr` | `users`, `audit` |
 | `git_sync` | `users`, `blogs`, `posts`, `audit`, `events` |
 | `graph` | `users`, `blogs`, `posts` |
 | `image_moderation` | `media`, `platform` |
+| `import` | `users`, `blogs`, `posts`, `media`, `audit`, `events` |
 | `interests` | nessuno |
+| `layouts` | `users`, `blogs`, `audit` |
 | `legal` | `users`, `audit`, `platform`, `blogs`, `pages` |
 | `link_preview` | nessuno |
 | `newsletter` | `users`, `blogs`, `posts`, `events`, `audit` |
@@ -183,6 +207,7 @@ Le dipendenze di tutti i moduli opzionali, dai rispettivi file `module.toml`:
 | `publications` | `blogs`, `posts` |
 | `reports` | `users`, `blogs`, `posts`, `audit` |
 | `sandbox` | `blogs`, `posts`, `events` |
+| `snippets` | `users`, `blogs`, `posts`, `audit` |
 | `taxonomy` | `blogs`, `posts` |
 | `wiki` | `users`, `blogs`, `posts`, `audit` |
 
@@ -197,9 +222,14 @@ Gli effetti descritti sotto derivano dal framework dei moduli e dai test dell'AP
 
 - **Route.** Le route del modulo vengono rimosse dal router al ricaricamento successivo. Una richiesta a una route rimossa
   restituisce 404. Per esempio, con `pages` spento, `GET /api/v1/pages` restituisce 404.
-- **Menu e pagine.** Il menu di amministrazione non controlla lo stato della maggior parte dei moduli. L'eccezione è
-  **Federazione** (`/admin/federazione`), che compare solo quando `federation` è attivo. Le altre pagine di amministrazione restano nel menu, e le loro
-  chiamate API restituiscono 404 mentre il modulo è spento.
+- **Menu e pagine.** `GET /api/v1/config` elenca i moduli opzionali attivi (`modules`). L'interfaccia nasconde le voci
+  dei moduli spenti: menu di amministrazione e della dashboard, schede della dashboard dello Spazio, voci della
+  navigazione pubblica dello Spazio (wiki, pubblicazioni, bibliografia, mappa). Le pagine pubbliche di un modulo spento
+  (per esempio `/{spazio}/mappa` o `/p/{pagina}`) rispondono 404. Con `discovery` spento, la dashboard dello Spazio
+  si apre sulla prima scheda disponibile invece che sulla Panoramica.
+- **Contenuti di altri moduli.** Sitemap, mappa dei collegamenti e snippet non leggono più i dati di un modulo spento
+  (pagine, pubblicazioni, categorie, campi personalizzati, link wiki). Esportazione, backup e controlli d'uso dei media
+  continuano a leggerli, così niente viene perso o cancellato mentre il modulo è spento.
 - **Job e consumer.** I job schedulati e i consumer di eventi del modulo si fermano.
 - **Dati.** Le tabelle del modulo restano nel database. Riattivare il modulo usa gli stessi dati.
   I test verificano che le tabelle di `pages` restino dopo una disattivazione.
@@ -369,25 +399,70 @@ trasversale agli spazi è `GET /admin/comments`, per `moderatore` e ruoli superi
 
 **Scopo.** Un utente può collegare al proprio profilo un dominio personale. Il proprietario dimostra il controllo del dominio con un
 record TXT nel DNS. Un dominio verificato dà il sigillo di verifica "bronzo", e il profilo è raggiungibile anche
-da quel dominio.
+da quel dominio. Il proprietario di uno Spazio può inoltre servire lo Spazio su un proprio dominio (solo in modalità
+`platform`): verificato con lo stesso record TXT, il dominio diventa l'indirizzo canonico dello Spazio pubblico, e gli
+indirizzi della piattaforma rispondono `308` verso il dominio.
 
-**Predefinito:** attivo. **Richiede:** `users`, `profiles`, `audit`. **Modalità:** entrambe.
+**Predefinito:** attivo. **Richiede:** `users`, `profiles`, `blogs`, `audit`. **Modalità:** entrambe (domini degli Spazi: solo `platform`).
 
 | Impostazione | Variabile d'ambiente | Predefinito | Significato |
 | --- | --- | --- | --- |
 | `dns_server` | `NOCT_DNS_SERVER` | vuoto (resolver di sistema) | Server DNS da interrogare, come `ip` o `ip:port`. Usalo quando l'istanza ha un resolver interno. |
 | `dns_timeout_ms` | `NOCT_DNS_TIMEOUT_MS` | `5000` | Tempo massimo per una verifica, in millisecondi. |
+| `k8s_enabled` | `NOCT_CUSTOM_DOMAINS_K8S_ENABLED` | `false` | Su Kubernetes, il job `custom_domains.tls` crea un Ingress con certificato cert-manager (HTTP-01) per ogni dominio di Spazio attivo e rimuove quelli non più attivi. |
+| `k8s_namespace` | `NOCT_CUSTOM_DOMAINS_K8S_NAMESPACE` | vuoto (namespace del pod) | Namespace degli Ingress. |
+| `k8s_cluster_issuer` | `NOCT_CUSTOM_DOMAINS_K8S_CLUSTER_ISSUER` | `letsencrypt-prod` | ClusterIssuer di cert-manager. |
+| `k8s_ingress_class` | `NOCT_CUSTOM_DOMAINS_K8S_INGRESS_CLASS` | `traefik` | IngressClass degli Ingress generati. |
+| `k8s_service`, `k8s_service_port` | `NOCT_CUSTOM_DOMAINS_K8S_SERVICE`, `..._SERVICE_PORT` | `frontend`, `3000` | Service del frontend. |
+| `k8s_api_service`, `k8s_api_service_port` | `NOCT_CUSTOM_DOMAINS_K8S_API_SERVICE`, `..._API_SERVICE_PORT` | `backend`, `8000` | Service del backend che risponde a `/api` sui domini (accesso sul dominio). |
+| `k8s_middlewares` | `NOCT_CUSTOM_DOMAINS_K8S_MIDDLEWARES` | vuoto | Middleware Traefik degli Ingress generati. |
+| `apex_ipv4`, `apex_ipv6` | `NOCT_CUSTOM_DOMAINS_APEX_IPV4`, `..._APEX_IPV6` | vuoto | Indirizzi pubblici dell'ingress, separati da virgola: i record A/AAAA mostrati al proprietario di un dominio apex (`example.com`). |
 
 **Route.** `POST /users/me/domain` registra o sostituisce il dominio (in attesa) e restituisce il record TXT da pubblicare.
 `POST /users/me/domain/verify` interroga il DNS e verifica il dominio se il record corrisponde.
 `DELETE /users/me/domain` rimuove il dominio, anche quando è verificato.
+`GET`, `PUT`, `DELETE /blogs/{slug}/domain` e `POST /blogs/{slug}/domain/verify` gestiscono il dominio di uno Spazio (solo il proprietario).
+`GET /domains` elenca i domini attivi con lo slug dello Spazio (pubblica: la legge il proxy del frontend).
+`GET /admin/blog-domains` e `DELETE /admin/blog-domains/{id}` (super admin, amministratore; pagina **Domini** della
+dashboard di amministrazione) elencano i domini di tutti gli Spazi e ne rimuovono uno. L'accesso sul dominio di uno
+Spazio usa `POST /auth/domain-handoff` e `/auth/domain-handoff/redeem` (core `auth`): con Podman o un altro reverse
+proxy instrada a mano `/api` di ogni dominio al backend, come fa l'Ingress generato.
 
-**Ciclo di vita.** `personal_data` (il modulo partecipa all'esportazione e alla cancellazione GDPR), `extensions` (aggiunge lo stato del dominio
-in attesa al profilo privato in `GET /users/me`).
+**Job.** `custom_domains.tls` (ogni minuto): riconcilia gli Ingress dei domini degli Spazi. Non fa nulla con `k8s_enabled` spento.
+Il pod che esegue i job (il worker, oppure l'API senza NATS) ha bisogno della ServiceAccount di `k8s/custom-domains-rbac.yaml`
+(Helm: `customDomains.ingress.enabled`). Fuori da Kubernetes rotta e certificato di ogni dominio si configurano a mano.
+
+**Ciclo di vita.** `startup` (carica l'elenco dei domini attivi accettati dal CORS dell'API e lo aggiorna ogni 30 secondi), `personal_data` (il modulo partecipa all'esportazione e alla cancellazione GDPR), `extensions` (aggiunge lo stato del dominio
+in attesa al profilo privato in `GET /users/me` e il campo `custom_domain` agli Spazi).
 
 **Quando spento.** Le route dei domini restituiscono 404. I dati del dominio salvati restano nel database.
 
-### 8.6.7 `directory`
+### 8.6.7 `custom_fields`
+
+**Scopo.** Campi personalizzati per spazio. Il proprietario definisce campi tipizzati (testo breve, testo lungo, numero,
+data, link, sì/no, scelta) nella scheda **Campi** dello spazio; chi scrive li compila nell'editor dei post. I campi
+pubblici compaiono sotto il post e nella lista `custom_fields` della risposta del post; quelli privati sono visibili solo
+al proprietario e ai membri.
+
+**Predefinito:** attivo. **Richiede:** `users`, `blogs`, `posts`, `audit`. **Modalità:** entrambe. Nessuna impostazione.
+
+Uno spazio ha al massimo 30 campi. La chiave di un campo (`^[a-z][a-z0-9_]*$`, max 40 caratteri) è stabile: etichetta,
+aiuto, scelte, visibilità e posizione si possono cambiare, chiave e tipo no. Rimuovere una scelta svuota i post con quel
+valore; eliminare un campo elimina i suoi valori in tutti i post.
+
+**Route.** `GET /blogs/{slug}/custom-fields` (proprietario e membri), `POST /blogs/{slug}/custom-fields`,
+`PATCH` e `DELETE /blogs/{slug}/custom-fields/{field_id}` (proprietario, con audit), `GET /posts/{post_id}/custom-fields`
+(tutti i campi e i valori di un post, proprietario e membri). I valori si scrivono con l'oggetto `custom_fields` di
+`POST /blogs/{slug}/posts`, `PATCH /posts/{post_id}` e `POST /posts/{post_id}/translations`; una traduzione eredita i
+valori dell'originale.
+
+**Ciclo di vita.** `extensions` (il campo `custom_fields` dei post), `admin_sections` (le definizioni nell'export
+completo dello spazio).
+
+**Quando è spento.** Le route rispondono 404, le risposte dei post non hanno il campo `custom_fields` e l'editor
+nasconde il pannello. Definizioni e valori salvati restano nel database.
+
+### 8.6.8 `directory`
 
 **Scopo.** L'autorità di directory di una rete di piattaforme Notturni. L'autorità accetta le registrazioni
 delle istanze di piattaforma e pubblica uno snapshot firmato dell'elenco. Le altre istanze copiano lo snapshot.
@@ -414,7 +489,7 @@ delle istanze di piattaforma e pubblica uno snapshot firmato dell'elenco. Le alt
 **Quando spento.** Le route dell'autorità restituiscono 404 e i job si fermano. Le istanze che hanno copiato lo snapshot mantengono la
 copia finché non si sincronizzano di nuovo. Vedi [15. Federazione e directory](15-federation-and-directory.md).
 
-### 8.6.8 `discovery`
+### 8.6.9 `discovery`
 
 **Scopo.** Trovare i contenuti: il feed del portale, le tendenze, la ricerca globale, la directory degli spazi, i seguiti di spazi e
 utenti, la panoramica di uno spazio, i conteggi di lettura e le menzioni.
@@ -438,7 +513,34 @@ utenti, la panoramica di uno spazio, i conteggi di lettura e le menzioni.
 
 **Quando spento.** Le route di feed, ricerca, directory, seguiti e panoramica restituiscono 404.
 
-### 8.6.9 `federation`
+### 8.6.10 `export`
+
+**Scopo.** Esporta i post e le immagini di uno spazio in un archivio ZIP: WordPress (WXR), Ghost (JSON), Drupal e Joomla
+(JSON con i loro nomi di campo), e file CSV, JSON e XML generici. Solo il proprietario dello spazio può esportare, dalla
+scheda **Esporta** dello spazio nella dashboard. Ogni formato si può importare di nuovo con `import`.
+
+**Predefinito:** attivo. **Richiede:** `users`, `blogs`, `posts`, `media`, `audit`, `events`. **Modalità:** entrambe.
+
+| Impostazione | Variabile d'ambiente | Predefinito | Significato |
+| --- | --- | --- | --- |
+| `max_media_bytes` | `NOCT_EXPORT_MAX_MEDIA_BYTES` | `268435456` | Byte massimi di file immagine in un archivio. Il worker costruisce l'archivio in memoria: dimensiona di conseguenza la memoria del worker. Le altre immagini restano come URL. |
+| `retention_days` | `NOCT_EXPORT_RETENTION_DAYS` | `7` | Giorni in cui un archivio resta scaricabile. |
+
+Gli archivi restano nel bucket privato di audit fino alla scadenza. L'export ZIP sincrono dello spazio
+(`GET /blogs/{slug}/export`, vedi 4.11.3 nel manuale utente) è una funzione diversa e non richiede questo modulo.
+
+**Route.** Proprietario: `POST /blogs/{slug}/exports` (avvia un'esportazione; una alla volta per spazio),
+`GET /blogs/{slug}/exports`, `GET /blogs/{slug}/exports/{export_id}` e `GET /blogs/{slug}/exports/{export_id}/download`.
+
+**Job.** `run` prepara un archivio. Riprova una volta, dopo 1 minuto. `purge` viene eseguito ogni ora e cancella gli
+archivi scaduti.
+
+**Ciclo di vita.** `personal_data`.
+
+**Quando è spento.** Le route di esportazione rispondono 404 e la scheda della dashboard indica che l'esportazione non è
+attiva. Gli archivi già salvati restano finché il modulo non viene riattivato e la pulizia non viene eseguita.
+
+### 8.6.11 `federation`
 
 **Scopo.** Collegamenti tra installazioni Notturni. Ogni istanza ha una chiave Ed25519, custodita cifrata, e un documento pubblico
 dell'istanza. Due istanze possono collegarsi, condividere i post pubblici di uno spazio e cercare nei post condivisi l'una dell'altra. Su una piattaforma, il modulo
@@ -475,7 +577,7 @@ restituisce 409 `space_not_shareable`). Amministrazione (`super_admin`): le rout
 
 **Quando spento.** Le route di federazione restituiscono 404, e il menu di amministrazione nasconde **Federazione**. Vedi [15. Federazione e directory](15-federation-and-directory.md).
 
-### 8.6.10 `fragments`
+### 8.6.12 `fragments`
 
 **Scopo.** Un lettore salva un passaggio di un post pubblicato come frammento, e lo conserva in una raccolta personale.
 Il frammento può essere privato o visibile (la visibilità si cambia con `PATCH`).
@@ -491,7 +593,7 @@ l'esportazione e la cancellazione GDPR li includono ancora.
 
 **Quando spento.** Le route dei frammenti restituiscono 404. La pagina della raccolta `/dashboard/frammenti` non mostra frammenti.
 
-### 8.6.11 `gdpr`
+### 8.6.13 `gdpr`
 
 **Scopo.** I diritti degli interessati: una copia dei dati dell'utente (GDPR art. 20), la cancellazione dell'account (art. 17)
 e la coda delle richieste con la sua scadenza di legge. Gli amministratori registrano le richieste che arrivano fuori dalla piattaforma, e le approvano o le rifiutano. Una cancellazione è approvata da un amministratore diverso da quello che l'ha registrata.
@@ -514,7 +616,7 @@ di amministrazione non è disponibile. Per la procedura usa [14. GDPR e conformi
 > **Attenzione:** l'esportazione e la cancellazione coprono solo i moduli attivi (vedi 8.5). Spegni `gdpr` solo quando hai
 > un'altra procedura per le richieste.
 
-### 8.6.12 `git_sync`
+### 8.6.14 `git_sync`
 
 **Scopo.** Esporta i testi di uno spazio su un branch di un repository Git remoto (GitHub, GitLab, Forgejo e altri). La
 sincronizzazione è a senso unico: la piattaforma scrive nel repository e non legge mai indietro le modifiche. Il proprietario sceglie il repository, il branch e il metodo di accesso:
@@ -545,7 +647,7 @@ una sincronizzazione. Riprova una volta, dopo 1 minuto. Una sincronizzazione fal
 
 **Quando spento.** Le route di git sync restituiscono 404 e nessuna sincronizzazione viene eseguita. Spegnere il modulo non modifica il repository remoto.
 
-### 8.6.13 `graph`
+### 8.6.15 `graph`
 
 **Scopo.** Una mappa dei collegamenti tra post, spazi, tag, categorie e i collegamenti tra i post. Un utente vede la mappa dei propri
 spazi. Un amministratore vede la mappa di tutto ciò che è pubblico.
@@ -562,7 +664,7 @@ spazi. Un amministratore vede la mappa di tutto ciò che è pubblico.
 
 **Quando spento.** Le route del grafo restituiscono 404. Le pagine della mappa `/dashboard/mappa` e `/[blogSlug]/mappa` non possono caricare i loro dati.
 
-### 8.6.14 `image_moderation`
+### 8.6.16 `image_moderation`
 
 **Scopo.** Classificazione automatica delle immagini caricate (nudità e contenuti sensibili). `media` invia ogni nuova immagine al
 servizio `moderation/`. Un'immagine sopra la soglia viene contrassegnata come sensibile. I lettori la vedono sfocata, e un
@@ -582,7 +684,34 @@ come sensibile.
 
 **Quando spento, o senza URL del servizio.** I caricamenti non vengono classificati e sono salvati come non sensibili.
 
-### 8.6.15 `interests`
+### 8.6.17 `import`
+
+**Scopo.** Importa in uno spazio esistente i contenuti di un altro sito, dal suo file di esportazione: WordPress (WXR),
+Ghost (JSON), Drupal e Joomla (preset sui loro export CSV, JSON o XML), e file CSV, JSON e XML generici con
+un'associazione dei campi. Solo il proprietario dello spazio può importare, dalla scheda **Importa** dello spazio nella
+dashboard.
+
+**Predefinito:** attivo. **Richiede:** `users`, `blogs`, `posts`, `media`, `audit`, `events`. **Modalità:** entrambe.
+
+| Impostazione | Variabile d'ambiente | Predefinito | Significato |
+| --- | --- | --- | --- |
+| `allow_private_hosts` | `NOCT_IMPORT_ALLOW_PRIVATE` | `false` | Solo sviluppo e test. Consente di scaricare immagini da host nelle reti private. In produzione lascialo `false` (protezione SSRF). |
+| `max_media` | `NOCT_IMPORT_MAX_MEDIA` | `500` | Numero massimo di immagini scaricate da un'importazione. Le altre immagini mantengono l'URL originale. |
+
+Il file inviato (al massimo 50 MiB e 10.000 elementi) resta nel bucket privato di audit solo fino alla fine
+dell'importazione. I post importati non inviano la newsletter.
+
+**Route.** Proprietario: `POST /blogs/{slug}/imports/preview` (legge il file, non salva nulla), `POST /blogs/{slug}/imports`
+(avvia un'importazione; una alla volta per spazio), `GET /blogs/{slug}/imports` e `GET /blogs/{slug}/imports/{import_id}`.
+
+**Job.** `run` importa un file. Riprova due volte (dopo 1 e 5 minuti) e riprende dal primo elemento non salvato.
+
+**Ciclo di vita.** `personal_data`.
+
+**Quando è spento.** Le route di importazione rispondono 404 e la scheda della dashboard indica che l'importazione non è
+attiva. I post già importati restano.
+
+### 8.6.18 `interests`
 
 **Scopo.** Un elenco pubblico di interessi che un utente può scegliere nel profilo. L'elenco serve a filtrare la
 directory degli utenti.
@@ -601,7 +730,48 @@ L'elenco è salvato in `interests_settings`. Si modifica in `/admin/impostazioni
 
 **Quando spento.** `GET /interests` restituisce 404.
 
-### 8.6.16 `legal`
+### 8.6.19 `layouts`
+
+**Scopo.** Visual builder: impaginazione a blocchi delle pagine di uno Spazio (home, home filtrata per categoria e cornice
+della newsletter; le crea il proprietario nella scheda **Home** della dashboard) e delle pagine della piattaforma (home, elenco
+degli Spazi, elenco degli utenti, pagina di un tag, home filtrata per categoria e cornice del digest; le creano gli
+amministratori in **Admin → Home page**). La pagina ha una
+colonna principale e una colonna laterale facoltativa; i blocchi si aggiungono, si trascinano o si spostano con le frecce, si
+duplicano e si rimuovono. Senza impaginazione salvata la home resta quella predefinita; **Ripristina predefinita** torna a quella.
+
+**Predefinito:** attivo. **Richiede:** `users`, `blogs`, `audit`. **Modalità:** entrambe. Nessuna impostazione.
+
+Blocchi comuni: testo Markdown (con gli snippet, se il modulo `snippets` è attivo), post (viste e filtri), immagine, pulsante,
+colonne (2 o 3, un solo livello), iscrizione alla newsletter, separatore. Solo negli Spazi: intestazione, categorie, archivio,
+informazioni, pubblicazioni. Solo nella piattaforma: manifesto, tag di tendenza, feed, elenco degli Spazi, invito a registrarsi.
+Ogni pagina tranne la home contiene una volta il blocco **Contenuto della pagina**, che colloca il contenuto proprio della
+pagina (l'elenco con ricerca e filtri, i post del tag o della categoria, il corpo dell'email). Il blocco **Indice** (solo Spazi)
+colloca l'indice delle sezioni degli Spazi wiki e documentazione. La cornice della newsletter accetta solo testo, post,
+immagine, pulsante, separatore e contenuto, in una colonna: il backend la rende in HTML adatto alle email e in testo semplice
+attorno a ogni campagna e a ogni avviso di nuovo articolo, e aggiunge sempre il piè di pagina con il link di disiscrizione.
+L'**anteprima live** del builder salva la bozza per 10 minuti sotto un token casuale e mostra la pagina (o l'email) con la
+bozza, senza salvarla. Il backend valida e normalizza l'impaginazione: chiavi sconosciute rifiutate, valori predefiniti completati, indirizzi solo
+`http(s)://`, `mailto:` o percorsi che iniziano con `/`. Limiti: 30 blocchi nella colonna principale, 15 nella laterale, 40 in
+tutto, 60.000 caratteri di testo.
+
+In modalità `solo` con un blog principale la home `/` è quella del blog: la pagina **Admin → Home page** non compare e si usa la
+scheda **Home** dello Spazio. Gli Spazi wiki e documentazione mostrano come home l'indice delle pagine finché non salvano
+un'impaginazione della home (con il blocco **Indice**).
+
+**Route.** `GET /blogs/{slug}/layouts/{page}` (pubblica; 404 se lo Spazio non è visibile), `PUT` e `DELETE
+/blogs/{slug}/layouts/{page}` (proprietario), `GET /layouts/{page}` (pubblica), `PUT` e `DELETE /admin/layouts/{page}`
+(super admin, amministratore), `POST /blogs/{slug}/layouts/{page}/preview` e `POST /admin/layouts/{page}/preview` (bozza per
+l'anteprima), `GET /layouts/previews/{token}` (pubblica). `{page}` vale `home`, `category`, `newsletter` per gli Spazi e anche
+`blogs`, `users`, `tag` per la piattaforma. Le modifiche sono registrate nell'audit (`layout.updated`, `layout.reset`)
+e invalidano la cache del frontend.
+
+**Ciclo di vita.** `admin_sections` (le impaginazioni nell'export completo dello Spazio, `layouts.json`).
+
+**Quando spento.** Le route restituiscono 404, le pagine tornano a quelle predefinite e le email della newsletter escono senza
+cornice. Le impaginazioni salvate restano nel
+database.
+
+### 8.6.20 `legal`
 
 **Scopo.** L'informativa sulla privacy e la policy sui cookie. Il modulo fornisce modelli multilingua. I modelli si adattano
 alle funzioni attive sull'istanza (per esempio la registrazione dei lettori o la federazione). L'amministratore imposta i dati del titolare, modifica i testi e li pubblica come pagine del sito in `/p/privacy` e
@@ -628,7 +798,7 @@ il testo sulla federazione è diverso tra istanze solo e platform. Nessuna varia
 **Quando spento.** `/legal/public` restituisce 404, quindi i link del footer ai documenti pubblicati non si possono caricare. Le pagine del sito che
 il modulo ha già pubblicato sono salvate nel modulo `pages` e restano lì. Vedi [6.11](06-admin-dashboard.md#611-privacy-e-cookie-adminlegale).
 
-### 8.6.17 `link_preview`
+### 8.6.21 `link_preview`
 
 **Scopo.** Anteprime dei link incollati nell'editor e delle schede dei link nei post. Il backend scarica la pagina e
 legge i suoi tag Open Graph.
@@ -643,7 +813,7 @@ legge i suoi tag Open Graph.
 
 **Quando spento.** `GET /link-preview` restituisce 404.
 
-### 8.6.18 `newsletter`
+### 8.6.22 `newsletter`
 
 **Scopo.** Una newsletter per ogni spazio e un riepilogo di piattaforma. Un lettore si iscrive con doppio opt-in: l'iscritto conferma tramite un link in una email. L'iscritto può annullare l'iscrizione o eliminare i propri dati senza accedere, con un link firmato. Le notifiche dei nuovi post vengono inviate automaticamente. Il proprietario può anche creare campagne manuali, subito o pianificate.
 
@@ -685,7 +855,7 @@ Riepilogo (`super_admin` e `amministratore`): `GET /admin/newsletter/stats`, `GE
 **Quando spento.** Le route della newsletter restituiscono 404. Nessuna conferma o campagna viene inviata, e le campagne in coda si fermano. Gli
 elenchi degli iscritti restano nel database. Vedi [6.12](06-admin-dashboard.md#612-newsletter-adminnewsletter).
 
-### 8.6.19 `notes`
+### 8.6.23 `notes`
 
 **Scopo.** Tre funzioni per la scrittura scientifica: note a piè di pagina di un post, una biblioteca di note per ogni spazio (con rilevamento dei duplicati, unione e importazione ed esportazione BibTeX) e bibliografie costruite dalle note dei post.
 
@@ -702,7 +872,7 @@ elenchi degli iscritti restano nel database. Vedi [6.12](06-admin-dashboard.md#6
 **Quando spento.** Le route delle note restituiscono 404, e le pagine della bibliografia (`/dashboard/bibliografia`, `/[blogSlug]/bibliografia`)
 non possono caricare i loro dati. I dati delle note restano nel database.
 
-### 8.6.20 `pages`
+### 8.6.24 `pages`
 
 **Scopo.** Pagine statiche, in due ambiti:
 
@@ -725,7 +895,7 @@ Le pagine hanno una traduzione per lingua.
 **Quando spento.** Le route delle pagine restituiscono 404. L'elenco delle pagine del sito in `/admin/pagine` non si carica. Il modulo `legal`
 pubblica i suoi documenti come pagine del sito, quindi `legal` richiede `pages`.
 
-### 8.6.21 `publications`
+### 8.6.25 `publications`
 
 **Scopo.** Una pubblicazione è una raccolta di post usati come capitoli. Ha un indice pubblico e un ordine esplicito dei capitoli.
 Un post appartiene a una pubblicazione tramite i campi `publication_id` e `chapter_order`.
@@ -742,7 +912,7 @@ Utente: `GET /users/me/publications`.
 **Quando spento.** Le route delle pubblicazioni restituiscono 404, e le pagine dell'indice `/[blogSlug]/pub` e `/dashboard/pubblicazioni`
 non possono caricare i loro dati.
 
-### 8.6.22 `reports`
+### 8.6.26 `reports`
 
 **Scopo.** Un lettore registrato segnala uno spazio o un post pubblicato. Una segnalazione si fa una volta per ogni bersaglio. Gli
 amministratori chiudono le segnalazioni dal pannello di amministrazione.
@@ -760,7 +930,7 @@ chiude le segnalazioni aperte dello spazio).
 
 > **Nota:** una segnalazione non invia alcuna email al proprietario del contenuto segnalato.
 
-### 8.6.23 `sandbox`
+### 8.6.27 `sandbox`
 
 **Scopo.** Un modulo di riferimento e banco di prova per il sistema dei moduli. Mostra come un modulo dichiara route, tipi, eventi, job e hook di ciclo di vita.
 Non è una funzione del prodotto.
@@ -779,7 +949,38 @@ Non è una funzione del prodotto.
 
 **Quando spento.** Le route del sandbox restituiscono 404.
 
-### 8.6.24 `taxonomy`
+### 8.6.28 `snippets`
+
+**Scopo.** Snippet e short-tag nel testo. Un autore scrive `[[noct:nome]]`, `[[noct:nome:valore]]` (parametro posizionale)
+o `[[noct:nome:k1=v1,k2=v2]]` (parametri con nome) in un post o in una pagina; il backend espande il tag in HTML e in testo.
+Ci sono tre livelli: gli snippet **di base** (nel codice: `field`, `latest_posts`, `latest_media`, `latest_links`, `button`,
+`divider`), gli snippet **dello spazio** (li crea il proprietario nella scheda **Snippet**) e gli snippet **della piattaforma**
+(li creano gli amministratori in **Admin → Snippet**). Se due livelli hanno lo stesso nome, vince quello di base, poi quello dello
+spazio, poi quello della piattaforma. I nomi di base sono riservati.
+
+**Predefinito:** attivo. **Richiede:** `users`, `blogs`, `posts`, `audit`. **Modalità:** entrambe. Nessuna impostazione.
+
+I modelli usano minijinja in sandbox: niente `include`/`import`, nessun accesso a file o rete, limite di calcolo (fuel), output
+massimo 64 KiB, 20 letture di dati per documento, 5 secondi per documento. I dati disponibili sono solo pubblici: post pubblicati
+e non protetti dello spazio, media, link, campi personalizzati pubblici. Il risultato passa sempre dal sanitizer HTML. Limiti: 20 tag
+per documento (gli altri restano testo), nessuna ricorsione (un tag nel risultato di uno snippet non viene espanso), 50 snippet per
+spazio, 100 per la piattaforma. Il risultato resta in cache per 60 secondi; una modifica a uno snippet svuota la cache.
+
+Nelle newsletter (campagne) i tag sono espansi in entrambe le parti del messaggio (`multipart/alternative`): la parte HTML ha gli
+stili in linea per i client di posta, la parte testo usa il modello testo dello snippet. Le notifiche dei nuovi post e gli estratti
+tolgono i tag. I collegamenti wiki `[[pagina]]` ignorano i tag `noct:`.
+
+**Route.** `GET`, `POST /blogs/{slug}/snippets`, `PATCH` e `DELETE /blogs/{slug}/snippets/{snippet_id}` (proprietario; il `GET` anche
+per i membri), `POST /blogs/{slug}/snippets/preview` (anteprima di un testo e di una bozza di snippet; 60 al minuto).
+Le stesse route sotto `/admin/snippets` per gli snippet della piattaforma (super admin, amministratore). Le modifiche sono
+registrate nell'audit (`snippet.created`, `snippet.updated`, `snippet.deleted`).
+
+**Ciclo di vita.** `extensions` (il campo `snippets` dei post), `admin_sections` (gli snippet nell'export completo dello spazio).
+
+**Quando spento.** Le route restituiscono 404, i post e le pagine non hanno il campo `snippets`, le newsletter tolgono i tag. I tag
+restano nel testo e il frontend li mostra come testo.
+
+### 8.6.29 `taxonomy`
 
 **Scopo.** Categorie per ogni spazio. Un post di uno spazio può avere una categoria. I campi del post sono `category_id` e `category`.
 
@@ -793,7 +994,7 @@ Non è una funzione del prodotto.
 **Quando spento.** Le route delle categorie restituiscono 404. I campi `category_id` e `category` vengono collegati solo mentre il
 modulo è attivo (vedi 8.5).
 
-### 8.6.25 `wiki`
+### 8.6.30 `wiki`
 
 **Scopo.** Spazi wiki e di documentazione (`kind` = `wiki` o `docs`). Un albero di pagine, collegamenti interni `[[pagina]]` con
 backlink, e uno storico delle revisioni con i confronti.

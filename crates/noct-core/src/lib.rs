@@ -11,7 +11,9 @@ mod error;
 mod extension;
 mod hooks;
 pub mod i18n;
+pub mod media_access;
 pub mod media_meta;
+pub mod origins;
 mod patch;
 pub mod permalink;
 mod rate_limit;
@@ -25,18 +27,20 @@ mod step_up;
 
 pub use authz::{
     Access, Actor, BlogRef, Identity, PEER_IP_HEADER, RequestMeta, TokenOwner, TokenPrincipal, access_gate,
-    authenticate, can_view_blog, can_write_blog, client_ip, enforce, load_blog, membership_role, request_meta,
+    authenticate, can_view_blog, can_write_blog, client_ip, enforce, load_blog, load_blog_by_id, membership_role,
+    request_meta,
 };
 pub use config::{
     Cidr, Config, EXPERIMENTAL_FEATURES, FederationLimits, LogFormat, MIN_MONITORING_TOKEN_CHARS,
     MIN_SECRETS_KEY_CHARS, MIN_SECRETS_SALT_CHARS, SecretsKeyError, StorageBackend, StorageConfig, TelemetryConfig,
-    is_placeholder_secret, parse_experimental_features,
+    default_trusted_proxy_cidrs, is_placeholder_secret, is_trusted_proxy, parse_cidr_list, parse_experimental_features,
 };
 pub use db::map_db_error;
 pub use error::{AccessRequirement, ApiError};
 pub use extension::{Entity, EntityExtension, ExtCtx, Extensions, JsonMap, Op};
+pub mod archive;
 pub mod catalog;
-pub use catalog::ModuleInfo;
+pub use catalog::{ModuleInfo, OFF_IN_SOLO, locked_modules};
 pub mod schedule;
 pub mod timestamp;
 pub use hooks::{

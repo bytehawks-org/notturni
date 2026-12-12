@@ -18,9 +18,6 @@ columns = [
   # nullo per i commenti anonimi, e se l'autore cancella l'account (il nome resta)
   { name = "author_id", type = "uuid", null = true, ref = "users.id", on_delete = "set_null" },
   { name = "author_display_name", type = "varchar(255)" },
-  # Deprecated: no longer written (anonymous emails are not stored); emptied by the backfill job and
-  # dropped in a later release. Use `author_email_hash`.
-  { name = "author_email", type = "varchar(255)", null = true },
   # HMAC-SHA256 (hex) of the anonymous author's email, only used to block the author
   { name = "author_email_hash", type = "varchar(64)", null = true },
   { name = "content", type = "text" },

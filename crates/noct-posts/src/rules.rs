@@ -101,8 +101,21 @@ pub fn effective_tags(manual: &[String], content: &str) -> Vec<String> {
 
 /// Static segments already used by the frontend under `/{blog_slug}/...`: a slug equal to one of
 /// these would be unreachable (the static segment always wins over the dynamic one).
-pub const RESERVED_POST_SLUGS: &[&str] =
-    &["archivio", "bibliografia", "link", "mappa", "media", "pagina", "pub", "search", "feed.xml", "atom.xml"];
+pub const RESERVED_POST_SLUGS: &[&str] = &[
+    "archivio",
+    "bibliografia",
+    "cronologia",
+    "link",
+    "mappa",
+    "media",
+    "pagina",
+    "pub",
+    "search",
+    "versioni",
+    "wiki",
+    "feed.xml",
+    "atom.xml",
+];
 
 static SLUG_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._~-]{0,254}$").expect("regex statica"));
@@ -115,10 +128,6 @@ pub fn validate_post_slug(slug: &str) -> Result<(), String> {
         return Err(noct_core::tr!("posts.slug_reserved_frontend", slug = slug));
     }
     Ok(())
-}
-
-pub fn permalink(blog_slug: &str, post_slug: &str) -> String {
-    format!("/{blog_slug}/{post_slug}")
 }
 
 // ---- content warning -----------------------------------------------------------------------------------
@@ -308,6 +317,24 @@ pub fn effective_flag(blog: bool, post: Option<bool>) -> bool {
     blog && post.unwrap_or(blog)
 }
 
+/// Nature of a new post (`article` or `wiki`) from the Space type, the integrated wiki switch and the
+/// requested value. Wiki and docs Spaces hold only wiki pages; a blog holds articles, and also wiki
+/// pages when its integrated wiki is on.
+pub fn resolve_content_kind(
+    space_kind: &str,
+    wiki_enabled: bool,
+    requested: Option<&str>,
+) -> Result<&'static str, String> {
+    match (space_kind, requested) {
+        ("blog", None | Some("article")) => Ok("article"),
+        ("blog", Some("wiki")) if wiki_enabled => Ok("wiki"),
+        ("blog", Some("wiki")) => Err(noct_core::tr!("posts.wiki_not_enabled")),
+        (_, None | Some("wiki")) => Ok("wiki"),
+        (_, Some("article")) => Err(noct_core::tr!("posts.wiki_space_pages_only")),
+        (_, Some(_)) => Err(noct_core::tr!("posts.content_kind_invalid")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -360,7 +387,6 @@ mod tests {
         for reserved in RESERVED_POST_SLUGS {
             assert!(validate_post_slug(reserved).unwrap_err().contains("riservato"), "{reserved}");
         }
-        assert_eq!(permalink("diario", "ciao"), "/diario/ciao");
     }
 
     #[test]
@@ -524,5 +550,17 @@ poi ![auto](https://x.org/c.webp "sensitive") e ![](https://x.org/d.gif)
     fn subtitle_length_limit_counts_chars() {
         let ok = "è".repeat(255);
         assert_eq!(normalize_subtitle(Some(&ok)).map(|v| v.chars().count()), Some(255));
+    }
+
+    #[test]
+    fn content_kind_follows_the_space() {
+        assert_eq!(resolve_content_kind("blog", false, None), Ok("article"));
+        assert_eq!(resolve_content_kind("blog", true, None), Ok("article"));
+        assert_eq!(resolve_content_kind("blog", true, Some("wiki")), Ok("wiki"));
+        assert!(resolve_content_kind("blog", false, Some("wiki")).is_err());
+        assert_eq!(resolve_content_kind("wiki", false, None), Ok("wiki"));
+        assert_eq!(resolve_content_kind("docs", true, Some("wiki")), Ok("wiki"));
+        assert!(resolve_content_kind("docs", true, Some("article")).is_err());
+        assert!(resolve_content_kind("blog", true, Some("page")).is_err());
     }
 }

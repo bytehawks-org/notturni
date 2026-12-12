@@ -1,10 +1,10 @@
 [module]
 name = "custom_domains"
-version = "0.3.10"
+version = "0.3.28"
 kind = "optional"
 default_enabled = true
-requires = ["users", "profiles", "audit"]
-description = "The user's personal domain, verified with a TXT record in DNS: gives the \"bronze\" verification seal and makes the profile reachable from the domain too"
+requires = ["users", "profiles", "blogs", "audit"]
+description = "Personal domains verified with a TXT record in DNS: the user's (\"bronze\" verification seal, profile reachable from the domain) and one per Space (the Space is served on the domain)"
 
 [config]
 # DNS servers to query (`ip` or `ip:port`); empty = system servers. Used by those with an
@@ -12,8 +12,42 @@ description = "The user's personal domain, verified with a TXT record in DNS: gi
 dns_server = { type = "string", env = "NOCT_DNS_SERVER", default = "" }
 # Maximum time for a DNS verification, in milliseconds
 dns_timeout_ms = { type = "int", env = "NOCT_DNS_TIMEOUT_MS", default = 5000 }
+# Public addresses of the ingress, shown to the owner of an apex Space domain (`example.com`, where
+# DNS allows no CNAME) as the A and AAAA records to create; comma separated, empty = not shown
+apex_ipv4 = { type = "string", env = "NOCT_CUSTOM_DOMAINS_APEX_IPV4", default = "" }
+apex_ipv6 = { type = "string", env = "NOCT_CUSTOM_DOMAINS_APEX_IPV6", default = "" }
+# Kubernetes reconciler of the Space domains (worker job `tls`): one Ingress per verified domain,
+# with the cert-manager annotation that issues its TLS certificate (HTTP-01). Off by default:
+# outside Kubernetes (Podman, bare metal) the route and the certificate are configured by hand.
+k8s_enabled = { type = "bool", env = "NOCT_CUSTOM_DOMAINS_K8S_ENABLED", default = false }
+# Namespace of the Ingress resources; empty = the namespace of the pod's service account
+k8s_namespace = { type = "string", env = "NOCT_CUSTOM_DOMAINS_K8S_NAMESPACE", default = "" }
+# cert-manager ClusterIssuer that signs the certificates
+k8s_cluster_issuer = { type = "string", env = "NOCT_CUSTOM_DOMAINS_K8S_CLUSTER_ISSUER", default = "letsencrypt-prod" }
+# IngressClass of the generated Ingress resources
+k8s_ingress_class = { type = "string", env = "NOCT_CUSTOM_DOMAINS_K8S_INGRESS_CLASS", default = "traefik" }
+# Service and port of the backend that answers `/api` on the domains (sign-in on the domain needs
+# the API on the same origin)
+k8s_api_service = { type = "string", env = "NOCT_CUSTOM_DOMAINS_K8S_API_SERVICE", default = "backend" }
+k8s_api_service_port = { type = "int", env = "NOCT_CUSTOM_DOMAINS_K8S_API_SERVICE_PORT", default = 8000 }
+# Service and port of the frontend that serves the Spaces
+k8s_service = { type = "string", env = "NOCT_CUSTOM_DOMAINS_K8S_SERVICE", default = "frontend" }
+k8s_service_port = { type = "int", env = "NOCT_CUSTOM_DOMAINS_K8S_SERVICE_PORT", default = 3000 }
+# Optional Traefik middlewares (annotation `traefik.ingress.kubernetes.io/router.middlewares`),
+# e.g. `notturni-security-headers@kubernetescrd`; empty = none
+k8s_middlewares = { type = "string", env = "NOCT_CUSTOM_DOMAINS_K8S_MIDDLEWARES", default = "" }
+
+# Aligns the Ingress resources with the verified Space domains (does nothing with k8s_enabled = false)
+[jobs.tls]
+subject = "custom_domains.tls"
+schedule = "1m"
+max_deliver = 3
+backoff = ["30s", "2m"]
 
 [lifecycle]
+# keeps the CORS allowlist of the API in step with the verified Space domains
+startup = true
 personal_data = true
-# adds the pending domain status to the private profile (`GET /users/me`)
+# adds the pending domain status to the private profile (`GET /users/me`) and the verified
+# domain to the Space (`custom_domain`)
 extensions = true

@@ -48,6 +48,7 @@
     "auditRegister": "Registro",
     "gdprRequests": "Richieste GDPR",
     "platformSettings": "Impostazioni piattaforma",
+    "modules": "Moduli",
     "administration": "AMMINISTRAZIONE",
     "myDashboard": "La mia dashboard",
     "register": "Registro",
@@ -77,10 +78,14 @@
     "sectionSystem": "Sistema",
     "moreMenu": "Altro",
     "closeMenu": "Chiudi menu",
-    "readerArea": "Il mio profilo"
+    "readerArea": "Il mio profilo",
+    "snippets": "Snippet",
+    "layout": "Home page",
+    "domains": "Domini"
   },
   "BlogNav": {
     "posts": "Post",
+    "wiki": "Wiki",
     "publications": "Pubblicazioni",
     "bibliography": "Bibliografia",
     "media": "Media",
@@ -307,11 +312,16 @@
     "collaborators": "Collaboratori",
     "followers": "Follower",
     "appearance": "Aspetto",
+    "fields": "Campi",
+    "snippets": "Snippet",
     "settings": "Impostazioni",
     "media": "Media",
     "newsletter": "Newsletter",
     "outline": "Indice",
-    "git": "Git"
+    "import": "Importa",
+    "export": "Esporta",
+    "git": "Git",
+    "layout": "Home"
   },
   "Overview": {
     "attention": {
@@ -394,9 +404,6 @@
     "primary": "{lang} · principale",
     "addLanguage": "+ Aggiungi dalle lingue del tuo profilo",
     "languagesNote": "I lettori vedono prima i post nella loro lingua; quelli non tradotti ricadono sulla principale.",
-    "customDomain": "Dominio personalizzato",
-    "verifyDns": "Verifica DNS",
-    "domainNote": "CNAME → {host}. Certificato emesso automaticamente. Disattivato finché non arriva il routing per sottodominio.",
     "dangerZone": "Zona pericolosa",
     "danger": {
       "delete": "Elimina questo spazio",
@@ -440,6 +447,8 @@
       "privateSub": "Solo tu. Niente follower, commenti o newsletter."
     },
     "features": {
+      "wiki": "Wiki integrata",
+      "wikiSub": "Pagine wiki accanto agli articoli, con indice ad albero, cronologia delle revisioni e collegamenti [[pagina]], pubblicate in /wiki. Le pagine non compaiono nella home, nel feed e nell’RSS. Per disattivarla converti o elimina prima le pagine wiki.",
       "mentions": "@menzioni",
       "mentionsSub": "Autocompletamento e link al profilo nei post",
       "fragments": "Frammenti",
@@ -454,6 +463,8 @@
       "pagesSub": "Chi siamo, contatti… sotto /pagina/{slug}",
       "publicMap": "Mappa pubblica",
       "publicMapSub": "I lettori vedono la mappa dei collegamenti sotto /mappa",
+      "publicHistory": "Cronologia pubblica delle pagine wiki",
+      "publicHistorySub": "Chi può leggere una pagina pubblicata ne vede anche le revisioni, con autori e differenze (/cronologia/…)",
       "publications": "Pubblicazioni",
       "publicationsSub": "Raggruppa i post in capitoli sotto /pub/{name}",
       "brainMap": "Brain map",
@@ -807,7 +818,10 @@
     "verificationIdentifierPlaceholder": "email o username…",
     "verificationDomainPlaceholder": "dominio.it…",
     "auditRetention": "Conservazione registro di audit (giorni)",
-    "auditRetentionNote": "Eventi più vecchi vengono cancellati dal database (archiviati su storage prima, se attivo). Minimo 7 giorni.",
+    "auditRetentionNote": "Eventi più vecchi (contengono indirizzi IP) vengono cancellati dal database, archiviati prima su storage se l'archiviazione è attiva. Da 7 a 3650 giorni, default 35.",
+    "auditArchiveRetention": "Conservazione archivi di audit (giorni)",
+    "auditArchiveRetentionNote": "Gli archivi settimanali su storage vengono cancellati oltre questo limite. Da 30 a 3650 giorni, mai meno del database; default 365.",
+    "retentionFromEnv": "Impostato da {name}: non modificabile qui.",
     "footer": "Footer",
     "footerNote": "Mostrato in fondo a ogni pagina pubblica, di piattaforma e di ogni spazio. Markdown libero: immagini e link sono supportati.",
     "footerColumn1": "Colonna 1",
@@ -929,7 +943,11 @@
     "readerConfirming": "Conferma…",
     "readerBack": "Usa un'altra email",
     "readerSignupOff": "La registrazione dei lettori non è attiva su questo sito.",
-    "readerCaptchaMissing": "Completa la verifica anti-abuso."
+    "readerCaptchaMissing": "Completa la verifica anti-abuso.",
+    "loginForDomain": "Accedi per continuare su {domain}.",
+    "domainSigningIn": "Accesso in corso…",
+    "domainSignInFailed": "Accesso sul dominio non riuscito.",
+    "domainSignInRetry": "Accedi di nuovo"
   },
   "FragmentsPage": {
     "title": "Frammenti",
@@ -1274,7 +1292,17 @@
     "restoreConfirm": "Ripristinare la revisione #{revision}? Le modifiche non salvate nell’editor andranno perse.",
     "restoreSummary": "Ripristino della revisione #{revision}",
     "subtitleLabel": "Sottotitolo (facoltativo)",
-    "subtitlePlaceholder": "Sottotitolo (facoltativo)"
+    "subtitlePlaceholder": "Sottotitolo (facoltativo)",
+    "password": "Password di lettura",
+    "passwordNone": "Nessuna: il post è leggibile da tutti.",
+    "passwordActive": "Attiva: i lettori devono inserirla.",
+    "passwordWillBeSet": "Sarà impostata al salvataggio.",
+    "passwordWillBeRemoved": "Sarà rimossa al salvataggio.",
+    "passwordPlaceholder": "Imposta una password (min 4)",
+    "passwordNewPlaceholder": "Nuova password (lascia vuoto per non cambiarla)",
+    "passwordRemove": "Rimuovi password",
+    "passwordKeep": "Annulla rimozione",
+    "passwordHint": "Titolo e copertina restano visibili; testo e sottotitolo solo dopo lo sblocco. Proprietario e membri dello spazio leggono sempre."
   },
   "NewPostPage": {
     "titlePlaceholder": "Titolo",
@@ -2315,6 +2343,7 @@
     "emptyBody": "Le note a piè di pagina dei tuoi post compariranno qui."
   },
   "OutlineTab": {
+    "newPage": "+ Nuova pagina wiki",
     "emptyTitle": "Nessuna pagina",
     "emptyBody": "Crea la prima pagina: comparirà qui e potrai disporla ad albero.",
     "hint": "Riordina le pagine e annidale come sottopagine. Le modifiche valgono dopo il salvataggio.",
@@ -2325,7 +2354,17 @@
     "save": "Salva indice",
     "saving": "Salvataggio…",
     "discard": "Annulla modifiche",
-    "saved": "Indice salvato"
+    "saved": "Indice salvato",
+    "openTranslation": "Apri la traduzione {locale}"
+  },
+  "ContentKindSelect": {
+    "label": "Tipo di contenuto",
+    "article": "Articolo",
+    "wiki": "Pagina wiki",
+    "hint": {
+      "article": "Compare nella home, nel feed e nell’RSS; può far parte di una pubblicazione.",
+      "wiki": "Sta nell’indice della wiki, con cronologia delle revisioni; non compare nel feed."
+    }
   },
   "PageParentSelect": {
     "label": "Pagina padre",
@@ -2343,7 +2382,9 @@
     "previous": "Precedente",
     "next": "Successiva",
     "onThisPage": "In questa pagina",
-    "noPages": "Nessuna pagina pubblicata."
+    "noPages": "Nessuna pagina pubblicata.",
+    "wikiIntro": "Le pagine wiki di {blog}, organizzate per argomento.",
+    "history": "Cronologia"
   },
   "GitSyncTab": {
     "intro": "Esporta i testi pubblicati di questo spazio come file Markdown in un branch dedicato di un repository Git (GitHub, GitLab, Forgejo…), per averne una copia altrove. È solo un’esportazione: modifiche fatte a mano nel repository non tornano qui e vengono sovrascritte.",
@@ -2572,7 +2613,8 @@
     "values": {
       "instance_fqdn": "Dominio",
       "session_days": "Durata della sessione (giorni)",
-      "audit_days": "Conservazione del registro di audit (giorni)"
+      "audit_days": "Conservazione del registro di audit (giorni)",
+      "audit_archive_days": "Conservazione degli archivi di audit (giorni)"
     },
     "docs": {
       "privacy": "Informativa sulla privacy",
@@ -3156,12 +3198,541 @@
   },
   "AccessGate": {
     "loading": "Caricamento…",
-    "title": "Solo per i soci",
-    "loginNotice": "Questo contenuto è riservato agli utenti registrati. Accedi per leggerlo.",
+    "title": "Contenuto riservato agli iscritti",
+    "loginNotice": "Questo contenuto non è disponibile agli utenti non iscritti. Accedi con il tuo account per leggerlo.",
     "signIn": "Accedi",
     "loadError": "Impossibile caricare il contenuto. Riprova più tardi.",
     "postsHeading": "Articoli",
     "noPosts": "Nessun articolo.",
-    "author": "Di {name}"
+    "author": "Di {name}",
+    "signUp": "Registrati",
+    "signUpNotice": "Non hai un account? Registrati: dopo l’accesso potrai leggere i contenuti riservati agli iscritti.",
+    "noPages": "Nessuna pagina wiki."
+  },
+  "VersionsPanel": {
+    "title": "Versioni della documentazione",
+    "hint": "Una versione è una copia in sola lettura delle pagine pubblicate in questo momento, consultabile a /versioni/… accanto alle pagine correnti. Le pagine correnti continuano a cambiare; la versione no.",
+    "empty": "Nessuna versione: i lettori vedono solo le pagine correnti.",
+    "slug": "Slug",
+    "label": "Etichetta",
+    "labelPlaceholder": "Versione 1",
+    "create": "Crea versione",
+    "created": "Versione creata",
+    "rename": "Rinomina",
+    "renamed": "Etichetta aggiornata",
+    "save": "Salva",
+    "cancel": "Annulla",
+    "delete": "Elimina",
+    "deleted": "Versione eliminata",
+    "deleteTitle": "Eliminare la versione?",
+    "deleteBody": "Le sue pagine vengono cancellate e i link a questa versione smettono di funzionare. Scrivi lo slug per confermare.",
+    "pages": "{count, plural, one {# pagina} other {# pagine}}",
+    "slugInvalid": "Da 1 a 40 caratteri tra a-z, 0-9, punto, trattino e trattino basso; inizia con una lettera o una cifra."
+  },
+  "PublicHistory": {
+    "eyebrow": "Cronologia",
+    "backToPage": "Torna alla pagina",
+    "hint": "Ogni revisione mostra chi l’ha salvata e le differenze rispetto alla precedente. Le revisioni più vecchie oltre le ultime 200 non sono conservate.",
+    "notFound": "Pagina non trovata, oppure la sua cronologia non è pubblica."
+  },
+  "DocVersions": {
+    "title": "Versioni",
+    "intro": "Le versioni della documentazione di {space}: copie in sola lettura delle pagine com’erano al momento del rilascio.",
+    "version": "Versione",
+    "latest": "Corrente",
+    "goToLatest": "Vai alla versione corrente",
+    "banner": "Stai leggendo la versione {version}, in sola lettura.",
+    "readOnly": "Copia in sola lettura delle pagine com’erano al rilascio di questa versione.",
+    "pages": "{count, plural, one {# pagina} other {# pagine}}"
+  },
+  "ImportTab": {
+    "intro": "Porta nello Spazio i contenuti di un altro sito partendo dal suo file di esportazione. L'anteprima legge il file senza salvare nulla; l'importazione gira in background e puoi chiudere la pagina.",
+    "unavailable": "L'importazione non è attiva su questa piattaforma (modulo import spento).",
+    "newTitle": "Nuova importazione",
+    "format": "Formato",
+    "file": "File di esportazione",
+    "formats": {
+      "wordpress": "WordPress (WXR)",
+      "ghost": "Ghost (JSON)",
+      "drupal": "Drupal (CSV/JSON/XML)",
+      "joomla": "Joomla (CSV/JSON/XML)",
+      "csv": "CSV",
+      "json": "JSON",
+      "xml": "XML"
+    },
+    "formatHelp": {
+      "wordpress": "Strumenti → Esporta → Tutti i contenuti. Articoli, categorie, tag e immagine in evidenza.",
+      "ghost": "Impostazioni → Labs → Esporta i contenuti. Indica l'indirizzo del sito per le immagini.",
+      "drupal": "Export di Views Data Export o di phpMyAdmin della tabella dei nodi. I campi sono già associati, puoi correggerli dopo l'anteprima.",
+      "joomla": "Export di phpMyAdmin della tabella degli articoli (#__content). I campi sono già associati, puoi correggerli dopo l'anteprima.",
+      "csv": "Prima riga con i nomi dei campi; separatore virgola, punto e virgola o tab.",
+      "json": "Un array di oggetti (anche annidato in un oggetto). I campi annidati si indicano con il punto, es. author.name.",
+      "xml": "Elementi ripetuti, uno per contenuto. Gli attributi si indicano con @nome."
+    },
+    "statusLabel": "Stato",
+    "statusKeep": "Come nell'origine",
+    "statusDraft": "Tutto in bozza",
+    "conflictLabel": "Indirizzo già usato",
+    "conflictSkip": "Salta",
+    "conflictRename": "Rinomina",
+    "importMedia": "Copia le immagini nella libreria dello Spazio",
+    "includePages": "Includi anche le pagine",
+    "baseUrl": "Indirizzo del sito di origine",
+    "baseUrlHelp": "Serve per le immagini con percorso relativo e per Ghost (__GHOST_URL__).",
+    "contentFormat": "Formato del testo",
+    "contentFormats": {
+      "html": "HTML",
+      "markdown": "Markdown",
+      "text": "Testo semplice"
+    },
+    "records": "Elementi da importare",
+    "recordsHelpJson": "Percorso dell'array, es. data.posts. Vuoto = il primo array trovato.",
+    "recordsHelpXml": "Nome dell'elemento ripetuto, es. item. Vuoto = rilevato in automatico.",
+    "mappingTitle": "Associazione dei campi",
+    "mappingHelp": "Per ogni campo del post scegli il campo del file. Titolo e testo sono obbligatori; il testo può unire più campi.",
+    "targets": {
+      "title": "Titolo",
+      "content": "Testo",
+      "slug": "Indirizzo (slug)",
+      "excerpt": "Sottotitolo",
+      "status": "Stato",
+      "published_at": "Data di pubblicazione",
+      "tags": "Tag",
+      "category": "Categoria",
+      "cover_image": "Immagine di copertina",
+      "locale": "Lingua"
+    },
+    "unmapped": "— nessuno —",
+    "addSource": "+ campo",
+    "preview": "Anteprima",
+    "previewAgain": "Aggiorna l'anteprima",
+    "start": "Avvia l'importazione",
+    "oneAtATime": "Un'importazione è in corso: puoi avviarne un'altra quando finisce.",
+    "queued": "Importazione avviata.",
+    "previewTitle": "Anteprima: {total, plural, one {# elemento} other {# elementi}} nel file",
+    "untitled": "(senza titolo)",
+    "itemStatus": {
+      "published": "Pubblicato",
+      "draft": "Bozza",
+      "trashed": "Cestinato"
+    },
+    "historyTitle": "Importazioni",
+    "noJobs": "Nessuna importazione.",
+    "jobStatus": {
+      "queued": "In coda",
+      "running": "In corso",
+      "done": "Completata",
+      "failed": "Non riuscita"
+    },
+    "counts": "{processed}/{total} letti · {created} creati · {skipped} saltati · {failed} con errori",
+    "mediaCounts": "immagini: {imported} copiate, {failed} non riuscite",
+    "itemErrors": "{count, plural, one {# elemento non importato} other {# elementi non importati}}"
+  },
+  "ExportTab": {
+    "intro": "Scarica i contenuti dello Spazio in un archivio ZIP, nel formato di un'altra piattaforma o in un file generico. L'archivio si prepara in background e resta scaricabile per qualche giorno.",
+    "unavailable": "L'esportazione non è attiva su questa piattaforma (modulo export spento).",
+    "newTitle": "Nuova esportazione",
+    "format": "Formato",
+    "formatHelp": {
+      "wordpress": "File WXR per Strumenti → Importa → WordPress: articoli, pagine wiki, categorie, tag e copertine.",
+      "ghost": "File JSON per Impostazioni → Labs → Importa. Ghost non ha categorie: la categoria diventa il primo tag.",
+      "drupal": "JSON con i campi di un nodo (title, body, path, field_tags…), per Feeds o Migrate.",
+      "joomla": "JSON con i campi della tabella degli articoli (title, alias, introtext, state…).",
+      "csv": "Una riga per post con title, slug, content, excerpt, status, published_at, tags, category, cover_image, locale.",
+      "json": "Un array di post con gli stessi campi del CSV.",
+      "xml": "Un elemento «post» per ogni post, con gli stessi campi del CSV."
+    },
+    "contentFormat": "Formato del testo",
+    "includeDrafts": "Includi bozze e testi in revisione",
+    "includeMedia": "Includi i file delle immagini della libreria",
+    "start": "Prepara l'archivio",
+    "queued": "Esportazione avviata.",
+    "oneAtATime": "Un'esportazione è in corso: puoi avviarne un'altra quando finisce.",
+    "historyTitle": "Esportazioni",
+    "noJobs": "Nessuna esportazione.",
+    "status": {
+      "queued": "In coda",
+      "running": "In corso",
+      "done": "Pronta",
+      "failed": "Non riuscita",
+      "expired": "Scaduta"
+    },
+    "counts": "{items, plural, one {# post} other {# post}} · {media, plural, one {# immagine} other {# immagini}} · {size}",
+    "mediaSkipped": "{count, plural, one {# immagine lasciata come link} other {# immagini lasciate come link}}",
+    "expires": "scaricabile fino al {date}",
+    "download": "Scarica",
+    "downloadFailed": "Download non riuscito. Riprova."
+  },
+  "CustomFieldsPanel": {
+    "title": "Campi personalizzati",
+    "empty": "—",
+    "yes": "Sì",
+    "no": "No",
+    "private": "Privato"
+  },
+  "CustomFieldsTab": {
+    "intro": "Campi aggiuntivi dei post di questo Spazio (es. luogo, voto, data dell'evento). Chi scrive li compila nell'editor; quelli pubblici compaiono sotto il post.",
+    "unavailable": "I campi personalizzati non sono attivi su questa piattaforma.",
+    "listTitle": "Campi dello Spazio",
+    "empty": "Nessun campo personalizzato.",
+    "newTitle": "Nuovo campo",
+    "editTitle": "Modifica «{label}»",
+    "label": "Etichetta",
+    "key": "Chiave",
+    "keyHelp": "Nome stabile usato dall'API e negli export: lettere minuscole, cifre e _, inizia con una lettera. Non si cambia dopo la creazione.",
+    "type": "Tipo",
+    "types": {
+      "text": "Testo breve",
+      "textarea": "Testo lungo",
+      "number": "Numero",
+      "date": "Data",
+      "url": "Link",
+      "boolean": "Sì/No",
+      "select": "Scelta"
+    },
+    "options": "Scelte",
+    "optionsHelp": "Una per riga, da 1 a 50.",
+    "optionsEditHelp": "Una per riga, da 1 a 50. I post con una scelta rimossa restano senza valore.",
+    "help": "Testo di aiuto",
+    "publicToggle": "Mostra ai lettori",
+    "public": "pubblico",
+    "private": "privato",
+    "add": "Aggiungi campo",
+    "save": "Salva",
+    "edit": "Modifica",
+    "delete": "Elimina",
+    "moveUp": "Sposta su «{label}»",
+    "moveDown": "Sposta giù «{label}»",
+    "confirmDelete": "Eliminare il campo «{label}» e i suoi valori in tutti i post?",
+    "created": "Campo aggiunto.",
+    "saved": "Campo salvato.",
+    "full": "Hai raggiunto il massimo di {max} campi."
+  },
+  "PostCustomFields": {
+    "title": "Dettagli",
+    "yes": "Sì",
+    "no": "No"
+  },
+  "AdminModules": {
+    "title": "Moduli",
+    "intro": "Moduli opzionali della piattaforma. Il cambio vale subito per tutti (rotte, consumer e schema del database); i dati di un modulo spento restano intatti. Serve una nuova conferma dell'identità.",
+    "lastError": "L'ultimo cambio non è stato applicato: {error}",
+    "pending": "Cambio in corso: le repliche lo applicano entro pochi secondi.",
+    "optionalTitle": "Moduli opzionali",
+    "coreTitle": "Moduli core",
+    "coreIntro": "Sempre attivi, non si possono spegnere.",
+    "requires": "Richiede: {modules}",
+    "defaultOn": "attivo di default",
+    "defaultOff": "spento di default",
+    "locked": "Fissato dalla configurazione del server (NOCT_MODULES_ENABLED / NOCT_MODULES_DISABLED o values Helm): non modificabile da qui.",
+    "offInSolo": "spento in modalità solo",
+    "blockedRequires": "Per attivarlo accendi prima: {modules}.",
+    "blockedRequiredBy": "Per spegnerlo spegni prima: {modules}.",
+    "stateActive": "Attivo",
+    "stateInactive": "Spento",
+    "statePending": "In applicazione",
+    "enabled": "Modulo {name} attivato.",
+    "disabled": "Modulo {name} spento."
+  },
+  "PasswordGate": {
+    "notice": "Questo contenuto è protetto da password. Inseriscila per leggerlo.",
+    "label": "Password",
+    "submit": "Sblocca",
+    "opening": "Apertura…",
+    "wrong": "Password non corretta.",
+    "tooMany": "Troppi tentativi: riprova tra un minuto.",
+    "error": "Impossibile aprire il contenuto. Riprova.",
+    "badge": "Protetto da password"
+  },
+  "Snippets": {
+    "adminTitle": "Snippet della piattaforma",
+    "intro": "Gli snippet sono blocchi riutilizzabili: scrivi un tag nel testo di un post, di una pagina o di una newsletter e il sito lo sostituisce con il contenuto dello snippet (HTML sul sito e nelle email, testo semplice nella versione solo testo).",
+    "syntax": "[[noct:nome]] · [[noct:nome:valore]] · [[noct:nome:chiave=valore,chiave2=\"valore, con virgola\"]]",
+    "group": {
+      "base": "Snippet base",
+      "platform": "Snippet della piattaforma",
+      "space": "Snippet dello Spazio"
+    },
+    "empty": "Nessuno snippet.",
+    "required": "obbligatorio",
+    "defaultValue": "predefinito: {value}",
+    "copy": "Copia il tag",
+    "copied": "Copiato: {tag}",
+    "edit": "Modifica",
+    "delete": "Elimina",
+    "add": "Crea snippet",
+    "save": "Salva",
+    "newTitle": "Nuovo snippet",
+    "editTitle": "Modifica {name}",
+    "name": "Nome",
+    "nameHelp": "Lettere minuscole, cifre, _ e -; inizia con una lettera. Non si cambia dopo la creazione e non può essere il nome di uno snippet base.",
+    "nameInvalid": "Nome non valido.",
+    "description": "Descrizione",
+    "params": "Parametri",
+    "paramsHelp": "Fino a 10. Il primo parametro riceve il valore della forma breve [[noct:nome:valore]].",
+    "paramName": "nome",
+    "paramDefault": "predefinito",
+    "paramDescription": "descrizione",
+    "removeParam": "Rimuovi il parametro {name}",
+    "addParam": "Aggiungi parametro",
+    "templateHtml": "Modello HTML",
+    "templateHelp": "Sintassi Jinja (minijinja). Valori: params.nome, space.name, space.url, post.title, post.url. Il risultato è ripulito: niente script, stili o form.",
+    "templateText": "Modello testo (facoltativo)",
+    "templateTextHelp": "Per la versione solo testo delle newsletter. Vuoto = testo ricavato dall'HTML.",
+    "sample": "Tag di prova",
+    "preview": "Anteprima",
+    "previewHtml": "Anteprima HTML dello snippet",
+    "errors": {
+      "unknown": "Snippet sconosciuto.",
+      "args_invalid": "Valori del tag non validi o parametro obbligatorio mancante.",
+      "render_failed": "Errore nel modello o limite di calcolo superato.",
+      "too_large": "Il risultato supera 64 KiB.",
+      "too_many": "Troppi tag nello stesso documento (max 20)."
+    },
+    "saved": "Snippet salvato.",
+    "created": "Snippet creato.",
+    "confirmDelete": "Eliminare lo snippet {name}? I tag che lo usano resteranno come testo.",
+    "unavailable": "Il modulo degli snippet non è attivo su questa piattaforma.",
+    "guide": "Funzioni per leggere i dati pubblici dello Spazio: posts(limit=5, tag, category, lang) con title, url, date, excerpt; media(limit=6) con url, alt, post_title, post_url; links(limit=5) con url, text, post_title, post_url; field(chiave) con label e value del campo personalizzato pubblico del post. Si leggono solo post pubblicati, non nascosti e senza password; al massimo 20 letture per documento.",
+    "panelTitle": "Snippet",
+    "panelHelp": "Clicca un tag per copiarlo, poi incollalo nel testo. Nel codice non viene espanso."
+  },
+  "Layouts": {
+    "title": "Impaginazione della pagina",
+    "adminTitle": "Impaginazione delle pagine della piattaforma",
+    "defaultInUse": "Questa pagina usa l'impaginazione predefinita.",
+    "customInUse": "Questa pagina usa questa impaginazione",
+    "startFromDefault": "Parti dall'impaginazione predefinita",
+    "startEmpty": "Parti da una pagina vuota",
+    "viewPage": "Vedi la pagina ↗",
+    "save": "Salva",
+    "saving": "Salvataggio…",
+    "saved": "Impaginazione salvata.",
+    "saveError": "Impossibile salvare l'impaginazione.",
+    "loadError": "Impossibile caricare l'impaginazione.",
+    "reset": "Ripristina predefinita",
+    "resetDone": "La pagina usa di nuovo l'impaginazione predefinita.",
+    "confirmReset": "Tornare all'impaginazione predefinita? L'impaginazione salvata viene eliminata.",
+    "blocksCount": "{count, plural, one {# blocco} other {# blocchi}}",
+    "help": "Trascina i blocchi o usa le frecce per ordinarli; clicca un blocco per le sue opzioni. Senza blocchi nella colonna laterale la colonna principale occupa tutta la larghezza.",
+    "regions": {
+      "main": "Colonna principale",
+      "aside": "Colonna laterale"
+    },
+    "asideEmpty": "Nessun blocco: la pagina è a colonna unica.",
+    "column": "Colonna",
+    "columnN": "Colonna {n}",
+    "blockType": "Tipo di blocco",
+    "add": "Aggiungi",
+    "moveUp": "Sposta su",
+    "moveDown": "Sposta giù",
+    "duplicate": "Duplica",
+    "remove": "Rimuovi",
+    "wireframe": "Schema della pagina",
+    "wikiNotice": "Questo Spazio è mostrato come wiki o documentazione: senza un'impaginazione salvata la sua home è l'indice delle pagine. Usa il blocco Indice per collocarlo nell'impaginazione.",
+    "markdownHelp": "Markdown. Puoi usare gli snippet: [[noct:nome]].",
+    "fields": {
+      "title": "Titolo (facoltativo)",
+      "markdown": "Testo",
+      "view": "Vista",
+      "limit": "Quanti elementi",
+      "tag": "Solo con il tag",
+      "category": "Solo nella categoria (slug)",
+      "locale": "Solo nella lingua (it, en, …)",
+      "filterable": "Segue i filtri della pagina (?tag=, ?category=)",
+      "url": "Indirizzo (https://… o /percorso)",
+      "alt": "Testo alternativo",
+      "caption": "Didascalia",
+      "link": "Collegamento (facoltativo)",
+      "label": "Testo del pulsante",
+      "style": "Stile",
+      "cover": "Mostra la copertina",
+      "columns": "Numero di colonne"
+    },
+    "views": {
+      "list": "Elenco",
+      "masonry": "Mosaico",
+      "featured": "In evidenza",
+      "index": "Indice",
+      "stream": "Flusso (articoli completi)"
+    },
+    "styles": {
+      "primary": "Principale",
+      "secondary": "Secondario"
+    },
+    "limits": {
+      "unknown": "Tipo di blocco sconosciuto.",
+      "total": "Raggiunto il numero massimo di blocchi (40).",
+      "region": "Questa colonna ha già il numero massimo di blocchi.",
+      "column": "Una colonna ha al massimo 10 blocchi.",
+      "place": "Questo blocco va solo nella colonna principale.",
+      "single": "Questo blocco può comparire una sola volta."
+    },
+    "errors": {
+      "emptyMain": "La colonna principale deve avere almeno un blocco.",
+      "textRequired": "Un blocco di testo è vuoto.",
+      "textTooLong": "Un blocco di testo supera i 20.000 caratteri.",
+      "urlInvalid": "Un indirizzo non è valido: usa https://…, mailto: o un percorso che inizia con /.",
+      "buttonInvalid": "Un pulsante non ha testo o ha un indirizzo non valido.",
+      "contentRequired": "Questa pagina richiede il blocco Contenuto della pagina."
+    },
+    "types": {
+      "content": {
+        "name": "Contenuto della pagina",
+        "help": "Il contenuto proprio della pagina: l'elenco, i post del tag o della categoria, il corpo dell'email. Obbligatorio, una volta, in tutte le pagine tranne la home."
+      },
+      "index": {
+        "name": "Indice",
+        "help": "L'indice delle sezioni e delle pagine di uno Spazio wiki o documentazione."
+      },
+      "identity": {
+        "name": "Intestazione dello Spazio",
+        "help": "Copertina, icona, titolo, sottotitolo e descrizione dello Spazio."
+      },
+      "manifesto": {
+        "name": "Manifesto",
+        "help": "Il testo di presentazione della piattaforma. Come primo blocco occupa tutta la larghezza."
+      },
+      "text": {
+        "name": "Testo",
+        "help": "Testo libero in Markdown, con gli snippet."
+      },
+      "posts": {
+        "name": "Post",
+        "help": "Gli ultimi post, filtrati per tag, categoria o lingua, in una delle viste."
+      },
+      "feed": {
+        "name": "Feed",
+        "help": "Il feed completo: schede Ultimi/Seguiti, filtro per lingua e filtri della pagina."
+      },
+      "trending": {
+        "name": "Tag di tendenza",
+        "help": "I tag più usati negli ultimi 7 giorni."
+      },
+      "categories": {
+        "name": "Categorie",
+        "help": "I filtri per categoria dello Spazio."
+      },
+      "image": {
+        "name": "Immagine",
+        "help": "Un'immagine con testo alternativo, didascalia e collegamento facoltativi."
+      },
+      "button": {
+        "name": "Pulsante",
+        "help": "Un collegamento in evidenza."
+      },
+      "columns": {
+        "name": "Colonne",
+        "help": "Da 2 a 3 colonne affiancate, ognuna con i suoi blocchi (su mobile vanno una sotto l'altra)."
+      },
+      "newsletter": {
+        "name": "Iscrizione alla newsletter",
+        "help": "Il modulo di iscrizione alla newsletter."
+      },
+      "blogs": {
+        "name": "Elenco degli Spazi",
+        "help": "Gli Spazi più attivi."
+      },
+      "start": {
+        "name": "Apri il tuo blog",
+        "help": "Il riquadro che invita a registrarsi."
+      },
+      "archive": {
+        "name": "Archivio",
+        "help": "I post per anno e mese."
+      },
+      "about": {
+        "name": "Informazioni",
+        "help": "Numero di post, lingua, bibliografia e feed RSS."
+      },
+      "publications": {
+        "name": "Pubblicazioni",
+        "help": "Il collegamento alle pubblicazioni, se lo Spazio ne ha."
+      },
+      "divider": {
+        "name": "Separatore",
+        "help": "Una linea di separazione."
+      }
+    },
+    "unavailable": "L'impaginazione non è disponibile: il modulo `layouts` è spento.",
+    "pagesLabel": "Pagine",
+    "pages": {
+      "home": {
+        "name": "Home",
+        "help": "La pagina iniziale."
+      },
+      "blogs": {
+        "name": "Spazi",
+        "help": "L'elenco degli Spazi (/blogs). Il blocco Contenuto della pagina colloca l'elenco con ricerca e filtri."
+      },
+      "users": {
+        "name": "Utenti",
+        "help": "L'elenco degli utenti (/users). Il blocco Contenuto della pagina colloca l'elenco con ricerca e filtri."
+      },
+      "tag": {
+        "name": "Tag",
+        "help": "La pagina di un tag (/tag/…). Il blocco Contenuto della pagina colloca i post con il tag."
+      },
+      "category": {
+        "name": "Categoria",
+        "help": "La home filtrata per categoria (?category=). Il blocco Contenuto della pagina colloca i post filtrati; senza questa impaginazione si usa quella della home."
+      },
+      "newsletter": {
+        "name": "Newsletter",
+        "help": "La cornice di ogni email della newsletter: una colonna di blocchi per email. Il blocco Contenuto della pagina colloca la campagna o il nuovo articolo; il piè di pagina con il link di disiscrizione è sempre aggiunto."
+      }
+    },
+    "previewOpen": "Anteprima live",
+    "previewClose": "Chiudi l'anteprima",
+    "preview": "Anteprima",
+    "previewUpdating": "Aggiornamento…",
+    "previewNewTab": "Apri in una nuova scheda ↗",
+    "previewNote": "L'anteprima mostra la bozza non salvata e si aggiorna dopo ogni modifica. Il suo link vale {minutes} minuti.",
+    "previewError": "Impossibile aggiornare l'anteprima.",
+    "previewText": "Mostra la versione testuale",
+    "previewSampleTag": "Tag di esempio",
+    "previewSampleCategory": "Categoria di esempio (slug)"
+  },
+  "SpaceDomain": {
+    "label": "Dominio",
+    "save": "Imposta dominio",
+    "verify": "Verifica DNS",
+    "remove": "Rimuovi dominio",
+    "copy": "Copia",
+    "intro": "Servi lo Spazio su un tuo dominio (es. diario.example.com). Una volta verificato diventa l'indirizzo principale dello Spazio.",
+    "txtHelp": "1. Pubblica questo record TXT nel DNS del dominio, poi premi «Verifica DNS».",
+    "cnameHelp": "2. Punta il dominio alla piattaforma con un CNAME.",
+    "redirectNote": "Con il dominio attivo, gli indirizzi dello Spazio sulla piattaforma rimandano (308) al tuo dominio. La dashboard resta sulla piattaforma; l'accesso dal tuo dominio passa dalla piattaforma e torna sul dominio con la sessione.",
+    "verified": "Dominio verificato: il certificato TLS può richiedere qualche minuto.",
+    "notPublic": "Il dominio è verificato ma lo Spazio non è pubblico: lo servirà solo quando lo Spazio sarà pubblico.",
+    "unavailable": "I domini personali non sono attivi su questa istanza.",
+    "ownerOnly": "Solo il proprietario dello Spazio può impostarne il dominio.",
+    "activeReadOnly": "Lo Spazio è servito su {domain}.",
+    "removeTitle": "Rimuovere il dominio?",
+    "removeBody": "Lo Spazio torna agli indirizzi della piattaforma. Digita il dominio per confermare.",
+    "status": {
+      "pending": "in attesa di verifica",
+      "verified": "verificato",
+      "failed": "verifica non riuscita",
+      "active": "attivo"
+    },
+    "apexHelp": "2. Il dominio è di secondo livello (apex): il DNS non ammette un CNAME, crea questi record A/AAAA.",
+    "apexNoAddresses": "Il dominio è di secondo livello (apex): crea i record A/AAAA verso gli indirizzi della piattaforma (chiedili all'amministratore), oppure un record ALIAS/ANAME verso {target} se il tuo provider DNS lo supporta."
+  },
+  "AdminDomains": {
+    "title": "Domini degli Spazi",
+    "intro": "Domini personali di tutti gli Spazi, con stato e proprietario. Rimuovere un dominio riporta lo Spazio agli indirizzi della piattaforma.",
+    "search": "Cerca per dominio o Spazio",
+    "empty": "Nessun dominio.",
+    "unavailable": "I domini personali non sono attivi su questa istanza.",
+    "domain": "Dominio",
+    "space": "Spazio",
+    "owner": "Proprietario",
+    "status": "Stato",
+    "created": "Creato",
+    "remove": "Rimuovi",
+    "removeTitle": "Rimuovere il dominio?",
+    "removeBody": "Lo Spazio torna agli indirizzi della piattaforma e il proprietario dovrà verificare di nuovo il dominio. Scrivi il dominio per confermare.",
+    "removed": "Dominio rimosso."
   }
 }

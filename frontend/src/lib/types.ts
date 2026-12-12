@@ -98,6 +98,8 @@ export interface Blog {
   description: string | null;
   kind: SpaceKind;
   display_mode: SpaceDisplayMode;
+  /** The Space has wiki pages: always true for wiki and docs, for a blog when its integrated wiki is on. */
+  wiki_enabled: boolean;
   visibility: BlogVisibility;
   custom_domain: string | null;
   comments_mode: CommentsMode;
@@ -107,6 +109,8 @@ export interface Blog {
   static_pages_enabled: boolean;
   /** Public link map at `/{slug}/mappa` (opt-in, off by default). */
   public_map_enabled: boolean;
+  /** Wiki pages: the revision history is readable by the readers of the published page. */
+  public_history_enabled?: boolean;
   /** Public Bibliografia / Media / Link sections of the Space (default: true). */
   public_bibliography_enabled: boolean;
   public_media_enabled: boolean;
@@ -261,6 +265,9 @@ export const MONOSPACE_FONTS = ["JetBrains Mono", "Fira Code", "IBM Plex Mono", 
  * state of its own: it is `published` with `published_at` in the future. See lib/post-status.ts. */
 export type PostStatus = "draft" | "pending_review" | "published";
 
+/** Nature of a post: an article of the feed or a page of the Space wiki (`posts.content_kind`). */
+export type PostContentKind = "article" | "wiki";
+
 export interface Post {
   id: string;
   blog_id: string;
@@ -270,6 +277,8 @@ export interface Post {
   author_avatar_url: string | null;
   locale: string;
   translation_group_id: string;
+  /** `article` (feed, home, RSS, publications) or `wiki` (page of the Space wiki tree). */
+  content_kind: PostContentKind;
   title: string;
   /** Optional plain-text subtitle (max 255 characters). */
   subtitle: string | null;
@@ -285,6 +294,12 @@ export interface Post {
   cover_image_alt_text: string;
   /** Single post only. */
   image_metadata?: ImageMetadataMap;
+  /** Expanded `[[noct:...]]` tags of the content (`snippets` module); absent with the module off. */
+  snippets?: SnippetResult[];
+  /** The post has a reading password. */
+  password_protected?: boolean;
+  /** Protected and not opened for this reader: `content` is "", `subtitle` null, only the manual tags. */
+  locked?: boolean;
   status: PostStatus;
   published_at: string | null;
   created_at: string;
@@ -302,6 +317,9 @@ export interface Post {
   /** Blog taxonomy: at most one per post, unlike tags.
    * Absent if the `taxonomy` module is disabled. */
   category?: Category | null;
+  /** Module `custom_fields`: the public fields with a value, in display order.
+   * Absent if the module is disabled. */
+  custom_fields?: PublicCustomField[];
   /** B9: owning publication (at most one) and explicit chapter position.
    * Absent if the `publications` module is disabled. */
   publication?: { id: string; name: string; title: string } | null;
@@ -667,6 +685,8 @@ export interface Page {
   mentions_enabled: boolean;
   /** Single page only. */
   image_metadata?: ImageMetadataMap;
+  /** Single page, `snippets` module on: expanded `[[noct:...]]` tags of the content. */
+  snippets?: SnippetResult[];
 }
 
 export interface SocialLink {
@@ -995,6 +1015,8 @@ export interface InstanceConfig {
   primary_blog_slug: string | null;
   /** Solo only: true when reader sign-up is on and SMTP and a captcha secret are set. */
   reader_signup_enabled?: boolean;
+  /** Active optional modules: the UI hides the menus, tabs and blocks of the others. */
+  modules?: string[];
 }
 
 export type SmtpSecurity = "none" | "starttls" | "tls";
@@ -1174,9 +1196,14 @@ export interface PlatformConfig {
   anonymous_comments_allowed: boolean;
   /** Solo only: lets visitors sign up as readers (needs SMTP and a captcha). */
   reader_signup_enabled?: boolean;
-  /** Retention days of the events in audit_log before the periodic
-   * deletion (app/workers/audit_maintenance.py::prune). */
+  /** Days the audit events (IP addresses, user agents) stay in the database (default 35). */
   audit_retention_days: number;
+  /** Days the weekly audit archives stay on storage before deletion (default 365, never fewer than
+   * `audit_retention_days`). */
+  audit_archive_retention_days: number;
+  /** The value is set by `NOCT_AUDIT_RETENTION_DAYS` / `NOCT_AUDIT_ARCHIVE_RETENTION_DAYS`: read-only. */
+  audit_retention_from_env?: boolean;
+  audit_archive_retention_from_env?: boolean;
   /** Footer shown on every public page, of the platform and of each blog
    * (free Markdown, images and links included). Columns 1/2 are the default,
    * and each blog can override them in BlogConfig.footer. Column 3 and the
@@ -1435,6 +1462,40 @@ export interface OutlineNode {
   position: number;
   depth: number;
   is_visible: boolean;
+  /** Translation group: one node per group. The node shows the translation in the requested language when it
+   * exists, otherwise the main language of the Space. */
+  group_id?: string;
+  translations?: OutlineTranslation[];
+}
+
+export interface OutlineTranslation {
+  id: string;
+  slug: string;
+  title: string;
+  locale: string;
+  status: PostStatus;
+  is_visible: boolean;
+}
+
+/** A version of the documentation: read-only snapshot of the published pages (`/{space}/versioni/{slug}`). */
+export interface DocVersion {
+  slug: string;
+  label: string;
+  pages: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DocVersionPage {
+  id: string;
+  version: string;
+  version_label: string;
+  slug: string;
+  locale: string;
+  title: string;
+  content: string;
+  translations: { id: string; slug: string; title: string; locale: string }[];
+  updated_at: string;
 }
 
 export interface RevisionSummary {
@@ -1850,4 +1911,323 @@ export interface DirectoryTakeover {
   skipped_domain_limit: number;
   replica_age_seconds: number;
   replica_expired: boolean;
+}
+
+/** Source format of an import (module `import`). */
+export type ImportFormat = "wordpress" | "ghost" | "drupal" | "joomla" | "csv" | "json" | "xml";
+
+/** Options of an import, sent as JSON text. Absent keys use the defaults of the backend. */
+export interface ImportOptions {
+  status?: "keep" | "draft";
+  on_conflict?: "skip" | "rename";
+  import_media?: boolean;
+  include_pages?: boolean;
+  base_url?: string;
+  content_format?: "html" | "markdown" | "text";
+  records?: string;
+}
+
+/** Field mapping: target field → source field(s) (the first non-empty one wins; `content` joins them). */
+export type ImportMapping = Record<string, string | string[]>;
+
+/** One converted item of the preview; with `error` it cannot be imported. */
+export interface ImportPreviewItem {
+  error?: string | null;
+  title: string;
+  slug: string | null;
+  status: string;
+  published_at: string | null;
+  tags: string[];
+  category: string | null;
+  cover_image: string | null;
+  excerpt: string;
+}
+
+export interface ImportPreview {
+  format: ImportFormat;
+  total: number;
+  fields: string[];
+  /** `null` for a generic file previewed without a mapping (only `total` and `fields`). */
+  mapping: ImportMapping | null;
+  items: ImportPreviewItem[];
+  warnings: string[];
+}
+
+export interface ImportJob {
+  id: string;
+  format: ImportFormat;
+  filename: string;
+  status: "queued" | "running" | "done" | "failed";
+  items_total: number;
+  processed: number;
+  created_count: number;
+  skipped_count: number;
+  failed_count: number;
+  media_imported: number;
+  media_failed: number;
+  errors: { index: number; title: string; error: string }[];
+  error: string | null;
+  mapping: ImportMapping;
+  options: ImportOptions;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+/** Options of an export (module `export`). */
+export interface ExportInput {
+  format: ImportFormat;
+  /** Generic formats only (csv, json, xml); the others always carry HTML. */
+  content_format?: "markdown" | "html";
+  include_drafts?: boolean;
+  include_media?: boolean;
+}
+
+/** One page of a public archive (`GET /blogs/{slug}/{bibliography|media-bibliography|links-bibliography}/page`):
+ * searched, filtered and paginated on the server. */
+export interface ArchiveResult<T> {
+  items: T[];
+  /** Entries after the filters. */
+  total: number;
+  /** Effective page, clamped to the valid range. */
+  page: number;
+  page_count: number;
+  page_size: number;
+  offset: number;
+  /** Years with at least one citation, newest first. */
+  years: number[];
+  /** Bibliography only: the types present in the whole bibliography. */
+  kinds?: string[];
+  /** Bibliography only: entries per type, entries and distinct citing posts of the whole bibliography. */
+  kind_counts?: Record<string, number>;
+  all_total?: number;
+  post_count?: number;
+  /** Links only: distinct sites among the entries after the filters. */
+  hosts?: number;
+}
+
+/** A module compiled in the binary (`GET /admin/modules`). */
+export interface ModuleInfo {
+  name: string;
+  version: string;
+  kind: "core" | "optional";
+  description: string;
+  requires: string[];
+  default_enabled: boolean;
+  /** Wanted by the administrator. */
+  enabled: boolean;
+  /** Running in this replica (the others converge within seconds). */
+  active: boolean;
+  pending: boolean;
+  error: string | null;
+  /** Active modules that depend on this one. */
+  required_by: string[];
+  /** In solo, the mode switches it off anyway. */
+  off_in_solo: boolean;
+  /** Fixed by the server configuration (NOCT_MODULES_ENABLED / NOCT_MODULES_DISABLED): not editable here. */
+  locked: boolean;
+}
+
+export type CustomFieldType = "text" | "textarea" | "number" | "date" | "url" | "boolean" | "select";
+
+export interface CustomField {
+  id: string;
+  key: string;
+  label: string;
+  field_type: CustomFieldType;
+  /** Choices of a `select` field. */
+  options: string[];
+  help: string;
+  /** Shown to the readers; otherwise only to who writes in the Space. */
+  public: boolean;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CustomFieldInput {
+  key: string;
+  label: string;
+  field_type: CustomFieldType;
+  options?: string[];
+  help?: string;
+  public?: boolean;
+  position?: number;
+}
+
+export type CustomFieldValue = string | number | boolean;
+export type CustomFieldValues = Record<string, CustomFieldValue | null>;
+
+export interface PublicCustomField {
+  key: string;
+  label: string;
+  field_type: CustomFieldType;
+  value: CustomFieldValue;
+}
+
+export interface ExportJob {
+  id: string;
+  format: ImportFormat;
+  status: "queued" | "running" | "done" | "failed" | "expired";
+  options: { content_format: "markdown" | "html"; include_drafts: boolean; include_media: boolean };
+  items_count: number;
+  media_count: number;
+  media_skipped: number;
+  file_size: number;
+  downloadable: boolean;
+  error: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  expires_at: string | null;
+}
+
+/** Result of one `[[noct:...]]` tag, expanded by the backend (`snippets` module). */
+export interface SnippetResult {
+  /** Canonical tag, without the Markdown escapes: the text a reader would see. */
+  tag: string;
+  name: string;
+  /** Sanitized HTML (empty on error). */
+  html: string;
+  text: string;
+  /** `unknown` | `args_invalid` | `render_failed` | `too_large` | `too_many`; null when it worked. */
+  error: string | null;
+}
+
+export interface SnippetParam {
+  name: string;
+  description: string;
+  default: string | null;
+  required: boolean;
+}
+
+/** Definition of a snippet: base (compiled in), platform (administrators) or Space (owner). */
+export interface SnippetDef {
+  id: string;
+  scope: "base" | "platform" | "space";
+  name: string;
+  description: string;
+  params: SnippetParam[];
+  template_html: string;
+  template_text: string;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface SnippetCatalog {
+  base: SnippetDef[];
+  platform: SnippetDef[];
+  space: SnippetDef[] | null;
+}
+
+export interface SnippetInput {
+  name: string;
+  description?: string;
+  params?: SnippetParam[];
+  template_html: string;
+  template_text?: string;
+}
+
+export interface SnippetPreviewInput {
+  content: string;
+  /** Unsaved definition, used in place of the saved one with the same name. */
+  draft?: Pick<SnippetInput, "name" | "params" | "template_html" | "template_text">;
+}
+
+/** Who owns a layout: a Space (its owner) or the platform (administrators). */
+export type LayoutOwner = "space" | "platform";
+
+/** One block of a layout (visual builder). The keys besides `id` and `type` depend on the type:
+ * see `lib/layout.ts` (`BLOCK_TYPES`) and the validation in `modules/layouts/src/model.rs`. */
+export interface LayoutBlock {
+  id: string;
+  type: string;
+  title?: string;
+  markdown?: string;
+  view?: string;
+  limit?: number;
+  tag?: string;
+  category?: string;
+  locale?: string;
+  filterable?: boolean;
+  url?: string;
+  alt?: string;
+  caption?: string;
+  link?: string;
+  label?: string;
+  style?: "primary" | "secondary";
+  cover?: boolean;
+  columns?: LayoutBlock[][];
+}
+
+/** A page layout: blocks of the main column and of the side column (empty = full width). */
+export interface PageLayout {
+  main: LayoutBlock[];
+  aside: LayoutBlock[];
+}
+
+/** `GET .../layouts/{page}`: `layout` is null when the page uses the default layout. */
+export interface LayoutResponse {
+  page: string;
+  layout: PageLayout | null;
+  /** Expanded `[[noct:...]]` tags of the `text` blocks (`snippets` module on). */
+  snippets: SnippetResult[];
+  updated_at: string | null;
+}
+
+/** `POST .../layouts/{page}/preview`: a draft stored for 10 minutes under `token`. For the
+ * `newsletter` page `html` and `text` are the email around a sample body. */
+export interface LayoutPreview {
+  token: string;
+  expires_in: number;
+  html: string | null;
+  text: string | null;
+}
+
+/** `GET /layouts/previews/{token}`: the draft of a preview; `blog` is the Space slug (null = platform). */
+export interface LayoutDraft {
+  page: string;
+  blog: string | null;
+  layout: PageLayout;
+  snippets: SnippetResult[];
+}
+
+/** `GET /domains`: an active personal domain (verified, public Space) and its Space. */
+export interface DomainMapping {
+  domain: string;
+  slug: string;
+}
+
+export type BlogDomainStatus = "pending" | "verified" | "failed";
+
+/** `GET|PUT /blogs/{slug}/domain`, `POST /blogs/{slug}/domain/verify`: personal domain of a Space (owner only). */
+export interface BlogDomain {
+  domain: string;
+  status: BlogDomainStatus;
+  /** TXT record to publish: `_notturni-challenge.{domain}` = `notturni-verify={token}`. */
+  txt_record_name: string;
+  txt_record_value: string;
+  /** Name to point the domain to with a CNAME (`{slug}.{host}`, or `{host}` without subdomains). */
+  cname_target: string;
+  /** Verified and the Space is public: only then the domain serves the Space. */
+  active: boolean;
+  verified_at: string | null;
+  /** Apex domain (`example.com`): DNS allows no CNAME there, the A/AAAA records are used instead. */
+  apex: boolean;
+  /** Ingress addresses for the A/AAAA records (empty when the instance does not publish them). */
+  a_records: string[];
+  aaaa_records: string[];
+}
+
+/** `GET /admin/blog-domains`: personal domains of every Space (platform staff). */
+export interface AdminBlogDomain {
+  id: string;
+  domain: string;
+  status: BlogDomainStatus;
+  active: boolean;
+  blog_slug: string;
+  blog_title: string;
+  owner_username: string;
+  verified_at: string | null;
+  created_at: string;
 }

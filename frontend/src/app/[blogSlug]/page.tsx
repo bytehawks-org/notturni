@@ -23,11 +23,11 @@ export default async function BlogHomePage({
   searchParams,
 }: {
   params: Promise<PageParams>;
-  searchParams: Promise<{ category?: string }>;
+  searchParams: Promise<{ category?: string; layout_preview?: string }>;
 }) {
-  const [{ blogSlug }, { category }] = await Promise.all([params, searchParams]);
+  const [{ blogSlug }, { category, layout_preview: preview }] = await Promise.all([params, searchParams]);
   if (isPrimaryBlog(blogSlug, await getPrimaryBlogSlug()) && !(await isOnBlogSubdomain(blogSlug))) {
     permanentRedirect(category ? `/?category=${encodeURIComponent(category)}` : "/");
   }
-  return <BlogHome blogSlug={blogSlug} category={category} />;
+  return <BlogHome blogSlug={blogSlug} category={category} preview={preview} />;
 }

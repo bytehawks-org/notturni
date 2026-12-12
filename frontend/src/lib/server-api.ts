@@ -7,6 +7,8 @@ import { AccessRequiredError, isAccessRequired } from "./access-required";
 import { REVALIDATE_SECONDS, revalidateTags } from "./revalidate";
 import { isSolo } from "./site";
 import type {
+  DomainMapping,
+  ArchiveResult,
   Backlink,
   BibliographyEntry,
   Blog,
@@ -15,9 +17,13 @@ import type {
   Interest,
   GraphData,
   InstanceConfig,
+  LayoutDraft,
+  LayoutResponse,
   LegalLink,
   LinkBibliographyEntry,
   MediaBibliographyEntry,
+  DocVersion,
+  DocVersionPage,
   OutlineNode,
   Page,
   Post,
@@ -132,24 +138,40 @@ export async function getPublicPlatformPages(): Promise<Page[]> {
   return (await res.json()) as Page[];
 }
 
-const PRIMARY_SLUG_REVALIDATE_SECONDS = 5;
+const PUBLIC_CONFIG_REVALIDATE_SECONDS = 5;
+
+/** `GET /api/v1/config` read on the server. Short window: before the first registration the primary slug is null, and
+ * a module switched on or off from the admin should show within seconds. `null` if the request fails. */
+async function getPublicConfig(): Promise<Partial<InstanceConfig> | null> {
+  try {
+    const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/config`, {
+      next: { revalidate: PUBLIC_CONFIG_REVALIDATE_SECONDS },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as Partial<InstanceConfig>;
+  } catch {
+    return null;
+  }
+}
 
 /** Slug of the instance's primary blog (`primary_blog_slug` of `GET /api/v1/config`). `null` in platform mode,
  * if not set, or if the request fails (the site stays usable without it). */
 export async function getPrimaryBlogSlug(): Promise<string | null> {
   if (!isSolo()) return null;
-  try {
-    // Short window: before the first registration the slug is null, and a long cache would keep the
-    // platform-style home for minutes after the owner registers.
-    const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/config`, {
-      next: { revalidate: PRIMARY_SLUG_REVALIDATE_SECONDS },
-    });
-    if (!res.ok) return null;
-    const config = (await res.json()) as Partial<InstanceConfig>;
-    return config.primary_blog_slug ?? null;
-  } catch {
-    return null;
-  }
+  return (await getPublicConfig())?.primary_blog_slug ?? null;
+}
+
+/** Active optional modules (`modules` of `GET /api/v1/config`). `null` if unknown (request failed, older backend):
+ * then nothing is hidden. */
+export async function getActiveModules(): Promise<string[] | null> {
+  return (await getPublicConfig())?.modules ?? null;
+}
+
+/** Whether an optional module is active. Unknown list (see `getActiveModules`): `true`, the page works as before and
+ * the backend answers 404 for the routes of a module that is off. */
+export async function isModuleActive(name: string): Promise<boolean> {
+  const modules = await getActiveModules();
+  return modules === null || modules.includes(name);
 }
 
 /** Public detail of a blog. `null` if not found or not visible (404). With `gate` throws `AccessRequiredError` if the
@@ -206,6 +228,96 @@ export async function getBlogLinksBibliography(slug: string): Promise<LinkBiblio
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Errore ${res.status} nel recupero della bibliografia dei link.`);
   return (await res.json()) as LinkBibliographyEntry[];
+}
+
+/** Query of one archive page: search, period, page, and for the bibliography `kind` and `sort`. */
+export interface ArchivePageQuery {
+  q?: string;
+  year?: number | null;
+  month?: number | null;
+  page?: number;
+  page_size?: number;
+  kind?: string;
+  sort?: string;
+}
+
+async function getArchivePage<T>(slug: string, section: string, query: ArchivePageQuery, what: string): Promise<ArchiveResult<T> | null> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
+  }
+  const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/blogs/${slug}/${section}/page?${params}`, {
+    next: { revalidate: REVALIDATE_SECONDS, tags: [revalidateTags.blog(slug)] },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Errore ${res.status} nel recupero ${what}.`);
+  return (await res.json()) as ArchiveResult<T>;
+}
+
+/** One page of the bibliography, searched and filtered on the server. */
+export const getBlogBibliographyPage = (slug: string, query: ArchivePageQuery) =>
+  getArchivePage<BibliographyEntry>(slug, "bibliography", query, "della bibliografia");
+
+/** One page of the media bibliography, searched and filtered on the server. */
+export const getBlogMediaBibliographyPage = (slug: string, query: ArchivePageQuery) =>
+  getArchivePage<MediaBibliographyEntry>(slug, "media-bibliography", query, "della bibliografia dei media");
+
+/** One page of the links bibliography, searched on the server and ordered by host (largest groups first). */
+export const getBlogLinksBibliographyPage = (slug: string, query: ArchivePageQuery) =>
+  getArchivePage<LinkBibliographyEntry>(slug, "links-bibliography", query, "della bibliografia dei link");
+
+/** Block layout of a Space page (visual builder, `layouts` module). `null` when the page has no saved
+ * layout, when the module is off or the Space is not visible: the caller shows the default page. */
+export async function getSpaceLayout(slug: string, page = "home"): Promise<LayoutResponse | null> {
+  try {
+    const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/blogs/${slug}/layouts/${page}`, {
+      next: { revalidate: REVALIDATE_SECONDS, tags: [revalidateTags.blog(slug)] },
+    });
+    if (!res.ok) return null;
+    const out = (await res.json()) as LayoutResponse;
+    return out.layout ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Block layout of a platform page; `null` as in `getSpaceLayout`. Tag `feed`: the backend invalidates it on save. */
+export async function getPlatformLayout(page = "home"): Promise<LayoutResponse | null> {
+  try {
+    const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/layouts/${page}`, {
+      next: { revalidate: REVALIDATE_SECONDS, tags: [revalidateTags.feed()] },
+    });
+    if (!res.ok) return null;
+    const out = (await res.json()) as LayoutResponse;
+    return out.layout ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Query parameter of the live preview of the builder: the token of a draft. */
+export const LAYOUT_PREVIEW_PARAM = "layout_preview";
+
+/** The draft of a preview token when it is for this very page (`blog` null = platform), else null.
+ * Never cached: the draft changes at every edit of the builder. */
+export async function getLayoutPreview(token: string | undefined, page: string, blog: string | null): Promise<LayoutResponse | null> {
+  if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
+  try {
+    const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/layouts/previews/${token}`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const draft = (await res.json()) as LayoutDraft;
+    if (draft.page !== page || draft.blog !== blog) return null;
+    return { page, layout: draft.layout, snippets: draft.snippets, updated_at: null };
+  } catch {
+    return null;
+  }
+}
+
+/** The layout of a page: the preview draft when `preview` is a valid token for it, else the saved one. */
+export async function getPageLayout(page: string, blog: string | null, preview?: string): Promise<LayoutResponse | null> {
+  const draft = await getLayoutPreview(preview, page, blog);
+  if (draft) return draft;
+  return blog ? getSpaceLayout(blog, page) : getPlatformLayout(page);
 }
 
 /** Multi-blog feed for the homepage: published posts of all blogs, newest first. */
@@ -390,6 +502,38 @@ export async function getPublicOutline(blogSlug: string, locale?: string): Promi
   });
   if (!res.ok) throw new Error(`Errore ${res.status} nel recupero dell'indice dello spazio.`);
   return (await res.json()) as OutlineNode[];
+}
+
+/** Versions of the documentation of a wiki/docs Space (empty on error: the selector simply does not appear). */
+export async function getPublicVersions(blogSlug: string): Promise<DocVersion[]> {
+  const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/blogs/${blogSlug}/versions`, {
+    next: { revalidate: REVALIDATE_SECONDS, tags: [revalidateTags.blog(blogSlug)] },
+  });
+  if (!res.ok) return [];
+  return (await res.json()) as DocVersion[];
+}
+
+/** Index of a version in `locale`; `null` if the version does not exist. */
+export async function getPublicVersionOutline(blogSlug: string, version: string, locale?: string): Promise<OutlineNode[] | null> {
+  const query = locale ? `?locale=${encodeURIComponent(locale)}` : "";
+  const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/blogs/${blogSlug}/versions/${encodeURIComponent(version)}/outline${query}`, {
+    next: { revalidate: REVALIDATE_SECONDS, tags: [revalidateTags.blog(blogSlug)] },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Errore ${res.status} nel recupero dell'indice della versione.`);
+  return (await res.json()) as OutlineNode[];
+}
+
+/** A page of a version by slug; `null` if the version or the page does not exist. */
+export async function getPublicVersionPage(blogSlug: string, version: string, page: string, locale?: string): Promise<DocVersionPage | null> {
+  const query = locale ? `?locale=${encodeURIComponent(locale)}` : "";
+  const res = await fetch(
+    `${BACKEND_INTERNAL_URL}/api/v1/blogs/${blogSlug}/versions/${encodeURIComponent(version)}/pages/${encodeURIComponent(page)}${query}`,
+    { next: { revalidate: REVALIDATE_SECONDS, tags: [revalidateTags.blog(blogSlug)] } },
+  );
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Errore ${res.status} nel recupero della pagina della versione.`);
+  return (await res.json()) as DocVersionPage;
 }
 
 /** Pages of the same space that link to the post with a `[[link]]` (wiki/docs spaces). */
@@ -598,6 +742,21 @@ export async function getSitemapPage(offset: number, limit: number): Promise<Sit
     return res.ok ? ((await res.json()) as SitemapPage) : null;
   } catch {
     return null;
+  }
+}
+
+/** Active personal domains of the Spaces (`GET /domains`, `custom_domains` module): slug → domain. Empty on error
+ * and with the module off. Used to write canonical addresses in the portal feeds and sitemaps. */
+export async function getSpaceDomains(): Promise<Map<string, string>> {
+  try {
+    const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/domains`, {
+      next: { revalidate: 60, tags: [revalidateTags.feed()] },
+    });
+    if (!res.ok) return new Map();
+    const rows = (await res.json()) as DomainMapping[];
+    return new Map(rows.map((r) => [r.slug, r.domain]));
+  } catch {
+    return new Map();
   }
 }
 

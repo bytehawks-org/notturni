@@ -1,0 +1,28 @@
+# Impaginazioni a blocchi (visual builder). Due tabelle con lo stesso schema, come snippet e
+# pagine: quelle di uno Spazio (`space_layouts`, gestite dal proprietario) e quelle della
+# piattaforma (`platform_layouts`, gestite dagli amministratori). `page` è la pagina impaginata
+# (`model::SPACE_PAGES`, `PLATFORM_PAGES`). Nessuna riga = la pagina usa l'impaginazione predefinita del frontend.
+
+[[table]]
+name = "space_layouts"
+timestamps = true
+columns = [
+  { name = "id", type = "uuid", pk = true, default = "gen_random_uuid()" },
+  { name = "blog_id", type = "uuid", ref = "blogs.id", on_delete = "cascade" },
+  { name = "page", type = "varchar(40)" },
+  # {main: [blocco], aside: [blocco]}, validato da `model::validate`
+  { name = "layout", type = "jsonb" },
+  { name = "updated_by_id", type = "uuid", null = true, ref = "users.id", on_delete = "set_null" },
+]
+uniques = [{ name = "uq_space_layout_page", columns = ["blog_id", "page"] }]
+
+[[table]]
+name = "platform_layouts"
+timestamps = true
+columns = [
+  { name = "id", type = "uuid", pk = true, default = "gen_random_uuid()" },
+  { name = "page", type = "varchar(40)" },
+  { name = "layout", type = "jsonb" },
+  { name = "updated_by_id", type = "uuid", null = true, ref = "users.id", on_delete = "set_null" },
+]
+uniques = [{ name = "uq_platform_layout_page", columns = ["page"] }]

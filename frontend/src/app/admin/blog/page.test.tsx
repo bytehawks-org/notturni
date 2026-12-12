@@ -5,7 +5,7 @@ import AdminBlogsPage from "@/app/admin/blog/page";
 import { renderWithIntl } from "@/test/render";
 
 const flags = vi.hoisted(() => ({ isSolo: false, subdomainsEnabled: true }));
-vi.mock("@/components/SiteConfigProvider", () => ({ useSiteFlags: () => flags }));
+vi.mock("@/components/SiteConfigProvider", () => ({ useModule: () => true, useModules: () => () => true, useSiteFlags: () => flags }));
 const toast = vi.hoisted(() => vi.fn());
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => toast }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));

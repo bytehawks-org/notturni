@@ -26,7 +26,7 @@ that you can read a YAML file.
 | 04 | [Blogs](user/04-blogs.md) | Creating and configuring a space: name rules, limits, visibility, appearance, settings, collaborators and deletion. |
 | 05 | [Writing posts](user/05-writing-posts.md) | The editor, formatting, images, mentions, notes, tags, categories, cover images, status and scheduling. |
 | 06 | [Media and references](user/06-media-and-references.md) | The media library, bibliography, link collection and their public pages. |
-| 07 | [Pages, publications and wiki](user/07-pages-publications-wiki.md) | Static pages, publications, wiki spaces and Git export. |
+| 07 | [Pages, publications and wiki](user/07-pages-publications-wiki.md) | Static pages, publications, wiki spaces, integrated wiki and Git export. |
 | 08 | [Comments and moderation](user/08-comments-and-moderation.md) | Commenting, anonymous comments, moderation by owners, blocking and reports. |
 | 09 | [Newsletter](user/09-newsletter.md) | Newsletters for blog owners and subscribers. |
 | 10 | [Reading and discovery](user/10-reading-and-discovery.md) | The home feed, trends, tags, search, interests, fragments and the link map. |

@@ -4,6 +4,7 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 `podman compose up`, `compose.yaml` overrides many values with the internal service names. In Kubernetes, they live in
 `k8s/configmap.yaml` (non-sensitive values) and `k8s/secret.yaml` (secrets).
 
+- The map of each variable to its Helm value, grouped by scope, is in [PARAMETERS.md](PARAMETERS.md). The modules and their dependencies are in [MODULES.md](MODULES.md).
 - The **Scope** column shows who reads the variable: `core` (platform, `crates/noct-core/src/config.rs`) or the module that declares it in the `[config]` section of its `module.toml`. A name belongs to one module only.
 - **Secret**: do not commit it, do not log it. In Kubernetes, it goes in the `Secret`. `scripts/gen-env.sh` generates random values.
 - An empty value is the same as an unset variable.
@@ -25,8 +26,11 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 | `NOCT_DEFAULT_INTERESTS` | interests | list of 16 entries | no | JSON with the initial list of interests. Empty = default. | `[{"key":"music","translations":{"it":"Musica","en":"Music"}}]` |
 | `NOCT_EXPERIMENTAL_FEATURES` | core | empty (all off) | no | **Experimental, opt-in.** Comma-separated list of `wiki` and/or `docs`: enables the creation of Spaces of that type and their display mode. When off, the platform offers only blogs (the API answers `400` and the interface does not offer the types). Turning a feature off later does not delete or hide the Spaces already created. An unknown name prevents startup. In Kubernetes, it lives in the ConfigMap `notturni-config`; backend and worker must be restarted. | `wiki,docs` |
 | `NOCT_MODULES` | core | default modules | no | Optional modules active at the **first** installation (comma-separated). After that, the state in the database applies: see the [caveat](#existing-database-moved-to-solo). Change it with `POST /api/v1/admin/modules/{name}/enable` or `.../disable` (Super Admin). The solo list in `.env.example` is the default set without `image_moderation`. | `wiki,git_sync,newsletter` |
+| `NOCT_MODULES_ENABLED` | core | empty | no | Optional modules always **on** (comma-separated). Reapplied at **every** start over the state saved from the web UI, and locked in `/admin/modules` (`locked: true`, enable/disable answer 409). The modules they require are switched on and locked too. See [Modules fixed by the operator](#modules-fixed-by-the-operator). | `wiki,graph` |
+| `NOCT_MODULES_DISABLED` | core | empty | no | Optional modules always **off** (comma-separated), with the same rules. The modules that require them are switched off and locked too. A module in both lists, a core module, an unknown name or a dependency conflict between the two lists stops the start-up. | `newsletter,comments` |
 | `NOCT_BIND_ADDR` | core | `0.0.0.0:8000` | no | API listen address. | `127.0.0.1:8000` |
 | `NOCT_TRUSTED_PROXIES` | core | `1` | no | Number of trusted proxies in front of the API (real IP in rate limiting and audit). | `2` |
+| `NOCT_TRUSTED_PROXY_CIDRS` | api | `127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,::1/128,fc00::/7` | no | Comma-separated networks of the proxies allowed to send `X-Forwarded-For`. From any other TCP peer the header is removed, so a client that reaches the API port directly cannot forge its address. Empty value: no peer is trusted. | `10.42.0.0/16` |
 | `NOCT_APP_ENV` | frontend | — | no | Environment label (`production` in the ConfigMap). The frontend reads it in `frontend/src/lib/site.ts`: with `production`, the default site URL is `https://$NOCT_INSTANCE_FQDN` (see `NOCT_SITE_URL`). The backend does not read it. | `production` |
 
 ## First Super Admin
@@ -62,6 +66,7 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 | `NOCT_BACKEND_INTERNAL_URL` | frontend | `NEXT_PUBLIC_API_URL`, then `http://localhost:8000` | recommended | Internal backend URL used by server-side rendering (avoids leaving the cluster network). | `http://backend:8000` |
 | `NOCT_SITE_NAME` | frontend, auth | `Notturni` (frontend); unset (auth) | no | Frontend: platform name in the header, login, dashboard, titles, feed, manifest and interface texts. The name set in `/admin/seo` takes precedence. Read at runtime. Auth (backend, `module.toml` option `site_name`): in `solo` it is the title of the primary blog, and its slug is derived from it. If unset or blank, the owner's username is used. The backend does not read `/admin/seo`, so the primary blog keeps the name it got at creation. See [Solo personal site](#solo-personal-site). | `Blue Inks` |
 | `NOCT_SITE_URL` | frontend | `https://$NOCT_INSTANCE_FQDN` if `NOCT_APP_ENV=production`, then `NEXT_PUBLIC_SITE_URL`, then `http://localhost:3000` | no | Public site URL (canonical, sitemap, blog subdomains, CSP). Read at runtime. | `https://notturni.example.com` |
+| `NOCT_API_PUBLIC_URL` | core, frontend | backend: `NOCT_SITE_URL`, then empty (relative URLs); frontend: see `frontend/src/lib/site.ts` | no | Public origin of the API as the browser reaches it. The backend uses it as the base of the URLs of the media of `members` and `private` Spaces (`{base}/api/v1/media/private/{key}`), which the browser loads with the HttpOnly cookie `noct_media_token`: frontend and API must be on the same site (same registrable domain) for the cookie to travel. Empty is right behind an Ingress that routes `/api` on the site host. The frontend also adds a plain-HTTP origin of it to the CSP `img-src`. Changing it later leaves the URLs already stored in the contents unchanged. | `https://example.com` |
 | `NOCT_API_PUBLIC_URL` | frontend | `NEXT_PUBLIC_API_URL`, then the site URL | no | API URL used by the browser. Empty = same origin as the site (the Ingress routes `/api` to the backend). Read at runtime. | `https://api.example.com` |
 | `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_SITE_URL` | frontend | empty | no | Local development fallback only (build args, embedded in the bundle; `compose.yaml` sets them). In production, use the `NOCT_*` variables above: no rebuild is needed to change the domain. | `http://localhost:8000` |
 
@@ -104,7 +109,7 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 | `NOCT_S3_BUCKET_AUDIT` | core | `notturni-audit` | no | Audit log archives (private). | `notturni-audit` |
 | `NOCT_S3_PUBLIC_ACCESS` | compose | `website` | no | Public exposure mode of the Garage buckets (`compose.yaml` only). | `website` |
 | `NOCT_LOCAL_STORAGE_BASE_PATH` | core | `./data/storage` | no | Local storage directory (in the image: `/data/storage`). | `/data/storage` |
-| `NOCT_LOCAL_STORAGE_PUBLIC_URL` | core | `http://localhost:8000/storage` | no | Public URL of the local storage, as the **browser** reaches it. Behind an Ingress it must be a real URL that routes `/storage` to the backend, for example `https://example.com/storage`; the default only works on a developer machine. The Helm chart derives it from `ingress.host`. The frontend reads it too, to allow the origin in the CSP `img-src`. Only the `avatars` and `content` buckets are served; the audit archive never is. Responses carry `X-Content-Type-Options: nosniff` and `Cache-Control: public, max-age=3600`. In the local compose stack the default URL points at the backend port (8000), not at the frontend (3000). | `https://example.com/storage` |
+| `NOCT_LOCAL_STORAGE_PUBLIC_URL` | core | `http://localhost:8000/storage` | no | Public URL of the local storage, as the **browser** reaches it. Behind an Ingress it must be a real URL that routes `/storage` to the backend, for example `https://example.com/storage`; the default only works on a developer machine. The Helm chart derives it from `ingress.host`. The frontend reads it too, to allow the origin in the CSP `img-src`. Only the `avatars` bucket and, of the `content` bucket, the media of public Spaces (`{site}/userdata/{owner}/{space}/media/{file}`) are served; the audit archive, the post copies and the `privdata` area of non-public Spaces never are. Responses carry `X-Content-Type-Options: nosniff` and `Cache-Control: public, max-age=3600`. In the local compose stack the default URL points at the backend port (8000), not at the frontend (3000). | `https://example.com/storage` |
 | `NOCT_GARAGE_RPC_SECRET` | garage | — | yes (with Garage) | **Secret.** 64 hex characters, daemon RPC. | `openssl rand -hex 32` |
 | `NOCT_GARAGE_ADMIN_TOKEN` | garage | — | yes (with Garage) | **Secret.** Admin API token (port 3903, not published). | `openssl rand -base64 32` |
 | `NOCT_GARAGE_ADMIN_URL` | `noct-ctl` | `http://garage:3903` | no | Admin endpoint used by `garage-bootstrap`. | `http://garage:3903` |
@@ -121,6 +126,8 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 | `NOCT_BACKUP_S3_ACCESS_KEY_ID` | backup | — | no | Access key. | `<key id>` |
 | `NOCT_BACKUP_S3_SECRET_ACCESS_KEY` | backup | — | no | **Secret.** | `<secret>` |
 | `NOCT_AUDIT_ARCHIVE_ENABLED` | audit | `true` | no | Archives the completed ISO weeks of the log to storage before deleting them (the retention in days is set in `/admin/config`). | `true` |
+| `NOCT_AUDIT_RETENTION_DAYS` | audit | — (panel value, default `35`) | no | Days the audit events (IP addresses, user agents) stay in the database, 7-3650. When set it wins over `/admin/config`, which shows the field read-only. A wrong value blocks the startup. | `35` |
+| `NOCT_AUDIT_ARCHIVE_RETENTION_DAYS` | audit | — (panel value, default `365`) | no | Days the weekly audit archives stay on the private bucket, counted from the end of the week, 30-3650 and never fewer than the database retention; then the daily job deletes them. Same precedence rule. The copies in the external backup follow `NOCT_BACKUP_*` rules, not this one. | `365` |
 
 ## Email, moderation, captcha
 
@@ -159,6 +166,14 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 |---|---|---|---|---|---|
 | `NOCT_DNS_SERVER` | custom_domains, federation | — (system resolver) | no | DNS server (`ip` or `ip:port`) for the TXT verification of personal domains and of federation peers. Read by the core, used by both. | `1.1.1.1:53` |
 | `NOCT_DNS_TIMEOUT_MS` | custom_domains | `5000` | no | DNS verification timeout. The federation lookups have a fixed 5 s timeout. | `5000` |
+| `NOCT_CUSTOM_DOMAINS_K8S_ENABLED` | custom_domains | `false` | no | Kubernetes reconciler of the Space personal domains (job `custom_domains.tls`): one Ingress + cert-manager certificate (HTTP-01) per active domain. Needs the Role of `k8s/custom-domains-rbac.yaml` on the pod that runs the jobs. | `true` |
+| `NOCT_CUSTOM_DOMAINS_K8S_NAMESPACE` | custom_domains | — (namespace of the pod service account) | no | Namespace of the generated Ingress resources. | `notturni` |
+| `NOCT_CUSTOM_DOMAINS_K8S_CLUSTER_ISSUER` | custom_domains | `letsencrypt-prod` | no | cert-manager ClusterIssuer of the certificates. | `letsencrypt-prod` |
+| `NOCT_CUSTOM_DOMAINS_K8S_INGRESS_CLASS` | custom_domains | `traefik` | no | IngressClass of the generated Ingress resources. | `traefik` |
+| `NOCT_CUSTOM_DOMAINS_K8S_SERVICE`, `NOCT_CUSTOM_DOMAINS_K8S_SERVICE_PORT` | custom_domains | `frontend`, `3000` | no | Frontend Service that serves the Spaces. | `frontend` |
+| `NOCT_CUSTOM_DOMAINS_K8S_API_SERVICE`, `NOCT_CUSTOM_DOMAINS_K8S_API_SERVICE_PORT` | custom_domains | `backend`, `8000` | no | Backend Service that answers `/api` on the domains (`/api/v1/monitor` stays on the frontend): the sign-in on a Space domain keeps its session cookies on the domain itself. | `backend` |
+| `NOCT_CUSTOM_DOMAINS_APEX_IPV4`, `NOCT_CUSTOM_DOMAINS_APEX_IPV6` | custom_domains | — | no | Public addresses of the ingress or reverse proxy, comma separated. For an apex domain (`example.com`, no CNAME allowed) they are shown as the A/AAAA records to create; invalid entries are ignored. | `192.168.1.10` |
+| `NOCT_CUSTOM_DOMAINS_K8S_MIDDLEWARES` | custom_domains | — | no | Traefik middlewares of the generated Ingress resources (`router.middlewares` annotation). | `notturni-security-headers@kubernetescrd` |
 | `NOCT_FEDERATION_ALLOW_PRIVATE` | federation | `false` | no | Allows private addresses, plain `http` and `host:port` peers (all peer traffic then uses `http`), and single-label or IPv4 peer names. A warning is logged at module startup. **Disables the SSRF protection**: development and tests only. | `false` |
 | `NOCT_FEDERATION_MAX_FANOUT` | federation | `25` | no | Most linked peers asked by one federated search. Values are clamped to 0-25; `0` sends no search. | `25` |
 | `NOCT_FEDERATION_MAX_LINKS` | core | `10` | no | Open links of a platform, whatever their direction (active links and own pending requests). `0` allows none. Invalid values stop the startup. | `10` |
@@ -176,6 +191,10 @@ Reference for all `NOCT_*` variables (plus the two `NEXT_PUBLIC_*` variables of 
 | `NOCT_GIT_SYNC_GIT_BIN` | git_sync | `git` | no | `git` executable (present in the image). | `/usr/bin/git` |
 | `NOCT_GIT_SYNC_SSH_BIN` | git_sync | `ssh` | no | SSH client used by `git` (package `openssh-client`, present in the image). Change it only for non-standard paths and in tests. | `/usr/bin/ssh` |
 | `NOCT_GIT_SYNC_KEYSCAN_BIN` | git_sync | `ssh-keyscan` | no | Scanner that detects the SSH host key during configuration, to pin it. Change it only for non-standard paths and in tests. | `/usr/bin/ssh-keyscan` |
+| `NOCT_IMPORT_ALLOW_PRIVATE` | import | `false` | no | Allows image downloads from private and loopback hosts during an import. **Disables the SSRF protection**: development and tests only. | `false` |
+| `NOCT_IMPORT_MAX_MEDIA` | import | `500` | no | Most images downloaded by one import; the others keep their original URL. | `500` |
+| `NOCT_EXPORT_MAX_MEDIA_BYTES` | export | `268435456` | no | Most bytes of image files put in one export archive (the archive is built in memory by the worker); the other images stay as URLs in the exported file. | `536870912` |
+| `NOCT_EXPORT_RETENTION_DAYS` | export | `7` | no | Days an export archive stays downloadable (1–365); then the hourly purge deletes it from the private bucket. | `3` |
 
 ## Federation
 
@@ -271,7 +290,7 @@ monitor allowlist (see [Security and GDPR/NIS2](#security-and-gdprnis2)).
 | `NOCT_OTEL_SERVICE_NAME` | api, worker | `noct-api` / `noct-worker` | no | `service.name` on traces. | `noct-api` |
 | `NOCT_OTEL_SAMPLE_RATIO` | api, worker | `0.1` | no | Fraction of root traces sampled, from `0.0` to `1.0`. Invalid values stop startup. | `0.1` |
 | `NOCT_WORKER_METRICS_ADDR` | worker | unset (listener off) | no | Address of the worker listener: `GET /health` (no auth) and `GET /metrics` (Bearer token). Never publish it through an ingress. | `0.0.0.0:9464` |
-| `NOCT_GRAFANA_ADMIN_PASSWORD` | compose `observability` profile only | `admin` | **set it** | Password of the Grafana `admin` user. The default is used when the variable is unset. | `openssl rand -hex 16` |
+| `NOCT_GRAFANA_ADMIN_PASSWORD` | compose `observability` profile only | none | **yes** (profile only) | Password of the Grafana `admin` user. When it is unset or `admin`, the Grafana container exits at start. | `openssl rand -hex 16` |
 
 Startup fails when `NOCT_MONITORING_TOKEN` is shorter than 32 characters or is the placeholder.
 
@@ -319,11 +338,38 @@ With compose, `--profile platform` alone starts the services but does not wire t
 
 `NOCT_MODULES` applies only at the first installation. After that, the module table in the database wins. If you point a solo install at a database that already ran as `platform`, `image_moderation` stays active until you turn it off in `/admin/modules`, whatever `NOCT_MODULES` says.
 
+### Modules fixed by the operator
+
+Each optional module can be switched on or off in two ways:
+
+| Way | Where | When it applies | In `/admin/modules` |
+| --- | --- | --- | --- |
+| Web UI | `/admin/modules` (Super Admin, step-up) | at once, on every replica | editable |
+| Environment | `NOCT_MODULES_ENABLED` / `NOCT_MODULES_DISABLED`, Helm `modulesEnabled` / `modulesDisabled` | at **every** start | `locked: true`, read-only (409) |
+
+The environment wins: at start-up the backend writes these modules into the module table, and the other replicas follow within seconds. Remove a name from the lists to give the module back to the web UI; it keeps its last state.
+
+Dependencies follow the lists. A module that an enabled one requires is enabled and locked too. A module that requires a disabled one is disabled and locked too. The start-up stops with a clear error for a name in both lists, an unknown name, a core module in `NOCT_MODULES_DISABLED`, or two lists that contradict each other through the dependencies.
+
+A switched-off module keeps its tables and data. Its routes answer 404. `GET /api/v1/config` lists the active modules (`modules`), and the frontend hides the menus, tabs and public pages of the others. Export, backup and the media usage checks still read the data of a switched-off module, so nothing is lost or deleted while it is off.
+
+Dependencies between optional modules (the core modules are always on):
+
+| Module | Requires | Needed by |
+| --- | --- | --- |
+| `legal` | `pages` | — |
+| `directory` | `federation` | — |
+| `pages` | — | `legal` |
+| `federation` | — | `directory` |
+| all the others | — | — |
+
+`noct-ctl modules` lists the modules compiled into the binary.
+
 ### Solo personal site
 
 In `solo` the instance is a personal site with one primary blog. The behaviour is set by the code, with no extra variable, except `NOCT_SITE_NAME`:
 
-- **Primary blog.** Created at the first registration and at backend startup (idempotent), for the first user or the oldest active Super Admin. Its title is `NOCT_SITE_NAME`, or the owner's username if unset. Its slug is derived from the title (`-2`, `-3`, ... on a collision). The site root `/` shows it, and its posts are at `/post/<slug>`, and its sub-pages (`/pagina/...`, `/pub/...`, `/bibliografia`, `/media`, `/link`, `/search`, and the feed files `/feed.xml`, `/atom.xml`) are at the root too. The old `/<slug>/...` addresses of those pages answer `308` to the root. `GET /api/v1/config` returns its slug as `primary_blog_slug`. If the blog was removed by the purge of deleted blogs, the next backend restart creates a new one.
+- **Primary blog.** Created at the first registration and at backend startup (idempotent), for the first user or the oldest active Super Admin. Its title is the site name saved in `/admin/seo`, then `NOCT_SITE_NAME`, or the owner's username if neither is set. Its slug is derived from the title (`-2`, `-3`, ... on a collision). The site root `/` shows it, and its posts are at `/post/<slug>`, and its sub-pages (`/pagina/...`, `/pub/...`, `/bibliografia`, `/media`, `/link`, `/search`, and the feed files `/feed.xml`, `/atom.xml`) are at the root too. The old `/<slug>/...` addresses of those pages answer `308` to the root. `GET /api/v1/config` returns its slug as `primary_blog_slug`. If the blog was removed by the purge of deleted blogs, the next backend restart creates a new one.
 - **Spaces.** Other blogs are reached by path only (`/<slug>/`). Subdomains are off (`NOCT_SUBDOMAINS_ENABLED=false`, the `.env.example` default).
 - **Off in solo:** the creation of Spaces for other users (`POST /api/v1/admin/blogs` returns `400`; the admin form is hidden), the reserved-names list (`reserved_blog_names`), the minimum slug length, the user interests (selector, filter and profile values; stored values stay in the database), and the editing of site texts (`PUT /api/v1/admin/site-texts/{locale}` returns `403`; the admin page is hidden). Footer texts stay editable in the admin settings page (`/admin/impostazioni`).
 

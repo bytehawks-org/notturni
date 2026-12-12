@@ -6,7 +6,8 @@ facoltativo (OpenTelemetry Collector, Prometheus e Grafana), i template Zabbix, 
 
 I nomi completi delle metriche, i campi JSON e le regole di esposizione sono in [docs/MONITORING.md](../../../MONITORING.md).
 Le variabili d'ambiente sono in [docs/CONFIGURATION.md](../../../CONFIGURATION.md#monitoring-and-telemetry). Questo
-capitolo mostra come usarle.
+capitolo mostra come usarle. L'installazione degli strumenti esterni (Prometheus, Alertmanager, Grafana, Jaeger, Loki,
+Zabbix) e le regole di allarme pronte sono in [docs/MONITORING_STACK.md](../../../MONITORING_STACK.md) (in inglese).
 
 ## Indice
 
@@ -205,8 +206,8 @@ podman compose -f compose.yaml -f compose.platform.yaml --profile platform --pro
 Prima di avviare lo stack, imposta queste variabili in `.env`:
 
 - `NOCT_MONITORING_TOKEN`: almeno 32 caratteri. Il Collector lo invia come Bearer token.
-- `NOCT_GRAFANA_ADMIN_PASSWORD`: la password dell'utente `admin` di Grafana. **Se la variabile non è impostata, la
-  password è `admin`.** Impostala prima di qualsiasi uso fuori dalla tua macchina.
+- `NOCT_GRAFANA_ADMIN_PASSWORD`: la password dell'utente `admin` di Grafana. **Obbligatoria:** senza la variabile, o con
+  il valore `admin`, il container di Grafana termina all'avvio.
 
 | Servizio | Immagine | Binding sull'host | Ruolo |
 | --- | --- | --- | --- |

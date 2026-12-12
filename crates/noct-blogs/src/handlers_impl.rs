@@ -34,7 +34,16 @@ fn actor(ctx: &RouteCtx) -> Result<Actor, ApiError> {
 fn map_slug_conflict(err: sqlx::Error) -> ApiError {
     let is_slug_conflict = matches!(&err, sqlx::Error::Database(db)
         if db.code().as_deref() == Some("23505") && db.constraint() == Some("uq_blogs_slug"));
-    if is_slug_conflict { ApiError::conflict(noct_core::tr!("blogs.slug_taken")) } else { map_db_error(err, &[]) }
+    if is_slug_conflict {
+        ApiError::conflict(noct_core::tr!("blogs.slug_taken")).with_code("slug_taken")
+    } else {
+        map_db_error(err, &[])
+    }
+}
+
+/// A refused slug: `400` with code `slug_invalid`, so the client can show it under the field.
+fn slug_invalid(detail: String) -> ApiError {
+    ApiError::bad_request(detail).with_code("slug_invalid")
 }
 
 fn audit_err(e: noct_audit::AuditError) -> ApiError {
@@ -106,9 +115,9 @@ pub async fn create_blog(ctx: RouteCtx, body: BlogCreate) -> Result<Value, ApiEr
     let st = &ctx.state;
     let platform = noct_platform::get(&st.db).await?;
     if st.is_solo() {
-        rules::validate_slug_solo(&body.slug).map_err(ApiError::bad_request)?;
+        rules::validate_slug_solo(&body.slug).map_err(slug_invalid)?;
     } else {
-        rules::validate_slug(&body.slug, &platform.reserved_blog_names).map_err(ApiError::bad_request)?;
+        rules::validate_slug(&body.slug, &platform.reserved_blog_names).map_err(slug_invalid)?;
     }
     let fields = body_map(&ctx.body);
     let id = insert_space(&ctx, &body, &platform, Creation::SelfService { fields }).await?;
@@ -124,7 +133,7 @@ pub async fn create_space_as_admin(ctx: &RouteCtx, body: BlogCreate, owner: &str
     if st.is_solo() {
         return Err(ApiError::bad_request(noct_core::tr!("blogs.admin_create_solo_unavailable")));
     }
-    rules::validate_slug_admin(&body.slug).map_err(ApiError::bad_request)?;
+    rules::validate_slug_admin(&body.slug).map_err(slug_invalid)?;
     let owner = owner.trim();
     // a username cannot contain `@`, so the two lookups never overlap
     let (column, value) =
@@ -194,9 +203,15 @@ async fn insert_space(
         rules::resolve_display_mode(kind, body.display_mode.as_deref()).map_err(ApiError::bad_request)?;
     require_experimental(st, kind)?;
     require_experimental(st, display_mode)?;
+    if let Some(on) = body.wiki_enabled {
+        rules::validate_wiki_toggle(kind).map_err(ApiError::bad_request)?;
+        if on {
+            require_experimental(st, "wiki")?;
+        }
+    }
     let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO blogs (slug, title, subtitle, description, owner_id, visibility, default_locale, default_author_display_name, kind, display_mode)
-         VALUES ($1, $2, $3, $4, $5, $6::blog_visibility, $7, $8, $9::space_kind, $10::space_display_mode) RETURNING id",
+        "INSERT INTO blogs (slug, title, subtitle, description, owner_id, visibility, default_locale, default_author_display_name, kind, display_mode, wiki_enabled)
+         VALUES ($1, $2, $3, $4, $5, $6::blog_visibility, $7, $8, $9::space_kind, $10::space_display_mode, $11) RETURNING id",
     )
     .bind(&body.slug)
     .bind(&body.title)
@@ -208,6 +223,7 @@ async fn insert_space(
     .bind(body.default_author_display_name.clone().filter(|s| !s.is_empty()))
     .bind(kind)
     .bind(display_mode)
+    .bind(body.wiki_enabled.unwrap_or(false))
     .fetch_one(&mut *tx)
     .await
     .map_err(map_slug_conflict)?;
@@ -318,6 +334,22 @@ pub async fn update_blog(ctx: RouteCtx, body: BlogUpdate) -> Result<Value, ApiEr
         }
         None => None,
     };
+    if let Some(on) = body.wiki_enabled {
+        rules::validate_wiki_toggle(&kind).map_err(ApiError::bad_request)?;
+        if on {
+            require_experimental(st, "wiki")?;
+        } else {
+            // switching off would leave pages that no reader can reach: they must be converted or deleted first
+            let has_pages: bool =
+                sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM posts WHERE blog_id = $1 AND content_kind = 'wiki')")
+                    .bind(blog.id)
+                    .fetch_one(&mut *tx)
+                    .await?;
+            if has_pages {
+                return Err(ApiError::conflict(noct_core::tr!("blogs.wiki_pages_exist")));
+            }
+        }
+    }
     // the main language after this request: the new one if sent, otherwise the stored one
     let default_locale = body.default_locale.clone().unwrap_or(current_locale);
     let extra_locales = match &body.extra_locales {
@@ -345,6 +377,9 @@ pub async fn update_blog(ctx: RouteCtx, body: BlogUpdate) -> Result<Value, ApiEr
     if let Some(v) = display_mode {
         qb.push(", display_mode = ").push_bind(v).push("::space_display_mode");
     }
+    if let Some(v) = body.wiki_enabled {
+        qb.push(", wiki_enabled = ").push_bind(v);
+    }
     if let Some(v) = body.mentions_enabled {
         qb.push(", mentions_enabled = ").push_bind(v);
     }
@@ -363,6 +398,9 @@ pub async fn update_blog(ctx: RouteCtx, body: BlogUpdate) -> Result<Value, ApiEr
     if let Some(v) = body.public_map_enabled {
         qb.push(", public_map_enabled = ").push_bind(v);
     }
+    if let Some(v) = body.public_history_enabled {
+        qb.push(", public_history_enabled = ").push_bind(v);
+    }
     if let Some(v) = body.public_bibliography_enabled {
         qb.push(", public_bibliography_enabled = ").push_bind(v);
     }
@@ -377,6 +415,17 @@ pub async fn update_blog(ctx: RouteCtx, body: BlogUpdate) -> Result<Value, ApiEr
     }
     qb.push(" WHERE id = ").push_bind(blog.id);
     qb.build().execute(&mut *tx).await?;
+    // public <-> non-public: the media move between the public and the private storage area
+    if body.visibility.as_deref().is_some_and(|v| (v == "public") != (blog.visibility == "public")) {
+        noct_core::bus::outbox::enqueue(
+            &mut tx,
+            noct_core::bus::Kind::Job,
+            "media.relocate",
+            &json!({"blog_id": blog.id}),
+        )
+        .await
+        .map_err(ApiError::internal)?;
+    }
 
     st.extensions
         .apply(

@@ -4,3 +4,4 @@ interests:
   key_duplicate: "Duplicate interest key: '%{key}'."
   no_translation: "The interest '%{key}' has no translation."
   not_list: "`interests` must be a list."
+  solo_unavailable: "In the solo installation the interests are not used: the list must stay empty."

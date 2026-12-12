@@ -29,6 +29,11 @@ La newsletter è nel [capitolo 9](09-newsletter.md).
 - [4.12 Funzionalità e politica dei commenti](#412-funzionalità-e-politica-dei-commenti)
 - [4.13 Lo spazio principale (solo in modalità solo)](#413-lo-spazio-principale-solo-in-modalità-solo)
 - [4.14 Problemi con gli spazi](#414-problemi-con-gli-spazi)
+- [4.15 Importa contenuti da un altro sito](#415-importa-contenuti-da-un-altro-sito)
+- [4.16 Esporta contenuti verso un altro sito](#416-esporta-contenuti-verso-un-altro-sito)
+- [4.17 Campi personalizzati](#417-campi-personalizzati)
+- [4.18 Impaginazione delle pagine](#418-impaginazione-delle-pagine)
+- [4.19 Dominio personale dello spazio](#419-dominio-personale-dello-spazio)
 
 ## 4.1 Crea uno spazio
 
@@ -150,7 +155,7 @@ La card **Visibilità** nella scheda **Impostazioni** controlla chi può leggere
 | Opzione | Etichetta | Effetto |
 | --- | --- | --- |
 | Pubblico | **Pubblico** | Chiunque può leggere. Lo spazio è elencato nella directory quando l'indicizzazione è attiva. |
-| Solo iscritti | **Solo iscritti** | Solo gli utenti di Notturni con accesso effettuato possono leggere. |
+| Solo iscritti | **Solo iscritti** | Solo gli utenti di Notturni con accesso effettuato possono leggere. I visitatori senza accesso vedono la pagina *"Contenuto riservato agli iscritti"*, con **Accedi** e, se l'istanza accetta nuovi account, **Registrati**. |
 | Diario privato | **Diario privato** | Solo tu. Non ci sono follower, commenti né newsletter. |
 
 Dopo la card visibilità ci sono due interruttori:
@@ -196,13 +201,13 @@ L'intestazione della dashboard mostra il numero di inviti in sospeso, per esempi
 
 | Ruolo | Chi | Schede della dashboard visibili |
 | --- | --- | --- |
-| **proprietario** | Il creatore dello spazio, o l'account che ha ricevuto la proprietà. | Tutte le schede, compresi **Aspetto**, **Git**, **Collaboratori** e **Impostazioni**. |
+| **proprietario** | Il creatore dello spazio, o l'account che ha ricevuto la proprietà. | Tutte le schede, compresi **Aspetto**, **Importa**, **Esporta**, **Git**, **Collaboratori** e **Impostazioni**. |
 | **coautore** | Un collaboratore che il proprietario ha invitato. | **Panoramica**, **Post**, **Indice**, **Pagine**, **Pubblicazioni**, **Note**, **Media** e **Newsletter**. |
 | **mediatore** | Un collaboratore che modera i commenti. | **Panoramica** e **Commenti**. |
 | **autore** e **revisore** | Ruoli che il backend supporta. | **Panoramica**, **Post** e **Indice** per un revisore. Non sono offerti nella dashboard. |
 
 - La scheda **Panoramica** è sempre visibile a ogni membro.
-- Le schede **Aspetto**, **Git**, **Collaboratori** e **Impostazioni** sono riservate al proprietario.
+- Le schede **Aspetto**, **Importa**, **Esporta**, **Git**, **Collaboratori** e **Impostazioni** sono riservate al proprietario.
 - Un collaboratore può firmare i post con un alias che lo spazio consente (vedi [4.5](#45-nome-predefinito-dellautore-e-tuo-alias-nello-spazio)).
 - L'intestazione della dashboard mostra il tuo ruolo nello spazio, per esempio *sei coautore*.
 
@@ -381,6 +386,129 @@ La moderazione dei commenti è nel [capitolo 8](08-comments-and-moderation.md).
 | *Il blog primario non può essere trasferito.* | Modalità solo: lo spazio principale non può cambiare proprietario. |
 | Lo spazio mostra *in cancellazione* | Lo spazio è nel periodo di tolleranza. Fai clic su **Ripristina** per conservarlo. |
 | Un collaboratore non vede lo spazio | Controlla che l'invito sia stato accettato (**Accetta** su `/dashboard`). Un invito rifiutato o revocato non dà accesso. |
+
+## 4.15 Importa contenuti da un altro sito
+
+> **Solo il proprietario.** La scheda c'è quando l'amministratore tiene attivo il modulo `import`.
+
+Puoi portare in uno spazio di cui sei proprietario i post di un altro sito. Esporta i contenuti dal vecchio sito, poi
+apri la scheda **Importa** dello spazio.
+
+| Origine | Cosa esportare |
+| --- | --- |
+| WordPress | **Strumenti → Esporta → Tutti i contenuti** (un file WXR `.xml`). |
+| Ghost | **Impostazioni → Labs → Esporta i contenuti** (un file `.json`). |
+| Drupal, Joomla | Un export CSV, JSON o XML della tabella dei contenuti (per esempio con phpMyAdmin o Views Data Export). I campi sono già associati. |
+| Altri siti | Un file CSV, JSON o XML. Associ i suoi campi ai campi del post. |
+
+1. Scegli il **Formato** e il **File di esportazione** (al massimo 50 MiB e 10.000 elementi).
+2. Scegli le opzioni:
+   - **Stato**: mantieni lo stato dell'origine, o importa tutto in bozza.
+   - **Indirizzo già usato**: salta l'elemento, o importalo con un nuovo indirizzo (`-2`, `-3`...).
+   - **Copia le immagini**: le immagini del testo e la copertina vanno nella libreria media dello spazio.
+   - **Indirizzo del sito di origine**: serve per le immagini con percorso relativo, e per Ghost.
+3. Seleziona **Anteprima**. Non viene salvato nulla. Vedi quanti elementi ha il file e i primi elementi convertiti.
+4. Per un file CSV, JSON o XML, associa i campi del file ai campi del post. **Titolo** e **Testo** sono obbligatori.
+   Poi seleziona **Aggiorna l'anteprima**.
+5. Seleziona **Avvia l'importazione**. L'importazione continua in background: puoi chiudere la pagina. L'elenco sotto
+   mostra l'avanzamento, i contatori e gli elementi non importati, con il motivo.
+
+In uno spazio gira una sola importazione alla volta. I testi diventano Markdown. Le categorie vengono create quando lo
+spazio ha le categorie attive. I post importati non inviano la newsletter agli iscritti. Un'immagine che non si può
+scaricare mantiene l'indirizzo originale.
+
+## 4.16 Esporta contenuti verso un altro sito
+
+> **Solo il proprietario.** La scheda c'è quando l'amministratore tiene attivo il modulo `export`.
+
+La scheda **Esporta** di uno spazio prepara un archivio ZIP con i suoi post, pronto per un'altra piattaforma o per una
+tua copia. È diversa da **Esporta tutto** nella zona pericolosa (vedi [4.11.3](#4113-esporta-tutto)), che dà subito
+l'intero spazio in formati aperti.
+
+1. Scegli il **Formato**: WordPress, Ghost, Drupal, Joomla, oppure un file CSV, JSON o XML.
+2. Per CSV, JSON e XML scegli il **Formato del testo**: Markdown o HTML. Gli altri formati usano sempre HTML.
+3. Scegli se includere bozze e testi in revisione, e i file delle immagini della libreria media.
+4. Seleziona **Prepara l'archivio**. L'archivio si prepara in background. Quando è pronto, seleziona **Scarica**.
+
+L'archivio resta scaricabile per alcuni giorni (7 di default), poi viene cancellato. Contiene il file del formato e,
+nella cartella `media/`, le immagini con un file `index.csv` che collega ogni indirizzo al suo file. In WordPress usa
+**Strumenti → Importa → WordPress**; in Ghost, **Impostazioni → Labs → Importa**. Puoi anche importare il file
+dell'archivio in un altro spazio di Notturni (vedi [4.15](#415-importa-contenuti-da-un-altro-sito)).
+
+## 4.17 Campi personalizzati
+
+> **Solo proprietario.** La scheda esiste se l'amministratore tiene attivo il modulo `custom_fields`.
+
+La scheda **Campi** di uno spazio aggiunge ai suoi post campi tuoi, per esempio un luogo, un voto o la data di un evento.
+Uno spazio ha al massimo 30 campi.
+
+1. Scrivi l'**Etichetta**. La **Chiave** viene suggerita da questa: è il nome stabile usato dall'API e negli export, e
+   non si può cambiare dopo.
+2. Scegli il **Tipo**: testo breve, testo lungo, numero, data, link, sì/no o scelta. Per una scelta, scrivi una scelta
+   per riga.
+3. Se vuoi, aggiungi un **Testo di aiuto**, mostrato sotto il campo nell'editor.
+4. Tieni attivo **Mostra ai lettori** per un campo pubblico. Un campo privato è visibile solo a te e ai membri dello
+   spazio.
+
+Usa le frecce per cambiare l'ordine, **Modifica** per cambiare etichetta, scelte, aiuto o visibilità, ed **Elimina** per
+togliere un campo con i suoi valori in tutti i post. Chi scrive compila i campi nella scheda **Post** dell'editor; i
+campi pubblici con un valore compaiono sotto il post. Una traduzione parte con i valori del post originale.
+
+## 4.18 Impaginazione delle pagine
+
+> **Solo proprietario.** La scheda esiste se l'amministratore tiene attivo il modulo `layouts`.
+
+La scheda **Home** di uno spazio costruisce a blocchi tre pagine, una per linguetta:
+
+- **Home**: la pagina iniziale dello spazio. In uno spazio wiki o documentazione sostituisce l'indice delle pagine: usa il
+  blocco **Indice** per mostrarlo.
+- **Categoria**: la home filtrata per categoria (`?category=`). Il blocco **Contenuto della pagina** mostra i post della
+  categoria. Senza questa impaginazione si usa quella della home.
+- **Newsletter**: la cornice di ogni email della newsletter dello spazio. Accetta solo testo, post, immagine, pulsante e
+  separatore, in una colonna; il blocco **Contenuto della pagina** colloca la campagna o l'avviso del nuovo articolo. Il link
+  di disiscrizione è sempre aggiunto in fondo.
+
+Senza impaginazione salvata ogni pagina resta quella predefinita.
+
+1. Scegli **Parti dall'impaginazione predefinita** (la home attuale, già divisa in blocchi) o **Parti da una pagina vuota**.
+2. In fondo a ogni colonna scegli un tipo di blocco e premi **Aggiungi**. La colonna principale accoglie tutti i blocchi;
+   la colonna laterale non accoglie **Colonne**. Se la colonna laterale è vuota, la pagina è a colonna unica.
+3. Clicca un blocco per le sue opzioni: per esempio il testo Markdown (con gli snippet `[[noct:...]]`), la vista e il numero
+   dei **Post**, il tag o la categoria da mostrare, l'indirizzo e il testo alternativo di un'**Immagine**.
+4. Trascina i blocchi o usa le frecce per cambiare l'ordine; usa ⧉ per duplicare e ✕ per rimuovere.
+5. Premi **Salva**. **Vedi la pagina** apre la home in una nuova scheda.
+
+Lo **Schema della pagina** a destra mostra la posizione dei blocchi; cliccane uno per aprirlo. **Ripristina predefinita**
+elimina l'impaginazione e torna alla home predefinita. Un blocco **Post** con **Segue i filtri della pagina** mostra i post
+della categoria scelta con il blocco **Categorie**.
+
+**Anteprima live** mostra sotto il builder la pagina con le modifiche non ancora salvate e la aggiorna dopo ogni modifica.
+Per la newsletter mostra l'email con un testo di esempio, anche nella versione testuale. Per la pagina **Categoria** scegli
+la categoria di esempio. Il link dell'anteprima vale 10 minuti.
+
+## 4.19 Dominio personale dello spazio
+
+Puoi servire uno spazio pubblico su un tuo dominio, per esempio `diario.example.com`. Solo il proprietario lo
+imposta, e solo in modalità piattaforma.
+
+1. Apri lo spazio nella dashboard, scheda **Impostazioni**, sezione **Dominio**.
+2. Scrivi il dominio e premi **Imposta dominio**.
+3. Pubblica nel DNS del dominio il record TXT mostrato (`_notturni-challenge.<dominio>`).
+4. Punta il dominio alla piattaforma con il CNAME mostrato. Per un dominio di secondo livello (senza `www.` o altro
+   prefisso, dove il DNS non ammette un CNAME) la scheda mostra invece i record A/AAAA da creare; se non ne mostra,
+   chiedili all'amministratore.
+5. Premi **Verifica DNS**. Il certificato TLS può richiedere qualche minuto.
+
+Con il dominio attivo:
+
+- il dominio diventa l'indirizzo principale dello spazio: `<slug>.<piattaforma>` e `<piattaforma>/<slug>` rimandano
+  al dominio;
+- link canonici, feed, sitemap e link delle newsletter usano il dominio;
+- la dashboard resta sulla piattaforma. **Accedi** sul tuo dominio passa dall'accesso della piattaforma e torna sul
+  dominio già autenticato (un codice monouso, valido un minuto);
+- se lo spazio non è pubblico il dominio resta verificato ma non lo serve.
+
+Per tornare agli indirizzi della piattaforma premi **Rimuovi dominio**.
 
 ---
 

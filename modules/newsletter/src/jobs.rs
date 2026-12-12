@@ -12,7 +12,7 @@ use noct_core::{
     AppState,
     bus::{HandlerError, Kind, Message, outbox},
     mail::{Email, MailError},
-    markdown::render_safe_html,
+    markdown::{render_safe_html, snippet::strip_tags},
 };
 use noct_posts::permalink::Permalinks;
 use serde_json::json;
@@ -146,7 +146,8 @@ async fn build_content(
         return Ok(Outcome::Skip("failed", "notifica senza post"));
     };
     let row: Option<(String, String, String, bool)> = sqlx::query_as(
-        "SELECT title, slug, content, (status = 'published' AND NOT is_hidden) FROM posts WHERE id = $1",
+        "SELECT title, slug, CASE WHEN password_hash IS NULL THEN content ELSE '' END,
+                (status = 'published' AND NOT is_hidden) FROM posts WHERE id = $1",
     )
     .bind(post)
     .fetch_optional(&st.db)
@@ -155,8 +156,8 @@ async fn build_content(
     if !visible {
         return Ok(Outcome::Skip("canceled", "il post non è più pubblicato"));
     }
-    let excerpt = content::excerpt(&content);
-    let url = format!("https://{}{}", fqdn(st), links.of(blog_slug, &slug));
+    let excerpt = content::excerpt(&strip_tags(&content));
+    let url = noct_core::permalink::absolute_url(st, blog_slug, &links.of(blog_slug, &slug)).await;
     Ok(Outcome::Send(Content {
         subject,
         text: format!("{title}\n\n{excerpt}\n\nLeggi tutto: {url}"),
@@ -231,13 +232,14 @@ async fn process(st: &AppState, id: Uuid, delivered: u32) -> Result<(), HandlerE
         }
     };
     let links = Permalinks::load(st).await.map_err(|e| retry(format!("{e:?}")))?;
-    let content = match build_content(st, &links, &kind, post, slug.as_deref(), subject, body).await.map_err(retry)? {
-        Outcome::Send(c) => c,
-        Outcome::Skip(status, why) => {
-            tracing::warn!(campaign = %id, why, "campagna non inviabile");
-            return finish(&st.db, id, status).await.map_err(retry);
-        }
-    };
+    let mut content =
+        match build_content(st, &links, &kind, post, slug.as_deref(), subject, body).await.map_err(retry)? {
+            Outcome::Send(c) => c,
+            Outcome::Skip(status, why) => {
+                tracing::warn!(campaign = %id, why, "campagna non inviabile");
+                return finish(&st.db, id, status).await.map_err(retry);
+            }
+        };
     let mailer = match resolve_mailer(st, blog).await {
         Ok(m) => m,
         Err(e) => {
@@ -251,9 +253,47 @@ async fn process(st: &AppState, id: Uuid, delivered: u32) -> Result<(), HandlerE
         }
     };
     let settings = load_settings(&st.db, blog).await.map_err(retry)?;
-    let rendered = render_safe_html(&content.markdown);
+    let rendered = if kind == "post_notification" {
+        render_safe_html(&content.markdown)
+    } else if st.module_enabled("snippets") {
+        // `[[noct:...]]` tags of the campaign: HTML in the HTML part, text in the text part
+        let doc = noct_snippets::engine::Doc { blog_id: blog, post_id: None };
+        let (html, text) = noct_snippets::expand::render_document(st, &doc, &content.markdown)
+            .await
+            .map_err(|e| retry(format!("{e:?}")))?;
+        content.text = text;
+        html
+    } else {
+        // module off: the tags are not shown as text
+        content.text = strip_tags(&content.text);
+        render_safe_html(&strip_tags(&content.markdown))
+    };
+    // the frame of the `layouts` module (`newsletter` page), when the Space or the platform has one
+    let frame = noct_layouts::email::saved(st, blog).await.map_err(retry)?;
+    let rendered = match frame {
+        Some(layout) => {
+            let space = slug.as_deref().zip(blog).map(|(slug, id)| noct_layouts::email::Space { id, slug });
+            let body = noct_layouts::email::Body { html: &rendered, text: &content.text };
+            let (html, text) =
+                noct_layouts::email::render(st, space, &layout, body).await.map_err(|e| retry(format!("{e:?}")))?;
+            content.text = text;
+            html
+        }
+        None => rendered,
+    };
+    // A post notification goes to whoever was subscribed when the post came out: the event is handled
+    // asynchronously, and a reader who confirms in between must not receive an older post as news
+    let cutoff: Option<Timestamp> = match (kind.as_str(), post) {
+        ("post_notification", Some(post)) => sqlx::query_scalar("SELECT published_at FROM posts WHERE id = $1")
+            .bind(post)
+            .fetch_optional(&st.db)
+            .await
+            .map_err(retry)?
+            .flatten(),
+        _ => None,
+    };
     let key = list_key(blog);
-    let failed = deliver(st, &mailer, id, &key, &label, &content, &rendered, &settings).await?;
+    let failed = deliver(st, &mailer, id, &key, cutoff, &label, &content, &rendered, &settings).await?;
     let sent: i64 = sqlx::query_scalar("SELECT count(*) FROM newsletter_deliveries WHERE campaign_id = $1")
         .bind(id)
         .fetch_one(&st.db)
@@ -280,6 +320,7 @@ async fn deliver(
     mailer: &Resolved,
     campaign: Uuid,
     list: &str,
+    cutoff: Option<Timestamp>,
     label: &str,
     content: &Content,
     rendered: &str,
@@ -293,12 +334,14 @@ async fn deliver(
             "SELECT s.id, s.email, s.confirmed_at FROM newsletter_subscribers s
              WHERE s.list_key = $1 AND s.status = 'confirmed' AND s.id > $2
                AND NOT EXISTS (SELECT 1 FROM newsletter_deliveries d WHERE d.campaign_id = $3 AND d.subscriber_id = s.id)
+               AND ($5::timestamptz IS NULL OR s.confirmed_at IS NULL OR s.confirmed_at <= $5)
              ORDER BY s.id LIMIT $4",
         )
         .bind(list)
         .bind(last)
         .bind(campaign)
         .bind(BATCH)
+        .bind(cutoff)
         .fetch_all(&st.db)
         .await
         .map_err(retry)?;

@@ -193,9 +193,12 @@ mod tests {
         let other = derive_key(Some("altra-chiave"), "jwt");
         let sealed = seal(&key, "segreto");
         assert!(matches!(open(&other, &sealed), Err(SecretError::Decrypt)));
-        let mut tampered = sealed.clone();
-        tampered.pop();
-        tampered.push('A');
+        // change one character in the middle of the payload, always to a different one: the last character
+        // may carry only padding bits, and replacing it with itself changed nothing (flaky test)
+        let mid = sealed.len() - (sealed.len() - "enc:v1:".len()) / 2;
+        let replacement = if &sealed[mid..=mid] == "A" { "B" } else { "A" };
+        let tampered = format!("{}{}{}", &sealed[..mid], replacement, &sealed[mid + 1..]);
+        assert_ne!(tampered, sealed);
         assert!(open(&key, &tampered).is_err());
         assert!(matches!(open(&key, "enc:v1:@@@"), Err(SecretError::Malformed)));
         assert!(matches!(open(&key, "enc:v1:AAAA"), Err(SecretError::Malformed)));

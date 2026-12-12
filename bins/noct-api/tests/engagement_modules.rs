@@ -757,13 +757,19 @@ async fn anonymous_comments_store_only_a_keyed_hash_of_the_email() {
     let url = format!("/posts/{}/comments", id(&post));
     let (s, c) = env.post(&url, None, anon_body(" Ospite@Example.com ")).await;
     assert_eq!(s, StatusCode::CREATED, "{c}");
-    let (email, hash): (Option<String>, Option<String>) =
-        sqlx::query_as("SELECT author_email, author_email_hash FROM comments WHERE id = $1::uuid")
-            .bind(id(&c))
-            .fetch_one(&env.pool)
-            .await
-            .unwrap();
-    assert_eq!(email, None, "the clear email is never stored");
+    let hash: Option<String> = sqlx::query_scalar("SELECT author_email_hash FROM comments WHERE id = $1::uuid")
+        .bind(id(&c))
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+    // the column of the clear email no longer exists (contract migration, 0.3.16)
+    let column: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'comments' AND column_name = 'author_email')",
+    )
+    .fetch_one(&env.pool)
+    .await
+    .unwrap();
+    assert!(!column, "the clear email is never stored");
     assert_eq!(hash, Some(noct_comments::rules::email_hmac(&email_key(&env), "ospite@example.com")));
     assert_eq!(hash.as_deref().map(str::len), Some(64));
     env.teardown().await;
@@ -794,77 +800,5 @@ async fn blocking_works_from_the_hash_and_a_legacy_sha_block_still_matches() {
         .await
         .unwrap();
     assert_eq!(env.post(&url, None, anon_body("Vecchio@example.com")).await.0, StatusCode::FORBIDDEN);
-    env.teardown().await;
-}
-
-#[tokio::test]
-async fn the_backfill_converts_legacy_rows_and_blocks_and_is_idempotent() {
-    let (env, anna, post) = comments_world().await;
-    let post_id: Uuid = id(&post).parse().unwrap();
-    let blog: Uuid =
-        sqlx::query_scalar("SELECT id FROM blogs WHERE slug = 'diario'").fetch_one(&env.pool).await.unwrap();
-    for (name, email) in [("A", "A@Example.com"), ("B", "b@example.com")] {
-        sqlx::query(
-            "INSERT INTO comments (post_id, author_display_name, author_email, content) VALUES ($1, $2, $3, 'x')",
-        )
-        .bind(post_id)
-        .bind(name)
-        .bind(email)
-        .execute(&env.pool)
-        .await
-        .unwrap();
-    }
-    let legacy = noct_comments::rules::email_hash("a@example.com");
-    sqlx::query("INSERT INTO blog_blocked_authors (blog_id, email_hash, label) VALUES ($1, $2, 'A')")
-        .bind(blog)
-        .bind(&legacy)
-        .execute(&env.pool)
-        .await
-        .unwrap();
-
-    assert_eq!(noct_comments::jobs::run_backfill(&env.state).await.unwrap(), 2);
-    let key = email_key(&env);
-    let rows: Vec<(Option<String>, Option<String>)> =
-        sqlx::query_as("SELECT author_email, author_email_hash FROM comments ORDER BY author_display_name")
-            .fetch_all(&env.pool)
-            .await
-            .unwrap();
-    assert_eq!(
-        rows,
-        vec![
-            (None, Some(noct_comments::rules::email_hmac(&key, "a@example.com"))),
-            (None, Some(noct_comments::rules::email_hmac(&key, "b@example.com"))),
-        ]
-    );
-    let block: String =
-        sqlx::query_scalar("SELECT email_hash FROM blog_blocked_authors").fetch_one(&env.pool).await.unwrap();
-    assert_eq!(block, noct_comments::rules::email_hmac(&key, "a@example.com"), "legacy block converted");
-
-    // second run: nothing left to do and nothing changes
-    assert_eq!(noct_comments::jobs::run_backfill(&env.state).await.unwrap(), 0);
-    let after: String =
-        sqlx::query_scalar("SELECT email_hash FROM blog_blocked_authors").fetch_one(&env.pool).await.unwrap();
-    assert_eq!(after, block);
-    let _ = anna;
-    env.teardown().await;
-}
-
-#[tokio::test]
-async fn blocking_a_not_yet_converted_comment_falls_back_to_the_clear_email() {
-    let (env, anna, post) = comments_world().await;
-    let post_id: Uuid = id(&post).parse().unwrap();
-    let cid: Uuid = sqlx::query_scalar(
-        "INSERT INTO comments (post_id, author_display_name, author_email, content)
-         VALUES ($1, 'L', 'l@example.com', 'x') RETURNING id",
-    )
-    .bind(post_id)
-    .fetch_one(&env.pool)
-    .await
-    .unwrap();
-    let (s, b) = env.post(&format!("/comments/{cid}/block-author"), Some(anna), json!({})).await;
-    assert_eq!(s, StatusCode::OK, "{b}");
-    let stored: String =
-        sqlx::query_scalar("SELECT email_hash FROM blog_blocked_authors").fetch_one(&env.pool).await.unwrap();
-    assert_eq!(stored, noct_comments::rules::email_hmac(&email_key(&env), "l@example.com"));
     env.teardown().await;
 }

@@ -83,7 +83,7 @@ example `/my-journal/first-steps`. The rules are:
 | Allowed characters | Letters, digits, and the characters `.`, `_`, `~` and `-`. The first character must be a letter or a digit. |
 | Maximum length | 255 characters. |
 | Uniqueness | The slug must be unique on the space for each language. Two posts on the same space can share a slug only when their languages differ. |
-| Reserved slugs | `archivio`, `bibliografia`, `link`, `mappa`, `media`, `pagina`, `pub`, `search`, `feed.xml` and `atom.xml`. These are routes of the public site. A post with one of these slugs is refused with the message *'<slug>' is reserved by the frontend (bibliography/map/media/link/page) and cannot be used as a post slug.* |
+| Reserved slugs | `archivio`, `bibliografia`, `cronologia`, `link`, `mappa`, `media`, `pagina`, `pub`, `search`, `versioni`, `wiki`, `feed.xml` and `atom.xml`. These are routes of the public site. A post with one of these slugs is refused with the message *'<slug>' is reserved by the frontend (bibliography/map/media/link/page) and cannot be used as a post slug.* |
 
 > **Note:** The slug of a published post is part of its public address. Changing the slug changes the link.
 > The editor shows the slug in the rail under **Slug**, but the slug field is editable only when you create the post.
@@ -190,6 +190,27 @@ effects:
 - Anything you write is saved as Markdown text. The reader sees the rendered result.
 - Raw HTML is not kept. The editor is set up without HTML support.
 - A link you type as a full address (for example `https://example.com`) becomes a link automatically.
+
+### 5.3.4 Snippets and short-tags
+
+> **Note:** Requires the `snippets` module.
+
+A snippet is a block of content you can use again. In the text you write a short-tag; the reader sees the expanded content.
+
+| Form | Example |
+| --- | --- |
+| No parameters | `[[noct:divider]]` |
+| One parameter (positional) | `[[noct:latest_posts:5]]` |
+| Named parameters | `[[noct:button:url=https://example.com,label=Read]]` |
+
+- The **Snippets** panel in the editor rail lists the available snippets with their parameters and an example to copy.
+- The base snippets are `field`, `latest_posts`, `latest_media`, `latest_links`, `button` and `divider`. The space owner
+  creates more snippets in the **Snippets** tab of the space; administrators create snippets for the whole platform.
+- A tag alone in a paragraph becomes a block; a tag inside a sentence stays in the line.
+- At most 20 tags per post. A tag inside code (`` `...` `` or a code block) is not expanded.
+- If a tag is not valid (unknown name, wrong parameters) the reader sees the tag as text.
+- Excerpts and new-post notifications remove the tags. Newsletters expand them.
+- Wiki links `[[page]]` do not include `[[noct:...]]` tags.
 
 ## 5.4 Links and link previews
 
@@ -560,6 +581,21 @@ Comment moderation is in [chapter 8](08-comments-and-moderation.md).
 > A post can block a crawler that the space allows.
 
 > **Note:** The AI crawler setting asks crawlers to skip the post through `robots.txt`-style rules. It is not a technical block.
+
+### 5.14.1 Reading password
+
+In the side column of the editor, **Reading password** protects a single post:
+
+1. Type a password (4 to 200 characters) and save.
+2. To remove it, select **Remove password** and save.
+
+Those who are not owner or members of the space see the title, cover, author and date, then a form
+that asks for the password. After unlocking, the text stays readable in the same browser tab for 12
+hours at most. If you change or remove the password, the unlocks already done no longer work.
+
+A protected post shows no excerpt in lists and feeds, the search finds only its title, and its
+images and links are not in the Media and Link pages. The newsletter notification has no excerpt. A
+translation created from a protected post has the same password.
 
 ## 5.15 Status: draft, in review, published, scheduled
 

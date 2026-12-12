@@ -1,0 +1,65 @@
+# Unit tests of notturni-alerts.yaml: promtool test rules monitoring/prometheus/notturni-alerts.test.yaml
+rule_files:
+  - notturni-alerts.yaml
+evaluation_interval: 1m
+tests:
+  - name: component down fires after 3 minutes
+    interval: 1m
+    input_series:
+      - series: 'noct_build_info{version="0.3.28",mode="platform"}'
+        values: "1x10"
+      - series: 'noct_component_up{component="nats"}'
+        values: "1 0 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: NotturniComponentDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: NotturniComponentDown
+        exp_alerts:
+          - exp_labels: {severity: critical, component: nats}
+            exp_annotations:
+              summary: "Notturni component nats down"
+              description: "The API probe reports the component nats as down for 3 minutes."
+  - name: API metrics absent
+    interval: 1m
+    input_series:
+      - series: 'noct_component_up{component="db"}'
+        values: "1x10"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: NotturniApiMetricsAbsent
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Notturni API metrics missing"
+              description: "No noct_build_info series for 5 minutes: the API is down, the scrape fails, or NOCT_MONITORING_TOKEN is wrong."
+  - name: 5xx ratio
+    interval: 1m
+    input_series:
+      # 60 requests/min, 10 of them 5xx (about 17%)
+      - series: 'noct_http_requests_total{method="GET",route="/api/v1/posts",status_class="2xx"}'
+        values: "0+50x20"
+      - series: 'noct_http_requests_total{method="GET",route="/api/v1/posts",status_class="5xx"}'
+        values: "0+10x20"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: NotturniHighErrorRate
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Notturni API 5xx ratio above 5%"
+              description: "16.67% of the API responses are 5xx."
+  - name: dead jobs
+    interval: 1m
+    input_series:
+      - series: 'noct_worker_jobs_total{job="newsletter.send_campaign",result="dead"}'
+        values: "0 0 0 1 1 1"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: NotturniJobsDead
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Notturni jobs exhausted their retries"
+              description: "Jobs went to the DLQ after the last retry in the last 15 minutes."

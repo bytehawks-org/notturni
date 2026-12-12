@@ -9,6 +9,230 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-12 (0.3.28)
+
+### Fixed
+- Infrastructure backup with a Unix-socket database URL (`postgres://u@%2Fvar%2Frun%2Fpostgresql/db` or `?host=/run/postgresql`): the socket directory reaches `pg_dump` as a plain path. Before, `pg_dump` got the percent-encoded host and failed.
+- Tests `web_settings` (`the_supervisor_swaps_the_router…`, `a_job_published_after_a_settings_reload…`): they read a probe file from the content bucket, which `/storage` serves only for media of public Spaces (since 0.3.13), so the answer was always 404. They now use the avatars bucket. CI did not show the failure before: `cargo test` stopped at the first failing test binary.
+- Frontend: `markdown-it` 15.0.1 → 15.0.3 (high severity advisories GHSA-r7fv-28h4-cvq7, GHSA-vfgh-jcmw-g37q, GHSA-gfr2-rv44-r23c). `npm audit --omit=dev` reports 0 vulnerabilities.
+
+### Changed (CI)
+- `ci.yml` starts only the jobs of the changed areas (`.github/scripts/ci-changes.sh`: Rust, frontend, Helm, dependencies). Pushes that change only Markdown, `docs/`, `monitoring/` or `observability/` do not run it.
+- The PostgreSQL 16/17/18 matrix runs only when a component version changes (Rust toolchain, Node/Next/React/TypeScript, PostgreSQL, NATS, Redis, Garage, sqlx/async-nats/S3 clients), weekly and on release; otherwise PostgreSQL 16 only.
+- Manifests, migrations (`plan`, `apply`, `verify`), OpenAPI and the Rust chart tests run in the test job and share its build; the `helm` job keeps `lint` and `template`.
+- `cargo test --workspace --no-fail-fast`: a failing binary no longer hides the next ones.
+- Dependencies: prebuilt `cargo-deny` with RustSec advisories replaces `rustsec/audit-check` (which compiled `cargo-audit` at every run and printed yanked-crate warnings of its own lockfile); `npm audit --omit=dev --audit-level=high` added. `deny.toml`: `[advisories]` with one documented ignore (RUSTSEC-2026-0620, nightly-only code), no warnings for unused allowed licenses or duplicate versions.
+- New final job `CI completata`: the only check to require in branch protection.
+- New `weekly.yml` (Monday 02:37 UTC, on `develop`): full CI, CodeQL and SBOM of sources and images. `develop.yml` keeps the source SBOM, images and chart; CodeQL leaves the develop pipeline.
+
+## 2026-12-12 (documentation, no version change)
+
+### Added
+- `docs/MODULES.md`: module matrix: 10 core and 29 optional modules with routes, tables, jobs, hard dependencies (`legal` → `pages`, `directory` → `federation`) and their lock closure, soft integrations between modules, needed infrastructure, screens hidden per module, solo behavior, update procedure.
+- `docs/PARAMETERS.md`: every environment variable mapped to its Helm value, grouped by scope, with secret, default, web-editable and required columns; Helm values without a variable; minimal sets per profile.
+- `docs/RELEASE_PLAN.md`: maturity and value of each module, proposed priorities for the first production release (P0–P3), Helm values for it, work before the release, cross-cutting blockers. Proposal pending owner confirmation.
+- `docs/MONITORING_STACK.md`: installation and configuration of Collector, Prometheus, Alertmanager, Grafana, Jaeger, Loki and Zabbix (server on Podman, active proxy in K3s), platform side and monitoring side, security and verification checklist.
+- `monitoring/prometheus/notturni-alerts.yaml` (12 rules) with `promtool` unit tests, `monitoring/otel-collector/collector-full.yaml` (metrics, traces to Jaeger, logs to Loki), `monitoring/alertmanager/alertmanager.example.yaml`.
+
+### Fixed (documentation)
+- HELM.md: `modulesEnabled` / `modulesDisabled` in the values reference; default module list (26 modules).
+- Admin book (it/en): module counts (30 optional, 27 on by default), `.env.example` module list, `/admin/moduli` as the module switch page.
+
+## 2026-12-12 (0.3.27)
+
+### Added (independent optional modules)
+- `NOCT_MODULES_ENABLED` / `NOCT_MODULES_DISABLED` (Helm `modulesEnabled` / `modulesDisabled`): optional modules fixed by the operator, reapplied at every start over the state saved from the web UI. Dependencies follow (a required module is switched on, a dependent module is switched off). A name in both lists, an unknown name, a core module to disable or a dependency conflict stops the start with a clear error.
+- `/admin/modules`: new field `locked`; `enable`/`disable` of a locked module answers `409`, and `/admin/moduli` shows it read-only with the reason.
+- `GET /config` exposes `modules`, the active optional modules. The frontend hides the admin and dashboard menu entries, the Space dashboard tabs, the public Space navigation items and the domain section of the modules that are off; their public pages (`/{space}/mappa`, `/bibliografia`, `/pub`, `/wiki`, `/pagina/…`, `/p/…`) answer 404. With `discovery` off, the Space dashboard opens on the first available tab.
+
+### Changed
+- Sitemaps (`pages`, `publications`, `branding`), the link map (`taxonomy`, `wiki`) and the snippets (`taxonomy`, `custom_fields`) no longer read the tables of a module that was switched off after use. Export, backup and the media usage checks still read them, so no data is lost.
+
+### Tests
+- `module_matrix`: every optional module off (with its dependents), then all off, on a database migrated with all modules: core routes answer 200, nothing answers 5xx. `modules_env_lock`: precedence of the environment, dependencies, 409, start-up errors. Vitest for the hidden menus, tabs and pages.
+
+## 2026-12-11 (0.3.26)
+
+### Fixed (stabilization)
+- Solo with subdomains: `{primary}.<host>/post/<slug>` answered `404` (the subdomain rewrite gave `/{primary}/post/<slug>`); it now answers `308` to the canonical `<host>/post/<slug>`.
+- Newsletter: the automatic notification of a post went also to readers who confirmed the subscription after the publication, while the event was still being handled. It now goes only to the subscribers confirmed before `published_at`. This was the cause of the intermittent failure of the test `snippets_module`.
+
+### Security
+- `lettre` 0.11.24 → 0.11.26 (RUSTSEC-2026-0665, -0666, -0667, -0668, -0669: SMTP command and header injection, among others); minimum pinned in `Cargo.toml`. `serde` 1.0.229 (yanked) → 1.0.230. `cargo deny` and `cargo audit` are clean.
+
+### Removed
+- Unused dependencies: `tokio-util` (workspace) and `tracing` (`noct-mail`).
+
+## 2026-12-11 (0.3.25)
+
+### Added (personal domain of a Space, closing block)
+- Apex domains: the Space domain answer carries `apex`, `a_records` and `aaaa_records`. For a registrable domain (`example.com`, `example.co.uk`), where DNS allows no CNAME, the dashboard card shows the A/AAAA records of the ingress (new settings `NOCT_CUSTOM_DOMAINS_APEX_IPV4`/`_IPV6`, Helm `customDomains.apexIpv4`/`apexIpv6`) in place of the CNAME.
+- Admin view of the Space domains: `GET /admin/blog-domains` (search with `?q=`) and `DELETE /admin/blog-domains/{id}` (super admin, administrator; audit `blog.domain_removed_by_admin`), page **Domains** in the admin dashboard.
+- Sign-in on the domain: `/login` on a Space domain goes to the platform sign-in, which hands the session over with a one-time code (`POST /auth/domain-handoff`, 60 s, bound to the domain) redeemed on the domain itself (`POST /auth/domain-handoff/redeem`, same origin only, audit `auth.domain_handoff`). The new session has host-only cookies on the domain; `/auth/refresh` and `/auth/logout` keep them host-only there.
+
+### Changed
+- The Ingress made by the domain reconciler routes `/api` of the domain to the backend (`NOCT_CUSTOM_DOMAINS_K8S_API_SERVICE`/`_PORT`, default `backend`/`8000`; `/api/v1/monitor` stays on the frontend); on a Space domain the frontend calls the API on the same origin.
+
+## 2026-12-11 (0.3.24)
+
+### Added (visual builder, closing block)
+- Layouts for more pages: `category` (the home filtered by `?category=`, Space and platform), and on the platform `blogs` (Space directory), `users` (user directory) and `tag` (tag page). Every page but `home` holds one `content` block, which places the page's own content (directory with search and filters, posts of the tag or category).
+- Space block `index`: the section index of a wiki or docs Space. A saved home layout now applies to wiki and docs Spaces too, in place of the index page.
+- Page `newsletter`: the frame of the newsletter emails of a Space (and of the platform digest), with the email blocks `content`, `text`, `image`, `button`, `divider` and `posts` in one column. The newsletter job renders it on the backend as email-safe HTML (inline styles, tables) and plaintext, around every campaign and new-post notification; the unsubscribe footer is always added.
+- Live preview: `POST /blogs/{slug}/layouts/{page}/preview` and `POST /admin/layouts/{page}/preview` store a validated draft for 10 minutes under a random token; `GET /layouts/previews/{token}` reads it. The pages show a draft with `?layout_preview={token}`; for the newsletter the answer holds the rendered email.
+- Builder: one tab per page, a live preview panel that updates after every change (the page in a frame, or the email with its text version), a sample tag or category for those pages.
+
+### Changed
+- The frontend CSP keeps `frame-ancestors 'none'`, except for a request with a preview token: then the platform origin may frame the page (the builder preview).
+
+## 2026-12-11 (0.3.23)
+
+### Added (personal domain of a Space)
+- The `custom_domains` module serves a Space on a domain of its owner: `GET/PUT/DELETE /blogs/{slug}/domain` and `POST /blogs/{slug}/domain/verify` (owner only, platform mode only), verified with the same TXT record as the profile domain. A verified domain of a public Space is active: the Space field `custom_domain`, public list `GET /domains`. Claims, verifications and removals are audited (`blog.domain_set`, `blog.domain_verified`, `blog.domain_removed`).
+- The domain is the canonical address of the Space: the frontend proxy serves the Space there and answers `308` from `{slug}.<host>` and `<host>/{slug}`; sign-in, dashboard and profiles stay on the platform host. Canonical links, Open Graph URLs, feeds, sitemaps, `robots.txt` and newsletter links use the domain.
+- The API accepts the active domains as CORS origins, without listing them in the configuration.
+- Kubernetes: the worker job `custom_domains.tls` (opt-in `NOCT_CUSTOM_DOMAINS_K8S_ENABLED`) keeps one Ingress per active domain with the cert-manager annotation that issues its certificate (HTTP-01), and removes the ones no longer needed. New `k8s/custom-domains-rbac.yaml` (ServiceAccount and Role limited to `ingresses`) and Helm values `customDomains.ingress.*`.
+- Dashboard: the **Domain** card of the Space settings, until now a disabled field, sets the domain, shows the TXT and CNAME records, verifies and removes it.
+
+## 2026-12-11 (0.3.22)
+
+### Added (visual builder, first block)
+- New optional module `layouts` (on by default): the home page of a Space (owner) and of the platform (administrators) can be built from blocks in a main and a side column. Without a saved layout the default home is unchanged.
+- Block types: `text` (Markdown, with the `[[noct:...]]` snippets expanded by the backend), `posts` (five views on a Space, four on the platform; tag, category and language filters; optionally following the page filters), `image`, `button`, `columns` (2-3, one level), `newsletter`, `divider`; Space only `identity`, `categories`, `archive`, `about`, `publications`; platform only `manifesto`, `trending`, `feed`, `blogs`, `start`. The backend validates and normalizes the layout (unknown keys refused, defaults filled in, safe addresses only) with limits of 30/15/40 blocks and 60,000 characters of text.
+- API: `GET/PUT/DELETE /blogs/{slug}/layouts/{page}` and `GET /layouts/{page}`, `PUT/DELETE /admin/layouts/{page}` (`page` = `home`). Saving and resetting are audited (`layout.updated`, `layout.reset`) and invalidate the frontend cache of the page. The Space layouts are in the full export of the Space (`layouts.json`).
+- Frontend: tab **Home** in the Space dashboard (owner) and page `/admin/impaginazione` (administrators, not in `solo`) with the builder: add, drag and drop or arrow buttons, duplicate, remove, options per block, wireframe of the page, start from the default layout or from an empty page, restore the default.
+
+### Changed
+- The Space home and the platform home are split into shared parts (`components/blog/BlogHomeParts.tsx`, `components/home/PlatformFeed.tsx`), used by the default page and by the block layouts. No visible change.
+
+## 2026-12-11 (0.3.21)
+
+### Added (snippets and short-tags)
+- New optional module `snippets` (on by default). A tag `[[noct:name]]`, `[[noct:name:value]]` or `[[noct:name:key=value,...]]` in a post, a Space page, a platform page or a newsletter campaign is expanded by the backend into sanitized HTML and plain text. Tags in code are text; the escaped form saved by the WYSIWYG editor is accepted.
+- Base snippets compiled in from TOML files (`field`, `latest_posts`, `latest_media`, `latest_links`, `button`, `divider`), Space snippets (owner, max 50) and platform snippets (administrators, max 100). Templates use minijinja (Apache-2.0) with no loader, a fuel limit, a 5 s timeout and data functions that read only public data of the Space (`posts`, `media`, `links`, `field`).
+- API: `GET/POST /blogs/{slug}/snippets`, `PATCH/DELETE /blogs/{slug}/snippets/{snippet_id}`, `POST /blogs/{slug}/snippets/preview`, and the same under `/admin/snippets` for the platform. Post responses and single page responses gain `snippets` (`[{tag, name, html, text, error}]`). Audit `snippet.created/updated/deleted`; Space snippets in the full Space export.
+- Newsletter: tags expanded at send time in both parts of the e-mail, with inline styles for the base snippets; the excerpt of post notifications never contains tags.
+- Frontend: rendering of the results in posts, stream view, gated posts and pages; tab **Snippet** in the Space dashboard (catalog for writers, editor with preview for the owner), page `/admin/snippet`, panel with the tags to copy in the post editor.
+
+### Changed
+- `EntityExtension` has `enrich_state` (default: `enrich` with the pool), for extensions that need the application state; `Extensions::enrich` takes the state.
+- `noct_markdown::plain_text` and the frontend excerpts leave out the snippet tags; the wiki links `[[page]]` ignore the `noct:` prefix (backend and frontend).
+
+## 2026-12-11 (0.3.20)
+
+### Added (password-protected posts)
+- A post can have a **reading password**: `password` in post create and update (4-200 characters, stored as an Argon2id hash; on PATCH absent = unchanged, `null` or `""` = removed). `PostOut` gains `password_protected` and `locked`. A translation of a protected post gets the same password.
+- New route `POST /posts/{post_id}/unlock` (public, 10 calls a minute per IP): a token valid 12 hours, sent back in the `x-noct-post-unlock` header of the post reads. A new or removed password invalidates the tokens already issued. Codes `password_wrong` (403) and `not_protected` (422).
+- Owner and members of the Space always read the whole post. For the others it is locked in every read (single post, lists, feed, search, profile): no text, subtitle, hashtags or module fields. The text of a protected post is not searched and is left out of the media and link bibliographies, the federation, the public history of wiki pages, documentation snapshots and fragments; the newsletter notification has no excerpt.
+- Frontend: password form in place of the body (token kept for the browser tab), unlock through `/api/gated-post`, which now also accepts the unlock token; reading-password field in the post editor.
+
+### Added (archives)
+- Server-side search, filters and pagination for the public bibliography, media and link pages: `GET /blogs/{slug}/bibliography/page`, `.../media-bibliography/page`, `.../links-bibliography/page` (`q`, `year`, `month`, `page`, `page_size`; `kind` and `sort=cited` for the bibliography). The full-list endpoints are unchanged.
+
+### Added (administration)
+- Page **Moduli** in the administration (`/admin/moduli`, super admin): optional modules turned on and off from the web, with the reason when a toggle is blocked by a dependency; core modules read-only.
+
+### Added (custom fields in export and import)
+- The export writes the custom field values in every format except Ghost: WordPress `wp:postmeta`, Drupal `field_<key>`, Joomla `fields`, generic CSV/JSON/XML `cf_<key>`.
+- The import reads them back (public WordPress meta, `cf_`/`field_` fields, Joomla `fields`) for the fields defined in the target Space, validated per type; unknown keys and invalid values are dropped.
+
+## 2026-12-10 (0.3.19)
+
+### Added (custom fields)
+- **New optional module `custom_fields`** (default on): the owner of a Space defines up to 30 typed fields for its posts (short text, long text, number, date, link, yes/no, choice), each public or private, with a stable key, a label, a help text and an order.
+- Routes `GET/POST /blogs/{slug}/custom-fields`, `PATCH/DELETE /blogs/{slug}/custom-fields/{field_id}` (owner; listing for owner and members) and `GET /posts/{post_id}/custom-fields` (all fields and values of a post, owner and members). Audit `custom_field.created`, `custom_field.updated`, `custom_field.deleted`.
+- Post create/update/translation accept `custom_fields` (key → value; a missing key leaves the value, `null` or `""` clears it, `custom_fields: null` clears all); values are validated per type and a translation inherits those of the original. The post response carries `custom_fields` with the public fields only.
+- Dashboard: new **Fields** tab of the Space (owner), custom fields panel in the post editor, public fields under the post. The definitions are part of the full Space export (`custom_fields.json`).
+
+
+### Added (export)
+- **New optional module `export`** (default on): the owner of a Space downloads its posts and images as a ZIP archive. Formats: WordPress (WXR 1.2: attachments, categories, tags, covers, language of each post), Ghost (JSON; the category becomes the first tag), Drupal and Joomla (JSON with their field names), generic CSV, JSON and XML (Markdown or HTML text). Options: drafts and texts under review, image files of the library.
+- Routes `POST /blogs/{slug}/exports` (`202`, one active export per Space), `GET /blogs/{slug}/exports`, `.../{export_id}` and `.../{export_id}/download` (`application/zip`, owner only).
+- Worker jobs `export.run` and `export.purge` (hourly): archives in the private bucket, downloadable for `NOCT_EXPORT_RETENTION_DAYS` (default 7); image files within `NOCT_EXPORT_MAX_MEDIA_BYTES` (default 256 MiB), the others stay as absolute URLs, listed in `media/index.csv`. Audit `export.started` and `export.completed`; GDPR export and erasure of the user's exports and archives.
+- Dashboard: new **Export** tab of the Space (owner only) with format, options, the list of archives and their download.
+
+### Changed (import)
+- A CSV, JSON or XML file whose fields already carry the target names (at least `title` and `content`, as in an export of Notturni) is mapped one to one without a mapping.
+- WordPress: the language of each post is read from `_notturni_locale` when present.
+
+## 2026-12-10 (0.3.17)
+
+### Added (import)
+- **New optional module `import`** (default on): the owner of a Space brings in the contents of another site from its export file. Formats: WordPress (WXR), Ghost (JSON), Drupal and Joomla (presets over CSV/JSON/XML exports), generic CSV, JSON and XML with a field mapping. Routes `POST /blogs/{slug}/imports/preview` (reads the file, saves nothing; a generic file without a mapping returns its fields), `POST /blogs/{slug}/imports` (`202`, one active import per Space), `GET /blogs/{slug}/imports` and `.../{import_id}`.
+- The worker job `import.run` converts HTML to Markdown, keeps status and original dates (option: all as drafts), skips or renames slugs already used, creates categories (`taxonomy`), and copies images and covers into the media library of the Space (SSRF protection, redirects checked, at most `NOCT_IMPORT_MAX_MEDIA` per import). Each item is saved with the job counters in one transaction, so a restart resumes without duplicates. Item errors are listed in the job (at most 200).
+- Imported posts do not trigger the newsletter (`posts.post.published` with `imported: true`). Audit `import.started` and `import.completed`; GDPR export and erasure of the user's imports.
+- Dashboard: new **Import** tab of the Space (owner only) with format, options, field mapping built from the preview, the first converted items, and the list of imports with counters and errors.
+- New variables `NOCT_IMPORT_ALLOW_PRIVATE` and `NOCT_IMPORT_MAX_MEDIA`. New dependencies: `quick-xml`, `csv`, `htmd`.
+
+## 2026-12-10 (0.3.16)
+
+### Changed (technical debt)
+- **Comments**: the column `comments.author_email` is dropped (contract step of the 0.3.2 migration), with the job `comments.backfill_email_hash`. Blocking an anonymous author without a stored hash now answers `400` (`comments.author_unidentifiable`). The migration stops if a clear email is still stored: upgrade from a version before 0.3.2 through a release from 0.3.2 to 0.3.15 first.
+- **Media**: a bulk delete that waits more than 5 s for the reference lock answers `503` `media_busy` with `Retry-After`, not a server error.
+- **Create a Space**: slug errors carry the code `slug_invalid` (`400`) or `slug_taken` (`409`); the dashboard form shows them under the slug field in every mode.
+- **Solo**: `/admin/modules` reports `interests` with `active: false` and the new field `off_in_solo: true`; `GET /admin/config` omits `interests`, and `PATCH` accepts only an empty list.
+- **Solo primary blog**: the site name saved in `/admin/seo` wins over `NOCT_SITE_NAME` when the blog is created or created again.
+- `docs/API_REFERENCE.md`: fixed the path of the private media route and the totals (320 routes, 314 from the manifests); a new test fails when a manifest route has no row.
+- Removed the unused `noct_posts::rules::permalink`; fixed the flaky tamper test of the sealed secrets.
+
+## 2026-12-10 (0.3.15)
+
+### Added (wiki)
+- **Translations in the same node**: the index of a wiki/docs Space (and of an integrated wiki) has one node per translation group. Moving a page moves its translations, each under the parent in its own language; a new translation takes the place of its group. `GET /blogs/{slug}/outline` adds `group_id` and `translations`; `PUT` takes one item per group. The dashboard Index shows the languages of each page; the public wiki pages show their languages.
+- **Public history** (opt-in, `blogs.public_history_enabled`, default off): readers of a published wiki page read its revisions and differences, also at `/{space}/cronologia/{page}` (not indexed). Owner switch in Settings → Features.
+- **Documentation versions** (wiki/docs Spaces): read-only snapshots of the published pages (`/blogs/{slug}/versions`, 7 routes, max 20 per Space, single pages fixable). Public pages `/{space}/versioni`, `/{space}/versioni/{v}` and `/{space}/versioni/{v}/{page}` (not indexed) with a version selector and a banner; management in the Index tab.
+- `cronologia` and `versioni` are reserved post slugs and, in solo mode, reserved Space slugs.
+
+## 2026-12-10 (0.3.14)
+
+### Security (GDPR)
+- Audit log retention, which holds IP addresses and user agents: default lowered from 105 to **35 days** in the database (installations still at 105 move to 35). The weekly archives on the private bucket now **expire** after `audit_archive_retention_days` (default **365 days**, 30-3650, never fewer than the database), deleted by the daily `audit.maintenance`; an expired week cannot be restored.
+- Both values are set in **Platform settings** or, with precedence, by `NOCT_AUDIT_RETENTION_DAYS` / `NOCT_AUDIT_ARCHIVE_RETENTION_DAYS` (Helm: `site.auditRetentionDays`, `site.auditArchiveRetentionDays`). A value from the environment is read-only in the panel (`409 retention_set_by_env`); a wrong value blocks the startup.
+- The privacy notice states both effective values (`audit_days`, `audit_archive_days`).
+
+## 2026-12-10 (0.3.13)
+
+### Security (GDPR)
+- Media of `members` and `private` Spaces are no longer publicly reachable, with S3 and with local storage. They are stored under `{site}/privdata/...` and served only by `GET /api/v1/media/private/{key}` after the Space visibility check; `<img>` requests use the new HttpOnly cookie `noct_media_token` (path `/api/v1/media/private`, 12 h, set at login/refresh, cleared at logout).
+- Local storage: `/storage/{content}` serves only the media of public Spaces; before, it also served the post copies (`posts/*.md`).
+- A visibility change between public and non-public moves the media (job `media.relocate`, also hourly) and rewrites their URLs in the Space contents. Deleting a Space also clears `privdata`.
+
+### Added
+- `NOCT_API_PUBLIC_URL` is read by the backend too (fallback `NOCT_SITE_URL`, then relative URLs): base of the private media URLs. Compose sets `http://localhost:8000`.
+
+## 2026-12-10 (0.3.12)
+
+### Security
+- `X-Forwarded-For` is trusted only from TCP peers in `NOCT_TRUSTED_PROXY_CIDRS` (new, default loopback and private networks). A client that reaches the API port directly can no longer forge its address for rate limits, audit and the monitor allowlist. Helm: `site.trustedProxyCidrs`.
+- Step-up is now required for module enable/disable, demotion and deactivation of an Administrator, admin password reset, Turnstile save/delete, and the first MFA enrolment of a Super Admin with a password.
+- MFA confirm and disable calls use their own attempt counter: failures from a session no longer consume the login attempts.
+- `GET /api/gated-post`: 60 calls a minute per address (`429` with `Retry-After`).
+- Federated search: anonymous callers use at most 15 of the 25 searches a minute per peer.
+- In-memory cache bounded to 64 MiB of values.
+- Compose `observability`: `NOCT_GRAFANA_ADMIN_PASSWORD` is required (no `admin` default).
+
+### Fixed
+- An unreadable TOTP secret answers `503 mfa_totp_unreadable` instead of `500`; without a working mailer an email MFA code is refused with `503 mfa_email_unavailable` instead of a `202` with no mail.
+- `solo`: `GET /api/v1/config` reports `registration_mode: closed` once the owner exists.
+- API and worker no longer race (and log an ERROR) on the first Super Admin creation.
+
+## 2026-12-10 (0.3.11)
+
+### Added
+- **Integrated wiki in blog Spaces.** A blog can turn on wiki pages next to its articles and publications (`wiki_enabled`, Settings → Features; experimental feature `wiki`). Wiki and docs Spaces stay "wiki only". See [docs/API.md](docs/API.md#wiki-and-documentation-spaces-wiki-module).
+- `posts.content_kind` (`article` | `wiki`): input on post create/update, output in `PostOut`; `?content_kind=` filter on `GET /blogs/{slug}/posts`. Article ↔ page conversion applies to the whole translation group.
+- Public `/{slug}/wiki` index and "Wiki" tab (root `/wiki` in solo); wiki pages of a blog use the wiki layout (tree, breadcrumbs, backlinks). Editor selector "Articolo / Pagina wiki".
+- Git export: the pages of a blog's integrated wiki go under `wiki/{lang}/…` with their tree.
+- Members-only blogs: the public pages show a "members-only content" page instead of `404`, with a **Sign up** link to `/register` when the instance accepts new accounts. The `/wiki` index uses the same gate.
+
+### Changed
+- The `wiki` module works on wiki pages (`content_kind = 'wiki'`) instead of the Space type: index, `PUT /outline` and revisions ignore articles; the articles of a blog with the wiki also record `[[links]]`.
+- The feed (`kind=blog`), blog home, archive and RSS list only articles. A wiki page cannot be a chapter of a publication.
+- Migration `posts` 0003 sets `content_kind = 'wiki'` on the existing posts of wiki and docs Spaces.
+- The post slug `wiki` is reserved, and in `solo` also the Space slug `wiki`.
+- Revision history (`GET /posts/{id}/revisions…`) is readable by owner, authors, co-authors and **reviewers**; other roles get `403 wiki.history_forbidden`. Restore stays for writers only.
+- User manual (`docs/book`, chapters 4 and 7): integrated wiki, content type, members-only page.
+
 ## 2026-12-08 (0.3.10)
 
 ### Security

@@ -268,7 +268,8 @@ affect a new instance. The full description of the page, and of the other settin
 | **Image moderation threshold** | `0.80` | Slider from `0.50` to `0.99`, step `0.01` | Shown only when the `image_moderation` module is active. Above the threshold the image is blurred and queued. If the moderation service is down, the upload is accepted (fail open). |
 | **Max spaces per user** | `5` | `1` to `100` | Limit on the number of spaces that one user can own. In solo, the primary blog does not count. |
 | **Max storage per space (MB)** | No limit (`0`) | `0` or up to `1048576` | `0` means no limit. The value counts the media and the Markdown backups of a space. |
-| **Audit log retention (days)** | `105` | `7` to `3650` | Older events are deleted from the database after they are archived, if archiving is enabled. See [6.9](06-admin-dashboard.md#69-audit-register-adminregistro). |
+| **Audit log retention (days)** | `35` | `7` to `3650` | Older events are deleted from the database after they are archived, if archiving is enabled. See [6.9](06-admin-dashboard.md#69-audit-register-adminregistro). |
+| **Audit archive retention (days)** | `365` | `30` to `3650` | Weekly archive files on storage are deleted past this limit. |
 | **Anonymous comments (platform-wide allow)** | Off | On or off | Turns on the option for anonymous comments on every space. Each space still chooses its own policy. |
 | **Reader sign-up** | Off | On or off | **Solo mode only.** Needs an SMTP server and a Turnstile captcha. See [9.5](09-storage-and-email.md#95-smtp-configuration). |
 | **Footer** | Empty | Four Markdown fields, 5000 characters each | Column 1 and column 2 can be overridden by a space. Column 3 and the bottom bar are set by the platform only. |
@@ -301,8 +302,8 @@ The built-in list is in `crates/noct-blogs/src/rules.rs`:
 - **Platform names** (`RESERVED_BLOG_SLUGS`, used for self-service): `blog`, `www`, `mail`, `journal`,
   `api`, `admin`, `monitor`, `stats`, `status`, `search`, `users`, `s3`.
 - **Route names** (`SOLO_ROUTE_COLLISIONS`, in `solo` mode): `admin`, `api`, `archivio`, `bibliografia`, `blogs`,
-  `dashboard`, `forgot-password`, `link`, `login`, `mappa`, `media`, `newsletter`, `p`, `pagina`, `post`,
-  `pub`, `register`, `search`, `sitemaps`, `tag`, `u`, `users`, `_next`, `storage`. A solo space cannot use
+  `cronologia`, `dashboard`, `forgot-password`, `link`, `login`, `mappa`, `media`, `newsletter`, `p`, `pagina`, `post`,
+  `pub`, `register`, `search`, `sitemaps`, `tag`, `u`, `users`, `versioni`, `wiki`, `_next`, `storage`. A solo space cannot use
   one of these names, because the name would hide a site route.
 
 ### 5.6.2 Rules for a self-service space

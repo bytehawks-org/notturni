@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -24,14 +24,22 @@ export function RevisionsPanel({
   refreshKey,
   canRestore,
   onRestore,
+  publicAccess = false,
 }: {
   postId: string;
   refreshKey: number;
   canRestore: boolean;
   /** Restores the content of the revision. The caller decides how (and whether) to confirm. */
   onRestore: (revision: number) => Promise<void>;
+  /** Public history (`public_history_enabled`): an anonymous reader asks without a token. */
+  publicAccess?: boolean;
 }) {
-  const { authFetch } = useAuth();
+  const { authFetch: signedFetch, accessToken } = useAuth();
+  const authFetch = useCallback(
+    <T,>(fn: (token: string | null) => Promise<T>): Promise<T> =>
+      publicAccess && !accessToken ? fn(null) : signedFetch(fn),
+    [publicAccess, accessToken, signedFetch],
+  );
   const t = useTranslations("RevisionsPanel");
   const locale = useLocale();
   const [list, setList] = useState<RevisionSummary[] | null>(null);

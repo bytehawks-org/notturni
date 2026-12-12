@@ -4,8 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsTab } from "@/components/dashboard/blog/SettingsTab";
 import { renderWithIntl } from "@/test/render";
 
-const flags = vi.hoisted(() => ({ isSolo: true, subdomainsEnabled: false }));
-vi.mock("@/components/SiteConfigProvider", () => ({ useSiteFlags: () => flags }));
+const flags = vi.hoisted(() => ({ isSolo: true, subdomainsEnabled: false, domainsModule: true }));
+const domainState = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock("@/components/SiteConfigProvider", () => ({
+  useModule: (name: string) => name !== "custom_domains" || flags.domainsModule,
+  useModules: () => () => true,
+  useSiteFlags: () => flags,
+}));
 vi.mock("@/components/editor/CoverImageUpload", () => ({ CoverImageUpload: () => null }));
 vi.mock("@/components/dashboard/blog/FaviconUpload", () => ({ FaviconUpload: () => null }));
 vi.mock("@/components/dashboard/blog/FederationSharing", () => ({ FederationSharing: () => null }));
@@ -14,17 +19,26 @@ vi.mock("@/components/ui/Toast", () => ({ useToast: () => vi.fn() }));
 vi.mock("@/lib/primary-blog-client", () => ({ usePrimaryBlogSlug: () => null }));
 vi.mock("@/lib/experimental", () => ({ useExperimentalFeatures: () => [] }));
 vi.mock("@/lib/auth-context", () => ({
-  useAuth: () => ({ user: null, authFetch: async (fn: (token: string) => unknown) => fn("tok") }),
+  useAuth: () => ({ user: { id: "u1", username: "anna" }, authFetch: async (fn: (token: string) => unknown) => fn("tok") }),
 }));
 vi.mock("@/lib/api", () => ({
   ApiClientError: class extends Error {},
-  api: { blogs: { update: vi.fn(), members: vi.fn(async () => []), listCategories: vi.fn(async () => []) } },
+  api: {
+    users: { profile: vi.fn(async () => ({ native_language: "it", fallback_languages: [] })) },
+    blogs: {
+      update: vi.fn(),
+      members: vi.fn(async () => []),
+      listCategories: vi.fn(async () => []),
+      domain: { get: vi.fn(async () => domainState.current) },
+    },
+  },
 }));
 
 // Synthetic blog data only.
 const blog = {
   slug: "foo",
   title: "Foo",
+  owner_id: "u1",
   kind: "blog",
   visibility: "public",
   display_mode: "feed",
@@ -49,6 +63,15 @@ const blog = {
 describe("SettingsTab custom domain box", () => {
   beforeEach(() => {
     flags.isSolo = true;
+    flags.domainsModule = true;
+  });
+
+  it("hides the domain section in platform when the custom_domains module is off", () => {
+    flags.isSolo = false;
+    flags.domainsModule = false;
+    const { container } = renderWithIntl(<SettingsTab blog={blog} canEdit onUpdated={vi.fn()} />);
+    expect(container.querySelector("#settings-domain")).toBeNull();
+    expect(container.querySelector('a[href="#settings-domain"]')).toBeNull();
   });
 
   it("hides the domain section and its sub-nav entry in solo", () => {
@@ -59,11 +82,30 @@ describe("SettingsTab custom domain box", () => {
     expect(container.querySelector("#settings-identity")).not.toBeNull();
   });
 
-  it("shows the domain section and its sub-nav entry in platform", () => {
+  it("shows the domain section and its sub-nav entry in platform", async () => {
     flags.isSolo = false;
     const { container } = renderWithIntl(<SettingsTab blog={blog} canEdit onUpdated={vi.fn()} />);
     expect(container.querySelector("#settings-domain")).not.toBeNull();
     expect(container.querySelector('a[href="#settings-domain"]')).not.toBeNull();
-    expect(screen.getByLabelText(/custom domain/i)).toBeInTheDocument();
+    expect(await screen.findByLabelText(/^domain$/i)).toBeInTheDocument();
+  });
+
+  it("shows the DNS records of a pending domain to the owner", async () => {
+    flags.isSolo = false;
+    domainState.current = {
+      domain: "foo.example.com",
+      status: "pending",
+      txt_record_name: "_notturni-challenge.foo.example.com",
+      txt_record_value: "notturni-verify=abc",
+      cname_target: "foo.example.eu",
+      active: false,
+      verified_at: null,
+    };
+    renderWithIntl(<SettingsTab blog={blog} canEdit onUpdated={vi.fn()} />);
+    expect(await screen.findByText("_notturni-challenge.foo.example.com")).toBeInTheDocument();
+    expect(screen.getByText("notturni-verify=abc")).toBeInTheDocument();
+    expect(screen.getByText("foo.example.eu")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /verify dns/i })).toBeInTheDocument();
+    domainState.current = null;
   });
 });

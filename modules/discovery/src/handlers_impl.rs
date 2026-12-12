@@ -3,7 +3,7 @@
 use crate::FollowListsUpdate;
 use noct_core::Timestamp;
 use noct_core::{ApiError, BlogRef, RouteCtx, can_view_blog, load_blog, membership_role, revalidate};
-use noct_posts::{PostRow, VISIBLE_SQL, render};
+use noct_posts::{PostRow, UNPROTECTED_SQL, VISIBLE_SQL, render};
 use serde_json::{Value, json};
 use sqlx::{Postgres, QueryBuilder};
 use std::collections::HashMap;
@@ -81,8 +81,13 @@ pub async fn list_feed(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     if let Some(locale) = ctx.query.get("locale") {
         qb.push(" AND p.locale = ").push_bind(locale.clone());
     }
-    // Wiki and documentation pages are not feed articles: they enter only if requested
-    qb.push(" AND b.kind = ").push_bind(kind_param(&ctx)?.unwrap_or("blog")).push("::space_kind");
+    // Wiki and documentation pages are not feed articles: they enter only if requested. The same holds
+    // for the pages of a blog's integrated wiki, which never enter the feed of blogs.
+    let kind = kind_param(&ctx)?.unwrap_or("blog");
+    qb.push(" AND b.kind = ").push_bind(kind).push("::space_kind");
+    if kind == "blog" {
+        qb.push(" AND p.content_kind = 'article'");
+    }
     if let Some(tag) = ctx.query.get("tag") {
         qb.push(" AND EXISTS (SELECT 1 FROM post_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.post_id = p.id AND t.name = ")
             .push_bind(tag.clone())
@@ -161,7 +166,7 @@ pub async fn search_posts(ctx: RouteCtx) -> Result<Vec<Value>, ApiError> {
     let offset = int_param(&ctx, "offset", 0, 0, i64::MAX)?;
     let needle = format!("%{}%", like_escape(q));
     let rows: Vec<PostRow> = sqlx::query_as(&format!(
-        "{} WHERE {VISIBLE_SQL} AND {LISTABLE} AND (p.title ILIKE $1 OR p.content ILIKE $1)
+        "{} WHERE {VISIBLE_SQL} AND {LISTABLE} AND (p.title ILIKE $1 OR ({UNPROTECTED_SQL} AND p.content ILIKE $1))
          ORDER BY p.published_at DESC NULLS LAST, p.id LIMIT $2 OFFSET $3",
         PostRow::SELECT
     ))

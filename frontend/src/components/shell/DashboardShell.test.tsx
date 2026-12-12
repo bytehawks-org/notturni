@@ -5,7 +5,7 @@ import { DashboardShell, type NavItem } from "@/components/shell/DashboardShell"
 import { renderWithIntl } from "@/test/render";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard" }));
-vi.mock("@/components/SiteConfigProvider", () => ({ useSiteName: () => "Notturni" }));
+vi.mock("@/components/SiteConfigProvider", () => ({ useModule: () => true, useModules: () => () => true, useSiteName: () => "Notturni" }));
 
 const items: NavItem[] = [
   { href: "/a", label: "Alpha", mobile: true, section: "Uno" },

@@ -1,0 +1,167 @@
+# Snippet e short-tag. Nel Markdown di post, pagine degli Spazi e newsletter un tag
+# `[[noct:nome]]`, `[[noct:nome:valore]]` o `[[noct:nome:k1=v1,k2=v2]]` è espanso dal backend in
+# HTML e testo semplice (campo `snippets` della risposta del post e della pagina). Tre origini, in
+# ordine di risoluzione: snippet base (nel codice, nomi riservati), snippet dello Spazio
+# (proprietario), snippet della piattaforma (amministratori).
+
+[type.Snippet]
+id = "uuid"
+# base | platform | space
+scope = "string"
+name = "string"
+description = "string"
+# [{name, description, default, required}]
+params = "json"
+template_html = "string"
+template_text = "string"
+created_at = "timestamp?"
+updated_at = "timestamp?"
+
+[type.SnippetCatalog]
+# Snippet[] per origine; `space` assente nel catalogo della piattaforma
+base = "json"
+platform = "json"
+space = "json?"
+
+[type.SnippetCreate]
+name = { type = "string", max = 40, pattern = "^[a-z][a-z0-9_-]*$", message = "snippets.name_invalid" }
+description = { type = "string", max = 300, optional = true }
+# max 10 parametri: [{name, description?, default?, required?}]
+params = "json?"
+# modello minijinja; max 16 KiB
+template_html = { type = "string", max = 16384, non_blank = true, message = "snippets.template_invalid" }
+template_text = { type = "string", max = 16384, optional = true }
+
+[type.SnippetUpdate]
+description = { type = "string", max = 300, optional = true }
+params = "json?"
+template_html = { type = "string", max = 16384, non_blank = true, optional = true, message = "snippets.template_invalid" }
+template_text = { type = "string", max = 16384, optional = true }
+
+[type.SnippetPreview]
+# Markdown con i tag da espandere
+content = { type = "string", max = 20000 }
+# definizione non ancora salvata, usata al posto di quella con lo stesso nome:
+# {name, params, template_html, template_text}
+draft = "json?"
+# solo anteprima della piattaforma: lo Spazio da cui leggere i dati (slug)
+space = { type = "string", max = 255, optional = true }
+
+[type.SnippetPreviewOut]
+# [{tag, name, html, text, error}]
+snippets = "json"
+
+[[route]]
+id = "list_space_snippets"
+method = "GET"
+path = "/blogs/{slug}/snippets"
+auth = "user"
+kind = "custom"
+handler = "list_space_snippets"
+scope = { blog = "slug" }
+response = "SnippetCatalog"
+summary = "Snippet utilizzabili nello Spazio: base, piattaforma e Spazio (proprietario e membri)"
+
+[[route]]
+id = "create_space_snippet"
+method = "POST"
+path = "/blogs/{slug}/snippets"
+auth = "user"
+kind = "custom"
+handler = "create_space_snippet"
+scope = { blog = "slug" }
+request = "SnippetCreate"
+response = "Snippet"
+status = 201
+summary = "Crea uno snippet dello Spazio (solo proprietario; max 50 per Spazio)"
+
+[[route]]
+id = "update_space_snippet"
+method = "PATCH"
+path = "/blogs/{slug}/snippets/{snippet_id}"
+auth = "user"
+kind = "custom"
+handler = "update_space_snippet"
+scope = { blog = "slug" }
+request = "SnippetUpdate"
+response = "Snippet"
+summary = "Modifica descrizione, parametri o modelli di uno snippet dello Spazio (solo proprietario)"
+
+[[route]]
+id = "delete_space_snippet"
+method = "DELETE"
+path = "/blogs/{slug}/snippets/{snippet_id}"
+auth = "user"
+kind = "custom"
+handler = "delete_space_snippet"
+scope = { blog = "slug" }
+status = 204
+summary = "Elimina uno snippet dello Spazio (solo proprietario)"
+
+[[route]]
+id = "preview_space_snippets"
+method = "POST"
+path = "/blogs/{slug}/snippets/preview"
+auth = "user"
+kind = "custom"
+handler = "preview_space_snippets"
+scope = { blog = "slug" }
+request = "SnippetPreview"
+response = "SnippetPreviewOut"
+rate_limit = { key = "user", max = 60, window = "1m" }
+summary = "Espande i tag di un testo con i dati dello Spazio, con un'eventuale bozza di snippet (proprietario e membri)"
+
+[[route]]
+id = "list_platform_snippets"
+method = "GET"
+path = "/admin/snippets"
+auth = "platform_role:super_admin,amministratore"
+kind = "custom"
+handler = "list_platform_snippets"
+response = "SnippetCatalog"
+summary = "Snippet base e della piattaforma"
+
+[[route]]
+id = "create_platform_snippet"
+method = "POST"
+path = "/admin/snippets"
+auth = "platform_role:super_admin,amministratore"
+kind = "custom"
+handler = "create_platform_snippet"
+request = "SnippetCreate"
+response = "Snippet"
+status = 201
+summary = "Crea uno snippet della piattaforma, utilizzabile in tutti gli Spazi (max 100)"
+
+[[route]]
+id = "update_platform_snippet"
+method = "PATCH"
+path = "/admin/snippets/{snippet_id}"
+auth = "platform_role:super_admin,amministratore"
+kind = "custom"
+handler = "update_platform_snippet"
+request = "SnippetUpdate"
+response = "Snippet"
+summary = "Modifica uno snippet della piattaforma"
+
+[[route]]
+id = "delete_platform_snippet"
+method = "DELETE"
+path = "/admin/snippets/{snippet_id}"
+auth = "platform_role:super_admin,amministratore"
+kind = "custom"
+handler = "delete_platform_snippet"
+status = 204
+summary = "Elimina uno snippet della piattaforma"
+
+[[route]]
+id = "preview_platform_snippets"
+method = "POST"
+path = "/admin/snippets/preview"
+auth = "platform_role:super_admin,amministratore"
+kind = "custom"
+handler = "preview_platform_snippets"
+request = "SnippetPreview"
+response = "SnippetPreviewOut"
+rate_limit = { key = "user", max = 60, window = "1m" }
+summary = "Espande i tag di un testo con gli snippet della piattaforma e un'eventuale bozza; dati dallo Spazio `space` se indicato"

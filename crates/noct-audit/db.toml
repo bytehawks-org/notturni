@@ -45,6 +45,8 @@ columns = [
   { name = "row_count", type = "integer" },
   { name = "byte_size", type = "bigint", default = "0" },
   { name = "sha256", type = "varchar(64)", null = true },
+  # oggetto cancellato dallo storage per scadenza della conservazione (la riga resta: watermark)
+  { name = "purged_at", type = "timestamptz", null = true },
 ]
 uniques = [{ name = "uq_audit_archive_week", columns = ["week_label"] }]
 indexes = [{ columns = ["period_end"] }]
