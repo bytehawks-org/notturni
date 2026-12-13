@@ -237,7 +237,7 @@ export default function PlatformSettingsPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-8">
+    <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="font-serif text-[28px] font-medium leading-tight text-foreground">{t("title")}</h1>

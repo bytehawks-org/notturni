@@ -135,10 +135,10 @@ La pagina dei risultati è `/search?q=<testo>`. Si apre quando premi **Invio** s
 La pagina mostra:
 
 - il titolo **Ricerca** e il campo di ricerca, con il segnaposto **Cerca articoli su Notturni…**,
-- il conteggio **N risultati per «<testo>»**, oppure l'intervallo **Risultati X–Y per «<testo>»** nelle pagine dopo la prima,
+- il conteggio **N risultati per «\<testo\>»**, oppure l'intervallo **Risultati X–Y per «\<testo\>»** nelle pagine dopo la prima,
 - l'elenco dei post, 20 per pagina,
 - la paginazione con **← Precedenti** e **Successivi →**, e il numero di pagina **Pagina N**,
-- uno stato vuoto: **Scrivi qualcosa da cercare.** quando il testo è vuoto, e **Nessun risultato per «<testo>».** quando nulla corrisponde,
+- uno stato vuoto: **Scrivi qualcosa da cercare.** quando il testo è vuoto, e **Nessun risultato per «\<testo\>».** quando nulla corrisponde,
 - sotto i risultati locali, la sezione **Da altre istanze** (vedi [10.8](#108-risultati-da-altre-istanze)), quando la ricerca ha un testo.
 
 La pagina dei risultati usa le stesse regole di corrispondenza della casella di ricerca.
@@ -163,8 +163,8 @@ I risultati di ricerca in uno spazio portano ai post di quello spazio.
 La pagina dei risultati mostra la sezione **Da altre istanze** sotto i risultati locali. Mostra i post che le altre istanze collegate pubblicano.
 
 - La sezione ha il suggerimento **Il testo di ricerca viene inviato anche alle istanze collegate.** Il testo della tua ricerca lascia la tua istanza.
-- Ogni risultato mostra la fonte (**Fonte: <istanza>**) e l'autore (**di <autore>**).
-- Se alcune istanze non rispondono, la sezione mostra **Alcune istanze non hanno risposto: <istanze>**.
+- Ogni risultato mostra la fonte (**Fonte: \<istanza\>**) e l'autore (**di \<autore\>**).
+- Se alcune istanze non rispondono, la sezione mostra **Alcune istanze non hanno risposto: \<istanze\>**.
 - Il pulsante **Carica altri** carica la pagina successiva dei risultati remoti. Se il caricamento fallisce, la sezione mostra
   **Impossibile caricare altri risultati.**
 

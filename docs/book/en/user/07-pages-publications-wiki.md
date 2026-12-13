@@ -22,7 +22,7 @@ dashboard code (`frontend/src/app/dashboard/blogs/[slug]/page.tsx`):
 | Reviewer | Overview, Posts, Outline |
 | Moderator | Overview, Comments |
 
-The **Outline** tab appears in wiki and docs spaces, and in blog spaces with the **Integrated wiki** on. Git sync is owner only: the dashboard
+The **Content** → **Outline** tab appears in wiki and docs spaces, and in blog spaces with the **Integrated wiki** on. Git sync is owner only: the dashboard
 does not show it to other roles, and the API rejects requests from them.
 
 ## Static pages
@@ -39,7 +39,7 @@ message and no list.
 
 ### Manage pages
 
-Open the **Pages** tab of the space dashboard. The list shows each page with its status
+Open the **Content** → **Pages** tab of the space dashboard. The tab appears once the owner turns on the static pages in **Settings**. The list shows each page with its status
 (**Published** or **Draft**), a **View** action for published pages, and a **Publish** action
 for drafts. Use **New page** to create one.
 
@@ -136,7 +136,7 @@ spaces, and the interface does not offer them. The rest of this section assumes 
 
 ### Outline
 
-The **Outline** tab shows the page tree. Use it to arrange pages:
+The **Content** → **Outline** tab shows the page tree. Use it to arrange pages:
 
 - **Move up** and **Move down** change the order among siblings.
 - **Make a subpage of the previous one** nests a page under the page above it.
@@ -184,7 +184,7 @@ the older texts can be public: a revision keeps also what you later removed from
 
 ### Versions of the documentation
 
-In a wiki or docs space, the **Outline** tab has a **Documentation versions** section. A version (for example
+In a wiki or docs space, the **Content** → **Outline** tab has a **Documentation versions** section. A version (for example
 `v1`, *Version 1*) is a read-only copy of the pages published at that moment, with their translations and
 their place in the tree. The current pages keep changing; the version does not.
 
@@ -212,7 +212,7 @@ The integrated wiki is also **experimental**: it needs the value `wiki` in `NOCT
 
 ### Turn on the wiki
 
-The owner opens **Settings** → features and turns on **Integrated wiki**. The **Outline** tab
+The owner opens **Settings** → features and turns on **Integrated wiki**. The **Content** → **Outline** tab
 appears in the dashboard, and the **Wiki** entry appears in the public menu of the space.
 
 To turn it off, first convert the wiki pages to articles or delete them: while pages exist, the
@@ -228,7 +228,7 @@ In the editor, the **Content type** field has two values:
 | **Wiki page** | The wiki index, with revision history. Not on the home, in the feed or in RSS, and it cannot be a chapter. |
 
 You can change the type of saved content: the conversion applies to the content and to all its
-translations. In the **Outline** tab, **+ New wiki page** opens the editor with the type already set.
+translations. In the **Content** → **Outline** tab, **+ New wiki page** opens the editor with the type already set.
 
 Articles can use `[[page]]` links to wiki pages. The linked page lists the article under **Pages linking here**.
 
@@ -339,7 +339,7 @@ yourself if you need them gone.
 | The Pages tab says pages are not active | The **pages** feature is off for the space | Owner: enable it in **Settings** |
 | Publication page is empty | No chapter is published, or chapters are drafts | Publish at least one chapter |
 | Outline changes are lost | **Save outline** was not chosen | Choose **Save outline** before leaving the tab |
-| No **Outline** tab | The space is a blog without the **Integrated wiki** | Owner: turn on **Integrated wiki** in **Settings** (experimental feature) |
+| No **Content** → **Outline** tab | The space is a blog without the **Integrated wiki** | Owner: turn on **Integrated wiki** in **Settings** (experimental feature) |
 | The integrated wiki does not turn off | The space still has wiki pages | Convert the pages to articles or delete them, then retry |
 | A wiki page is not in the feed | Wiki pages are not articles | Change the **Content type** to **Article** |
 | Git sync shows *Error* | Wrong address, token without write access, or a host key mismatch | Check the address, the token scope or the expected fingerprint, then choose **Sync now** |

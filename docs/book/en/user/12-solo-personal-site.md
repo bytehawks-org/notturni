@@ -98,7 +98,7 @@ On a solo site, the slug rules are shorter than on a platform:
 
 - A slug can contain lowercase letters, digits and single hyphens. It cannot start or end with a hyphen.
 - A slug can be at most **63 characters** long. There is no minimum length.
-- A slug cannot be the name of a site page, for example `dashboard`, `login`, `media` or `users`. The message is *'<slug>' collides
+- A slug cannot be the name of a site page, for example `dashboard`, `login`, `media` or `users`. The message is *'\<slug\>' collides
   with a site page.*
 
 Choose a name that is not the name of a site page: a personal name is a good choice.
@@ -176,8 +176,8 @@ Use this list after you set up the site.
 1. Sign in with the owner account and open **Profile** (`/dashboard/profile`). Set the display name, the bio and the avatar.
 2. Open the primary space from the dashboard. Set the title, the subtitle and the description in the **Settings** tab (see
    [chapter 4](04-blogs.md)).
-3. Choose the appearance of the space in the **Appearance** tab.
-4. Write your first post in the **Posts** tab (see [chapter 5](05-writing-posts.md)).
+3. Choose the appearance of the space in the **Appearance** → **Theme** tab.
+4. Write your first post in the **Content** → **Posts** tab (see [chapter 5](05-writing-posts.md)).
 5. Decide whether readers can create accounts. Ask the administrator to turn on the reader accounts if you want them.
 6. Decide whether you want a newsletter. Turn on **Notify subscribers on every new post** in the **Newsletter** tab, if you do
    (see [chapter 9](09-newsletter.md)).
@@ -205,7 +205,7 @@ Use this list after you set up the site.
 | *Registration is not available: this instance is configured for a single owner.* | The site already has an owner, and registration is closed | Sign in with the owner account. Readers can register only when the reader accounts are enabled. |
 | The **Reader sign-up is not enabled on this site.** message | The reader accounts are off, or the SMTP or the captcha is missing | Ask the administrator to enable the reader accounts after the SMTP and the captcha are configured. |
 | The home page shows the primary space, not the feed | Solo mode | This is the expected behaviour. The feed is not part of solo mode. |
-| *'<slug>' collides with a site page.* | The slug is the name of a site page | Choose another slug, for example a personal name. |
+| *'\<slug\>' collides with a site page.* | The slug is the name of a site page | Choose another slug, for example a personal name. |
 | *The primary blog cannot be transferred.* | You tried to transfer the primary space | The primary space stays with the owner. |
 | *A Super Admin cannot delete their own account from here.* | The owner tried to delete the account | The owner account cannot be deleted from the profile page. Ask the administrator for the next step. |
 | The **Fragments** item is missing from the dashboard | Solo mode | Fragments are not available in solo mode. |

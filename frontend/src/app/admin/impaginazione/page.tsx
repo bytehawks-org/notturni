@@ -41,7 +41,7 @@ export default function AdminLayoutPage() {
   );
   const href = useMemo<PreviewHref>(() => (page, token, sample) => withPreview(platformHref(page, sample), token), []);
   return (
-    <div className="flex max-w-6xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold text-foreground">{t("adminTitle")}</h1>
       <LayoutPages owner="platform" backend={backend} href={href} />
     </div>

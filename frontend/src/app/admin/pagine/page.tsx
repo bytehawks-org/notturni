@@ -39,7 +39,7 @@ export default function DashboardPagesPage() {
   useEffect(load, [load]);
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5">
+    <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <h1 className="font-serif text-2xl text-foreground">{t("title")}</h1>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">

@@ -172,7 +172,7 @@ export function SnippetManager({ backend, editable }: SnippetManagerProps) {
   ];
 
   return (
-    <div className="flex max-w-3xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2 text-sm text-muted">
         <p>{t("intro")}</p>
         <p className="font-mono text-[12px]">{t("syntax")}</p>

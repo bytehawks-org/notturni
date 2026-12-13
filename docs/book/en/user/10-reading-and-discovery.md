@@ -146,10 +146,10 @@ when you submit the search form.
 The page shows:
 
 - the title **Search** and the search field, with the placeholder **Search posts on Notturni…**,
-- the count **N results for "<text>"**, or the range **Results X–Y for "<text>"** on pages after the first,
+- the count **N results for "\<text\>"**, or the range **Results X–Y for "\<text\>"** on pages after the first,
 - the list of posts, 20 per page,
 - the pager with **← Previous** and **Next →**, and the page number **Page N**,
-- an empty state: **Type something to search.** when the text is empty, and **No results for "<text>".**
+- an empty state: **Type something to search.** when the text is empty, and **No results for "\<text\>".**
   when nothing matches,
 - below the local results, the section **From other instances** (see [10.8](#108-results-from-other-instances)),
   when the search has a text.
@@ -179,8 +179,8 @@ other linked instances publish.
 
 - The section has the hint **Your search text is also sent to the linked instances.** Your search text
   leaves your instance.
-- Each result shows the source (**Source: <instance>**) and the author (**by <author>**).
-- If some instances do not answer, the section shows **Some instances did not answer: <instances>**.
+- Each result shows the source (**Source: \<instance\>**) and the author (**by \<author\>**).
+- If some instances do not answer, the section shows **Some instances did not answer: \<instances\>**.
 - The button **Load more** loads the next page of the remote results. If the load fails, the section shows
   **Could not load more results.**
 

@@ -45,7 +45,7 @@ their moderation are in [chapter 8](08-comments-and-moderation.md).
 
 Procedure:
 
-1. Open the space dashboard at `/dashboard/blogs/<slug>` and select the **Posts** tab.
+1. Open the space dashboard at `/dashboard/blogs/<slug>` and select the **Content** → **Posts** tab.
 2. Click **New post**. The page `/dashboard/blogs/<slug>/posts/new` opens.
 3. Type the **Title** in the large field at the top. The title is required.
 4. Check the **slug** under the title. It is filled in from the title while you type. Once you
@@ -83,7 +83,7 @@ example `/my-journal/first-steps`. The rules are:
 | Allowed characters | Letters, digits, and the characters `.`, `_`, `~` and `-`. The first character must be a letter or a digit. |
 | Maximum length | 255 characters. |
 | Uniqueness | The slug must be unique on the space for each language. Two posts on the same space can share a slug only when their languages differ. |
-| Reserved slugs | `archivio`, `bibliografia`, `cronologia`, `link`, `mappa`, `media`, `pagina`, `pub`, `search`, `versioni`, `wiki`, `feed.xml` and `atom.xml`. These are routes of the public site. A post with one of these slugs is refused with the message *'<slug>' is reserved by the frontend (bibliography/map/media/link/page) and cannot be used as a post slug.* |
+| Reserved slugs | `archivio`, `bibliografia`, `cronologia`, `link`, `mappa`, `media`, `pagina`, `pub`, `search`, `versioni`, `wiki`, `feed.xml` and `atom.xml`. These are routes of the public site. A post with one of these slugs is refused with the message *'\<slug\>' is reserved by the frontend (bibliography/map/media/link/page) and cannot be used as a post slug.* |
 
 > **Note:** The slug of a published post is part of its public address. Changing the slug changes the link.
 > The editor shows the slug in the rail under **Slug**, but the slug field is editable only when you create the post.
@@ -496,7 +496,7 @@ How the field works:
 - A leading `#` is removed when you add the tag. `#Travel` becomes `travel`.
 - Upper-case letters become lower-case letters. Spaces and underscores become hyphens.
 - Press **Backspace** in an empty field to remove the last tag.
-- Click the **×** in a tag to remove it. The button has the label *Rimuovi tag <name>*.
+- Click the **×** in a tag to remove it. The button has the label *Rimuovi tag \<name\>*.
 - When the post has 5 tags, the field is replaced by the text *massimo 5*. Remove a tag to add another one.
 
 > **Warning:** The placeholder *Aggiungi un tag…*, the text *massimo 5* and the button label *Rimuovi tag* are written in Italian in the current build.
@@ -648,7 +648,7 @@ Publishing a post that is already published does nothing. The request succeeds a
 Rules:
 
 - The earliest time you can choose is 5 minutes from now.
-- The time is saved as a UTC instant. The label **Scheduled for <date>** shows the date in your local time.
+- The time is saved as a UTC instant. The label **Scheduled for \<date\>** shows the date in your local time.
 - The post is public from that time. Until then, readers do not see it.
 - Click **Change date** to choose a different time. Click **Publish now** to publish at once.
 
@@ -705,7 +705,7 @@ Rules:
 
 ## 5.18 The posts list
 
-The posts list is in the **Posts** tab of the space dashboard, at `/dashboard/blogs/<slug>` (the tab is called **Posts**).
+The posts list is in the **Content** → **Posts** tab of the space dashboard, at `/dashboard/blogs/<slug>` (the tab is called **Posts**).
 A list of all the posts of all your spaces is at `/dashboard/post`.
 
 Filters:
@@ -752,7 +752,7 @@ Only the owner, an author or a co-author can delete a post.
 
 | Message or symptom | Cause and fix |
 | --- | --- |
-| *'<slug>' is reserved by the frontend (bibliography/map/media/link/page) and cannot be used as a post slug.* | The slug is a reserved route. Choose another slug. |
+| *'\<slug\>' is reserved by the frontend (bibliography/map/media/link/page) and cannot be used as a post slug.* | The slug is a reserved route. Choose another slug. |
 | *The post slug can only contain letters, digits and the characters . _ ~ - (max 255).* | The slug has a character that is not allowed, or it is too long. |
 | *Invalid tag: ...* | A tag has a character that is not allowed, or it is longer than 30 characters. Use lower-case letters, digits and single hyphens. |
 | *At most 5 tags per post ...* | The post has more than 5 tags, counting hashtags. Remove a tag or a hashtag. |

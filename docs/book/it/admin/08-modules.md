@@ -51,7 +51,7 @@ con il messaggio `Un modulo core è sempre attivo e non si può disattivare.`
 | `profiles` | Profili pubblici |
 | `users` | Account e ruoli |
 
-I **moduli opzionali** si trovano sotto `modules/`. Sono 30 (29 moduli di prodotto e il banco di prova `sandbox`), tutti alla versione 0.3.28. Ognuno ha un file
+I **moduli opzionali** si trovano sotto `modules/`. Sono 30 (29 moduli di prodotto e il banco di prova `sandbox`), tutti alla versione 0.3.29. Ognuno ha un file
 `module.toml`. Il file dichiara il nome del modulo, `kind = "optional"`, `default_enabled`, la lista `requires`,
 le chiavi di configurazione (con le loro variabili d'ambiente), i job, gli eventi e gli hook di ciclo di vita. Il modulo
 `modules/sandbox` è un banco di prova e non è una funzione del prodotto.
@@ -517,7 +517,7 @@ utenti, la panoramica di uno spazio, i conteggi di lettura e le menzioni.
 
 **Scopo.** Esporta i post e le immagini di uno spazio in un archivio ZIP: WordPress (WXR), Ghost (JSON), Drupal e Joomla
 (JSON con i loro nomi di campo), e file CSV, JSON e XML generici. Solo il proprietario dello spazio può esportare, dalla
-scheda **Esporta** dello spazio nella dashboard. Ogni formato si può importare di nuovo con `import`.
+scheda **Backup** → **Esporta** dello spazio nella dashboard. Ogni formato si può importare di nuovo con `import`.
 
 **Predefinito:** attivo. **Richiede:** `users`, `blogs`, `posts`, `media`, `audit`, `events`. **Modalità:** entrambe.
 
@@ -688,7 +688,7 @@ come sensibile.
 
 **Scopo.** Importa in uno spazio esistente i contenuti di un altro sito, dal suo file di esportazione: WordPress (WXR),
 Ghost (JSON), Drupal e Joomla (preset sui loro export CSV, JSON o XML), e file CSV, JSON e XML generici con
-un'associazione dei campi. Solo il proprietario dello spazio può importare, dalla scheda **Importa** dello spazio nella
+un'associazione dei campi. Solo il proprietario dello spazio può importare, dalla scheda **Backup** → **Importa** dello spazio nella
 dashboard.
 
 **Predefinito:** attivo. **Richiede:** `users`, `blogs`, `posts`, `media`, `audit`, `events`. **Modalità:** entrambe.
@@ -733,7 +733,7 @@ L'elenco è salvato in `interests_settings`. Si modifica in `/admin/impostazioni
 ### 8.6.19 `layouts`
 
 **Scopo.** Visual builder: impaginazione a blocchi delle pagine di uno Spazio (home, home filtrata per categoria e cornice
-della newsletter; le crea il proprietario nella scheda **Home** della dashboard) e delle pagine della piattaforma (home, elenco
+della newsletter; le crea il proprietario nella scheda **Aspetto** → **Layout** della dashboard) e delle pagine della piattaforma (home, elenco
 degli Spazi, elenco degli utenti, pagina di un tag, home filtrata per categoria e cornice del digest; le creano gli
 amministratori in **Admin → Home page**). La pagina ha una
 colonna principale e una colonna laterale facoltativa; i blocchi si aggiungono, si trascinano o si spostano con le frecce, si
@@ -755,7 +755,7 @@ bozza, senza salvarla. Il backend valida e normalizza l'impaginazione: chiavi sc
 tutto, 60.000 caratteri di testo.
 
 In modalità `solo` con un blog principale la home `/` è quella del blog: la pagina **Admin → Home page** non compare e si usa la
-scheda **Home** dello Spazio. Gli Spazi wiki e documentazione mostrano come home l'indice delle pagine finché non salvano
+scheda **Aspetto** → **Layout** dello Spazio. Gli Spazi wiki e documentazione mostrano come home l'indice delle pagine finché non salvano
 un'impaginazione della home (con il blocco **Indice**).
 
 **Route.** `GET /blogs/{slug}/layouts/{page}` (pubblica; 404 se lo Spazio non è visibile), `PUT` e `DELETE

@@ -248,7 +248,7 @@ Procedure to save the identity fields:
 
 ## 4.10 Appearance
 
-The **Appearance** tab (owner only) controls the colours, fonts and layout of the public pages of the
+The **Appearance** → **Theme** tab (owner only) controls the colours, fonts and layout of the public pages of the
 space. It has a live preview, *Live preview · reader view*, that updates as you change the settings.
 
 | Setting | Options and rules |
@@ -274,7 +274,7 @@ monospace font. The font lists are fixed:
 
 Procedure:
 
-1. Open the **Appearance** tab.
+1. Open the **Appearance** → **Theme** tab.
 2. Choose a preset or change the palette, the fonts and the layout.
 3. Check the preview and the contrast check.
 4. Click **Save appearance**. The page shows *Saved.*
@@ -399,7 +399,7 @@ Comment moderation is in [chapter 8](08-comments-and-moderation.md).
 > **Owner only.** The tab exists when the administrator keeps the `import` module on.
 
 You can bring the posts of another site into a space you own. Export the contents from the old site, then open the
-**Import** tab of the space.
+**Backup** → **Import** tab of the space.
 
 | Source | What to export |
 | --- | --- |
@@ -428,7 +428,7 @@ its original address.
 
 > **Owner only.** The tab exists when the administrator keeps the `export` module on.
 
-The **Export** tab of a space prepares a ZIP archive with its posts, ready for another platform or for a copy of your
+The **Backup** → **Export** tab of a space prepares a ZIP archive with its posts, ready for another platform or for a copy of your
 own. It is different from **Export everything** in the danger zone (see [4.11.3](#4113-export-everything)), which gives
 the whole space in open formats at once.
 
@@ -465,7 +465,7 @@ fields with a value appear under the post. A translation starts with the values 
 
 > **Owner only.** The tab exists if the administrator keeps the `layouts` module on.
 
-The **Home** tab of a Space builds three pages from blocks, one per tab:
+The **Appearance** → **Layout** tab of a Space builds three pages from blocks, one per tab:
 
 - **Home**: the home page of the space. In a wiki or documentation space it replaces the page index: use the **Index**
   block to show it.

@@ -1,6 +1,6 @@
 [module]
 name = "pages"
-version = "0.3.28"
+version = "0.3.29"
 kind = "optional"
 default_enabled = true
 requires = ["users", "blogs", "audit"]

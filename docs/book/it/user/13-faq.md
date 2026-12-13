@@ -338,7 +338,7 @@ La tabella elenca i messaggi che l'applicazione mostra, il loro significato e co
 | *Un Super Admin non può cancellare il proprio account da qui.* | L'account Super Admin non può essere eliminato dal profilo | Chiedi a un altro amministratore il passo successivo. |
 | *Il blog primario non può essere trasferito.* | Lo spazio principale di un sito solo non può cambiare proprietario | Lo spazio principale resta al proprietario. |
 | *Limite massimo di N spazi per utente raggiunto.* | Possiedi il numero massimo di spazi (N è il limite della piattaforma) | Elimina uno spazio che non usi, oppure chiedi all'amministratore di alzare il limite. |
-| *'<slug>' è un nome riservato alla piattaforma.* | Lo slug è riservato | Scegli un altro slug. |
+| *'\<slug\>' è un nome riservato alla piattaforma.* | Lo slug è riservato | Scegli un altro slug. |
 | *Lo slug può contenere solo lettere minuscole, numeri e trattini.* | Lo slug contiene un carattere non valido | Usa lettere minuscole, cifre e trattini singoli. |
 | *Il frammento selezionato supera il 15% del testo del post.* | Il frammento è troppo lungo | Seleziona un passaggio più corto. |
 | *Accedi per salvare i frammenti* | Non hai effettuato l'accesso | Accedi. |

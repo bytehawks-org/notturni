@@ -20,7 +20,7 @@ La dashboard dello spazio mostra un insieme di schede diverso per ogni ruolo. Le
 | Revisore | Panoramica, Post, Indice |
 | Moderatore | Panoramica, Commenti |
 
-La scheda **Indice** compare negli spazi wiki e documentazione, e negli spazi blog con la **Wiki integrata** attiva. La sincronizzazione Git è riservata al proprietario: la dashboard
+La scheda **Contenuti** → **Indice** compare negli spazi wiki e documentazione, e negli spazi blog con la **Wiki integrata** attiva. La sincronizzazione Git è riservata al proprietario: la dashboard
 non la mostra agli altri ruoli, e l'API rifiuta le richieste degli altri ruoli.
 
 ## Pagine statiche
@@ -36,7 +36,7 @@ Quando le pagine sono disattivate, la scheda Pagine mostra quel messaggio e ness
 
 ### Gestisci le pagine
 
-Apri la scheda **Pagine** della dashboard dello spazio. L'elenco mostra ogni pagina con il suo stato (**Pubblicata** o **Bozza**),
+Apri la scheda **Contenuti** → **Pagine** della dashboard dello spazio. La scheda compare dopo che il proprietario ha attivato le pagine statiche nelle **Impostazioni**. L'elenco mostra ogni pagina con il suo stato (**Pubblicata** o **Bozza**),
 un'azione **Vedi** per le pagine pubblicate e un'azione **Pubblica** per le bozze. Usa **Nuova pagina** per crearne una.
 
 Quando l'elenco è vuoto, la scheda mostra *"Nessuna pagina."*
@@ -123,7 +123,7 @@ non puoi creare questi spazi, e l'interfaccia non li offre. Il resto di questa s
 
 ### Indice
 
-La scheda **Indice** mostra l'albero delle pagine. Usala per organizzare le pagine:
+La scheda **Contenuti** → **Indice** mostra l'albero delle pagine. Usala per organizzare le pagine:
 
 - **Sposta su** e **Sposta giù** cambiano l'ordine tra le pagine dello stesso livello.
 - **Rendi sottopagina della precedente** annida una pagina sotto la pagina che la precede.
@@ -169,7 +169,7 @@ possono essere pubblici: una revisione conserva anche quello che hai tolto dopo 
 
 ### Versioni della documentazione
 
-In uno spazio wiki o documentazione la scheda **Indice** ha la sezione **Versioni della documentazione**. Una versione (per
+In uno spazio wiki o documentazione la scheda **Contenuti** → **Indice** ha la sezione **Versioni della documentazione**. Una versione (per
 esempio `v1`, *Versione 1*) è una copia in sola lettura delle pagine pubblicate in quel momento, con le traduzioni e il loro posto
 nell'albero. Le pagine correnti continuano a cambiare; la versione no.
 
@@ -197,7 +197,7 @@ Anche la wiki integrata è **sperimentale**: richiede il valore `wiki` in `NOCT_
 
 ### Attiva la wiki
 
-Il proprietario apre **Impostazioni** → funzioni e attiva **Wiki integrata**. Compaiono la scheda **Indice** nella dashboard
+Il proprietario apre **Impostazioni** → funzioni e attiva **Wiki integrata**. Compaiono la scheda **Contenuti** → **Indice** nella dashboard
 e la voce **Wiki** nel menu pubblico dello spazio.
 
 Per disattivarla, converti in articoli o elimina prima le pagine wiki: se esistono pagine, la piattaforma rifiuta la disattivazione.
@@ -212,7 +212,7 @@ Nell'editor, il campo **Tipo di contenuto** offre due valori:
 | **Pagina wiki** | Indice della wiki, con cronologia delle revisioni. Non compare nella home, nel feed e nell'RSS, e non può essere un capitolo. |
 
 Puoi cambiare il tipo di un contenuto già salvato: la conversione vale per il contenuto e per tutte le sue traduzioni.
-Dalla scheda **Indice**, **+ Nuova pagina wiki** apre l'editor con il tipo già impostato.
+Dalla scheda **Contenuti** → **Indice**, **+ Nuova pagina wiki** apre l'editor con il tipo già impostato.
 
 Gli articoli possono usare i link `[[pagina]]` verso le pagine wiki. La pagina collegata mostra l'articolo in **Pagine che rimandano qui**.
 
@@ -264,7 +264,7 @@ sulla piattaforma, e l'esportazione successiva le sovrascrive.
 
 ### Collega un repository
 
-Apri la scheda **Git** (solo proprietario) e compila **Impostazioni**:
+Apri la scheda **Backup** → **Git** (solo proprietario) e compila **Impostazioni**:
 
 - **Indirizzo del repository**. Usa `https://` senza credenziali, oppure un indirizzo SSH
   (`git@host:utente/repo.git` oppure `ssh://git@host/utente/repo.git`).
@@ -313,7 +313,7 @@ Se servono eliminati, rimuovi tu i file dal repository.
 | La scheda Pagine dice che le pagine non sono attive | La funzione **pagine** è disattivata per lo spazio | Proprietario: attivala in **Impostazioni** |
 | La pagina della pubblicazione è vuota | Nessun capitolo è pubblicato, oppure i capitoli sono bozze | Pubblica almeno un capitolo |
 | Le modifiche all'indice si perdono | **Salva indice** non è stato scelto | Scegli **Salva indice** prima di lasciare la scheda |
-| Manca la scheda **Indice** | Lo spazio è un blog senza la **Wiki integrata** | Proprietario: attiva **Wiki integrata** in **Impostazioni** (funzione sperimentale) |
+| Manca la scheda **Contenuti** → **Indice** | Lo spazio è un blog senza la **Wiki integrata** | Proprietario: attiva **Wiki integrata** in **Impostazioni** (funzione sperimentale) |
 | La wiki integrata non si disattiva | Lo spazio ha ancora pagine wiki | Converti le pagine in articoli o eliminale, poi riprova |
 | Una pagina wiki non compare nel feed | Le pagine wiki non sono articoli | Cambia il **Tipo di contenuto** in **Articolo** |
 | La sincronizzazione Git mostra *Errore* | Indirizzo errato, token senza permesso di scrittura, oppure impronta host diversa | Controlla l'indirizzo, i permessi del token o l'impronta attesa, poi scegli **Sincronizza ora** |
