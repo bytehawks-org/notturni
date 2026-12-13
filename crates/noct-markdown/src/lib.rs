@@ -62,7 +62,7 @@ pub fn expand_gallery_fences(markdown: &str) -> String {
     let mut out = String::with_capacity(markdown.len());
     let mut lines = markdown.split_inclusive('\n').peekable();
     while let Some(line) = lines.next() {
-        if line.trim_end() != "```gallery" {
+        if !is_gallery_fence(line) {
             out.push_str(line);
             continue;
         }
@@ -81,6 +81,14 @@ pub fn expand_gallery_fences(markdown: &str) -> String {
         }
     }
     out
+}
+
+/// Opening line of a gallery block: ```` ```gallery ```` or ```` ```gallery carousel ```` (the second word only
+/// chooses how the frontend shows the images; everywhere else the block is the same list of images).
+pub fn is_gallery_fence(line: &str) -> bool {
+    let Some(info) = line.trim_end().strip_prefix("```") else { return false };
+    let mut words = info.split_whitespace();
+    words.next() == Some("gallery") && matches!(words.next(), None | Some("carousel")) && words.next().is_none()
 }
 
 /// URLs of the images that the Markdown shows, gallery blocks included. Images quoted inside
@@ -206,6 +214,18 @@ mod tests {
         assert_eq!(expand_gallery_fences(md), md);
         let html = render_safe_html(md);
         assert!(html.contains("<pre>") && html.contains("fn main() {}"));
+    }
+
+    #[test]
+    fn a_carousel_gallery_expands_like_a_grid() {
+        let md = "```gallery carousel\n![a](https://example.com/a.jpg)\n![b](https://example.com/b.jpg)\n```\n";
+        assert_eq!(expand_gallery_fences(md), "![a](https://example.com/a.jpg)\n\n![b](https://example.com/b.jpg)\n\n");
+        assert!(is_gallery_fence("```gallery") && is_gallery_fence("```gallery carousel\n"));
+        assert!(
+            !is_gallery_fence("```gallery slides")
+                && !is_gallery_fence("```gallerytext")
+                && !is_gallery_fence(" ```gallery")
+        );
     }
 
     #[test]

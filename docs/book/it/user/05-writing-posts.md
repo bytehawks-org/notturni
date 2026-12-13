@@ -181,6 +181,8 @@ Ogni pulsante mostra il suo nome come suggerimento. Il testo del suggerimento è
 | **Blocco di codice** (`{ }`) | Trasforma il paragrafo corrente in un blocco di codice. |
 | Campo del linguaggio (segnaposto *linguaggio…*) | Compare mentre il cursore è in un blocco di codice. Imposta il linguaggio per l'evidenziazione della sintassi, per esempio `sql`, `bash`, `php` o `python`. Il valore è salvato in minuscolo. |
 | **Numerazione righe** (`#`) | Compare mentre il cursore è in un blocco di codice. Attiva o disattiva la numerazione delle righe per quel blocco. |
+| **Tab** / **Maiusc+Tab** in un blocco di codice | Rientra la riga di due spazi / toglie il rientro. Fuori da un blocco di codice Tab sposta il focus fuori dall'editor, come di consueto. |
+| **Diagramma (Mermaid)** | Inserisce un blocco di codice con linguaggio `mermaid` e un diagramma di flusso di esempio. Mentre il cursore è in un blocco `mermaid`, sopra il testo compare l'anteprima del diagramma, con l'errore se la sintassi non è valida. Le pagine pubbliche disegnano il diagramma (flussi, sequenze, Gantt, classi, stati, torte e gli altri tipi [Mermaid](https://mermaid.js.org)) nel tema chiaro o scuro del lettore. Senza JavaScript, nelle newsletter e nei feed il lettore vede il sorgente. |
 
 > **Nota:** La tabella è salvata come Markdown. Non si può ridimensionare la larghezza delle colonne. L'editor non conserva
 > la larghezza di una colonna.
@@ -334,6 +336,14 @@ Regole della galleria:
 | Immagini massime per galleria | 10 (**GALLERY_MAX**, mostrato come *Puoi aggiungere al massimo 10 immagini*). |
 | Controllo al salvataggio | Il server rifiuta di salvare un post in cui un blocco `gallery` ha più di 10 righe immagine. L'errore è *Una galleria può contenere al massimo 10 immagini (trovate almeno N).* |
 | Altri blocchi di codice | Sono controllati solo i blocchi con la stringa informativa `gallery`. Gli altri blocchi di codice non hanno limite di immagini. |
+
+**Visualizzazione: griglia o carosello.** Una galleria di due o più immagini ha in cima al suo blocco nell'editor la
+scelta **Visualizzazione: Griglia | Carosello**. **Griglia** è la disposizione descritta sopra (un'immagine grande e fino
+a tre piccole, "+N" per le altre). **Carosello** mostra un'immagine alla volta, intera e non ritagliata, come i post con
+più immagini di LinkedIn o Bluesky: il lettore scorre col dito, con la rotella o con i tasti freccia, e i pulsanti
+freccia e il contatore (**2 / 5**) compaiono a pagina caricata. Il blocco Markdown è ```` ```gallery carousel ````, con lo
+stesso limite di 10 immagini. In newsletter, feed ed esportazioni entrambe le visualizzazioni diventano l'elenco delle
+immagini.
 
 Controlli della galleria nell'editor:
 

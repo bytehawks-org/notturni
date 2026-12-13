@@ -4,7 +4,7 @@ import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tip
 import { useTranslations } from "next-intl";
 import { createContext, useContext, useId } from "react";
 
-import { GALLERY_MAX, galleryLayout, type GalleryItem } from "@/lib/gallery";
+import { GALLERY_MAX, galleryLayout, type GalleryItem, type GalleryMode } from "@/lib/gallery";
 
 import { clampGalleryItems } from "./GalleryExtension";
 
@@ -24,6 +24,7 @@ export function GalleryNodeView({ node, updateAttributes, deleteNode, getPos, se
 
   const items = clampGalleryItems(node.attrs.items);
   const layout = galleryLayout(items.length);
+  const mode: GalleryMode = node.attrs.mode === "carousel" ? "carousel" : "grid";
   const canAdd = addImages !== null && items.length < GALLERY_MAX;
 
   function commit(next: GalleryItem[]) {
@@ -66,6 +67,25 @@ export function GalleryNodeView({ node, updateAttributes, deleteNode, getPos, se
       aria-label={t("editorBlockLabel")}
       className={`my-3 rounded-xl border border-border bg-surface p-3 ${selected ? "outline outline-2 outline-primary" : ""}`}
     >
+      {items.length > 1 && (
+        <div role="radiogroup" aria-label={t("modeLabel")} className="mb-3 flex items-center gap-2 text-[13px]">
+          <span className="text-muted">{t("modeLabel")}:</span>
+          {(["grid", "carousel"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={mode === m}
+              onClick={() => updateAttributes({ mode: m })}
+              className={`rounded-full border px-3 py-1 transition ${
+                mode === m ? "border-foreground bg-foreground text-background" : "border-border text-muted hover:text-foreground"
+              }`}
+            >
+              {t(m === "grid" ? "modeGrid" : "modeCarousel")}
+            </button>
+          ))}
+        </div>
+      )}
       <div className={`post-gallery post-gallery--${layout.modifier}`} aria-hidden="true">
         {items.slice(0, layout.visible).map((item, i) => (
           <div key={`${i}:${item.url}`} className="post-gallery__tile">

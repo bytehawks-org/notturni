@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   GALLERY_MAX,
   galleryLayout,
+  galleryModeFromInfo,
   parseGalleryBody,
   serializeGallery,
   type GalleryItem,
@@ -148,5 +149,20 @@ describe("galleryLayout", () => {
 
   it("treats zero images as an empty n1 layout", () => {
     expect(galleryLayout(0)).toEqual({ modifier: "n1", visible: 0, overflow: 0 });
+  });
+});
+
+describe("gallery mode", () => {
+  it("reads the mode from the info string", () => {
+    expect(galleryModeFromInfo("gallery")).toBe("grid");
+    expect(galleryModeFromInfo(" gallery  carousel ")).toBe("carousel");
+    expect(galleryModeFromInfo("gallery slides")).toBeNull();
+    expect(galleryModeFromInfo("gallerytext")).toBeNull();
+  });
+  it("writes the carousel info string, never for a single image", () => {
+    const two = [plain, { ...plain, url: "https://example.com/b.jpg" }];
+    expect(serializeGallery(two, "carousel").split("\n")[0]).toBe("```gallery carousel");
+    expect(serializeGallery(two).split("\n")[0]).toBe("```gallery");
+    expect(serializeGallery([plain], "carousel")).not.toContain("```");
   });
 });

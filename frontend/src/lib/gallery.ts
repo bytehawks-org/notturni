@@ -19,6 +19,19 @@ export type GalleryItem = {
 
 export type GalleryModifier = "n1" | "n2" | "n3" | "n4";
 
+/** How the post shows the images: the grid (default) or a carousel, one image at a time. */
+export type GalleryMode = "grid" | "carousel";
+
+/** Mode from the info string of a fence: `gallery` → grid, `gallery carousel` → carousel, anything else → null (not a
+ * gallery). Same rule as `noct_markdown::is_gallery_fence` in the backend. */
+export function galleryModeFromInfo(info: string): GalleryMode | null {
+  const words = info.trim().split(/\s+/);
+  if (words[0] !== "gallery") return null;
+  if (words.length === 1) return "grid";
+  if (words.length === 2 && words[1] === "carousel") return "carousel";
+  return null;
+}
+
 export type GalleryLayout = {
   modifier: GalleryModifier;
   /** Tiles shown in the grid (max 4). */
@@ -81,13 +94,14 @@ function imageLine(item: GalleryItem): string {
  * - 0 items: empty string.
  * - 1 item: a plain image line (no fence), per the E04 decision.
  * - Titles are emitted only for sensitive items.
+ * - `mode` "carousel" writes the info string `gallery carousel`.
  * Items beyond GALLERY_MAX are dropped.
  */
-export function serializeGallery(items: GalleryItem[]): string {
+export function serializeGallery(items: GalleryItem[], mode: GalleryMode = "grid"): string {
   const kept = items.slice(0, GALLERY_MAX);
   if (kept.length === 0) return "";
   if (kept.length === 1) return imageLine(kept[0]);
-  return ["```gallery", ...kept.map(imageLine), "```"].join("\n");
+  return [mode === "carousel" ? "```gallery carousel" : "```gallery", ...kept.map(imageLine), "```"].join("\n");
 }
 
 /** Layout for N images: n1 (one full-width image), n2, n3, n4+ (1 large + 3 small, "+N" on the last small tile). */

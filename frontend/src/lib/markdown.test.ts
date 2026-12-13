@@ -17,6 +17,37 @@ const parse = async (md: string, opts = {}) => {
   return d;
 };
 
+describe("mermaid fence", () => {
+  it("keeps the source as an escaped code block for the client-side renderer", async () => {
+    const html = await renderMarkdown("```mermaid\nflowchart LR\n  A[<b>x</b>] --> B\n```");
+    expect(html).toContain('<div class="mermaid-diagram">');
+    expect(html).toContain('class="language-mermaid"');
+    expect(html).toContain("A[&lt;b&gt;x&lt;/b&gt;] --&gt; B");
+    const host = document.createElement("div");
+    host.innerHTML = html;
+    expect(host.querySelector(".mermaid-diagram b")).toBeNull();
+    expect(host.querySelector(".mermaid-diagram code")?.textContent).toBe("flowchart LR\n  A[<b>x</b>] --> B\n");
+    expect(html).not.toContain("shiki");
+  });
+});
+
+describe("carousel gallery", () => {
+  it("renders one slide per image with the controls and the lightbox group", async () => {
+    const md = "```gallery carousel\n![uno](https://example.com/1.jpg)\n![due](https://example.com/2.jpg \"sensitive\")\n![tre](https://example.com/3.jpg)\n```";
+    const host = document.createElement("div");
+    host.innerHTML = await renderMarkdown(md);
+    const carousel = host.querySelector(".post-carousel")!;
+    expect(carousel.getAttribute("data-count")).toBe("3");
+    expect(carousel.querySelectorAll(".post-carousel__slide")).toHaveLength(3);
+    expect(carousel.querySelectorAll("[data-carousel-step]")).toHaveLength(2);
+    expect(carousel.querySelector(".post-carousel__count")?.textContent).toBe("1 / 3");
+    // the sensitive slide keeps the blur wrapper, the others open the lightbox
+    expect(carousel.querySelectorAll(".post-carousel__slide .sensitive-image-wrapper")).toHaveLength(1);
+    expect(carousel.querySelectorAll("img[data-lightbox]")).toHaveLength(2);
+    expect(host.querySelector(".post-gallery")).toBeNull();
+  });
+});
+
 describe("gallery fence", () => {
   it.each([
     [1, "n1", 1, 0],

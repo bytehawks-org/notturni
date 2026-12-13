@@ -51,7 +51,7 @@ con il messaggio `Un modulo core è sempre attivo e non si può disattivare.`
 | `profiles` | Profili pubblici |
 | `users` | Account e ruoli |
 
-I **moduli opzionali** si trovano sotto `modules/`. Sono 30 (29 moduli di prodotto e il banco di prova `sandbox`), tutti alla versione 0.3.29. Ognuno ha un file
+I **moduli opzionali** si trovano sotto `modules/`. Sono 30 (29 moduli di prodotto e il banco di prova `sandbox`), tutti alla versione 0.3.30. Ognuno ha un file
 `module.toml`. Il file dichiara il nome del modulo, `kind = "optional"`, `default_enabled`, la lista `requires`,
 le chiavi di configurazione (con le loro variabili d'ambiente), i job, gli eventi e gli hook di ciclo di vita. Il modulo
 `modules/sandbox` è un banco di prova e non è una funzione del prodotto.
@@ -116,6 +116,10 @@ Entrambe le route richiedono un token di un utente con il ruolo di piattaforma `
 Dall'interfaccia web: **Amministrazione → Moduli** (`/admin/moduli`, solo `super_admin`). Ogni modulo opzionale ha un
 interruttore. Un interruttore bloccato mostra il motivo (manca un modulo richiesto, oppure un modulo attivo lo richiede).
 I moduli core sono solo in lettura. Mentre una modifica è in applicazione, la pagina si aggiorna ogni 3 secondi.
+La sezione **Funzioni sperimentali** in alto elenca `wiki` e `docs` (i tipi di Spazio). È solo in lettura: una funzione
+sperimentale spenta è opacizzata e indica come attivarla, con `NOCT_EXPERIMENTAL_FEATURES` (Helm
+`site.experimentalFeatures`, per esempio `"wiki,docs"`) e il riavvio di backend e worker. Gli Spazi wiki e docs
+richiedono anche il modulo `wiki`.
 
 Ogni voce dell'elenco ha questi campi: `name`, `version`, `kind`, `description`, `requires`,
 `default_enabled`, `enabled`, `active`, `pending`, `error` e `required_by`. `required_by` elenca i moduli attivi che richiedono questo modulo.

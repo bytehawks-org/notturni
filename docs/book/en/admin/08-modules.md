@@ -51,7 +51,7 @@ with the message `A core module is always active and cannot be disabled.`
 | `profiles` | Public profiles |
 | `users` | Accounts and roles |
 
-**Optional modules** live under `modules/`. There are 30 of them (29 product modules and the `sandbox` test bench), all at version 0.3.29. Each one has a
+**Optional modules** live under `modules/`. There are 30 of them (29 product modules and the `sandbox` test bench), all at version 0.3.30. Each one has a
 `module.toml` file. It declares the module name, `kind = "optional"`, `default_enabled`, the `requires`
 list, the configuration keys (with their environment variables), the jobs, the events and the lifecycle
 hooks. The `modules/sandbox` module is a test bench and is not a product feature.
@@ -120,6 +120,10 @@ Both routes need a token of a user with the platform role `super_admin`. Adminis
 From the web interface: **Administration → Modules** (`/admin/moduli`, `super_admin` only). Each optional module has a
 toggle. A blocked toggle shows the reason (a required module is off, or an active module requires it). Core modules
 are read-only. While a change is being applied, the page refreshes every 3 seconds.
+The section **Experimental features** at the top lists `wiki` and `docs` (the Space types). They are read-only: an
+experimental feature that is off is dimmed and says how to switch it on, with `NOCT_EXPERIMENTAL_FEATURES` (Helm
+`site.experimentalFeatures`, for example `"wiki,docs"`) and a restart of backend and worker. Wiki and docs Spaces also
+need the `wiki` module.
 
 Each entry of the list has these fields: `name`, `version`, `kind`, `description`, `requires`,
 `default_enabled`, `enabled`, `active`, `pending`, `error` and `required_by`. `required_by` lists the

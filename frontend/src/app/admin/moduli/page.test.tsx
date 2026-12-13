@@ -11,6 +11,8 @@ vi.mock("@/components/ui/Toast", () => ({ useToast: () => notify }));
 const auth = vi.hoisted(() => ({ authFetch: (fn: (token: string) => unknown) => Promise.resolve(fn("tok")) }));
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => auth }));
 const modulesApi = vi.hoisted(() => ({ list: vi.fn(), enable: vi.fn(), disable: vi.fn() }));
+const experimental = vi.hoisted(() => ({ value: [] as string[] }));
+vi.mock("@/lib/experimental", () => ({ useExperimentalFeatures: () => experimental.value }));
 vi.mock("@/lib/api", () => ({ ApiClientError: class extends Error {}, api: { admin: { modules: modulesApi } } }));
 
 const mod = (name: string, over: Partial<ModuleInfo> = {}): ModuleInfo => ({
@@ -47,6 +49,20 @@ describe("blockedReason", () => {
 });
 
 describe("AdminModulesPage", () => {
+  it("shows the experimental features read-only, dimmed with the way to switch them on when off", async () => {
+    experimental.value = ["wiki"];
+    modulesApi.list.mockResolvedValue([mod("wiki")]);
+    renderWithIntl(<AdminModulesPage />);
+    const docs = (await screen.findByText(/Creation of documentation Spaces/)).closest("li")!;
+    expect(docs.className).toContain("opacity-60");
+    expect(within(docs).getByText(/NOCT_EXPERIMENTAL_FEATURES/)).toBeInTheDocument();
+    expect(within(docs).getByRole("switch")).toBeDisabled();
+    const wiki = screen.getByText(/Creation of wiki Spaces/).closest("li")!;
+    expect(wiki.className).not.toContain("opacity-60");
+    expect(within(wiki).queryByText(/NOCT_EXPERIMENTAL_FEATURES/)).toBeNull();
+    experimental.value = [];
+  });
+
   it("shows a module fixed by the server configuration as read-only", async () => {
     modulesApi.list.mockResolvedValue([mod("wiki", { locked: true }), mod("docs")]);
     renderWithIntl(<AdminModulesPage />);
@@ -66,7 +82,8 @@ describe("AdminModulesPage", () => {
     await waitFor(() => expect(modulesApi.disable).toHaveBeenCalledWith("tok", "wiki"));
     expect(notify).toHaveBeenCalledWith("Module wiki switched off.");
     expect(screen.getByText("users")).toBeInTheDocument();
-    expect(screen.getAllByRole("switch")).toHaveLength(2);
+    // two optional modules, plus the two experimental features (read-only)
+    expect(screen.getAllByRole("switch")).toHaveLength(4);
   });
 
   it("disables the switch of a module needed by an active one", async () => {

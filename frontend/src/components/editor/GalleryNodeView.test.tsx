@@ -39,6 +39,18 @@ function setup(items: GalleryItem[], opts: { addImages?: (pos: number) => void }
 }
 
 describe("GalleryNodeView", () => {
+  it("switches the display between grid and carousel", () => {
+    const { updateAttributes } = setup([item(1), item(2)]);
+    expect(screen.getByRole("radio", { name: "Grid" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("radio", { name: "Carousel" }));
+    expect(updateAttributes).toHaveBeenCalledWith({ mode: "carousel" });
+  });
+
+  it("offers no display choice for a single image", () => {
+    setup([item(1)]);
+    expect(screen.queryByRole("radio", { name: "Carousel" })).toBeNull();
+  });
+
   it("move down swaps the item with the next one", () => {
     const { updateAttributes } = setup([item(1), item(2), item(3)]);
     fireEvent.click(screen.getAllByRole("button", { name: "Move image down" })[0]);

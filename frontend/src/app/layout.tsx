@@ -6,6 +6,8 @@ import Script from "next/script";
 
 import { LightboxProvider } from "@/components/Lightbox";
 import { CodeCopyProvider } from "@/components/blog/CodeCopyProvider";
+import { CarouselProvider } from "@/components/blog/CarouselProvider";
+import { MermaidProvider } from "@/components/blog/MermaidProvider";
 import { ToastProvider } from "@/components/ui/Toast";
 import { AuthProvider } from "@/lib/auth-context";
 import { NonceProvider } from "@/lib/nonce-context";
@@ -96,6 +98,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                 <ToastProvider>
                   <LightboxProvider>{children}</LightboxProvider>
                   <CodeCopyProvider />
+                  <MermaidProvider />
+                  <CarouselProvider />
                 </ToastProvider>
               </AuthProvider>
             </ThemeProvider>

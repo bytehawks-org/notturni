@@ -1,6 +1,6 @@
 import { Node, mergeAttributes, type Editor } from "@tiptap/core";
 import type { MarkdownNodeSpec } from "tiptap-markdown";
-import { GALLERY_MAX, parseGalleryBody, serializeGallery, type GalleryItem } from "@/lib/gallery";
+import { GALLERY_MAX, galleryModeFromInfo, parseGalleryBody, serializeGallery, type GalleryItem, type GalleryMode } from "@/lib/gallery";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -79,9 +79,10 @@ function setupGalleryFence(md: MdLike) {
   const original = rules.fence;
   rules.fence = (tokens, idx, ...rest) => {
     const token = tokens[idx] as FenceToken;
-    if ((token.info ?? "").trim() === "gallery") {
+    const mode = galleryModeFromInfo(token.info ?? "");
+    if (mode !== null) {
       const items = parseGalleryBody(token.content);
-      return `<div data-type="gallery" data-items="${escapeAttr(encodeItems(items))}"></div>`;
+      return `<div data-type="gallery" data-mode="${mode}" data-items="${escapeAttr(encodeItems(items))}"></div>`;
     }
     return original ? original(tokens, idx, ...rest) : "";
   };
@@ -91,7 +92,7 @@ function setupGalleryFence(md: MdLike) {
 const markdown: MarkdownNodeSpec = {
   serialize(state, node) {
     const items = clampGalleryItems(node.attrs.items);
-    const text = serializeGallery(items);
+    const text = serializeGallery(items, node.attrs.mode as GalleryMode);
     if (text === "") {
       // Empty gallery: emit nothing; avoid a dangling block separator.
       state.closeBlock(node);
@@ -127,6 +128,11 @@ export const GalleryExtension = Node.create({
         default: [] as GalleryItem[],
         parseHTML: (el) => decodeItems(el.getAttribute("data-items")),
         renderHTML: (attrs) => ({ "data-items": encodeItems(clampGalleryItems(attrs.items)) }),
+      },
+      mode: {
+        default: "grid" as GalleryMode,
+        parseHTML: (el) => (el.getAttribute("data-mode") === "carousel" ? "carousel" : "grid"),
+        renderHTML: (attrs) => ({ "data-mode": attrs.mode === "carousel" ? "carousel" : "grid" }),
       },
     };
   },

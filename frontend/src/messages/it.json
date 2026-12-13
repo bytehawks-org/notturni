@@ -1391,7 +1391,12 @@
       "blog": "Spazio",
       "user": "Utente"
     },
-    "linkRemove": "Rimuovi link"
+    "linkRemove": "Rimuovi link",
+    "mermaidInsert": "Diagramma (Mermaid)",
+    "mermaidTemplate": "flowchart LR\n  A[Inizio] --> B{Scelta}\n  B -->|sì| C[Fine]\n  B -->|no| A",
+    "mermaidPreview": "Anteprima del diagramma",
+    "mermaidError": "Diagramma non valido: {message}",
+    "mermaidEmpty": "Scrivi il diagramma nel blocco (sintassi Mermaid)."
   },
   "TranslationsBar": {
     "alsoIn": "Anche in",
@@ -1456,7 +1461,13 @@
     "remove": "Rimuovi immagine",
     "moveUp": "Sposta immagine indietro",
     "moveDown": "Sposta immagine avanti",
-    "editorBlockLabel": "Galleria di immagini"
+    "editorBlockLabel": "Galleria di immagini",
+    "carousel": "carosello",
+    "carouselPrev": "Immagine precedente",
+    "carouselNext": "Immagine successiva",
+    "modeGrid": "Griglia",
+    "modeCarousel": "Carosello",
+    "modeLabel": "Visualizzazione"
   },
   "Lightbox": {
     "prev": "Immagine precedente",
@@ -3437,7 +3448,16 @@
     "stateInactive": "Spento",
     "statePending": "In applicazione",
     "enabled": "Modulo {name} attivato.",
-    "disabled": "Modulo {name} spento."
+    "disabled": "Modulo {name} spento.",
+    "experimentalTitle": "Funzioni sperimentali",
+    "experimentalIntro": "Non si attivano da qui: si scelgono in fase di installazione, perché non hanno ancora la maturità del resto della piattaforma. Gli Spazi già creati restano visibili anche se la funzione viene spenta.",
+    "experimental": {
+      "wiki": "Creazione di Spazi di tipo wiki (albero di pagine, link interni, cronologia) e wiki integrata negli Spazi blog.",
+      "docs": "Creazione di Spazi di tipo documentazione (barra laterale, indice della pagina, versioni)."
+    },
+    "experimentalHowTo": "Spenta. Per attivarla aggiungi {feature} alla variabile NOCT_EXPERIMENTAL_FEATURES (Helm: site.experimentalFeatures, per esempio \"wiki,docs\") e riavvia backend e worker.",
+    "experimentalNeedsWiki": "Attiva, ma serve anche il modulo wiki: accendilo qui sotto.",
+    "experimentalOff": "Spenta"
   },
   "PasswordGate": {
     "notice": "Questo contenuto è protetto da password. Inseriscila per leggerlo.",

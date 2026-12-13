@@ -178,6 +178,8 @@ Each button shows its name as a tooltip. The tooltip text is the name in the tab
 | **Code block** (`{ }`) | Turns the current paragraph into a code block. |
 | Language field (placeholder *language…*) | Shown while the cursor is in a code block. Set the language used for syntax highlighting, for example `sql`, `bash`, `php` or `python`. The value is stored in lower case. |
 | **Line numbers** (`#`) | Shown while the cursor is in a code block. Turns line numbers on or off for that block. |
+| **Tab** / **Shift+Tab** in a code block | Indents the line by two spaces / removes the indentation. Outside a code block Tab moves the focus out of the editor, as usual. |
+| **Diagram (Mermaid)** | Inserts a code block with the language `mermaid` and a sample flowchart. While the cursor is in a `mermaid` block, a live preview of the diagram shows above the text, with the error when the syntax is not valid. Public pages draw the diagram (flowcharts, sequence, Gantt, class, state, pie charts and the other [Mermaid](https://mermaid.js.org) types) in the light or dark theme of the reader. Without JavaScript, in newsletters and in feeds the reader sees the source. |
 
 > **Note:** The table is saved as Markdown. Column widths cannot be resized. The editor does not keep a
 > column width.
@@ -333,6 +335,13 @@ Gallery rules:
 | Maximum images per gallery | 10 (**GALLERY_MAX**, shown as *You can add at most 10 images*). |
 | Enforcement on save | The server refuses to save a post where a `gallery` block has more than 10 image lines. The error is *A gallery can contain at most 10 images (at least N found).* |
 | Other code blocks | Only blocks with the info string `gallery` are checked. Other code blocks have no image limit. |
+
+**Display: grid or carousel.** A gallery of two or more images has the choice **Display: Grid | Carousel** at the top
+of its block in the editor. **Grid** is the layout above (one large image and up to three small ones, "+N" for the
+others). **Carousel** shows one image at a time, whole and not cropped, as in the multi-image posts of LinkedIn or
+Bluesky: the reader swipes, scrolls or uses the arrow keys, and the arrow buttons and the counter (**2 / 5**) show once
+the page is loaded. The Markdown block is ```` ```gallery carousel ````, with the same limit of 10 images. In
+newsletters, feeds and exports both displays become the list of images.
 
 Gallery controls in the editor:
 

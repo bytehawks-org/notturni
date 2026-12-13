@@ -10,9 +10,13 @@ import { SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { ApiClientError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useExperimentalFeatures } from "@/lib/experimental";
 import type { ModuleInfo } from "@/lib/types";
 
 const POLL_MS = 3000;
+
+/** Experimental features (`NOCT_EXPERIMENTAL_FEATURES`): set at install time only, shown read-only. */
+const EXPERIMENTAL_FEATURES = ["wiki", "docs"] as const;
 
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiClientError ? err.message : fallback;
@@ -33,6 +37,7 @@ export default function AdminModulesPage() {
   const { authFetch } = useAuth();
   const t = useTranslations("AdminModules");
   const tc = useTranslations("Common");
+  const experimental = useExperimentalFeatures();
   const notify = useToast();
   const [modules, setModules] = useState<ModuleInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +80,7 @@ export default function AdminModulesPage() {
   const optional = modules.filter((m) => m.kind === "optional");
   const core = modules.filter((m) => m.kind === "core");
   const lastError = modules.find((m) => m.error)?.error;
+  const wikiModuleOn = modules.find((m) => m.name === "wiki")?.active ?? false;
 
   return (
     <div className="flex flex-col gap-6">
@@ -85,6 +91,29 @@ export default function AdminModulesPage() {
       {error && <Alert kind="error">{error}</Alert>}
       {lastError && <Alert kind="error">{t("lastError", { error: lastError })}</Alert>}
       {pending && <Alert kind="info">{t("pending")}</Alert>}
+
+      <Card>
+        <CardTitle>{t("experimentalTitle")}</CardTitle>
+        <p className="mt-1 text-[13px] text-muted">{t("experimentalIntro")}</p>
+        <ul className="mt-3 flex flex-col divide-y divide-border">
+          {EXPERIMENTAL_FEATURES.map((feature) => {
+            const on = experimental.includes(feature);
+            return (
+              <li key={feature} className={`flex flex-wrap items-start justify-between gap-4 py-3 text-sm ${on ? "" : "opacity-60"}`}>
+                <div className="min-w-0 flex-1">
+                  <div className="font-mono font-medium text-foreground">{feature}</div>
+                  <p className="mt-0.5 text-[13px] text-muted">{t(`experimental.${feature}`)}</p>
+                  {!on && <p className="mt-1 text-[12px] text-warn">{t("experimentalHowTo", { feature })}</p>}
+                  {on && !wikiModuleOn && <p className="mt-1 text-[12px] text-warn">{t("experimentalNeedsWiki")}</p>}
+                </div>
+                <div className="w-40 shrink-0">
+                  <Toggle checked={on} onChange={() => undefined} disabled label={on ? t("stateActive") : t("experimentalOff")} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
 
       <Card>
         <CardTitle>{t("optionalTitle")}</CardTitle>

@@ -245,7 +245,9 @@ pub fn validate_galleries(content: &str) -> Result<(), String> {
             }
             None => {
                 if let Some(info) = trimmed.strip_prefix("```") {
-                    open = Some(info.trim() == "gallery");
+                    // ```gallery or ```gallery carousel (same check as noct_markdown::is_gallery_fence)
+                    let words: Vec<&str> = info.split_whitespace().collect();
+                    open = Some(matches!(words.as_slice(), ["gallery"] | ["gallery", "carousel"]));
                     images = 0;
                 }
             }
@@ -442,6 +444,13 @@ poi ![auto](https://x.org/c.webp "sensitive") e ![](https://x.org/d.gif)
         assert!(validate_galleries(&gallery(10)).is_ok());
         let err = validate_galleries(&gallery(11)).unwrap_err();
         assert!(err.contains("10"), "{err}");
+    }
+
+    #[test]
+    fn a_carousel_gallery_has_the_same_limit() {
+        let carousel = gallery(11).replacen("```gallery", "```gallery carousel", 1);
+        assert!(validate_galleries(&carousel).is_err());
+        assert!(validate_galleries(&gallery(10).replacen("```gallery", "```gallery carousel", 1)).is_ok());
     }
 
     #[test]

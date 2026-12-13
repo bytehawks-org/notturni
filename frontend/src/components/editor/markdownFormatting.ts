@@ -57,6 +57,9 @@ export const ParagraphNode = Paragraph.extend({
   },
 });
 
+/** Indentation inserted by Tab in a code block. */
+const CODE_INDENT = "  ";
+
 /** Code block with a language and syntax highlighting. It extends the official TipTap
  * `CodeBlock`. This replaces the default one that `tiptap-markdown` injects. The principle
  * is the same as `HeadingNode`, `ParagraphNode` and `UnderlineMark` above. An extension
@@ -67,6 +70,32 @@ export const ParagraphNode = Paragraph.extend({
  * uses the same `codeBlockMarkdownPlugin` to recognize them in HTML (`data-line-numbers`
  * on the `<pre>`). This code reads them in `parseHTML`. */
 export const CodeBlockNode = CodeBlock.extend({
+  // Tab indents inside a code block instead of moving the focus out of the editor (the text typed next was lost).
+  // Outside a code block the keys keep their default behaviour, so keyboard users can still leave the editor.
+  addKeyboardShortcuts() {
+    return {
+      ...this.parent?.(),
+      Tab: ({ editor }) => {
+        if (!editor.isActive(this.name)) return false;
+        // insertText, not insertContent: a string goes through the HTML parser, which drops the spaces
+        return editor.commands.command(({ tr }) => {
+          tr.insertText(CODE_INDENT);
+          return true;
+        });
+      },
+      "Shift-Tab": ({ editor }) => {
+        if (!editor.isActive(this.name)) return false;
+        const { $from, empty } = editor.state.selection;
+        if (!empty) return true;
+        const lineStart = $from.parent.textContent.lastIndexOf("\n", $from.parentOffset - 1) + 1;
+        const line = $from.parent.textContent.slice(lineStart);
+        const remove = line.startsWith(CODE_INDENT) ? CODE_INDENT.length : line.startsWith(" ") ? 1 : 0;
+        if (remove === 0) return true;
+        const from = $from.start() + lineStart;
+        return editor.commands.deleteRange({ from, to: from + remove });
+      },
+    };
+  },
   addAttributes() {
     return {
       ...this.parent?.(),

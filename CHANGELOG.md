@@ -9,6 +9,16 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-13 (0.3.30)
+
+### Fixed
+- Editor, code blocks: Tab moved the focus out of the editor and the text typed next was lost; inside a code block Tab now indents by two spaces and Shift+Tab removes the indentation. The **Diagram (Mermaid)** button inserted the block over the selected text, replacing it; it now inserts after the current block (an empty paragraph is replaced).
+
+### Added
+- Mermaid diagrams: in the editor, the **Diagram (Mermaid)** button inserts a `mermaid` code block with a sample; while the cursor is in the block a live preview shows the diagram or the syntax error. Public pages draw the diagram client-side (`mermaid` 12.4.1, MIT, loaded only on pages with a diagram, `securityLevel: "strict"`), in the light or dark theme of the reader; without JavaScript, in newsletters and in feeds the source stays a code block.
+- Image galleries: the editor block of a gallery with two or more images offers **Display: Grid | Carousel**. The carousel (```` ```gallery carousel ````) shows one whole image at a time with CSS scroll-snap (swipe, scroll, arrow keys), previous/next buttons and a counter (`components/blog/CarouselProvider.tsx`), the lightbox and the blur of sensitive images. The backend accepts the new info string with the same 10-image limit (`noct_markdown::is_gallery_fence`, `validate_galleries`); newsletters, feeds and exports list the images as before.
+- `/admin/moduli`: section **Experimental features** (`wiki`, `docs`), read-only. A feature that is off is dimmed and says how to switch it on (`NOCT_EXPERIMENTAL_FEATURES`, Helm `site.experimentalFeatures`, restart of backend and worker). Before, an admin saw the `wiki` module on but could create only blogs, with no hint why.
+
 ## 2026-12-12 (0.3.29)
 
 ### Changed

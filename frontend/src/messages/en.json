@@ -1391,7 +1391,12 @@
       "blog": "Space",
       "user": "User"
     },
-    "linkRemove": "Remove link"
+    "linkRemove": "Remove link",
+    "mermaidInsert": "Diagram (Mermaid)",
+    "mermaidTemplate": "flowchart LR\n  A[Start] --> B{Choice}\n  B -->|yes| C[End]\n  B -->|no| A",
+    "mermaidPreview": "Diagram preview",
+    "mermaidError": "Invalid diagram: {message}",
+    "mermaidEmpty": "Write the diagram in the block (Mermaid syntax)."
   },
   "TranslationsBar": {
     "alsoIn": "Also in",
@@ -1456,7 +1461,13 @@
     "remove": "Remove image",
     "moveUp": "Move image up",
     "moveDown": "Move image down",
-    "editorBlockLabel": "Image gallery"
+    "editorBlockLabel": "Image gallery",
+    "carousel": "carousel",
+    "carouselPrev": "Previous image",
+    "carouselNext": "Next image",
+    "modeGrid": "Grid",
+    "modeCarousel": "Carousel",
+    "modeLabel": "Display"
   },
   "Lightbox": {
     "prev": "Previous image",
@@ -3437,7 +3448,16 @@
     "stateInactive": "Off",
     "statePending": "Applying",
     "enabled": "Module {name} switched on.",
-    "disabled": "Module {name} switched off."
+    "disabled": "Module {name} switched off.",
+    "experimentalTitle": "Experimental features",
+    "experimentalIntro": "They are not switched on here: they are chosen at install time, because they are not yet as mature as the rest of the platform. Spaces already created stay visible if the feature is switched off.",
+    "experimental": {
+      "wiki": "Creation of wiki Spaces (page tree, internal links, history) and the integrated wiki of blog Spaces.",
+      "docs": "Creation of documentation Spaces (sidebar, page outline, versions)."
+    },
+    "experimentalHowTo": "Off. To switch it on, add {feature} to the variable NOCT_EXPERIMENTAL_FEATURES (Helm: site.experimentalFeatures, for example \"wiki,docs\") and restart backend and worker.",
+    "experimentalNeedsWiki": "On, but the wiki module is also needed: switch it on below.",
+    "experimentalOff": "Off"
   },
   "PasswordGate": {
     "notice": "This content is password protected. Enter the password to read it.",

@@ -1264,7 +1264,7 @@ pub async fn import_post(
         post.content
     } else {
         // a malformed gallery block from the source: keep the text, drop the fence marker
-        post.content.replace("```gallery", "```")
+        post.content.replace("```gallery carousel", "```").replace("```gallery", "```")
     };
     let id = Uuid::new_v4();
     insert_post(

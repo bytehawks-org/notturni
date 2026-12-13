@@ -38,6 +38,7 @@ import {
 } from "./icons";
 import { ImagePickerModal, type PickedImage } from "./ImagePickerModal";
 import { LinkPreviewCard } from "./LinkPreviewCard";
+import { MermaidPreview } from "./MermaidPreview";
 import { CodeBlockNode, HeadingNode, ParagraphNode, TextAlignExtension, UnderlineMark } from "./markdownFormatting";
 import { LinkModal, type LinkModalValue } from "./LinkModal";
 import { NoteModal, type NoteModalValue } from "./NoteModal";
@@ -292,6 +293,7 @@ const DEFAULT_TOOLBAR_STATE = {
   codeBlock: false,
   codeBlockLanguage: "",
   codeBlockLineNumbers: false,
+  mermaidSource: null as string | null,
   link: false,
   heading1: false,
   heading2: false,
@@ -468,6 +470,11 @@ export function RichTextEditor({
             codeBlock: ctx.editor.isActive("codeBlock"),
             codeBlockLanguage: (ctx.editor.getAttributes("codeBlock").language as string | null) ?? "",
             codeBlockLineNumbers: Boolean(ctx.editor.getAttributes("codeBlock").lineNumbers),
+            // text of the Mermaid block under the cursor, for the live preview
+            mermaidSource:
+              ctx.editor.isActive("codeBlock") && ctx.editor.getAttributes("codeBlock").language === "mermaid"
+                ? ctx.editor.state.selection.$from.parent.textContent
+                : null,
             link: ctx.editor.isActive("link"),
             heading1: ctx.editor.isActive("heading", { level: 1 }),
             heading2: ctx.editor.isActive("heading", { level: 2 }),
@@ -811,6 +818,30 @@ export function RichTextEditor({
             >
               <span className="font-mono text-xs">{"{ }"}</span>
             </ToolbarButton>
+            <ToolbarButton
+              title={t("mermaidInsert")}
+              active={state.mermaidSource !== null}
+              onClick={() => {
+                // after the current block, never over the selection (insertContent would replace a selected text);
+                // an empty paragraph is replaced
+                const { $from } = editor.state.selection;
+                const block = { type: "codeBlock", attrs: { language: "mermaid" }, content: [{ type: "text", text: t("mermaidTemplate") }] };
+                const at =
+                  $from.depth === 0
+                    ? $from.pos
+                    : $from.node(1).content.size === 0
+                      ? { from: $from.before(1), to: $from.after(1) }
+                      : $from.after(1);
+                editor.chain().focus().insertContentAt(at, block).run();
+              }}
+            >
+              <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <rect x="1.5" y="2" width="5" height="4" rx="1" />
+                <rect x="11.5" y="2" width="5" height="4" rx="1" />
+                <rect x="6.5" y="12" width="5" height="4" rx="1" />
+                <path d="M4 6v3h10V6M9 9v3" />
+              </svg>
+            </ToolbarButton>
             {state.codeBlock && (
               <>
                 <input
@@ -864,6 +895,8 @@ export function RichTextEditor({
       )}
 
       {uploadError && <p className="mb-2 text-xs text-red-700">{uploadError}</p>}
+
+      {state.mermaidSource !== null && <MermaidPreview source={state.mermaidSource} />}
 
       <GalleryAddContext.Provider value={setGalleryTarget}>
         <EditorContent editor={editor} />

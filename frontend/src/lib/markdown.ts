@@ -4,7 +4,7 @@ import DOMPurify from "isomorphic-dompurify";
 import { JSDOM } from "jsdom";
 import MarkdownIt from "markdown-it";
 
-import { galleryLayout, parseGalleryBody } from "./gallery";
+import { galleryLayout, galleryModeFromInfo, parseGalleryBody } from "./gallery";
 import { codeBlockMarkdownPlugin, textAlignMarkdownPlugin, underlineMarkdownPlugin } from "./markdown-format-extensions";
 import { REVALIDATE_SECONDS } from "./revalidate";
 import { ensureLanguagesLoaded, highlightCode } from "./shiki-highlighter";
@@ -113,7 +113,13 @@ const defaultFenceRule = renderer.renderer.rules.fence!;
 renderer.renderer.rules.fence = (tokens, idx, options, env, slf) => {
   const token = tokens[idx];
   const lang = renderer.utils.unescapeAll(token.info).trim().split(/\s+/)[0];
-  if (lang !== "gallery") return defaultFenceRule(tokens, idx, options, env, slf);
+  // ```mermaid: the source stays a code block (readable without JavaScript); MermaidProvider draws it client-side
+  if (lang === "mermaid") {
+    const source = renderer.utils.escapeHtml(token.content);
+    return `<div class="mermaid-diagram"><pre class="mermaid-source"><code class="language-mermaid">${source}</code></pre></div>\n`;
+  }
+  const mode = galleryModeFromInfo(renderer.utils.unescapeAll(token.info));
+  if (mode === null) return defaultFenceRule(tokens, idx, options, env, slf);
 
   const e = env as GalleryEnv;
   const esc = renderer.utils.escapeHtml;
@@ -134,6 +140,23 @@ renderer.renderer.rules.fence = (tokens, idx, options, env, slf) => {
     return `<div class="${cls.join(" ")}">${img}${count}</div>`;
   });
   const label = esc(e.galleryLabel ?? "Gallery");
+  if (mode === "carousel") {
+    // one image at a time with CSS scroll-snap (swipe, scroll and arrow keys work without JavaScript);
+    // CarouselProvider adds the previous/next buttons and the counter. The whole image is shown (object-fit: contain).
+    const slides = items.map((it, i) => {
+      const src = esc(renderer.normalizeLink(it.url));
+      const title = it.sensitive && it.title ? ` title="${esc(it.title)}"` : "";
+      const img = `<img src="${src}" alt="${esc(it.alt)}"${title} data-gallery="${id}" data-gallery-index="${i}">`;
+      return `<div class="post-carousel__slide" data-index="${i}">${img}</div>`;
+    });
+    return (
+      `<div class="post-carousel" data-gallery="${id}" data-count="${items.length}" role="group" aria-label="${label}">` +
+      `<div class="post-carousel__track" tabindex="0">${slides.join("")}</div>` +
+      `<button type="button" class="post-carousel__nav post-carousel__nav--prev" data-carousel-step="-1">&#8249;</button>` +
+      `<button type="button" class="post-carousel__nav post-carousel__nav--next" data-carousel-step="1">&#8250;</button>` +
+      `<span class="post-carousel__count" aria-hidden="true">1 / ${items.length}</span></div>\n`
+    );
+  }
   return `<div class="post-gallery post-gallery--${layout.modifier}" data-gallery="${id}" role="group" aria-label="${label}">${tiles.join("")}</div>\n`;
 };
 

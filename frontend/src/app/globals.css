@@ -304,6 +304,19 @@ body {
   color: var(--ok);
   border-color: var(--ok);
 }
+/* Mermaid diagrams (```mermaid, components/blog/MermaidProvider.tsx): centered, never wider than the text column;
+   a wide diagram scrolls horizontally instead of shrinking its labels */
+.notturni-prose .mermaid-diagram {
+  margin: 1.25em 0;
+}
+.notturni-prose .mermaid-svg {
+  overflow-x: auto;
+  text-align: center;
+}
+.notturni-prose .mermaid-svg svg {
+  max-width: 100%;
+  height: auto;
+}
 .notturni-prose ul,
 .notturni-prose ol {
   margin: 0.75em 0;
@@ -413,6 +426,93 @@ body {
 
 img[data-lightbox] {
   cursor: zoom-in;
+}
+
+/* Image carousel (```gallery carousel, lib/markdown.ts): one image at a time, the whole image (contain), CSS
+   scroll-snap for swipe, scroll and arrow keys; buttons and counter appear once CarouselProvider is ready. */
+.post-carousel {
+  position: relative;
+  margin: 0.75em 0;
+}
+.post-carousel__track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  overscroll-behavior-x: contain;
+  border-radius: 0.5em;
+  background: var(--surface);
+  scrollbar-width: none;
+}
+.post-carousel__track::-webkit-scrollbar {
+  display: none;
+}
+.post-carousel__track:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.post-carousel__slide {
+  position: relative;
+  flex: 0 0 100%;
+  aspect-ratio: 4 / 3;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+.post-carousel__slide > img,
+.post-carousel__slide .sensitive-image-wrapper,
+.post-carousel__slide .sensitive-image-wrapper img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  max-width: none;
+  object-fit: contain;
+  border-radius: 0;
+}
+.post-carousel__nav,
+.post-carousel__count {
+  display: none;
+}
+.post-carousel[data-ready] .post-carousel__nav {
+  position: absolute;
+  top: 50%;
+  display: flex;
+  width: 2.5rem;
+  height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--background) 85%, transparent);
+  color: var(--foreground);
+  font-size: 1.5rem;
+  line-height: 1;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+.post-carousel__nav--prev {
+  left: 0.5rem;
+}
+.post-carousel__nav--next {
+  right: 0.5rem;
+}
+.post-carousel[data-ready] .post-carousel__nav:disabled {
+  display: none;
+}
+.post-carousel[data-ready] .post-carousel__nav:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.post-carousel[data-ready] .post-carousel__count {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: block;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--background) 85%, transparent);
+  color: var(--foreground);
+  font-size: 0.75rem;
 }
 
 /* Image gallery (```gallery block, see lib/gallery.ts and lib/markdown.ts).

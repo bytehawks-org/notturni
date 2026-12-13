@@ -25,6 +25,10 @@ const img = (n: number, extra = "") => `![a${n}](/m/${n}.png${extra})`;
 const gal = (lines: string[]) => ["```gallery", ...lines, "```"].join("\n");
 
 describe("GalleryExtension markdown round-trip", () => {
+  it("keeps the carousel mode", () => {
+    const md = ["```gallery carousel", img(1), img(2), img(3), "```"].join("\n");
+    expect(roundTrip(md)).toBe(md);
+  });
   it("2 images", () => {
     const md = gal([img(1), img(2)]);
     expect(roundTrip(md)).toBe(md);
