@@ -741,7 +741,33 @@ function injectCopyButtons(document: Document, copyLabel: string, copiedLabel: s
     button.textContent = copyLabel;
     pre.appendChild(button);
   });
+  // inline code: a small icon button; not inside links (a button in an <a> is invalid) nor headings (index text)
+  document.querySelectorAll("code").forEach((code) => {
+    if (code.closest("pre, a, h1, h2, h3, h4, h5, h6, .code-inline")) return;
+    const text = code.textContent ?? "";
+    if (text.trim() === "") return;
+    const wrapper = document.createElement("span");
+    wrapper.className = "code-inline";
+    code.replaceWith(wrapper);
+    wrapper.appendChild(code);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "code-copy-button code-copy-button--inline";
+    button.setAttribute("data-copy-text", text);
+    button.setAttribute("data-label-copy", copyLabel);
+    button.setAttribute("data-label-copied", copiedLabel);
+    button.setAttribute("data-icon-only", "");
+    button.setAttribute("aria-label", copyLabel);
+    button.setAttribute("title", copyLabel);
+    button.innerHTML = INLINE_COPY_ICONS;
+    wrapper.appendChild(button);
+  });
 }
+
+/** Icons of the inline copy button: "copy" and "done", switched by `data-copied` in globals.css. */
+const INLINE_COPY_ICONS =
+  '<svg class="code-copy-icon--copy" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg>' +
+  '<svg class="code-copy-icon--done" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M3 8.5l3.5 3.5L13 4.5"/></svg>';
 
 /** Like `renderMarkdown`, but also returns the index of the headings (with
  * anchorable ids) for the "In this post" column of the public page. */

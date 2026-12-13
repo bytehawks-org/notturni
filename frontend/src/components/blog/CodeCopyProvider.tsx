@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 const COPIED_RESET_MS = 2000;
 
-/** "Copy" button on the code blocks of public posts (the syntax-highlighted block).
+/** "Copy" button on the code blocks and on the inline code of public posts.
  * It uses the same global event delegation as `LightboxProvider`, for the same reason:
  * the post content arrives through `dangerouslySetInnerHTML` (lib/markdown.ts), so there
  * are no React handlers per block. The button and the text to copy (`data-copy-text`) are
@@ -23,11 +23,21 @@ export function CodeCopyProvider() {
       navigator.clipboard
         .writeText(text)
         .then(() => {
+          // an icon-only button (inline code) keeps its icons: CSS switches them on data-copied
+          const iconOnly = button.hasAttribute("data-icon-only");
+          const setLabel = (label: string) => {
+            if (iconOnly) {
+              button.setAttribute("aria-label", label);
+              button.setAttribute("title", label);
+            } else {
+              button.textContent = label;
+            }
+          };
           button.setAttribute("data-copied", "true");
-          button.textContent = copiedLabel;
+          setLabel(copiedLabel);
           window.setTimeout(() => {
             button.removeAttribute("data-copied");
-            button.textContent = copyLabel;
+            setLabel(copyLabel);
           }, COPIED_RESET_MS);
         })
         .catch(() => undefined);

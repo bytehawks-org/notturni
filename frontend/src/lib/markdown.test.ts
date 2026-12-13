@@ -31,6 +31,27 @@ describe("mermaid fence", () => {
   });
 });
 
+describe("copy buttons", () => {
+  it("adds an icon copy button to inline code, not inside links or headings", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = await renderMarkdown(
+      "## Run `make`\n\nUse `kubectl get pods` or [`docs`](https://example.com).\n\n```bash\necho 1\n```",
+      { copyCodeLabel: "Copy", copiedCodeLabel: "Copied" },
+    );
+    const inline = host.querySelectorAll(".code-inline");
+    expect(inline).toHaveLength(1);
+    const button = inline[0].querySelector("button.code-copy-button--inline")!;
+    expect(inline[0].querySelector("code")?.textContent).toBe("kubectl get pods");
+    expect(button.getAttribute("data-copy-text")).toBe("kubectl get pods");
+    expect(button.getAttribute("aria-label")).toBe("Copy");
+    expect(button.hasAttribute("data-icon-only")).toBe(true);
+    expect(button.textContent).toBe("");
+    // the code block keeps its own text button, the heading and the link stay untouched
+    expect(host.querySelectorAll("pre .code-copy-button:not(.code-copy-button--inline)")).toHaveLength(1);
+    expect(host.querySelector("h2 button, a button")).toBeNull();
+  });
+});
+
 describe("carousel gallery", () => {
   it("renders one slide per image with the controls and the lightbox group", async () => {
     const md = "```gallery carousel\n![uno](https://example.com/1.jpg)\n![due](https://example.com/2.jpg \"sensitive\")\n![tre](https://example.com/3.jpg)\n```";

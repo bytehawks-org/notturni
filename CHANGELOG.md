@@ -9,6 +9,17 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-13 (0.3.31)
+
+### Changed
+- Editor, code blocks: the language, the line numbers and a new **Copy** button are now in a bar inside each code block (`components/editor/CodeBlockNodeView.tsx`), no longer in the toolbar. The language field suggests common names (`bash`, `sql`, `python`, …) and stays free text; it is saved on Enter or when the field loses focus. In the line-number mode the editor shows the numbers in a gutter, as the public page does.
+
+### Fixed
+- Editor, code blocks: the language field in the toolbar updated the block and gave the focus back to the editor on every key, so a name like `bash` could not be typed.
+
+### Added
+- Public pages: inline code (`` `...` ``) has a small copy button, shown on hover or keyboard focus; not inside links and headings (`lib/markdown.ts::injectCopyButtons`, `CodeCopyProvider`).
+
 ## 2026-12-13 (0.3.30)
 
 ### Fixed

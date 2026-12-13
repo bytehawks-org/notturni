@@ -304,6 +304,114 @@ body {
   color: var(--ok);
   border-color: var(--ok);
 }
+/* Inline code with a copy button (lib/markdown.ts::injectCopyButtons): a small icon over the end of the code,
+   shown on hover or keyboard focus; it never moves the text around it */
+.notturni-prose .code-inline {
+  position: relative;
+}
+.notturni-prose .code-copy-button--inline {
+  top: -1.5em;
+  right: -0.25em;
+  padding: 0.2em;
+  line-height: 0;
+  font-size: 1em;
+  z-index: 1;
+  pointer-events: none;
+}
+.notturni-prose .code-inline:hover .code-copy-button--inline,
+.notturni-prose .code-copy-button--inline:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.notturni-prose .code-copy-button--inline svg {
+  width: 0.9em;
+  height: 0.9em;
+}
+.notturni-prose .code-copy-button--inline .code-copy-icon--done,
+.notturni-prose .code-copy-button--inline[data-copied="true"] .code-copy-icon--copy {
+  display: none;
+}
+.notturni-prose .code-copy-button--inline[data-copied="true"] .code-copy-icon--done {
+  display: inline;
+}
+/* Code block in the editor (components/editor/CodeBlockNodeView.tsx): bar with language, line numbers and copy
+   inside the block, then the code with an optional line-number gutter */
+.notturni-prose .code-block-editor {
+  margin: 1em 0;
+  border: 1px solid var(--border-color);
+  border-radius: 0.6em;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+.notturni-prose .code-block-editor__bar {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.35em 0.5em;
+  border-bottom: 1px solid var(--border-color);
+  font-family: var(--font-body, inherit);
+  font-size: 0.75rem;
+  user-select: none;
+}
+.notturni-prose .code-block-editor__spacer {
+  flex: 1;
+}
+.notturni-prose .code-block-editor__language {
+  width: 9rem;
+  height: 1.9rem;
+  padding: 0 0.5em;
+  border: 1px solid var(--border-color);
+  border-radius: 0.4em;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-monospace);
+  font-size: 0.75rem;
+}
+.notturni-prose .code-block-editor__language:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+.notturni-prose .code-block-editor__button {
+  min-width: 1.9rem;
+  height: 1.9rem;
+  padding: 0 0.6em;
+  border: 1px solid var(--border-color);
+  border-radius: 0.4em;
+  background: var(--background);
+  color: var(--muted);
+  cursor: pointer;
+}
+.notturni-prose .code-block-editor__button[aria-pressed="true"] {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.notturni-prose .code-block-editor__button[data-copied="true"] {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.notturni-prose .code-block-editor__button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.notturni-prose .code-block-editor__pre {
+  display: flex;
+  margin: 0;
+  border-radius: 0 0 0.6em 0.6em;
+}
+.notturni-prose .code-block-editor__pre > code {
+  flex: 1;
+  min-width: 0;
+}
+/* higher specificity than ProseMirror's `.ProseMirror [contenteditable="false"] { white-space: normal }` */
+.notturni-prose .code-block-editor__pre > .code-block-editor__gutter {
+  flex: none;
+  min-width: 2em;
+  margin-right: 1em;
+  text-align: right;
+  color: var(--muted);
+  font-family: var(--font-monospace);
+  white-space: pre;
+  user-select: none;
+}
 /* Mermaid diagrams (```mermaid, components/blog/MermaidProvider.tsx): centered, never wider than the text column;
    a wide diagram scrolls horizontally instead of shrinking its labels */
 .notturni-prose .mermaid-diagram {

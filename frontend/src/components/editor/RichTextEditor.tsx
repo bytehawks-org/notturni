@@ -39,6 +39,7 @@ import {
 import { ImagePickerModal, type PickedImage } from "./ImagePickerModal";
 import { LinkPreviewCard } from "./LinkPreviewCard";
 import { MermaidPreview } from "./MermaidPreview";
+import { codeBlockNodeView } from "./CodeBlockNodeView";
 import { CodeBlockNode, HeadingNode, ParagraphNode, TextAlignExtension, UnderlineMark } from "./markdownFormatting";
 import { LinkModal, type LinkModalValue } from "./LinkModal";
 import { NoteModal, type NoteModalValue } from "./NoteModal";
@@ -291,8 +292,6 @@ const DEFAULT_TOOLBAR_STATE = {
   underline: false,
   code: false,
   codeBlock: false,
-  codeBlockLanguage: "",
-  codeBlockLineNumbers: false,
   mermaidSource: null as string | null,
   link: false,
   heading1: false,
@@ -327,6 +326,11 @@ export const EditorImageExtension = ImageExtension.extend({
   addStorage() {
     return { markdown: { serialize: serializeImageBlock } };
   },
+});
+
+/** Code block with its editor node view (language, line numbers and copy inside the block). */
+export const EditorCodeBlockNode = CodeBlockNode.extend({
+  addNodeView: codeBlockNodeView,
 });
 
 /** Gallery block with its editor node view (remove, reorder, alt text, add). */
@@ -382,7 +386,7 @@ export function RichTextEditor({
       StarterKit.configure({ link: false, underline: false, paragraph: false, heading: false, codeBlock: false }),
       ParagraphNode,
       HeadingNode,
-      CodeBlockNode,
+      EditorCodeBlockNode,
       UnderlineMark,
       TextAlignExtension,
       LinkExtension.configure({ openOnClick: false, autolink: true }),
@@ -468,8 +472,6 @@ export function RichTextEditor({
             underline: ctx.editor.isActive("underline"),
             code: ctx.editor.isActive("code"),
             codeBlock: ctx.editor.isActive("codeBlock"),
-            codeBlockLanguage: (ctx.editor.getAttributes("codeBlock").language as string | null) ?? "",
-            codeBlockLineNumbers: Boolean(ctx.editor.getAttributes("codeBlock").lineNumbers),
             // text of the Mermaid block under the cursor, for the live preview
             mermaidSource:
               ctx.editor.isActive("codeBlock") && ctx.editor.getAttributes("codeBlock").language === "mermaid"
@@ -842,33 +844,6 @@ export function RichTextEditor({
                 <path d="M4 6v3h10V6M9 9v3" />
               </svg>
             </ToolbarButton>
-            {state.codeBlock && (
-              <>
-                <input
-                  type="text"
-                  value={state.codeBlockLanguage}
-                  onChange={(e) =>
-                    editor
-                      .chain()
-                      .focus()
-                      .updateAttributes("codeBlock", { language: e.target.value.trim().toLowerCase() || null })
-                      .run()
-                  }
-                  placeholder={t("codeBlockLanguagePlaceholder")}
-                  title={t("codeBlockLanguageTitle")}
-                  className="h-8 w-24 shrink-0 rounded-md border border-border bg-transparent px-2 text-xs text-foreground focus:outline-none focus:border-primary"
-                />
-                <ToolbarButton
-                  title={t("codeBlockLineNumbers")}
-                  active={state.codeBlockLineNumbers}
-                  onClick={() =>
-                    editor.chain().focus().updateAttributes("codeBlock", { lineNumbers: !state.codeBlockLineNumbers }).run()
-                  }
-                >
-                  <span className="font-mono text-[10px]">#</span>
-                </ToolbarButton>
-              </>
-            )}
           </div>
         )}
       </div>
