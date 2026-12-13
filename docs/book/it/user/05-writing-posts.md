@@ -104,7 +104,11 @@ Su schermi grandi, l'editor ha due colonne. Su schermi piccoli la colonna di des
 - Un link **‹ `<slug dello spazio>`** torna alla dashboard dello spazio.
 - L'etichetta dello stato e lo stato del salvataggio, per esempio *Bozza · salvato*. Mentre un salvataggio è in corso, la
   seconda parte mostra *salvataggio…*.
-- **Anteprima ↗**: compare solo quando il post è pubblicato. Apre la pagina pubblica del post.
+- **Anteprima ↗**: compare quando il post è in bozza, in revisione o pianificato. Apre in una nuova scheda l'ultima
+  versione salvata, come la vedranno i lettori, con una barra che indica lo stato. Commenti, condivisione e
+  segnalazioni non compaiono. Il link vale 2 ore e funziona anche per chi non ha un account: puoi mandarlo a un
+  revisore. Salva prima di aprirla: le modifiche non salvate non compaiono.
+- **Visualizza ↗**: sostituisce **Anteprima ↗** quando il post è pubblicato. Apre la pagina pubblica del post.
 - **Salva**: salva il post (vedi [5.16](#516-salvataggio)).
 
 > **Nota:** Lo stato del salvataggio mostra *salvato* quando non è in corso alcun salvataggio. Non indica che ci sono
@@ -772,7 +776,8 @@ Solo il proprietario, un autore o un coautore può eliminare un post.
 | Il modulo resta aperto dopo **Salva** su un nuovo post, e compare un errore | Un passaggio dopo la creazione non è riuscito. La bozza esiste già. Apri l'elenco dei post, verifica che la bozza ci sia e modificala invece di creare di nuovo il post. |
 | Le modifiche sono sparite dopo che ho lasciato la pagina | Il post non era stato salvato. Fai clic su **Salva** prima di uscire dall'editor. |
 | L'immagine è sfocata e non la vedo | L'immagine ha un avviso sul contenuto. Fai clic sull'immagine per mostrarla, oppure rimuovi l'avviso nella finestra se è sbagliato. |
-| Il link **Anteprima ↗** non compare | Il post non è pubblicato. Solo i post pubblicati hanno il link di anteprima. |
+| L'anteprima non mostra le ultime modifiche | L'anteprima mostra l'ultima versione salvata. Fai clic su **Salva** e apri di nuovo **Anteprima ↗**. |
+| Il link di anteprima dà "pagina non trovata" | Il link vale 2 ore. Apri di nuovo **Anteprima ↗** dall'editor per averne uno nuovo. |
 
 ---
 

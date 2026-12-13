@@ -65,6 +65,11 @@ token = "string"
 expires_at = "timestamp"
 header = "string"
 
+[type.PostPreview]
+# link di anteprima di un post non ancora pubblicato: `GET /post-previews/{token}`; vale 2 ore
+token = "string"
+expires_at = "timestamp"
+
 [type.PublishRequest]
 # futuro = pubblicazione pianificata
 published_at = "timestamp?"
@@ -270,6 +275,28 @@ request = "UnlockRequest"
 response = "UnlockToken"
 rate_limit = { key = "ip", max = 10, window = "1m" }
 summary = "Sblocca un post protetto da password: token a breve scadenza per l'header `x-noct-post-unlock` (403 `password_wrong`)"
+
+[[route]]
+id = "create_post_preview"
+method = "POST"
+path = "/posts/{post_id}/preview"
+auth = "user"
+kind = "custom"
+handler = "create_post_preview"
+response = "PostPreview"
+rate_limit = { key = "user", max = 120, window = "10m" }
+summary = "Token di anteprima di un post (chi può scrivere nello Spazio): vale 2 ore, qualunque sia lo stato del post"
+
+[[route]]
+id = "get_post_preview"
+method = "GET"
+path = "/post-previews/{token}"
+auth = "public"
+kind = "custom"
+handler = "get_post_preview"
+response = "PostOut"
+rate_limit = { key = "ip", max = 120, window = "1m" }
+summary = "Il post di un token di anteprima, come lo vedrebbe un lettore (404 se il token non è valido o è scaduto)"
 
 [[route]]
 id = "update_post"

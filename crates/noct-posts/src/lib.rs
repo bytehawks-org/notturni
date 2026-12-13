@@ -12,6 +12,7 @@ mod handlers_impl;
 mod out;
 pub use noct_core::permalink;
 pub mod personal_data;
+pub mod preview;
 pub mod protection;
 pub mod rules;
 mod seo;

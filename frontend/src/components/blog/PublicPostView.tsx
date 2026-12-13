@@ -28,8 +28,10 @@ import { AccessGate } from "@/components/blog/AccessGate";
 import { PasswordGate } from "@/components/blog/PasswordGate";
 import { AccessRequiredError } from "@/lib/access-required";
 import { renderPost } from "@/lib/markdown";
+import { displayPostStatus } from "@/lib/post-status";
+import type { Post } from "@/lib/types";
 import { postSummary } from "@/lib/feed";
-import { getPrimaryBlogSlug, getPublicBacklinks, getPublicBlog, getPublicOutline, getPublicBlogConfig, getPublicPostByPermalink, getPublicPostTranslations, getPublicPublication, getPublicPublications, getPublicVersions } from "@/lib/server-api";
+import { getPostPreview, getPrimaryBlogSlug, getPublicBacklinks, getPublicBlog, getPublicOutline, getPublicBlogConfig, getPublicPostByPermalink, getPublicPostTranslations, getPublicPublication, getPublicPublications, getPublicVersions } from "@/lib/server-api";
 import { siteUrl, spaceCanonical, spaceHref } from "@/lib/site";
 import { blogLinks } from "@/lib/blog-path";
 import { ancestorsOf, neighbours } from "@/lib/outline-tree";
@@ -95,17 +97,34 @@ export function PostSubtitle({ text, className = "mt-2" }: { text: string | null
   );
 }
 
+/** Bar on top of a preview (`/anteprima/{token}`): the status of the post and a reminder that readers do not
+ * see it yet. Sticky, so it stays visible while scrolling a long post. */
+export async function PreviewBanner({ post }: { post: Pick<Post, "status" | "published_at"> }) {
+  const [t, tStatus] = await Promise.all([getTranslations("PostPreview"), getTranslations("Status")]);
+  const status = displayPostStatus(post);
+  return (
+    <div role="status" className="sticky top-0 z-40 border-b border-warn/40 bg-warn/15 px-4 py-2 text-center text-sm text-foreground">
+      <strong className="font-semibold">{t("title")}</strong> · {tStatus(status)} · {status === "published" ? t("published") : t("notPublic")}
+    </div>
+  );
+}
+
 /** Public post page (mockup 1a desktop / 1b mobile). From xl, the grid is
  * `1fr 680px 1fr`, with the index on the left and notes, category and languages on the
  * right. Below xl, it is a single column, and the fragment menu is a bottom sheet. */
-export async function PublicPostView({ params }: { params: Promise<PageParams> }) {
-  const { blogSlug, postSlug } = await params;
+export async function PublicPostView({ params, previewToken }: { params: Promise<PageParams>; previewToken?: string }) {
+  // preview of a post not published yet (`/anteprima/{token}`): the post comes from the token, the Space from it
+  const previewPost = previewToken ? await getPostPreview(previewToken) : undefined;
+  if (previewPost === null) notFound();
+  const preview = previewPost !== undefined;
+  const { blogSlug, postSlug } = previewPost ? { blogSlug: previewPost.blog_slug, postSlug: previewPost.slug } : await params;
   const primarySlug = await getPrimaryBlogSlug();
   let loaded;
   try {
     loaded = await Promise.all([
-      getPublicPostByPermalink(blogSlug, postSlug, { gate: true }),
-      getPublicBlog(blogSlug, { gate: true }),
+      previewPost ?? getPublicPostByPermalink(blogSlug, postSlug, { gate: true }),
+      // a members-only Space gives no public data to the preview: the post shows without the Space name
+      getPublicBlog(blogSlug, { gate: !preview }),
       getPublicBlogConfig(blogSlug),
       getTranslations("PostPage"),
       getLocale(),
@@ -242,7 +261,8 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
     );
     return (
       <BlogPageShell config={config}>
-        <JsonLd data={jsonLd} />
+        {!preview && <JsonLd data={jsonLd} />}
+        {preview && <PreviewBanner post={previewPost} />}
         <LightboxMetadata items={post.image_metadata} />
         <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blogTitle} hasMap={blog?.public_map_enabled} hasWiki={hasIntegratedWiki(blog)} hasBibliography={blog?.public_bibliography_enabled} hasMedia={blog?.public_media_enabled} hasLinks={blog?.public_links_enabled} current={hasIntegratedWiki(blog) ? "wiki" : "posts"} hasPublications={publications.length > 0} actions={<BlogHeaderActions slug={blogSlug} />} />
         <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 py-8 lg:px-10 lg:py-12">
@@ -281,8 +301,8 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
               <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
                 <span>{post.author_display_name}</span>
                 <span>{t("minRead", { min: minutes })}</span>
-                <PostActions permalink={links.fromPermalink(post.permalink)} title={post.title} citation={citation} />
-                <ReportButton target={{ type: "post", id: post.id }} />
+                {!preview && <PostActions permalink={links.fromPermalink(post.permalink)} title={post.title} citation={citation} />}
+                {!preview && <ReportButton target={{ type: "post", id: post.id }} />}
                 {blog.public_history_enabled && (
                   <Link href={`${basePath}/cronologia/${post.slug}`} className="no-underline hover:text-foreground">
                     {tSpace("history")}
@@ -353,8 +373,8 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
               {mode === "docs" && (
                 <PrevNext prev={prev} next={next} hrefFor={hrefFor} prevLabel={tSpace("previous")} nextLabel={tSpace("next")} />
               )}
-              {post.effective_comments_mode && !post.locked && <CommentsSection postId={post.id} mode={post.effective_comments_mode} />}
-              <ReadBeacon postId={post.id} />
+              {!preview && post.effective_comments_mode && !post.locked && <CommentsSection postId={post.id} mode={post.effective_comments_mode} />}
+              {!preview && <ReadBeacon postId={post.id} />}
             </article>
 
             {mode === "docs" && (
@@ -373,7 +393,8 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
 
   return (
     <BlogPageShell config={config}>
-      <JsonLd data={jsonLd} />
+      {!preview && <JsonLd data={jsonLd} />}
+      {preview && <PreviewBanner post={previewPost} />}
       <LightboxMetadata items={post.image_metadata} />
       <BlogHeader blogSlug={blogSlug} basePath={basePath} homeHref={links.homeHref} name={blogTitle} hasMap={blog?.public_map_enabled} hasWiki={hasIntegratedWiki(blog)} hasBibliography={blog?.public_bibliography_enabled} hasMedia={blog?.public_media_enabled} hasLinks={blog?.public_links_enabled} current={chapter ? "publications" : "posts"} hasPublications={publications.length > 0} actions={<BlogHeaderActions slug={blogSlug} />} />
       {chapter && <ChapterProgress current={chapter.current} total={chapter.total} />}
@@ -427,8 +448,8 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-4">
-                <PostActions permalink={links.fromPermalink(post.permalink)} title={post.title} citation={citation} />
-                <ReportButton target={{ type: "post", id: post.id }} />
+                {!preview && <PostActions permalink={links.fromPermalink(post.permalink)} title={post.title} citation={citation} />}
+                {!preview && <ReportButton target={{ type: "post", id: post.id }} />}
               </div>
             </header>
 
@@ -489,8 +510,8 @@ export async function PublicPostView({ params }: { params: Promise<PageParams> }
               <ChapterNav prev={chapter.prev} next={chapter.next} index={{ title: publication.title, href: `${basePath}/pub/${publication.name}` }} resolvePermalink={links.fromPermalink} />
             )}
 
-            {post.effective_comments_mode && !post.locked && <CommentsSection postId={post.id} mode={post.effective_comments_mode} />}
-            <ReadBeacon postId={post.id} />
+            {!preview && post.effective_comments_mode && !post.locked && <CommentsSection postId={post.id} mode={post.effective_comments_mode} />}
+            {!preview && <ReadBeacon postId={post.id} />}
 
             <p className="mt-10 text-[13px] leading-relaxed text-muted">{t("privacyNote")}</p>
           </article>

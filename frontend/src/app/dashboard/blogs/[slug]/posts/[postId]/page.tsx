@@ -201,6 +201,21 @@ export default function PostEditorPage() {
     setHistoryKey((k) => k + 1);
   }
 
+  /** Opens the preview of the last saved version in a new tab. The tab is opened before the request, so the
+   * browser does not take it for a popup; it is closed again if the request fails. */
+  async function handlePreview() {
+    const tab = window.open("about:blank", "_blank");
+    try {
+      const { token } = await authFetch((tk) => api.posts.preview(tk, params.postId));
+      const url = `/anteprima/${encodeURIComponent(token)}`;
+      if (tab) tab.location.href = url;
+      else router.push(url);
+    } catch (err) {
+      tab?.close();
+      setError(errorMessage(err, tc("unexpectedError")));
+    }
+  }
+
   async function handlePublish(publishedAt?: string) {
     try {
       const updated = await authFetch((token) => api.posts.publish(token, params.postId, publishedAt));
@@ -250,10 +265,19 @@ export default function PostEditorPage() {
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-4">
-          {post.status === "published" && (
-            <Link href={post.permalink} className="text-sm text-muted hover:text-foreground">
-              {t("preview")}
+          {displayPostStatus(post) === "published" ? (
+            <Link href={post.permalink} target="_blank" className="text-sm text-muted hover:text-foreground">
+              {t("view")}
             </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={handlePreview}
+              title={t("previewTitle")}
+              className="text-sm text-muted hover:text-foreground"
+            >
+              {t("preview")}
+            </button>
           )}
           <Button type="submit" form={FORM_ID} variant="secondary" disabled={saving}>
             {saving ? t("savingButton") : t("saveButton")}

@@ -68,6 +68,7 @@ const PLATFORM_ONLY_PATHS = new Set([
   "register",
   "forgot-password",
   "dashboard",
+  "anteprima",
   "admin",
   "blogs",
   "users",

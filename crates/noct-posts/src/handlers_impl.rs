@@ -1,6 +1,6 @@
 use crate::{
     LinkBibliographyEntry, MediaBibliographyEntry, MyLinkEntry, PostCreate, PostRow, PostTranslation, PostUpdate,
-    PublishRequest, TranslationSummary, UNPROTECTED_SQL, UnlockRequest, VISIBLE_SQL, protection, render_open,
+    PublishRequest, TranslationSummary, UNPROTECTED_SQL, UnlockRequest, VISIBLE_SQL, preview, protection, render_open,
     rules::{self, UserNames},
 };
 use noct_core::Timestamp;
@@ -571,6 +571,29 @@ pub async fn unlock_post(ctx: RouteCtx, body: UnlockRequest) -> Result<Value, Ap
     }
     let (token, expires_at) = protection::issue(st, row.id, hash);
     Ok(json!({"token": token, "expires_at": expires_at, "header": protection::UNLOCK_HEADER}))
+}
+
+/// A preview link of the post, for who can write in its Space (others get 404, as for a draft they cannot see).
+pub async fn create_post_preview(ctx: RouteCtx) -> Result<Value, ApiError> {
+    let st = &ctx.state;
+    let actor = actor(&ctx)?;
+    let row = row_or_404(st, path_uuid(&ctx, "post_id")?).await?;
+    let blog = blog_of(st, &row).await?;
+    if !can_write_blog(st, Some(actor.user_id), &blog).await? {
+        return Err(not_found());
+    }
+    let (token, expires_at) = preview::issue(st, row.id);
+    Ok(json!({"token": token, "expires_at": expires_at}))
+}
+
+/// The post of a preview token, whatever its status: the token is the permission (members-only Space and
+/// password included). 404 for an invalid or expired token and for a deleted post.
+pub async fn get_post_preview(ctx: RouteCtx) -> Result<Value, ApiError> {
+    let st = &ctx.state;
+    let token = ctx.path.get("token").map(String::as_str).unwrap_or_default();
+    let id = preview::verify(st, token).ok_or_else(not_found)?;
+    let row = row_or_404(st, id).await?;
+    render_one(st, row, true).await
 }
 
 /// The `password` field of a write: absent → `None`; `null` or `""` → `Some(None)` (removed); a string →

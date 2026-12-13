@@ -1,6 +1,6 @@
 # API reference — endpoints by module
 
-List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (365 routes in total: 359 from the `api.toml` manifests of 34 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
+List of all endpoints exposed by the backend, derived from the `api.toml` manifests of each module and from the core crates (367 routes in total: 361 from the `api.toml` manifests of 34 core crates and modules, plus 6 server routes; the test module `sandbox` is excluded).
 This page complements [API.md](API.md), which describes payloads, domain rules and examples of the main flows. Here the goal is to
 know **which routes exist, with which verb, who can access them, and why they exist**. The complete machine-readable schema
 (request/response types) is served by `GET /api/v1/openapi.json` of the running backend.
@@ -188,6 +188,8 @@ Posts: drafts, review, publishing and scheduling, translations, tags, cited medi
 | GET | `/blogs/{slug}/links-bibliography/page` | public | One page of the cited links, searched on the server and grouped by host (`q`, `year`, `month`, `page`, `page_size` max 100, default 20) | `404` when `public_links_enabled` is off |
 | GET | `/posts/{post_id}` | public | Post details by id (404 if not visible); a password-protected post is `locked` without the `x-noct-post-unlock` token |  |
 | POST | `/posts/{post_id}/unlock` | public | Checks the reading password of a post: token valid 12 hours for the `x-noct-post-unlock` header (403 `password_wrong`) | rate limit 10/1 min per ip |
+| POST | `/posts/{post_id}/preview` | user | Preview link of a post not published yet (who can write in the Space, else 404): token valid 2 hours | rate limit 120/10 min per user |
+| GET | `/post-previews/{token}` | public | The post of a preview token as a reader would see it, whatever its status (404 for an invalid or expired token) | rate limit 120/1 min per ip |
 | PATCH | `/posts/{post_id}` | user | Edits a post |  |
 | POST | `/posts/{post_id}/translations` | user | Adds a translation of a post | 201 |
 | GET | `/posts/{post_id}/translations` | public | Published translations of a post (for the language selector) |  |

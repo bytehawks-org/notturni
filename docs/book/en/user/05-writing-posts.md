@@ -104,7 +104,11 @@ The editor has two columns on large screens. On small screens the rail moves bel
 
 - A link **‹ `<space slug>`** returns to the dashboard of the space.
 - The status label and the save state, for example *Draft · saved*. While a save runs, the second part reads *saving…*.
-- **Preview ↗**: appears only when the post is published. It opens the public page of the post.
+- **Preview ↗**: appears when the post is a draft, in review or scheduled. It opens the last saved version in a
+  new tab, as readers will see it, with a bar that shows the status. Comments, sharing and reports are not
+  shown. The link is valid 2 hours and works for people without an account too: you can send it to a
+  reviewer. Save first: unsaved changes are not shown.
+- **View ↗**: replaces **Preview ↗** when the post is published. It opens the public page of the post.
 - **Save**: saves the post (see [5.16](#516-saving)).
 
 > **Note:** The save state reads *saved* when no save is running. It does not show that you have unsaved changes.
@@ -774,7 +778,8 @@ Only the owner, an author or a co-author can delete a post.
 | The form stays open after **Save** on a new post, and an error appears | A step after the creation failed. The draft already exists. Open the posts list, check for the draft, and edit it instead of creating the post again. |
 | The changes are gone after I left the page | The post was not saved. Click **Save** before you leave the editor. |
 | The image is blurred and I cannot see it | The image has a content warning. Click the image to show it, or remove the warning in the dialog if it is wrong. |
-| The **Preview ↗** link is missing | The post is not published. Only published posts have a preview link. |
+| The preview does not show the last changes | The preview shows the last saved version. Click **Save** and open **Preview ↗** again. |
+| The preview link gives "page not found" | The link is valid 2 hours. Open **Preview ↗** again from the editor to get a new one. |
 
 ---
 

@@ -986,6 +986,9 @@ export const api = {
         password?: string | null;
       }
     ) => request<Post>(`/api/v1/posts/${postId}`, { method: "PATCH", token, body: payload }),
+    /** Preview link of a post that is not published yet (who can write in the Space): open `/anteprima/{token}`. */
+    preview: (token: string, postId: string) =>
+      request<{ token: string; expires_at: string }>(`/api/v1/posts/${postId}/preview`, { method: "POST", token }),
     /** Checks the reading password of a protected post: a short-lived token for `x-noct-post-unlock`. */
     unlock: (postId: string, password: string) =>
       request<{ token: string; expires_at: string; header: string }>(`/api/v1/posts/${postId}/unlock`, {

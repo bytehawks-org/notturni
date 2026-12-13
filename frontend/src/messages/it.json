@@ -1259,6 +1259,11 @@
       "docs": "Documentazione — guida strutturata a capitoli (sperimentale)"
     }
   },
+  "PostPreview": {
+    "title": "Anteprima",
+    "notPublic": "non ancora visibile ai lettori",
+    "published": "il post è già pubblicato"
+  },
   "PostEditorPage": {
     "loading": "Caricamento…",
     "savingInline": "salvataggio…",
@@ -1266,6 +1271,8 @@
     "savingButton": "Salvataggio…",
     "saveButton": "Salva",
     "preview": "Anteprima ↗",
+    "view": "Visualizza ↗",
+    "previewTitle": "Anteprima dell'ultima versione salvata, come la vedranno i lettori",
     "savedAlert": "Salvato.",
     "postTab": "Post",
     "slug": "Slug",

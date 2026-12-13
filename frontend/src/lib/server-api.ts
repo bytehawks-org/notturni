@@ -90,6 +90,15 @@ export async function getPublicPostByPermalink(
   return (await res.json()) as Post;
 }
 
+/** Post of a preview token (`/anteprima/{token}`), whatever its status; `null` if the token is not valid or has
+ * expired. Never cached: the preview must show the last saved text. */
+export async function getPostPreview(token: string): Promise<Post | null> {
+  const res = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/post-previews/${encodeURIComponent(token)}`, { cache: "no-store" });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Errore ${res.status} nel recupero dell'anteprima.`);
+  return (await res.json()) as Post;
+}
+
 /** Public static page of a blog, from the permalink /{blogSlug}/pagina/{pageSlug}
  * (CLAUDE.md #1, opt-in feature — see Blog.static_pages_enabled). `null` if
  * not found or not published (404). */

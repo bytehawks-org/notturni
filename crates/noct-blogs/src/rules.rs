@@ -43,6 +43,7 @@ pub fn validate_slug(slug: &str, extra_reserved: &[String]) -> Result<(), String
 pub const SOLO_ROUTE_COLLISIONS: &[&str] = &[
     "accesso-dominio",
     "admin",
+    "anteprima",
     "api",
     "archivio",
     "bibliografia",

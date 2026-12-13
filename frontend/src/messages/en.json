@@ -1259,6 +1259,11 @@
       "docs": "Documentation — a guide structured in chapters (experimental)"
     }
   },
+  "PostPreview": {
+    "title": "Preview",
+    "notPublic": "not visible to readers yet",
+    "published": "the post is already published"
+  },
   "PostEditorPage": {
     "loading": "Loading…",
     "savingInline": "saving…",
@@ -1266,6 +1271,8 @@
     "savingButton": "Saving…",
     "saveButton": "Save",
     "preview": "Preview ↗",
+    "view": "View ↗",
+    "previewTitle": "Preview of the last saved version, as readers will see it",
     "savedAlert": "Saved.",
     "postTab": "Post",
     "slug": "Slug",

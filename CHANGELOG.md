@@ -9,6 +9,14 @@ Two phases shape the history:
 
 For the product roadmap and status of each feature, see [ROADMAP.md](ROADMAP.md). For backend details, see [docs/BACKEND.md](docs/BACKEND.md).
 
+## 2026-12-13 (0.3.32)
+
+### Added
+- Post preview before publishing: in the editor **Preview ↗** now shows for drafts, posts in review and scheduled posts. It opens `/anteprima/{token}`, the page a reader will see with a bar that tells the status, without comments, sharing, reports and read counts (`noindex`, `no-referrer`). The token comes from `POST /posts/{id}/preview` (who can write in the Space) and is valid 2 hours; `GET /post-previews/{token}` is public, so the link can be sent to a reviewer without an account (`crates/noct-posts/src/preview.rs`, HMAC signature with a key of its own, no table).
+
+### Changed
+- Editor: for a published post the header link is now **View ↗** instead of **Preview ↗**, and it opens in a new tab.
+
 ## 2026-12-13 (0.3.31)
 
 ### Changed

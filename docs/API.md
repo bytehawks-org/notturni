@@ -1714,6 +1714,15 @@ or removed password invalidates every token issued. `403` with code `password_wr
 password, `422` with code `not_protected` for a post without one; visibility rules are those of the
 post (`404`, or `401 access_required` on a `members` blog).
 
+**Preview of a post not published yet.** `POST /api/v1/posts/{post_id}/preview` (who can write in the
+Space; anyone else gets `404`, 120 calls in 10 minutes per user) → `{token, expires_at}`. The token is valid
+2 hours. `GET /api/v1/post-previews/{token}` (public, 120 calls a minute per IP) returns the post as a reader
+would see it (`PostOut`), whatever its status (draft, in review, scheduled): the token is the permission, so
+the post is never locked by its password nor by a `members` Space, and the author can share the link with a
+reviewer. It is a signature (shape `<uuid>.<expiry>.<64 hex>`, no table, a key of its own: an unlock token is
+not a preview token). `404` for an invalid or expired token and for a deleted post. The frontend shows it at
+`/anteprima/{token}` (`noindex`, no comments, sharing, reports or read counts).
+
 **What else changes.** The search (`/blogs/{slug}/search`, `/search/posts`) looks only in the title of
 a protected post. Protected posts are left out of the media and link bibliographies, of the
 federation, of the public history of wiki pages (left to their editors), of documentation version
